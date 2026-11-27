@@ -484,6 +484,20 @@
       "when": 1796220000007,
       "tag": "0068_mimo_agente_envio_em_transito",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796220000008,
+      "tag": "0069_mimo_omie_envio_pedido",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796220000009,
+      "tag": "0070_mimo_omie_confirmacao_manual",
+      "breakpoints": true
     }
   ]
 }
