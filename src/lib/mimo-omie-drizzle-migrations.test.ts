@@ -71,6 +71,9 @@ async function aplicarLoteAtomico(db: PGlite, falharAoFinal = false) {
 }
 
 it("mantém journal e snapshots encadeados com hashes Drizzle", () => {
+  expect(migrations[18]?.hash).toBe(
+    "eda673bf55ea6bafe0e50916ffb73985b69080e0d7e5aeae4b66133b1e9c566d",
+  );
   expect(omie.map((m) => m.folderMillis)).toEqual([1796220000006, 1796220000007]);
   expect(omie.every((m) => /^[a-f0-9]{64}$/.test(m.hash))).toBe(true);
   const journal = JSON.parse(readFileSync(`${pasta}/meta/_journal.json`, "utf8"));

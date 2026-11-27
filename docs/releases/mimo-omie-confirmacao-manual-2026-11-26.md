@@ -31,6 +31,12 @@ Revisão:
 - A validação local lê hashes pelo Drizzle, aplica 0067/0068 sob trava em um único bloco, comprova rollback integral após erro tardio e recusa reaplicação. O rollback funcional separado também foi executado em PGlite. O rollback SQL é destrutivo e remove evidências Omie; preferir rollback apenas do aplicativo/flag.
 - Estado em produção: **pendente de confirmação**. Não há conexão de banco salva no AgentsRoom; nenhuma consulta ou escrita foi feita.
 
+### Pré-checagem read-only do journal
+
+Depois do OK do CEO e antes de abrir a janela, usar exclusivamente a conexão de produção salva no AgentsRoom para ler `id`, `hash` e `created_at` de `drizzle.__drizzle_migrations`, ordenados por `created_at, id`. Comparar os 67 registros, byte a byte, com `readMigrationFiles({ migrationsFolder: "drizzle/migrations" })`. A âncora histórica obrigatória é a migração 0018 com hash LF `eda673bf55ea6bafe0e50916ffb73985b69080e0d7e5aeae4b66133b1e9c566d`.
+
+O repositório fixa `drizzle/migrations/*.sql` em LF via `.gitattributes`, inclusive em checkout Windows com `core.autocrlf=true`. Abortar antes do backup/janela se quantidade, ordem, timestamp ou qualquer hash divergir; não normalizar o journal, não aceitar hash CRLF e não recalcular a partir de um checkout sem a regra EOL. Como não há conexão salva nesta preparação, essa leitura continua pendente e não foi simulada como evidência de produção.
+
 ## Backup e restauração
 
 No Lovable Cloud, um administrador autorizado abre **More → Database → Manage → Backups**. Antes da janela deve existir um snapshot concluído depois da última escrita comercial aceita e antes da migração 0067. Registrar em evidência: tela/ID do snapshot, horário UTC, estado `completed`/disponível, projeto, responsável que conferiu e política de retenção. Não copiar credenciais ou dados comerciais.
