@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardList, ReceiptText } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -22,17 +21,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dinheiro, responsavelDoPedido, STATUS, type PedidoSalvo } from "@/lib/mimo-pedido";
-import { alterarStatusPedidoMimo, listarPedidosMimo } from "@/lib/mimo-pedido.functions";
+import { listarPedidosMimo } from "@/lib/mimo-pedido.functions";
 import { tiraOptions } from "@/lib/mimo-tira.queries";
-import {
-  erroTransicao,
-  filtroPedidosSchema,
-  opcoesStatus,
-  totalPaginas,
-} from "@/lib/mimo-tira-regras";
+import { filtroPedidosSchema, opcoesStatus, totalPaginas } from "@/lib/mimo-tira-regras";
 import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
+import { MimoOmieOperacaoPedido } from "./mimo-omie-operacao-pedido";
 
 const filtroInicial = filtroPedidosSchema.parse({
   pagina: 1,
@@ -47,9 +42,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
   const [filtro, setFiltro] = useState(filtroInicial);
   const [rascunhoFiltro, setRascunhoFiltro] = useState(filtroInicial);
   const [erroFiltro, setErroFiltro] = useState("");
-  const client = useQueryClient();
   const listar = useServerFn(listarPedidosMimo);
-  const alterarStatus = useServerFn(alterarStatusPedidoMimo);
   const contexto = useQuery(tiraOptions);
   const tira = contexto.data;
   const podeFaturar =
@@ -61,66 +54,15 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
     queryFn: () => listar({ data: filtro }),
     enabled: !!tira && !contexto.isError,
   });
-  const [selecionado, setSelecionado] = useState<PedidoSalvo | null>(null);
+  const [envioOmie, setEnvioOmie] = useState<PedidoSalvo | null>(null);
   const paginas = totalPaginas(pedidos.data?.total ?? 0, filtro.porPagina);
   useEffect(() => {
     if (pedidos.data && !pedidos.isError && filtro.pagina > paginas)
       setFiltro((atual) => ({ ...atual, pagina: paginas }));
   }, [pedidos.data, pedidos.isError, filtro.pagina, paginas]);
-  const [data, setData] = useState("");
-  const [erro, setErro] = useState("");
-  const [sucesso, setSucesso] = useState("");
-  const [ocupado, setOcupado] = useState(false);
   const tituloLista = useRef<HTMLHeadingElement>(null);
-  const botaoOrigem = useRef<HTMLButtonElement>(null);
   const TituloPainel = integrado ? "h2" : "h1";
   const TituloLista = integrado ? "h3" : "h2";
-  const atual = pedidos.data?.itens.find((pedido) => pedido.id === selecionado?.id);
-  const validacao = !selecionado
-    ? null
-    : !podeFaturar || !tira || tira.empresaId !== selecionado.empresa_id
-      ? "Faturamento indisponível."
-      : atual?.versao !== selecionado.versao
-        ? "O pedido mudou. Feche e reabra o faturamento."
-        : erroTransicao(
-            tira.papel,
-            selecionado.status,
-            "faturado",
-            {
-              ...selecionado.documento,
-              pagamento: { ...selecionado.documento.pagamento, faturadoEm: data },
-            },
-            selecionado.pix,
-          );
-
-  async function faturar() {
-    if (!selecionado || validacao || ocupado) return;
-    setOcupado(true);
-    setErro("");
-    try {
-      await alterarStatus({
-        data: {
-          id: selecionado.id,
-          versao: selecionado.versao,
-          status: "faturado",
-          motivo: null,
-          faturadoEm: data,
-        },
-      });
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["mimo-painel-pedidos"] }),
-        client.invalidateQueries({ queryKey: ["mimo-tira-lista"] }),
-      ]);
-      setSucesso(`Pedido #${selecionado.numero} faturado.`);
-      setSelecionado(null);
-    } catch (falha) {
-      setErro(falha instanceof Error ? falha.message : "Não foi possível faturar o pedido.");
-      void pedidos.refetch();
-    } finally {
-      setOcupado(false);
-    }
-  }
-
   return (
     <section className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -242,11 +184,6 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
             Atualizando pedidos…
           </p>
         )}
-        {sucesso && (
-          <p role="status" className="mb-3 text-sm">
-            {sucesso}
-          </p>
-        )}
         {contexto.isError ? (
           <div role="alert" className="text-sm">
             Não foi possível carregar o painel.{" "}
@@ -340,17 +277,11 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                     <TableCell className="sticky right-0 bg-background">
                       {pedido.status === "confirmado" && pedido.empresa_id === tira?.empresaId && (
                         <Button
-                          aria-label={`Faturar pedido ${pedido.numero}`}
+                          variant="outline"
                           aria-haspopup="dialog"
-                          onClick={(event) => {
-                            botaoOrigem.current = event.currentTarget;
-                            setData(dataFaturamento.format(new Date()));
-                            setErro("");
-                            setSucesso("");
-                            setSelecionado(pedido);
-                          }}
+                          onClick={() => setEnvioOmie(pedido)}
                         >
-                          <ReceiptText aria-hidden="true" /> Faturar
+                          Enviar ao Omie
                         </Button>
                       )}
                     </TableCell>
@@ -386,63 +317,25 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
         )}
       </section>
       <Dialog
-        open={!!selecionado}
+        open={envioOmie !== null}
         onOpenChange={(aberto) => {
-          if (!aberto && !ocupado) setSelecionado(null);
+          if (!aberto) setEnvioOmie(null);
         }}
       >
-        <DialogContent
-          className="mimo-tira max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            (botaoOrigem.current?.isConnected ? botaoOrigem.current : tituloLista.current)?.focus();
-          }}
-        >
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Faturar pedido #{selecionado?.numero}</DialogTitle>
+            <DialogTitle>Enviar pedido #{envioOmie?.numero} ao Omie</DialogTitle>
             <DialogDescription>
-              Confirme a data de faturamento. O histórico do pedido será preservado.
+              Confira os produtos e acompanhe o envio e a autorização da NF-e.
             </DialogDescription>
           </DialogHeader>
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void faturar();
-            }}
-          >
-            <label className="grid gap-2 text-sm">
-              Data de faturamento
-              <Input
-                type="date"
-                value={data}
-                required
-                disabled={ocupado}
-                onChange={(event) => {
-                  setData(event.target.value);
-                  setErro("");
-                }}
-              />
-            </label>
-            {(erro || validacao) && (
-              <p role="alert" className="text-sm text-destructive">
-                {erro || validacao}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={ocupado}
-                onClick={() => setSelecionado(null)}
-              >
-                Voltar
-              </Button>
-              <Button type="submit" disabled={!selecionado || !!validacao || ocupado}>
-                {ocupado ? "Faturando…" : "Confirmar faturamento"}
-              </Button>
-            </DialogFooter>
-          </form>
+          {envioOmie && (
+            <MimoOmieOperacaoPedido
+              key={envioOmie.id}
+              pedido={envioOmie}
+              data={dataFaturamento.format(new Date())}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </section>
