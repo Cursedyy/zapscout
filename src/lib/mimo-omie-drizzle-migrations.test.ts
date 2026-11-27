@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 const pasta = "drizzle/migrations";
 const migrations = readMigrationFiles({ migrationsFolder: pasta });
-const anterior = migrations.at(-3)!;
+const anteriores = migrations.slice(0, -2);
 const omie = migrations.slice(-2);
 
 async function prepararBase(db: PGlite) {
@@ -30,19 +30,23 @@ async function prepararBase(db: PGlite) {
     CREATE TABLE drizzle.__drizzle_migrations (
       id serial PRIMARY KEY, hash text NOT NULL, created_at numeric
     );
-    INSERT INTO drizzle.__drizzle_migrations(hash, created_at)
-      VALUES ('${anterior.hash}', ${anterior.folderMillis});
+    INSERT INTO drizzle.__drizzle_migrations(hash, created_at) VALUES
+      ${anteriores.map((m) => `('${m.hash}', ${m.folderMillis})`).join(",\n")};
   `);
 }
 
 async function aplicarLoteAtomico(db: PGlite, falharAoFinal = false) {
-  const ultimo = await db.query<{ hash: string; created_at: string }>(
-    "SELECT hash, created_at::text FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1",
+  const existentes = await db.query<{ hash: string; created_at: string }>(
+    "SELECT hash, created_at::text FROM drizzle.__drizzle_migrations ORDER BY created_at, id",
   );
-  if (
-    ultimo.rows[0]?.hash !== anterior.hash ||
-    Number(ultimo.rows[0]?.created_at) !== anterior.folderMillis
-  ) {
+  const baselineConfere =
+    existentes.rows.length === anteriores.length &&
+    anteriores.every(
+      (migracao, indice) =>
+        existentes.rows[indice]?.hash === migracao.hash &&
+        Number(existentes.rows[indice]?.created_at) === migracao.folderMillis,
+    );
+  if (!baselineConfere) {
     throw Error("baseline do journal divergente; reaplicação ou colisão recusada");
   }
   const corpo = omie.flatMap((migracao) => [
@@ -92,7 +96,7 @@ it("aplica 0067/0068 em um lote atômico e recusa repetição", async () => {
           "SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations",
         )
       ).rows,
-    ).toEqual([{ total: 3 }]);
+    ).toEqual([{ total: 69 }]);
     await expect(aplicarLoteAtomico(db)).rejects.toThrow(/reaplicação ou colisão recusada/);
   } finally {
     await db.close();
@@ -111,7 +115,7 @@ it("desfaz objetos e journal integralmente quando o lote falha ao final", async 
             (SELECT count(*)::int FROM drizzle.__drizzle_migrations) AS total
         `)
       ).rows,
-    ).toEqual([{ existe: false, total: 1 }]);
+    ).toEqual([{ existe: false, total: 67 }]);
   } finally {
     await db.close();
   }
