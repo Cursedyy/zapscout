@@ -16,10 +16,7 @@ import { MimoFormLoadError } from "@/components/mimo-form-load-error";
 import { RouteProgress } from "@/components/route-progress";
 import { ClickRipple } from "@/components/click-ripple";
 import { Toaster } from "@/components/ui/sonner";
-
-const faviconSvg = "/favicon.svg";
-const faviconIco = "/favicon.ico";
-const faviconPng = "/favicon.png";
+import { RouteFavicons } from "@/components/route-favicons";
 
 function NotFoundComponent() {
   return (
@@ -98,9 +95,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/bc6e09cb-263d-406a-a699-3023010d0806/id-preview-081cfc45--20f307c2-3309-44e4-9aec-4535cdcee2be.lovable.app-1779217705691.png" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: faviconSvg },
-      { rel: "alternate icon", href: faviconIco },
-      { rel: "shortcut icon", href: faviconPng },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -123,6 +117,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
     <html lang="pt-BR">
       <head>
         <HeadContent />
+        <RouteFavicons />
         <script dangerouslySetInnerHTML={{ __html: reducedMotionBootstrap }} />
       </head>
       <body>
