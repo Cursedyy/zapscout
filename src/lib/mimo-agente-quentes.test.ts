@@ -1,6 +1,72 @@
 import { expect, it } from "vitest";
 import { detectarLeadQuente, textoAlertaQuente, type MensagemObservada } from "./mimo-agente-quentes";
 
+it('formata o modelo B com nome e local juntos, atuação abaixo e links completos', () => {
+  const texto = textoAlertaQuente('Cadastro', '5511999999999', {
+    quente: false, motivos: ['encaminhamento_equipe'], evidencias: [],
+  }, {
+    lead: '12345678-1234-4321-8765-123456789abc',
+    dados: {
+      nome: { valor: 'Pessoa sintética', evidencia: 'Pessoa sintética' },
+      cidade_uf: { valor: 'Rio de Janeiro', evidencia: 'Rio de Janeiro' },
+      estabelecimento: { valor: 'Trabalha por conta própria', evidencia: 'Trabalha por conta própria' },
+      revenda: { valor: 'Revenda', evidencia: 'Revenda' },
+    },
+  });
+  expect(texto).toBe([
+    '*MiMo · Novo lead encaminhado*', '',
+    '*👤 Quem é*', 'Pessoa sintética · Rio de Janeiro', 'Trabalha por conta própria', '',
+    '*🎯 O que quer*', 'Quer revender produtos da MiMo.', '',
+    '*👉 O que fazer*', 'Apresentar as condições de revenda e combinar o próximo passo.', '',
+    '📲 Conversar: https://wa.me/5511999999999',
+    '📋 Ficha: https://zapscout.com.br/mimo/leads?lead=12345678-1234-4321-8765-123456789abc',
+  ].join('\n'));
+  expect(texto).not.toMatch(/pedido mínimo|Qualificação comercial|\n{3,}/);
+});
+
+it('omite blocos vazios, ficha inválida e separadores soltos', () => {
+  const texto = textoAlertaQuente(' \n*_ ', '5511999999999', {
+    quente: true, motivos: [], evidencias: [{ evento: '1', trecho: 'Sim' }],
+  }, { lead: 'não-é-uuid' });
+  expect(texto).toBe([
+    '*MiMo · Novo lead para atendimento*', '',
+    '*👉 O que fazer*', 'Abrir a conversa e retomar o atendimento com o cliente.', '',
+    '📲 Conversar: https://wa.me/5511999999999',
+  ].join('\n'));
+});
+
+it('saneia dados, usa o cadastro quando nome declarado fica vazio e mantém local', () => {
+  const texto = textoAlertaQuente('*Cadastro*\n_Exemplo_', '5511999999999', {
+    quente: true, motivos: ['intencao_de_pedido'], evidencias: [],
+  }, { dados: {
+    nome: { valor: '\n*_', evidencia: '' },
+    cidade_uf: { valor: 'Vitória\nES', evidencia: '' },
+    estabelecimento: { valor: 'Loja https://exemplo.invalid www.exemplo.invalid contato@exemplo.invalid', evidencia: '' },
+  } });
+  expect(texto).toContain('*👤 Quem é*\nCadastro Exemplo · Vitória ES\nLoja [link] [link] [link]');
+  expect(texto).not.toContain('exemplo.invalid');
+  expect(texto).not.toMatch(/\n{3,}|\n · | · \n/);
+});
+
+it('mantém pergunta antes do detalhe complementar dentro de O que quer', () => {
+  const texto = textoAlertaQuente('', '5511999999999', {
+    quente: true, motivos: ['revenda_confirmada'], evidencias: [
+      { evento: '1', trecho: 'Qual o prazo de entrega?' },
+      { evento: '2', trecho: 'Tenho uma loja em SP' },
+    ],
+  });
+  expect(texto).toContain('*🎯 O que quer*\nQuer revender produtos da MiMo.\nPergunta do cliente: “Qual o prazo de entrega?”\nDetalhe informado: “Tenho uma loja em SP”');
+  expect(texto).not.toContain('*👤 Quem é*');
+});
+
+it('local sem nome não cria separador e telefone inválido continua bloqueado', () => {
+  const sinal = { quente: true, motivos: [], evidencias: [] };
+  expect(textoAlertaQuente('', '5511999999999', sinal, {
+    dados: { cidade_uf: { valor: 'São Paulo', evidencia: '' } },
+  })).toContain('*👤 Quem é*\nSão Paulo\n\n*👉 O que fazer*');
+  expect(() => textoAlertaQuente('Cadastro', 'https://exemplo.invalid', sinal)).toThrow('Alerta inválido');
+});
+
 it.each(["[Transcrição de áudio]", "[Transcricao de audio]", "[TranscriÃ§Ã£o de Ã¡udio]"])(
   "resume a dúvida sobre produtos e preços com o marcador %s",
   marcador => {
@@ -11,7 +77,7 @@ it.each(["[Transcrição de áudio]", "[Transcricao de audio]", "[TranscriÃ§Ã
       }],
     });
     expect(texto).toContain("Dúvida do cliente: Quer entender o que a MiMo oferece e saber os preços.");
-    expect(texto).toContain("Próximo passo: Apresentar a linha da MiMo e confirmar quais itens o cliente quer cotar.");
+    expect(texto).toContain("*👉 O que fazer*\nApresentar a linha da MiMo e confirmar quais itens o cliente quer cotar.");
     expect(texto).not.toContain(marcador);
     expect(texto).not.toContain("eu queria saber");
   },
@@ -44,15 +110,21 @@ it("transforma o encaminhamento em contexto e próximo passo sem inventar dados"
     },
   });
   expect(texto).toBe([
-    "MiMo · atendimento encaminhado à equipe",
-    "Cliente: Pessoa sintética",
-    "Contexto: Quer revender de casa.",
+    "*MiMo · Novo lead encaminhado*",
+    "",
+    "*👤 Quem é*",
+    "Pessoa sintética",
+    "",
+    "*🎯 O que quer*",
+    "Quer revender de casa.",
     "Pergunta do cliente: “Qual o valor inicial”",
+    "",
+    "*👉 O que fazer*",
+    "Explicar o investimento e as condições do pedido inicial.",
     "Atenção: o cliente sinalizou desconfiança. Acolher e esclarecer a dúvida.",
-    "Qualificação comercial ainda não confirmada.",
-    "Próximo passo: Explicar o investimento e as condições do pedido inicial.",
-    "WhatsApp: https://wa.me/5511999999999",
-    "Ficha: https://zapscout.com.br/mimo/leads?lead=12345678-1234-4321-8765-123456789abc",
+    "",
+    "📲 Conversar: https://wa.me/5511999999999",
+    "📋 Ficha: https://zapscout.com.br/mimo/leads?lead=12345678-1234-4321-8765-123456789abc",
   ].join("\n"));
 });
 
@@ -62,7 +134,7 @@ it("usa o contexto e a pergunta de avisos anteriores que ainda não têm campos"
   const texto = textoAlertaQuente("Cadastro", "5511999999999", {
     quente: false, motivos: ["encaminhamento_equipe"], evidencias,
   });
-  expect(texto).toContain("Contexto: Quer revender de casa.");
+  expect(texto).toContain("*🎯 O que quer*\nQuer revender de casa.");
   expect(texto).toContain("Pergunta do cliente: “Tenho dúvidas sobre o pedido mínimo”");
   expect(texto).not.toContain("Só olhando");
   expect(texto).not.toContain("Local informado");
@@ -75,15 +147,15 @@ it("preserva a recusa, a dúvida real e a distinção entre nomes declarados e c
     quente: false, motivos: ["encaminhamento_equipe"],
     evidencias: relatos.map((trecho, i) => ({ evento: String(i), trecho })),
   });
-  expect(texto).toContain("Nome no cadastro: Apelido cadastral");
+  expect(texto).toContain("*👤 Quem é*\nApelido cadastral");
   expect(texto).toContain("Como funciona a entrega?");
   expect(texto).not.toContain("Quer revender");
 });
 it('aviso de encaminhamento preserva dúvida sem inventar qualificação',()=>{
  const texto=textoAlertaQuente('Contato','5511999999999',{quente:false,motivos:['encaminhamento_equipe'],evidencias:[{evento:'sintetico',trecho:'O produto é sem adição de açúcar?'}]});
- expect(texto).toContain('atendimento encaminhado à equipe');
+ expect(texto).toContain('*MiMo · Novo lead encaminhado*');
  expect(texto).toContain('sem adição de açúcar');
- expect(texto).toContain('Qualificação comercial ainda não confirmada');
+ expect(texto).not.toContain('Qualificação comercial ainda não confirmada');
  expect(texto).not.toContain('Confirmou revenda');
 });
 it('sinal frio sem encaminhamento confirmado continua impedido',()=>{
@@ -136,17 +208,17 @@ it('aviso mantém o relato de perfil e local quando o nome declarado vem no mesm
  const sinal={quente:true,motivos:['revenda_confirmada','estado_informado','perfil_comercial_informado'],evidencias:[{evento:'1',trecho:'Sim'},{evento:'2',trecho:'Pessoa sintética\nVitória es\nQuero trabalhar em casa'}]};
  const texto=textoAlertaQuente('Apelido no WhatsApp','5511999999999',sinal);
  expect(texto).toContain('Pessoa sintética Vitória es Quero trabalhar em casa');
- expect(texto).toContain('Nome no cadastro: Apelido no WhatsApp');
+ expect(texto).toContain('*👤 Quem é*\nApelido no WhatsApp');
  expect(texto).not.toContain('“Sim”');
 });
 it('relatos sao limitados, deduplicados e nao propagam links externos',()=>{
  const sinal={quente:true,motivos:['intencao_de_pedido'],evidencias:[{evento:'1',trecho:'Quero fechar um pedido https://exemplo.invalid'},{evento:'2',trecho:'Quero fechar um pedido https://exemplo.invalid'}]};
  const texto=textoAlertaQuente('Cadastro','5511999999999',sinal);
- expect(texto).toContain('Contexto: Quer fazer ou fechar um pedido.');
- expect(texto).toContain('Próximo passo: Confirmar os itens e as quantidades do pedido.');
+ expect(texto).toContain('*🎯 O que quer*\nQuer fazer ou fechar um pedido.');
+ expect(texto).toContain('*👉 O que fazer*\nConfirmar os itens e as quantidades do pedido.');
  expect(texto).not.toContain('exemplo.invalid');
 });
 it('identifica nome como cadastral quando faltam relatos informativos',()=>{
- expect(textoAlertaQuente('Cadastro','5511999999999',{quente:true,motivos:[],evidencias:[{evento:'1',trecho:'Sim'}]})).toContain('Nome no cadastro: Cadastro');
+ expect(textoAlertaQuente('Cadastro','5511999999999',{quente:true,motivos:[],evidencias:[{evento:'1',trecho:'Sim'}]})).toContain('*👤 Quem é*\nCadastro');
 });
 

@@ -127,22 +127,29 @@ export function textoAlertaQuente(
     : "Abrir a conversa e retomar o atendimento com o cliente.";
 
   const ficha = lead && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(lead)
-    ? "Ficha: https://zapscout.com.br/mimo/leads?lead=" + lead
+    ? "📋 Ficha: https://zapscout.com.br/mimo/leads?lead=" + lead
     : "";
+  const bloco = (titulo: string, linhas: (string | false | undefined)[]) => {
+    const conteudo = linhas.filter(Boolean);
+    return conteudo.length ? [titulo, ...conteudo].join("\n") : "";
+  };
   return [
-    encaminhamento ? "MiMo · atendimento encaminhado à equipe" : "MiMo · lead para atendimento",
-    nomeDeclarado ? "Cliente: " + nomeDeclarado : nomeCadastro ? "Nome no cadastro: " + nomeCadastro : "",
-    contexto ? "Contexto: " + contexto : "",
-    perfil && !(deCasa && querRevender && trabalharEmCasa.test(normal(perfil))) ? "Atuação informada: " + perfil : "",
-    local ? "Local informado: " + local : "",
-    relatoComplementar ? "Detalhe informado: “" + relatoComplementar + "”" : "",
-    duvidaProdutosEPrecos ? "Dúvida do cliente: Quer entender o que a MiMo oferece e saber os preços."
-      : pergunta ? "Pergunta do cliente: “" + pergunta + "”" : "",
-    atencao ? "Atenção: o cliente sinalizou desconfiança. Acolher e esclarecer a dúvida." : "",
-    encaminhamento ? "Qualificação comercial ainda não confirmada." : "",
-    "Próximo passo: " + proximoPasso,
-    "WhatsApp: https://wa.me/" + telefone,
-    ficha,
-  ].filter(Boolean).join("\n");
+    encaminhamento ? "*MiMo · Novo lead encaminhado*" : "*MiMo · Novo lead para atendimento*",
+    bloco("*👤 Quem é*", [
+      [nomeDeclarado || nomeCadastro, local].filter(Boolean).join(" · "),
+      perfil && !(deCasa && querRevender && trabalharEmCasa.test(normal(perfil))) ? perfil : "",
+    ]),
+    bloco("*🎯 O que quer*", [
+      contexto,
+      duvidaProdutosEPrecos ? "Dúvida do cliente: Quer entender o que a MiMo oferece e saber os preços."
+        : pergunta ? "Pergunta do cliente: “" + pergunta + "”" : "",
+      relatoComplementar ? "Detalhe informado: “" + relatoComplementar + "”" : "",
+    ]),
+    bloco("*👉 O que fazer*", [
+      proximoPasso,
+      atencao ? "Atenção: o cliente sinalizou desconfiança. Acolher e esclarecer a dúvida." : "",
+    ]),
+    ["📲 Conversar: https://wa.me/" + telefone, ficha].filter(Boolean).join("\n"),
+  ].filter(Boolean).join("\n\n");
 }
 

@@ -56,7 +56,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
     : anterior(nome, p));
   expect(await executarObservacaoMimo()).toBe("aceita");
   const texto = f.grupoEnviar.mock.calls[0][2];
-  expect(texto).toContain("Cliente: Pessoa sintética");
+  expect(texto).toContain("*👤 Quem é*\nPessoa sintética");
   expect(texto).not.toContain("aceitou na conversa");
   expect(texto).toContain("Pergunta do cliente: “Qual é o valor inicial?”");
   expect(texto).toContain("https://zapscout.com.br/mimo/leads?lead=" + lead);
