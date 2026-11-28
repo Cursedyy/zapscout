@@ -124,3 +124,35 @@ describe("regressões", () => {
       for (const opcao of opcoesPerguntaAgente(p)!) expect(opcao.split("|")[0].length).toBeLessThanOrEqual(20);
   });
 });
+
+describe("negação do preço ou do problema nunca vira recusa", () => {
+  it.each(["Não é muito caro", "Não acho muito caro", "Nem é caro", "Não é tão caro assim", "Nem tá caro", "Não achei caro", "Nem um pouco caro"])(
+    "resposta não clara recebe a reformulação: %s", texto => {
+      const msgs = apos(texto);
+      const r = responder(msgs);
+      expect(r.resposta).toBe(reformulada);
+      expect(opcoesPerguntaAgente(r.resposta)).toEqual(["Sim|mimo_minimo_sim", "Não|mimo_minimo_nao"]);
+      expect(memoriaClienteAgente(msgs, nome).minimo_revenda).toBeUndefined();
+      expect(objetivoConsumoAgente(msgs)).toBe(false);
+      expect(recusaMinimoParaConsumoAgente(msgs)).toBe(false);
+      expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toBe(reformulada);
+    });
+
+  it.each(["Não está muito caro, aceito", "Não acho caro, concordo", "Não tenho problema com esse valor", "Não vejo problema", "Sem problema", "Sem problemas!", "Não tem problema nenhum"])(
+    "sentido claro de aceite segue como o botão Sim: %s", texto => {
+      const r = responder(apos(texto));
+      expect(r.resposta).toContain("Em qual estado");
+      expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: texto });
+      expect(r.dados.revenda).toBeDefined();
+    });
+
+  it.each(["Não, sem problema", "Não acho caro, não concordo", "Problema nenhum, mas não sei"])("mistura de sinais fica sem decisão: %s", texto => {
+    const msgs = apos(texto);
+    expect(memoriaClienteAgente(msgs, nome).minimo_revenda).toBeUndefined();
+    expect(responder(msgs).resposta).toBe(reformulada);
+  });
+
+  it.each(["Não, é muito caro", "Não, achei caro"])("a recusa com vírgula depois do não continua recusa: %s", texto => {
+    expect(responder(apos(texto)).resposta).toBe(ofertaVarejoAgente(c, true));
+  });
+});

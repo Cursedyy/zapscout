@@ -153,11 +153,19 @@ const aceiteMinimoAgente = new RegExp(`^${ACEITE_MINIMO_AGENTE}(?:[,!.]* ${ACEIT
 const naoMinimoAgente = /^(?:nao|n)(?:[,!.]* (?:(?:eu )?(?:concordo|aceito)|quero revender|(?:muito )?obrigad[oa]|valeu|(?:por|no) (?:enquanto|momento)|agora nao))?[!. ]*$/;
 // Declining the amount itself is a refusal, written with or without "não".
 const recusaValorMinimoAgente = /\b(?:(?:muito|bem|meio|um pouco|mt) car[oa]|car[oa] demais|achei car[oa]|(?:e|eh|ta|esta) car[oa]|(?:muito|bem) alto|alto demais|nao tenho (?:(?:esse|este|todo esse|o) )?(?:valor|dinheiro|grana)|nao tenho condicoes?|nao (?:consigo|posso) (?:investir|pagar|comprar|gastar)|(?:fora|acima) do (?:meu )?orcamento)\b/;
+// A negation inside the same clause flips the meaning: "não é muito caro", "nem tá caro", "não vejo problema".
+const valorNegadoMinimoAgente = /\b(?:nao|nem) (?:[a-z]+ ){0,3}(?:car[oa]|alto|absurdo|salgado)\b/;
+const semProblemaMinimoAgente = /^(?:sem problemas?|(?:nao|nem) (?:[a-z]+ ){0,2}problemas?(?: (?:nenhum|algum))?(?: (?:com|n[oa]|nesse|neste) [a-z0-9$., ]{0,30})?)[!. ]*$/;
+const aceiteExplicitoMinimoAgente = /(?<!\bnao )\b(?:aceito|concordo|sim|pode ser|fechado|tudo bem|de acordo)\b/;
+/** Never records a refusal when in doubt: unclear answers return null and get the rephrased question. */
 function respostaMinimoRevendaAgente(texto: string): boolean | null {
   const t = normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ").trim();
   if (aceiteMinimoAgente.test(t)) return true;
   // A question or a condition ("não, mas dá para parcelar?", "se parcelar eu aceito") is not a decision.
-  if (t.includes("?") || /\b(?:mas|porem|se)\b/.test(t) || /\bnao (?:e|eh|ta|esta|acho|achei) car/.test(t)) return null;
+  if (t.includes("?") || /\b(?:mas|porem|se)\b/.test(t)) return null;
+  // "Sem problema" / "não vejo problema" accept; "Não, sem problema" mixes a no with it and stays unclear.
+  if (semProblemaMinimoAgente.test(t)) return true;
+  if (valorNegadoMinimoAgente.test(t) || /\bproblemas?\b/.test(t)) return aceiteExplicitoMinimoAgente.test(t) ? true : null;
   return naoMinimoAgente.test(t) || recusaValorMinimoAgente.test(t) ? false : null;
 }
 /** Latest decision on the minimum. An unclear reply to the rephrased question ends the asking (aceitou: null). */
@@ -814,11 +822,13 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   const revenda = evidenciaRevendaAgente(mensagens);
   const atacado = mensagens.some(m => m.role === "user" && /\b(?:catalogo de atacado|valores? (?:no|de) atacado|precos? (?:no|de) atacado|comprar (?:no|em) atacado)\b/.test(normal(m.content)));
   const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content;
-  const recusouMinimo = perguntaMinimoAgente(anterior) && respostaMinimoRevendaAgente(texto) === false;
+  const decisaoMinimo = perguntaMinimoAgente(anterior) ? respostaMinimoRevendaAgente(texto) : null;
+  const recusouMinimo = decisaoMinimo === false;
   const consumo = recusouMinimo || assuntoAtual === "consumo" || (assuntoAtual === "indefinido" && objetivoConsumoAgente(mensagens));
   const assunto = consumo ? "consumo" : assuntoAtual === "indefinido" && revenda ? "revenda" : assuntoAtual;
-  // "Não tenho esse valor" mentions money but declines the minimum: it is not a commercial question.
-  let motivo = recusouMinimo && obrigatorio === "condicao_comercial" ? null : obrigatorio;
+  // "Não tenho esse valor" / "não tenho problema com esse valor" mention money but decide the minimum:
+  // neither is a commercial question.
+  let motivo = decisaoMinimo !== null && obrigatorio === "condicao_comercial" ? null : obrigatorio;
   let pergunta: string | null = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
