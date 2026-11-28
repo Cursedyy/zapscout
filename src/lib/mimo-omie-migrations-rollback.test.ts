@@ -23,8 +23,8 @@ it("aplica e reverte o pacote de migração Omie em banco local", async () => {
         $$ UPDATE public.mimo_tira_pedidos SET status=$5, versao=versao+1
           WHERE id=$3 AND versao=$4 RETURNING * $$;
     `);
-    await db.exec(readFileSync("drizzle/migrations/0067_mimo_omie_envio_pedido.sql", "utf8"));
-    await db.exec(readFileSync("drizzle/migrations/0068_mimo_omie_confirmacao_manual.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0069_mimo_omie_envio_pedido.sql", "utf8"));
+    await db.exec(readFileSync("drizzle/migrations/0070_mimo_omie_confirmacao_manual.sql", "utf8"));
     expect(
       (
         await db.query<{ existe: boolean }>(

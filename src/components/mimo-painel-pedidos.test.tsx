@@ -17,6 +17,8 @@ const f = vi.hoisted(() => ({
   operarFiscal: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => <div>Vendas por vendedor preservadas</div> }));
+vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({ PAPEIS_VENDAS_VENDEDOR: ['administrador', 'gestor', 'administrativo'] }));
 vi.mock("@/lib/mimo-omie-envio.functions", () => ({
   consultarProdutosPedidoEnvioOmieMimo: f.produtosEnvioOmie,
   consultarClientePedidoEnvioOmieMimo: f.clienteEnvioOmie,

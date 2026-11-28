@@ -1,45 +1,59 @@
 # Runbook de publicação — MiMo / confirmação manual no Omie
 
-Status: **preparado, não autorizado para produção**. Branch local `release/mimo-omie-confirmacao-manual-20261126`.
+Status em 28/11/2026: **preparado para revisão, não autorizado para produção**. Branch de revisão `release/mimo-omie-main-20261128`.
 
 ## Escopo e integração
 
-- Base: `origin/main` em `a503817`.
+- Base: `origin/main` em `ac06add`.
 - Integração aprovada: histórico de `codex/mimo-omie-confirmacao-manual`, incluindo `8ec1d26` e `d9796e5`.
-- Conflitos: `mimo-painel-pedidos.tsx` e seu teste divergiam porque `origin/main` continha a remoção anterior do botão de teste, enquanto a branch aprovada acrescentava o fluxo Omie. A resolução adotou integralmente a versão aprovada: somente **Enviar ao Omie** e **Consultar autorização**, sem faturamento local ou emissão.
+- Atualização do pacote aprovado `46fa0d3` (base anterior `a503817`) por cherry-pick do merge de integração e dos quatro commits de preparação, sem merge em main.
+- Conflito no painel: preservados `responsavelDoPedido` (#95) e `MimoVendasVendedor`; incorporada a operação Omie, sem o atalho local de faturamento. O faturamento por representante baseado nas NF-e Omie (#86) permanece intacto.
+- Conflito no journal: preservadas as entradas 0067/0068 da main e acrescentadas 0069/0070 do Omie. Como a main não continha snapshots 0067/0068, foram acrescentados snapshots vazios no padrão existente para ligar 0066 → 0067 → 0068 → 0069 → 0070. Nenhum SQL anterior foi alterado.
+- Achado adicional na atualização: o editor do Tira-pedido ainda oferecia “Faturar”. A ação foi removida e o endpoint genérico de status agora recusa `faturado`; apenas a reconciliação Omie pode solicitar esse estado. Testes de interface e servidor cobrem esse caminho.
 - RH e demais entregas fora do escopo não aparecem no diff contra `origin/main`.
 
 ## Pacote de migração
 
 Entradas oficiais materializadas no Drizzle, nesta ordem:
 
-1. `drizzle/migrations/0067_mimo_omie_envio_pedido.sql`
-2. `drizzle/migrations/0068_mimo_omie_confirmacao_manual.sql`
+1. `drizzle/migrations/0069_mimo_omie_envio_pedido.sql`
+2. `drizzle/migrations/0070_mimo_omie_confirmacao_manual.sql`
 
-Hashes calculados por `readMigrationFiles`: 0067 `d16174c6d09624ed8c6ebc3af019c24811b7c56edf2f9ac3d547701b7106efc6`; 0068 `adba62bd4b890c29f9fdd6ca866f9e43aab3f488fb90b947d7c0f4d17e4640ab`.
+Hashes calculados por `readMigrationFiles`: 0069 `d16174c6d09624ed8c6ebc3af019c24811b7c56edf2f9ac3d547701b7106efc6`; 0070 `adba62bd4b890c29f9fdd6ca866f9e43aab3f488fb90b947d7c0f4d17e4640ab`.
 
-Os arquivos em `docs/migracoes-preparadas/` permanecem como fonte revisável. `meta/_journal.json` contém os índices 67/68, timestamps monotônicos e snapshots 0067/0068 encadeados ao snapshot 0066. Rollback de emergência: `docs/migracoes-preparadas/mimo-omie-confirmacao-manual-rollback.sql`.
+Os arquivos em `docs/migracoes-preparadas/` permanecem como fonte revisável. `meta/_journal.json` contém os índices 69/70, timestamps 1796220000008/1796220000009 e snapshots 0069/0070 encadeados ao snapshot 0068. Os bytes SQL e hashes são os mesmos de `46fa0d3`; só a numeração mudou. SQL e metadados ficam em LF. Rollback de emergência: `docs/migracoes-preparadas/mimo-omie-confirmacao-manual-rollback.sql`.
+
+### Dependências e ordem da janela
+
+1. Antes de qualquer publicação, concluir e conferir o #53: `docs/migracoes-preparadas/mimo-revenda-minimo-1000.sql`, que cria `mimo_inscrever_revenda_v2`. A main contém o PR #101 e o formulário novo depende dessa RPC. Esta preparação não aplica esse SQL.
+2. Com OK do CEO, realizar pré-checagem somente leitura do journal real. Não presumir que a main representa o estado do banco. Conferir o prefixo aplicado, sem lacunas ou hashes divergentes, e registrar os pendentes.
+3. Conferir `0067_mimo_campanha_desenhos`; se ainda pendente, aplicar somente com autorização própria antes da 0068.
+4. `0068_mimo_agente_envio_em_transito` (PR #99) está pendente em produção segundo a coordenação de 28/11, adiada pelo CEO para 30/11 com backup. Não antecipar nem incorporá-la silenciosamente ao lote Omie. Cumprir seu runbook e conferir a conclusão.
+5. Após backup verificado e congelamento do Tira-pedido, exigir baseline exato de 69 registros (0000–0068). Aplicar 0069 → 0070 em um único lote atômico pelo migrador oficial. O lote Omie não deve transportar SQL de pendências anteriores; abortar se o migrador propuser algo diferente dessas duas entradas.
+6. Conferir 71 registros (0000–0070), funções, grants e trigger. Só depois do OK específico integrar/publicar o aplicativo, com envio desligado, executar smoke e então autorizar ativação/piloto.
+
+A janela, os operadores, o backup, as aplicações, o merge, o deploy e o piloto ainda dependem do CEO. Não foi consultado banco, executada migração externa ou chamado o Omie nesta atualização.
 
 Revisão:
 
 - A primeira migração cria `mimo_omie_envios`, chave primária por pedido e unicidade do pedido Omie por aplicativo. A RPC bloqueia o pedido com `FOR UPDATE`, valida empresa, papel, versão, status e PIX antes da reserva e é executável apenas por `service_role`.
 - RLS fica habilitado e não há acesso direto para `anon`/`authenticated`; navegador não lê nem grava a tabela.
 - A segunda migração adiciona evidência verificável da NF-e, bloqueia qualquer transição para `faturado` sem chave/número/data e grava evidência + status na mesma transação.
-- Executar com `drizzle-orm/pg-proxy/migrator`. O transporte deve receber um único bloco PostgreSQL: `BEGIN`, advisory lock exclusivo da migração, lock da tabela `drizzle.__drizzle_migrations`, conferência dos 67 hashes/timestamps anteriores, SQL 0067 + seu INSERT no journal, SQL 0068 + seu INSERT e `COMMIT`.
+- Executar com `drizzle-orm/pg-proxy/migrator`. O transporte deve receber um único bloco PostgreSQL: `BEGIN`, advisory lock exclusivo da migração, lock da tabela `drizzle.__drizzle_migrations`, conferência dos 69 hashes/timestamps anteriores, SQL 0069 + seu INSERT no journal, SQL 0070 + seu INSERT e `COMMIT`.
 - Os scripts não usam `IF NOT EXISTS`: baseline, hash ou timestamp divergente, objeto preexistente e repetição devem abortar todo o bloco. Não ajustar o journal para contornar colisão.
 - Dados existentes não são reclassificados. Pedidos já faturados permanecem como estão; novas transições após o trigger exigem evidência Omie.
-- A validação local lê hashes pelo Drizzle, aplica 0067/0068 sob trava em um único bloco, comprova rollback integral após erro tardio e recusa reaplicação. O rollback funcional separado também foi executado em PGlite. O rollback SQL é destrutivo e remove evidências Omie; preferir rollback apenas do aplicativo/flag.
-- Estado em produção: **pendente de confirmação**. Não há conexão de banco salva no AgentsRoom; nenhuma consulta ou escrita foi feita.
+- A validação local lê hashes pelo Drizzle, aplica 0069/0070 sob trava em um único bloco, comprova rollback integral após erro tardio e recusa reaplicação. O rollback funcional separado também foi executado em PGlite. O rollback SQL é destrutivo e remove evidências Omie; preferir rollback apenas do aplicativo/flag.
+- Estado em produção: **pendente de confirmação por consulta autorizada**. O registro anterior de 27/11 não dispunha de conexão salva; nesta atualização nenhuma consulta ou escrita externa foi feita.
 
 ### Pré-checagem read-only do journal
 
-Depois do OK do CEO e antes de abrir a janela, usar exclusivamente a conexão de produção salva no AgentsRoom para ler `id`, `hash` e `created_at` de `drizzle.__drizzle_migrations`, ordenados por `created_at, id`. Comparar os 67 registros, byte a byte, com `readMigrationFiles({ migrationsFolder: "drizzle/migrations" })`. A âncora histórica obrigatória é a migração 0018 com hash LF `eda673bf55ea6bafe0e50916ffb73985b69080e0d7e5aeae4b66133b1e9c566d`.
+Depois do OK do CEO e antes de abrir a janela, usar exclusivamente a conexão de produção salva no AgentsRoom para ler `id`, `hash` e `created_at` de `drizzle.__drizzle_migrations`, ordenados por `created_at, id`. Comparar o prefixo aplicado com `readMigrationFiles({ migrationsFolder: "drizzle/migrations" })`, registrando se 0067 e 0068 já constam. Depois de concluir os pré-requisitos 0067/0068, exigir exatamente os primeiros 69 registros, byte a byte. A âncora histórica obrigatória é a migração 0018 com hash LF `eda673bf55ea6bafe0e50916ffb73985b69080e0d7e5aeae4b66133b1e9c566d`.
 
-O repositório fixa `drizzle/migrations/*.sql` em LF via `.gitattributes`, inclusive em checkout Windows com `core.autocrlf=true`. Abortar antes do backup/janela se quantidade, ordem, timestamp ou qualquer hash divergir; não normalizar o journal, não aceitar hash CRLF e não recalcular a partir de um checkout sem a regra EOL. Como não há conexão salva nesta preparação, essa leitura continua pendente e não foi simulada como evidência de produção.
+O repositório fixa `drizzle/migrations/*.sql` e `drizzle/migrations/meta/*.json` em LF via `.gitattributes`, inclusive em checkout Windows com `core.autocrlf=true`. Abortar antes do backup/janela se o prefixo aplicado, ordem, timestamp ou qualquer hash divergir; não normalizar o journal, não aceitar hash CRLF e não recalcular a partir de um checkout sem a regra EOL. A leitura continua pendente de autorização e não foi simulada como evidência de produção.
 
 ## Backup e restauração
 
-No Lovable Cloud, um administrador autorizado abre **More → Database → Manage → Backups**. Antes da janela deve existir um snapshot concluído depois da última escrita comercial aceita e antes da migração 0067. Registrar em evidência: tela/ID do snapshot, horário UTC, estado `completed`/disponível, projeto, responsável que conferiu e política de retenção. Não copiar credenciais ou dados comerciais.
+No Lovable Cloud, um administrador autorizado abre **More → Database → Manage → Backups**. Antes da janela deve existir um snapshot concluído depois da última escrita comercial aceita e antes da migração 0069. Registrar em evidência: tela/ID do snapshot, horário UTC, estado `completed`/disponível, projeto, responsável que conferiu e política de retenção. Não copiar credenciais ou dados comerciais.
 
 O CEO autoriza a janela e o operador de banco confirma o snapshot. Durante migração/deploy, suspender alterações no Tira-pedido e manter `MIMO_OMIE_ENVIO_PEDIDO` desativada. Abortar sem migrar se o snapshot estiver ausente, em andamento, com erro, anterior ao corte acordado, pertencente a outro projeto, sem retenção suficiente ou se a janela não comportar migração + smoke + restauração.
 
@@ -105,6 +119,20 @@ Nenhuma variável habilita faturamento ou emissão de NF-e pelo painel. `MIMO_OM
 4. Com flag desligada, a UI informa indisponibilidade sem chamada de escrita.
 5. Consulta de autorização aberta/cancelada/denegada não altera status.
 6. Somente NF-e autorizada, de saída, produção e identidade estável grava evidência/status.
+
+## Validação local da atualização de 28/11
+
+- `bun install --frozen-lockfile` com lock canônico, sem alteração de dependências.
+- `bun run test:regression -- --reporter=json --outputFile=<arquivo-local>` executado tanto na release quanto em uma worktree limpa da base `ac06add`.
+- Release: **1.992 passaram, 4 falharam, 2 ignorados** em 222 arquivos. Base: **1.972 passaram, 5 falharam, 2 ignorados** em 217 arquivos, além de falha de carregamento do teste do painel por mock incompleto de `@tanstack/react-start`. A release adapta os mocks ao painel de vendas preservado. Nenhuma falha nova por arquivo/nome do teste.
+- Os **300 testes de 27 arquivos** de Omie, pedidos, Tira-pedido e representantes passaram. Incluem os **27 testes do pacote anterior**: painel (8), envio (5), autorização/reconciliação (9), banco de envio (1), journal/hashes (3), rollback (1).
+- #86: 44 testes de representantes/Omie passaram; #95: 8 testes de responsável próprio passaram. Os arquivos de domínio desses recursos não foram alterados.
+- As quatro falhas comuns são duas asserções de texto/região em `mimo-brindes-envio-separado.test.tsx`, uma asserção de texto em `mimo-frete-interface.test.tsx` e o enum `lider_marketing` ausente no fixture de `mimo-feedbacks-db.test.ts`. São anteriores à atualização e ficaram fora do escopo.
+- A quinta falha da base, em `mimo-pedidos-painel.test.ts`, não ocorre na release porque o pacote já corrigia a expectativa de acesso para `lider_marketing`; nenhuma permissão foi ampliada.
+- `bunx tsc --noEmit`: passou. O teste novo recusa `faturado` no endpoint genérico sem leitura/escrita de banco; a interface mantém envio/entrega após um estado previamente reconciliado.
+- `bun run build`: passou, código de saída nativo 0; avisos de `inputValidator`, diretivas `use client`, chunks e configuração Wrangler não bloquearam a geração. `git diff --check`: passou. A alteração automática de `routeTree.gen.ts` foi descartada somente nesta worktree.
+- Conferência byte a byte: 0000–0068 iguais à base; 0069/0070 iguais ao pacote `46fa0d3`, hashes fixos e LF. Testes cobrem cadeia de snapshots, atomicidade e rollback local em PGlite.
+- Busca em código de produção sem `FaturarPedidoVenda`, `ValidarPedidoVenda` ou botão local “Faturar”. Nenhum navegador, banco externo ou Omie real foi utilizado.
 
 ## Aprovações ainda necessárias do CEO
 

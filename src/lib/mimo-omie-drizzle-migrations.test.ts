@@ -74,21 +74,32 @@ it("mantém journal e snapshots encadeados com hashes Drizzle", () => {
   expect(migrations[18]?.hash).toBe(
     "eda673bf55ea6bafe0e50916ffb73985b69080e0d7e5aeae4b66133b1e9c566d",
   );
-  expect(omie.map((m) => m.folderMillis)).toEqual([1796220000006, 1796220000007]);
-  expect(omie.every((m) => /^[a-f0-9]{64}$/.test(m.hash))).toBe(true);
+  expect(omie.map((m) => m.folderMillis)).toEqual([1796220000008, 1796220000009]);
+  expect(omie.map((m) => m.hash)).toEqual([
+    "d16174c6d09624ed8c6ebc3af019c24811b7c56edf2f9ac3d547701b7106efc6",
+    "adba62bd4b890c29f9fdd6ca866f9e43aab3f488fb90b947d7c0f4d17e4640ab",
+  ]);
   const journal = JSON.parse(readFileSync(`${pasta}/meta/_journal.json`, "utf8"));
   expect(journal.entries.slice(-2)).toMatchObject([
-    { idx: 67, when: 1796220000006, tag: "0067_mimo_omie_envio_pedido" },
-    { idx: 68, when: 1796220000007, tag: "0068_mimo_omie_confirmacao_manual" },
+    { idx: 69, when: 1796220000008, tag: "0069_mimo_omie_envio_pedido" },
+    { idx: 70, when: 1796220000009, tag: "0070_mimo_omie_confirmacao_manual" },
   ]);
-  const anteriorSnapshot = JSON.parse(readFileSync(`${pasta}/meta/0066_snapshot.json`, "utf8"));
-  const snapshot67 = JSON.parse(readFileSync(`${pasta}/meta/0067_snapshot.json`, "utf8"));
-  const snapshot68 = JSON.parse(readFileSync(`${pasta}/meta/0068_snapshot.json`, "utf8"));
+  const anteriorSnapshot = JSON.parse(readFileSync(`${pasta}/meta/0068_snapshot.json`, "utf8"));
+  const snapshot67 = JSON.parse(readFileSync(`${pasta}/meta/0069_snapshot.json`, "utf8"));
+  const snapshot68 = JSON.parse(readFileSync(`${pasta}/meta/0070_snapshot.json`, "utf8"));
   expect(snapshot67.prevId).toBe(anteriorSnapshot.id);
   expect(snapshot68.prevId).toBe(snapshot67.id);
+  for (let idx = 67; idx <= 70; idx++) {
+    const snapshot = JSON.parse(readFileSync(`${pasta}/meta/${String(idx).padStart(4, '0')}_snapshot.json`, 'utf8'));
+    const previous = JSON.parse(readFileSync(`${pasta}/meta/${String(idx - 1).padStart(4, '0')}_snapshot.json`, 'utf8'));
+    expect(snapshot.prevId).toBe(previous.id);
+  }
+  expect(journal.entries.slice(67, 69).map((e: { tag: string }) => e.tag)).toEqual([
+    '0067_mimo_campanha_desenhos', '0068_mimo_agente_envio_em_transito',
+  ]);
 });
 
-it("aplica 0067/0068 em um lote atômico e recusa repetição", async () => {
+it("aplica 0069/0070 em um lote atômico e recusa repetição", async () => {
   const db = new PGlite();
   try {
     await prepararBase(db);
@@ -99,7 +110,7 @@ it("aplica 0067/0068 em um lote atômico e recusa repetição", async () => {
           "SELECT count(*)::int AS total FROM drizzle.__drizzle_migrations",
         )
       ).rows,
-    ).toEqual([{ total: 69 }]);
+    ).toEqual([{ total: 71 }]);
     await expect(aplicarLoteAtomico(db)).rejects.toThrow(/reaplicação ou colisão recusada/);
   } finally {
     await db.close();
@@ -118,7 +129,7 @@ it("desfaz objetos e journal integralmente quando o lote falha ao final", async 
             (SELECT count(*)::int FROM drizzle.__drizzle_migrations) AS total
         `)
       ).rows,
-    ).toEqual([{ existe: false, total: 67 }]);
+    ).toEqual([{ existe: false, total: 69 }]);
   } finally {
     await db.close();
   }
