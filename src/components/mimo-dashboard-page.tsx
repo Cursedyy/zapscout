@@ -30,6 +30,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
   const set = (k: keyof typeof filtro, v: string) => setFiltro(p => ({ ...p, [k]: v }));
   const d = q.data;
   const pessoal = d?.permitido && d.escopo === 'pessoal';
+  const gestao = !pessoal && (papel === 'administrador' || papel === 'gestor');
 
   if (papel === 'administrativo' || (d && !d.permitido)) return <section className="px-4 py-6 md:px-8 md:py-8"><h1 className="text-2xl font-semibold">Dashboard</h1>
     <p className="mt-3 text-sm text-muted-foreground">Seu cargo não tem acesso ao dashboard da MiMo.</p></section>;
@@ -77,11 +78,16 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
 
     {d?.permitido && <>
       {valido && <MimoEvolucaoClientes dias={d.evolucaoClientes}/>}
-      {valido&&<MimoConversaoPedidos filtro={filtro}/>}
-      <h2 className="mt-6 font-medium">Histórico legado do CRM · não somado aos pedidos canônicos</h2>
+      {valido&&<MimoConversaoPedidos filtro={filtro} midia={gestao ? { investimento: q.isError ? null : d.indicadores.investimento, atualizando: q.isPlaceholderData } : undefined}/>}
+      {!gestao && <h2 className="mt-6 font-medium">Histórico legado do CRM · não somado aos pedidos canônicos</h2>}
       <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map(([t, v, s]) => <div key={t} className="rounded-xl border border-border bg-card p-4 shadow-sm"><dt className="text-sm text-muted-foreground">{t}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums text-primary">{v}</dd><p className="mt-1 text-xs text-muted-foreground">{s}</p></div>)}
+        {(gestao ? cards.slice(0, 5) : cards).map(([t, v, s]) => <div key={t} className="rounded-xl border border-border bg-card p-4 shadow-sm"><dt className="text-sm text-muted-foreground">{t}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums text-primary">{v}</dd><p className="mt-1 text-xs text-muted-foreground">{s}</p></div>)}
       </dl>
+      {gestao && <details className="mt-6 rounded-xl border border-border p-4">
+        <summary className="cursor-pointer font-medium">Histórico legado do CRM · fechamentos manuais</summary>
+        <p className="mt-2 text-sm text-muted-foreground">Somente histórico. Estes registros não compõem a conversão nem o CAC oficiais do Tira-pedido.</p>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-3">{cards.slice(5).map(([t, v, s]) => <div key={t}><dt className="text-sm text-muted-foreground">{t} (histórico)</dt><dd className="mt-1 text-xl tabular-nums">{v}</dd><p className="mt-1 text-xs text-muted-foreground">{s}</p></div>)}</dl>
+      </details>}
 
       <ul className="mt-4 space-y-1 text-sm text-muted-foreground">
         {!pessoal && <li className="flex gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0" />CAC de mídia considera apenas o investimento em anúncios; outros custos de aquisição não estão cadastrados.</li>}
