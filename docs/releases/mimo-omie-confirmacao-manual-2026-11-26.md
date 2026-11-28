@@ -66,6 +66,16 @@ Restauração:
 5. O SQL de rollback é a última opção porque apaga a trilha de auditoria.
 6. Conferir contagem/status dos pedidos e integridade do journal antes de reabrir o sistema.
 
+Antes de executar qualquer `DROP` do rollback:
+
+- Pedidos já faturados mantêm seu status, mas ficam sem o vínculo local com a NF-e, pois `mimo_omie_envios` será removida.
+- A reserva que impede envio duplicado ao Omie também será perdida. Se a integração for reaplicada, não reativar envios antes de reconciliar os vínculos exportados com os pedidos existentes no Omie.
+- Exportar integralmente `public.mimo_omie_envios` antes do rollback. Em uma sessão `psql` autorizada no banco correto, com acesso integral à tabela apesar da RLS, executar o comando abaixo. O arquivo é gravado no diretório local do operador: usar uma pasta de backup protegida, fora do repositório, e guardar junto ao snapshot. Conferir o retorno `COPY N`, a contagem esperada e a leitura do CSV; se a exportação falhar ou estiver incompleta, não executar o rollback.
+
+```sql
+\copy (SELECT * FROM public.mimo_omie_envios ORDER BY pedido_id) TO 'mimo_omie_envios-pre-rollback.csv' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')
+```
+
 ## Variáveis e segredos (somente nomes)
 
 - `OMIE_APP_KEY`
