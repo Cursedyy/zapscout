@@ -11,6 +11,16 @@ it('entrega PNG 32 e apple-touch-icon 180', () => {
   expect(pngDimensions(readFileSync('public/mimo/apple-touch-icon.png'))).toEqual([180, 180]);
 });
 
+it('apple-touch-icon é RGB sem canal alpha nem transparência por chave', () => {
+  const png = readFileSync('public/mimo/apple-touch-icon.png');
+  expect(png[25]).toBe(2); // PNG color type 2: RGB, without alpha.
+  for (let offset = 8; offset < png.length;) {
+    const length = png.readUInt32BE(offset);
+    expect(png.toString('ascii', offset + 4, offset + 8)).not.toBe('tRNS');
+    offset += length + 12;
+  }
+});
+
 it('ICO contém imagens 16 e 32 com diretório e offsets válidos', () => {
   const ico = readFileSync('public/mimo/favicon.ico');
   expect([ico.readUInt16LE(0), ico.readUInt16LE(2), ico.readUInt16LE(4)]).toEqual([0, 1, 2]);
