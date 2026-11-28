@@ -7,9 +7,10 @@ import {
   type SinalQuente,
 } from "./mimo-agente-quentes";
 import { obterRemetenteAgente } from "./mimo-agente-worker.server";
-import { dadosAgenteSchema } from "./mimo-agente";
+import { dadosAgenteSchema, objetivoConsumoAgente } from "./mimo-agente";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { resumoFichaRevendaAgente } from "./mimo-agente-revenda";
+import { resumoMinimoEncaminhadoAgente } from "./mimo-agente-minimo.server";
 import { processarAvisoInterno } from "./mimo-follow-aviso-processador";
 import {
   uazSendText,
@@ -77,12 +78,15 @@ export async function executarObservacaoMimo() {
       mensagens: MensagemObservada[];
     }>("reservar_analise");
     if (!a) break;
+    const consumo = objetivoConsumoAgente(a.mensagens.map(m => ({
+      role: m.direcao === "recebida" ? "user" : "assistant", content: m.texto,
+    })));
     await op("registrar_sinal", {
       empresa_id: a.empresa_id,
       lead_id: a.lead_id,
       reserva: a.reserva,
       sequencia: a.sequencia,
-      ...detectarLeadQuente(a.mensagens),
+      ...(consumo ? { quente: false, motivos: [], evidencias: [] } : detectarLeadQuente(a.mensagens)),
     });
   }
   const q = await op<null | {
@@ -109,6 +113,8 @@ export async function executarObservacaoMimo() {
       if (q.destino.endsWith("@g.us")) grupo = await uazConfirmarGrupoQuentes(token, q.destino);
       const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
       const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data;
+      const minimo = q.tipo === "lead" && q.lead_id
+        ? await resumoMinimoEncaminhadoAgente(q.empresa_id, q.id, q.lead_id) : "";
       return {
         token,
         numero: q.destino,
@@ -116,6 +122,7 @@ export async function executarObservacaoMimo() {
           q.tipo === "teste"
             ? "MiMo · avisos de leads quentes\nEste destino receberá nome, contato e sinal de interesse dos novos leads qualificados. Nenhum lead antigo foi encaminhado neste teste."
             : textoAlertaQuente(q.nome, q.telefone, q.sinal, { dados, lead: q.lead_id }) +
+              (minimo ? `\n\n${minimo}` : "") +
               (ficha ? `\n\n${resumoFichaRevendaAgente(ficha)}` : ""),
       };
     },

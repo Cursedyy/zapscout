@@ -67,6 +67,10 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   expect(responder(abertura)).toMatchObject({ resposta: PERGUNTA_ASSUNTO_AGENTE, dados:{nome:{valor:"Ana"}} });
   const escolha=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique(id)];
+  if (id === "mimo_revenda") {
+    expect(responder(escolha)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
+    escolha.push(a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
+  }
   const perguntaEstado=`Em qual estado você pretende ${atividade}?`;
   expect(responder(escolha)?.resposta).toBe(perguntaEstado);
   const estado=[...escolha,a(perguntaEstado),u("SP")];
@@ -134,7 +138,7 @@ it.each([new SyntaxError("JSON inválido"), new Error("gateway_indisponivel")])(
       const resultado = await d.gerar();
       expect(resultado).toMatchObject({
         estado: "agente", encaminhar: false, motivo: "", dados,
-        resposta: "Em qual estado você pretende revender?",
+        resposta: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?",
       });
       expect(await d.autorizar(resultado)).toBe(true);
     });
@@ -324,6 +328,7 @@ it.each([false, true])("mantém visível um turno cujo ramo continua ambíguo (j
   const dados = {
     nome: { valor: "Ana", evidencia: "Ana" },
     cidade_uf: { valor: "SC", evidencia: "SC" },
+    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim, concordo" },
     revenda: { valor: "Revenda", evidencia: "Revenda" },
   };
   const mensagens = [

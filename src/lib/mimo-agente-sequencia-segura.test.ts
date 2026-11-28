@@ -35,6 +35,7 @@ const fichaAntiga = dadosFichaRevendaAgente(
   {
     id: "00000000-0000-4000-8000-0000000000f1",
     preenchidoEm: "2026-11-20T12:00:00Z",
+    minimoCentavos: 100000,
     respostas: {
       nome: "Fulana",
       cidade: "Cidade Teste",
@@ -112,6 +113,7 @@ it("ficha antiga + timeout no 1º contato: segue a sequência, sem encaminhar", 
 
 const meioSequencia: MensagemAgente[] = [
   { role: "user", content: "Quero revender" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
   { role: "assistant", content: PERGUNTA_NOME_AGENTE },
   { role: "user", content: "Ana" },
   { role: "assistant", content: "Em qual estado você pretende revender?" },
@@ -185,14 +187,14 @@ it("revenda completa fora do horário encaminha no fim, com o aviso de horário 
   gateway.mockRejectedValue(timeout());
   const conversa: MensagemAgente[] = [{ role: "user", content: "Quero revender" }];
   const respostas: ResultadoAgente[] = [];
-  for (const fala of ["Ana", "BA", "Vendo doces"]) {
+  for (const fala of ["Ana", "Sim", "BA", "Vendo doces"]) {
     const r = await turnoWorker(conversa, {});
     respostas.push(r);
     conversa.push({ role: "assistant", content: r.resposta }, { role: "user", content: fala });
   }
   const final = await turnoWorker(conversa, {});
   respostas.push(final);
-  expect(respostas.slice(0, -1).map((r) => r.estado)).toEqual(["agente", "agente", "agente"]);
+  expect(respostas.slice(0, -1).map((r) => r.estado)).toEqual(["agente", "agente", "agente", "agente"]);
   for (const r of respostas.slice(0, -1)) semEncaminhar(r);
   expect(final).toMatchObject({
     estado: "humano",
