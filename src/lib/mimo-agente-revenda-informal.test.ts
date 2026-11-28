@@ -14,12 +14,14 @@ it("explica como começar, entende o nome e segue com o estado mesmo sem modelo"
   mensagens.push(a(orientacao.resposta), u("Ana"));
   const seguinte = await gerarRespostaAgente(configInicialAgente, mensagens, orientacao.dados);
   expect(seguinte.dados.nome?.valor).toBe("Ana");
-  expect(seguinte.resposta).toMatch(/qual estado/i);
+  expect(seguinte.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
+  mensagens.push(a(seguinte.resposta), u("Sim"));
+  expect((await gerarRespostaAgente(configInicialAgente, mensagens, seguinte.dados)).resposta).toMatch(/qual estado/i);
 });
 
 it("recupera o objetivo e o nome da conversa antiga e responde à dúvida e ao pedido de áudio", async () => {
   const mensagens = [...inicio, u("Sim e pra vender pra outras pessoas"), a("Como você se chama?"),
-    u("Ana"), a("Você busca informações sobre algum produto específico da MiMo?"), u("Como assim")];
+    u("Ana"), a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), u("Sim"), a("Você busca informações sobre algum produto específico da MiMo?"), u("Como assim")];
   const explicacao = await gerarRespostaAgente(configInicialAgente, mensagens, {});
   expect(explicacao.resposta).toMatch(/estado/i);
   expect(explicacao.dados.nome?.valor).toBe("Ana");

@@ -7,7 +7,7 @@ import {
   type SinalQuente,
 } from "./mimo-agente-quentes";
 import { obterRemetenteAgente } from "./mimo-agente-worker.server";
-import { dadosAgenteSchema } from "./mimo-agente";
+import { dadosAgenteSchema, recusaMinimoParaConsumoAgente } from "./mimo-agente";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { resumoFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarAvisoInterno } from "./mimo-follow-aviso-processador";
@@ -77,12 +77,15 @@ export async function executarObservacaoMimo() {
       mensagens: MensagemObservada[];
     }>("reservar_analise");
     if (!a) break;
+    const recusouMinimo = recusaMinimoParaConsumoAgente(a.mensagens.map(m => ({
+      role: m.direcao === "recebida" ? "user" : "assistant", content: m.texto,
+    })));
     await op("registrar_sinal", {
       empresa_id: a.empresa_id,
       lead_id: a.lead_id,
       reserva: a.reserva,
       sequencia: a.sequencia,
-      ...detectarLeadQuente(a.mensagens),
+      ...(recusouMinimo ? { quente: false, motivos: [], evidencias: [] } : detectarLeadQuente(a.mensagens)),
     });
   }
   const q = await op<null | {

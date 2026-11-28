@@ -13,12 +13,33 @@ vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc}}
 vi.mock('./mimo-agente-worker.server',()=>({obterRemetenteAgente:f.remetente}));
 vi.mock('./uazapi.server',()=>({uazSendText:f.individual,uazLocalizarGrupoQuentes:f.listar,uazConfirmarGrupoQuentes:f.confirmar,uazEnviarGrupoQuentes:f.grupoEnviar}));
 import {executarObservacaoMimo} from './mimo-agente-quentes-worker.server';
+import { PERGUNTA_MINIMO_REVENDA_AGENTE } from './mimo-agente-opcoes';
 const jid='120363000000000001@g.us';
 const pedido={empresa:'empresa',vinculo:'vinculo',versao:2,status:'pendente'};
 const fila={id:'alerta',reserva:'reserva',empresa_id:'empresa',vinculo_id:'vinculo',config_versao:3,destino:jid,tipo:'teste'};
 beforeEach(()=>{
  vi.resetAllMocks();f.remetente.mockResolvedValue('token-privado');f.listar.mockResolvedValue(jid);f.confirmar.mockResolvedValue({jid,nome:'Leads Quentes 🔥'});f.grupoEnviar.mockResolvedValue({id:'aceite'});
  f.rpc.mockImplementation(async(nome:string,p:{_acao:string})=>({error:null,data:nome==='mimo_quentes_grupo'?(p._acao==='consultar'?pedido:true):p._acao==='reservar_alerta'?fila:p._acao==='reservar_analise'?null:true}));
+});
+it("a recusa do mínimo não gera sinal de revenda para a equipe", async () => {
+  const anterior = f.rpc.getMockImplementation()!;
+  let analisou = false;
+  f.rpc.mockImplementation(async (nome, p) => {
+    if (p._acao === "reservar_analise" && !analisou) {
+      analisou = true;
+      return { error: null, data: { empresa_id: "empresa", lead_id: "lead", reserva: "reserva", sequencia: 1,
+        mensagens: [
+          { id: "1", direcao: "recebida", texto: "Quero revender, tenho um mercado em SP" },
+          { id: "2", direcao: "enviada", texto: PERGUNTA_MINIMO_REVENDA_AGENTE },
+          { id: "3", direcao: "recebida", texto: "Não" },
+        ] } };
+    }
+    return anterior(nome, p);
+  });
+  await executarObservacaoMimo();
+  expect(f.rpc).toHaveBeenCalledWith("mimo_quentes_operar", { _acao: "registrar_sinal", _p: {
+    empresa_id: "empresa", lead_id: "lead", reserva: "reserva", sequencia: 1, quente: false, motivos: [], evidencias: [],
+  } });
 });
 it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () => {
   const anterior = f.rpc.getMockImplementation()!;
@@ -28,6 +49,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
         lead_id: lead,
         sinal: { quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] },
         dados_encaminhamento: {
+          minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" },
           nome: { valor: "Pessoa sintética", evidencia: "Meu nome é Pessoa sintética" },
           necessidade: { valor: "valor inicial", evidencia: "Qual é o valor inicial?" },
         } } }
@@ -35,6 +57,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
   expect(await executarObservacaoMimo()).toBe("aceita");
   const texto = f.grupoEnviar.mock.calls[0][2];
   expect(texto).toContain("Cliente: Pessoa sintética");
+  expect(texto).not.toContain("aceitou na conversa");
   expect(texto).toContain("Pergunta do cliente: “Qual é o valor inicial?”");
   expect(texto).toContain("https://zapscout.com.br/mimo/leads?lead=" + lead);
   expect(f.grupoEnviar).toHaveBeenCalledTimes(1);

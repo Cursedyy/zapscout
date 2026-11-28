@@ -48,12 +48,12 @@ async function conversar(falas: string[]) {
 
 describe("lead de revenda completo chega à pré-qualificação", () => {
   it.each([
-    [["Oi", "Ana", "Quero revender", "SP Indaiatuba", "Mercado"], "SP Indaiatuba", "Mercado"],
-    [["Oi", "Bruna", "Quero revender", "Anápolis goias", "Perfumes maquiagem"], "Anápolis goias", "Perfumes maquiagem"],
-    [["Oi", "Carla", "Quero revender", "Jequiá da praia", "AL", "Mercado"], "Jequiá da praia - AL", "Mercado"],
-    [["Oi", "Dora", "Quero revender", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas"],
+    [["Oi", "Ana", "Quero revender", "Sim", "SP Indaiatuba", "Mercado"], "SP Indaiatuba", "Mercado"],
+    [["Oi", "Bruna", "Quero revender", "Sim", "Anápolis goias", "Perfumes maquiagem"], "Anápolis goias", "Perfumes maquiagem"],
+    [["Oi", "Carla", "Quero revender", "Sim", "Jequiá da praia", "AL", "Mercado"], "Jequiá da praia - AL", "Mercado"],
+    [["Oi", "Dora", "Quero revender", "Sim", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas"],
       "Cachoeiras de Macacu (estado não informado)", "vendo roupas bolachas"],
-    [["Olá, quero revender", "Eva", "Goiás", "Distribuição"], "Goiás", "Distribuição"],
+    [["Olá, quero revender", "Eva", "Sim", "Goiás", "Distribuição"], "Goiás", "Distribuição"],
   ])("%j", async (falas, local, ramo) => {
     const { ultimo } = await conversar(falas);
     expect(ultimo).toMatchObject({
@@ -71,13 +71,13 @@ it("a escolha do lead no menu de perfil segue no fluxo do agente", async () => {
   expect(await turno(mensagens, { nome: { valor: "Ana", evidencia: "Ana" } })).toMatchObject({
     estado: "agente",
     motivo: "",
-    resposta: "Em qual estado você pretende revender?",
+    resposta: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?",
   });
 });
 
 describe("cidade sem estado", () => {
   it("pede o estado uma vez citando a cidade, sem gravar a cidade como estado", async () => {
-    const { ultimo, mensagens } = await conversar(["Oi", "Ana", "Quero revender", "Jequiá da praia"]);
+    const { ultimo, mensagens } = await conversar(["Oi", "Ana", "Quero revender", "Sim", "Jequiá da praia"]);
     expect(ultimo.resposta).toBe("Não identifiquei o estado de Jequiá da praia. Pode me dizer a sigla do estado?");
     expect(ultimo.estado).toBe("agente");
     expect(memoriaClienteAgente(mensagens, {}).cidade_uf).toBeUndefined();

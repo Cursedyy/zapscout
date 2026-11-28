@@ -2,6 +2,7 @@ export const PERGUNTA_ASSUNTO_AGENTE = "O que melhor descreve você?";
 /** Text of the agent's follow-up button message carrying options 4+ (see uazSendMenu). */
 export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
+export const PERGUNTA_MINIMO_REVENDA_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
 export const PERGUNTA_UF_DISTRIBUICAO_AGENTE = "Em qual estado você pretende distribuir?";
 export const PERGUNTA_REVENDA_AGENTE = "Você tem interesse em revender os produtos da MiMo?";
 export const PERGUNTA_RAMO_AGENTE = "Qual é o seu ramo de atuação?";
@@ -26,6 +27,10 @@ const revendedor = { ...revenda, rotulo: "Revendedor(a)", resposta: revenda.rotu
 const outro = { id: "mimo_outro_assunto", rotulo: OUTRO_ASSUNTO_AGENTE };
 const influencia = { id: "mimo_influencia", rotulo: "Sou influenciador(a)", resposta: "Quero parceria como influenciador" };
 const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?: string }[] }[] = [
+  { pergunta: PERGUNTA_MINIMO_REVENDA_AGENTE, opcoes: [
+    { id: "mimo_minimo_sim", rotulo: "Sim", resposta: "Sim, concordo" },
+    { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
+  ] },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,
     distribuir,

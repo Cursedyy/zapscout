@@ -27,7 +27,7 @@ it("guarda o nome respondido ao pedido de nome, estado e ramo e não pergunta de
   const depois = [...conversa, a("O que melhor descreve você?"), u("Quero revender")];
   expect(memoriaClienteAgente(depois, {}).nome?.valor).toBe("gigi");
   const r = respostaDeterministicaAgente(config, depois, {});
-  expect(r?.resposta).toBe("Em qual estado você pretende revender?");
+  expect(r?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
   expect(r?.dados.nome?.valor ?? memoriaClienteAgente(depois, {}).nome?.valor).toBe("gigi");
 });
 

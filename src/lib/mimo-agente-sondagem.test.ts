@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import { configInicialAgente as config, finalizarResultadoAgente, respostaDeterministicaAgente, memoriaClienteAgente, proximaPerguntaSondagemAgente, respostaContingenciaAgente, revisaoRespostaAgente, type DadosAgente } from "./mimo-agente";
 const valores = {nome:"Ana",cidade_uf:"SC",estabelecimento:"loja",revenda:"quero revender"};
 const dados = Object.fromEntries(Object.entries(valores).map(([k,v])=>[k,{valor:v,evidencia:v}])) as DadosAgente;
-const mensagens = [{role:"user" as const,content:Object.values(valores).join("; ")}];
+dados.minimo_revenda = {valor:"Aceitou o pedido mínimo de R$ 1.000,00",evidencia:"Sim"};
+const mensagens = [{role:"assistant" as const,content:"Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"},{role:"user" as const,content:"Sim"}, {role:"assistant" as const,content:"Pode informar seus dados?"}, {role:"user" as const,content:Object.values(valores).join("; ")}];
 const r = {resposta:"Obrigada por contar!",dados:{},encaminhar:false};
 it("responde diretamente se a pessoa precisa investir para começar a revender", () => {
   const mensagens = [{ role: "user" as const, content: "Ser pra eu ser uma vendedora eu tenho que investir" }];
@@ -18,7 +19,7 @@ it("encaminha a revenda depois de recuperar a ficha com cidade em uma quarta lin
     a("Para encaminhar seu atendimento, preciso de seu nome, seu estado e seu ramo de atuação. Pode me informar?"),
     u("Diego Silva\nRs\nCidade passo fundo\nPequeno distribuidor de doces e salgados"),
     a("Sua dúvida é sobre revenda, representação ou compra para consumo próprio?"),
-    u("Revenda"),
+    u("Revenda"), a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), u("Sim"),
   ];
   expect(memoriaClienteAgente(conversa, {})).toMatchObject({ nome: { valor: "Diego Silva" },
     cidade_uf: { valor: "Rs" }, estabelecimento: { valor: "Pequeno distribuidor de doces e salgados" } });
@@ -54,7 +55,7 @@ it("cidade sem estado não completa localização e pede somente o dado faltante
  expect(proximaPerguntaSondagemAgente(config,{...dados,cidade_uf:{valor:"Pelotas",evidencia:"Pelotas"}})).toContain("estado");
 });
 it("rascunho de promessa prematura vira pergunta antes de ser enviado",()=>{
- const resultado=finalizarResultadoAgente(config,mensagens,{nome:dados.nome},{...r,resposta:"Vou encaminhar para a equipe",encaminhar:true},new Date(),false,true);
+ const resultado=finalizarResultadoAgente(config,[mensagens[0],mensagens[1],{role:"assistant",content:"Em qual estado você pretende revender?"},{role:"user",content:"Ainda não sei"}],{nome:dados.nome,revenda:dados.revenda},{...r,resposta:"Vou encaminhar para a equipe",encaminhar:true},new Date(),false,true);
  expect(resultado.estado).toBe("agente");expect(resultado.resposta).toContain("estado");expect(resultado.resposta).not.toContain("encaminhar");
 });
 it("triagem básica completa vai ao comercial sem depender de anexo", () => {
@@ -92,6 +93,9 @@ it("responde quando a pergunta genérica da contingência já apareceu na conver
 
 it("avança na revenda sem pedir de novo o nome ou o estado já informado", () => {
   const historico = [
+    { role: "assistant" as const, content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" },
+    { role: "user" as const, content: "Sim" },
+    { role: "assistant" as const, content: "Em qual estado você pretende revender?" },
     { role: "user" as const, content: "Quero revender em Santa Catarina." },
     { role: "assistant" as const, content: "Como você se chama?" },
     { role: "assistant" as const, content: perguntaGenerica },
@@ -106,6 +110,8 @@ it("avança na revenda sem pedir de novo o nome ou o estado já informado", () =
 it("mantém revenda e encaminha quando a pessoa responde os três campos no mesmo balão", () => {
   const historico = [
     { role: "user", content: "Revenda" },
+    { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" },
+    { role: "user", content: "Sim" },
     { role: "assistant", content: "Perfeito! Me informa seu nome, seu estado e qual é o seu ramo de atuação, por favor?" },
     { role: "user", content: "Barbara\nCotia SP\nMassoterapeuta e revenda de lingerie" },
   ] as const;
