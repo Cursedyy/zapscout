@@ -1,7 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const fichaRevenda = vi.hoisted(() => vi.fn());
-const minimoRevenda = vi.hoisted(() => vi.fn());
-vi.mock('./mimo-agente-minimo.server',()=>({resumoMinimoEncaminhadoAgente:minimoRevenda}));
 vi.mock('./mimo-agente-revenda.server',()=>({lerFichaRevendaAgente:fichaRevenda}));
 it('entrega encaminhamento sem sinal quente com contexto do cliente',async()=>{
  const anterior=f.rpc.getMockImplementation()!;
@@ -44,7 +42,6 @@ it("a recusa do mínimo não gera sinal de revenda para a equipe", async () => {
   } });
 });
 it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () => {
-  minimoRevenda.mockResolvedValue("Pedido mínimo de R$ 1.000,00: aceitou na conversa.");
   const anterior = f.rpc.getMockImplementation()!;
   const lead = "10000000-0000-4000-8000-000000000001";
   f.rpc.mockImplementation(async (nome, p) => p._acao === "reservar_alerta"
@@ -52,6 +49,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
         lead_id: lead,
         sinal: { quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] },
         dados_encaminhamento: {
+          minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" },
           nome: { valor: "Pessoa sintética", evidencia: "Meu nome é Pessoa sintética" },
           necessidade: { valor: "valor inicial", evidencia: "Qual é o valor inicial?" },
         } } }
@@ -59,8 +57,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
   expect(await executarObservacaoMimo()).toBe("aceita");
   const texto = f.grupoEnviar.mock.calls[0][2];
   expect(texto).toContain("Cliente: Pessoa sintética");
-  expect(texto).toContain("Pedido mínimo de R$ 1.000,00: aceitou na conversa.");
-  expect(minimoRevenda).toHaveBeenCalledWith(fila.empresa_id, fila.id, lead);
+  expect(texto).not.toContain("aceitou na conversa");
   expect(texto).toContain("Pergunta do cliente: “Qual é o valor inicial?”");
   expect(texto).toContain("https://zapscout.com.br/mimo/leads?lead=" + lead);
   expect(f.grupoEnviar).toHaveBeenCalledTimes(1);

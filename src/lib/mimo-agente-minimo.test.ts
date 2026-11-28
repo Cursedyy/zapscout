@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { configInicialAgente, finalizarResultadoAgente, memoriaClienteAgente, objetivoConsumoAgente,
+import { configInicialAgente, finalizarResultadoAgente, memoriaClienteAgente, objetivoConsumoAgente, recusaMinimoParaConsumoAgente,
   respostaDeterministicaAgente, revisaoRespostaAgente, type DadosAgente } from "./mimo-agente";
 import { PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
@@ -10,6 +10,13 @@ const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupo
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
 const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender")];
 const responder = (texto: string) => respostaDeterministicaAgente(c, [...inicio, a(pergunta), u(texto)], nome)!;
+
+it("limita a exceção do observador à recusa do mínimo, respeitando mudança posterior de objetivo", () => {
+  expect(recusaMinimoParaConsumoAgente([u("Consumo próprio")])).toBe(false);
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não")])).toBe(true);
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não"), a("Oferta de consumo"), u("Quero revender")])).toBe(false);
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não sei")])).toBe(false);
+});
 
 it.each(["Quero revender", "Olá, quero revender"])("pergunta o mínimo antes do estado: %s", texto => {
   const r = respostaDeterministicaAgente(c, [u(texto)], nome)!;

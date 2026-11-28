@@ -169,6 +169,10 @@ function minimoRevendaPendenteAgente(dados: DadosAgente) {
     dados.revenda.evidencia !== `[Formulário de revenda verificado] ${dados.revenda.valor}` &&
     dados.minimo_revenda?.valor !== "Aceitou o pedido mínimo de R$ 1.000,00";
 }
+/** Scope the observer exception to a declined minimum followed by the retail path. */
+export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
+  return minimoNaConversaAgente(mensagens)?.aceitou === false && objetivoConsumoAgente(mensagens);
+}
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor));
 }
