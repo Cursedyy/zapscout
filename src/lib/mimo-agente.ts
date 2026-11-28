@@ -6,6 +6,7 @@ import {
   PERGUNTA_ASSUNTO_AGENTE,
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_NOME_AGENTE,
+  PERGUNTA_MINIMO_REFORMULADA_AGENTE,
   PERGUNTA_MINIMO_REVENDA_AGENTE,
   PERGUNTA_PARCERIA_AGENTE,
   PERGUNTA_RAMO_AGENTE,
@@ -36,12 +37,14 @@ export const varejoAgenteSchema = z
   .strict();
 export type VarejoAgente = z.infer<typeof varejoAgenteSchema>;
 /** Approved retail reply, or null when the offer is missing/incomplete (then a human takes over). */
-export function ofertaVarejoAgente(c: Pick<ConfigAgente, "varejo">) {
+export function ofertaVarejoAgente(c: Pick<ConfigAgente, "varejo">, aposRecusa = false) {
   const v = c.varejo;
   if (!v?.revisado || !v.url || (!v.cupom && !v.cupomAutoaplicado)) return null;
+  // After a declined minimum, "Que bom!" sounds like celebrating the refusal.
+  const abertura = aposRecusa ? "Entendi!" : "Que bom!";
   return v.cupom
-    ? `Que bom! Para consumo próprio, você pode comprar direto no nosso site: ${v.url}\nUse o cupom ${v.cupom} para ganhar seu desconto.`
-    : `Que bom! Para consumo próprio, você pode comprar direto no nosso site com desconto já aplicado por este link: ${v.url}`;
+    ? `${abertura} Para consumo próprio, você pode comprar direto no nosso site: ${v.url}\nUse o cupom ${v.cupom} para ganhar seu desconto.`
+    : `${abertura} Para consumo próprio, você pode comprar direto no nosso site com desconto já aplicado por este link: ${v.url}`;
 }
 export const RETORNO_VAREJO_AGENTE = "Obrigada! Para comprar, é só usar o link do site que enviei acima.";
 export const camposAgente = [
@@ -139,26 +142,42 @@ export const dadosAgenteSchema = z
   .strict();
 export type DadosAgente = z.infer<typeof dadosAgenteSchema>;
 /** Only a reply to the actual minimum question counts; questions and conditional replies do not. */
+const MINIMO_ACEITO_AGENTE = "Aceitou o pedido mínimo de R$ 1.000,00";
+const MINIMO_RECUSADO_AGENTE = "Recusou o pedido mínimo de R$ 1.000,00";
+const MINIMO_SEM_CONFIRMACAO_AGENTE = "Não confirmou o pedido mínimo de R$ 1.000,00";
+const perguntaMinimoAgente = (texto?: string) =>
+  !!texto && (texto.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) || texto.endsWith(PERGUNTA_MINIMO_REFORMULADA_AGENTE));
+const ACEITE_MINIMO_AGENTE = "(?:sim|(?:eu )?concordo|aceito|de acordo|pode ser|tudo bem|claro|com certeza)";
+const aceiteMinimoAgente = new RegExp(`^${ACEITE_MINIMO_AGENTE}(?:[,!.]* ${ACEITE_MINIMO_AGENTE})*[!. ]*$`);
+// "Não" alone or with a courtesy/plain refusal tail; any other tail ("não sei") stays unclear.
+const naoMinimoAgente = /^(?:nao|n)(?:[,!.]* (?:(?:eu )?(?:concordo|aceito)|quero revender|(?:muito )?obrigad[oa]|valeu|(?:por|no) (?:enquanto|momento)|agora nao))?[!. ]*$/;
+// Declining the amount itself is a refusal, written with or without "não".
+const recusaValorMinimoAgente = /\b(?:(?:muito|bem|meio|um pouco|mt) car[oa]|car[oa] demais|achei car[oa]|(?:e|eh|ta|esta) car[oa]|(?:muito|bem) alto|alto demais|nao tenho (?:(?:esse|este|todo esse|o) )?(?:valor|dinheiro|grana)|nao tenho condicoes?|nao (?:consigo|posso) (?:investir|pagar|comprar|gastar)|(?:fora|acima) do (?:meu )?orcamento)\b/;
 function respostaMinimoRevendaAgente(texto: string): boolean | null {
-  const t = normal(retirarMarcadorDeAudioAgente(texto)).trim();
-  if (/^(?:sim(?:,? (?:eu )?concordo)?|concordo|aceito|de acordo|pode ser)[!. ]*$/.test(t)) return true;
-  if (/^(?:nao(?:,? (?:eu )?(?:concordo|aceito))?|nao quero revender)[!. ]*$/.test(t)) return false;
-  return null;
+  const t = normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ").trim();
+  if (aceiteMinimoAgente.test(t)) return true;
+  // A question or a condition ("não, mas dá para parcelar?", "se parcelar eu aceito") is not a decision.
+  if (t.includes("?") || /\b(?:mas|porem|se)\b/.test(t) || /\bnao (?:e|eh|ta|esta|acho|achei) car/.test(t)) return null;
+  return naoMinimoAgente.test(t) || recusaValorMinimoAgente.test(t) ? false : null;
 }
+/** Latest decision on the minimum. An unclear reply to the rephrased question ends the asking (aceitou: null). */
 function minimoNaConversaAgente(mensagens: MensagemAgente[]) {
-  let resposta: { aceitou: boolean; evidencia: string } | undefined;
+  let resposta: { aceitou: boolean | null; evidencia: string } | undefined;
   let pergunta = false;
+  let reformulada = false;
   let bloco: string[] = [];
   const registrar = () => {
+    if (!pergunta || !bloco.length) return;
     const evidencia = bloco.join("\n");
-    const aceitou = pergunta ? respostaMinimoRevendaAgente(evidencia) : null;
-    if (aceitou !== null) resposta = { aceitou, evidencia };
+    const aceitou = respostaMinimoRevendaAgente(evidencia);
+    if (aceitou !== null || (reformulada && !resposta)) resposta = { aceitou, evidencia };
   };
   for (const m of mensagens) {
     if (m.role === "assistant") {
       registrar();
       bloco = [];
-      pergunta = m.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE);
+      pergunta = perguntaMinimoAgente(m.content);
+      reformulada = m.content.endsWith(PERGUNTA_MINIMO_REFORMULADA_AGENTE);
     } else bloco.push(m.content);
   }
   registrar();
@@ -167,7 +186,13 @@ function minimoNaConversaAgente(mensagens: MensagemAgente[]) {
 function minimoRevendaPendenteAgente(dados: DadosAgente) {
   return !!dados.revenda && !querDistribuirAgente(dados.revenda.valor) &&
     dados.revenda.evidencia !== `[Formulário de revenda verificado] ${dados.revenda.valor}` &&
-    dados.minimo_revenda?.valor !== "Aceitou o pedido mínimo de R$ 1.000,00";
+    dados.minimo_revenda?.valor !== MINIMO_ACEITO_AGENTE && dados.minimo_revenda?.valor !== MINIMO_SEM_CONFIRMACAO_AGENTE;
+}
+/** The minimum question goes out once as is and once rephrased; after that it is marked unconfirmed. */
+function perguntaDaVezAgente<T extends string | null>(mensagens: MensagemAgente[], pergunta: T): T | string {
+  return pergunta === PERGUNTA_MINIMO_REVENDA_AGENTE &&
+    mensagens.some(m => m.role === "assistant" && m.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE))
+    ? PERGUNTA_MINIMO_REFORMULADA_AGENTE : pergunta;
 }
 /** Scope the observer exception to a declined minimum followed by the retail path. */
 export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
@@ -349,7 +374,7 @@ export function memoriaClienteAgente(mensagens: MensagemAgente[], salvos: DadosA
   const dados = { ...recuperados, ...salvos, ...dadosRespostaCadastroAgente(mensagens) };
   const minimo = minimoNaConversaAgente(mensagens);
   if (minimo) dados.minimo_revenda = {
-    valor: minimo.aceitou ? "Aceitou o pedido mínimo de R$ 1.000,00" : "Recusou o pedido mínimo de R$ 1.000,00",
+    valor: minimo.aceitou ? MINIMO_ACEITO_AGENTE : minimo.aceitou === false ? MINIMO_RECUSADO_AGENTE : MINIMO_SEM_CONFIRMACAO_AGENTE,
     evidencia: minimo.evidencia,
   };
   if (objetivoConsumoAgente(mensagens)) delete dados.revenda;
@@ -479,7 +504,7 @@ export function encerramentoRevendaAgente(
   const engano = turnoEnganoAgente.test(texto);
   const recusa = turnoRecusaAgente.exec(texto);
   if (minimoNaConversaAgente(mensagens)?.aceitou === false &&
-      mensagens.filter(m => m.role === "assistant").at(-1)?.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE)) return null;
+      perguntaMinimoAgente(mensagens.filter(m => m.role === "assistant").at(-1)?.content)) return null;
   if (!recusa && !engano) return null;
   const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content;
   if (anterior && assuntoAtendimentoAgente(anterior) === "suporte") return null;
@@ -581,7 +606,6 @@ export function revisaoRespostaAgente(
   resultado: ResultadoAgente,
 ): "repeticao" | "dado_ja_informado" | null {
   if (resultado.estado !== "agente" || resultado.materialSolicitado) return null;
-  if (resultado.resposta.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) && minimoRevendaPendenteAgente(resultado.dados)) return null;
   const recentes = mensagens.filter((m) => m.role === "assistant").slice(-5);
   const texto = textoComparavelAgente(resultado.resposta);
   if (texto.length >= 12 && recentes.some((m) => textoComparavelAgente(m.content) === texto))
@@ -622,7 +646,7 @@ export function objetivoConsumoAgente(mensagens: MensagemAgente[]) {
   let minimo = false;
   for (let i = 0; i < mensagens.length; i++) {
     const m = mensagens[i];
-    if (m.role === "assistant") { minimo = m.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE); continue; }
+    if (m.role === "assistant") { minimo = perguntaMinimoAgente(m.content); continue; }
     if (minimo) {
       let fim = i + 1;
       while (fim < mensagens.length && mensagens[fim].role === "user") fim++;
@@ -789,16 +813,19 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   const assuntoAtual = assuntoAtendimentoAgente(texto);
   const revenda = evidenciaRevendaAgente(mensagens);
   const atacado = mensagens.some(m => m.role === "user" && /\b(?:catalogo de atacado|valores? (?:no|de) atacado|precos? (?:no|de) atacado|comprar (?:no|em) atacado)\b/.test(normal(m.content)));
-  const consumo = assuntoAtual === "consumo" || (assuntoAtual === "indefinido" && objetivoConsumoAgente(mensagens));
-  const assunto = consumo ? "consumo" : assuntoAtual === "indefinido" && revenda ? "revenda" : assuntoAtual;
   const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content;
-  let motivo = obrigatorio;
+  const recusouMinimo = perguntaMinimoAgente(anterior) && respostaMinimoRevendaAgente(texto) === false;
+  const consumo = recusouMinimo || assuntoAtual === "consumo" || (assuntoAtual === "indefinido" && objetivoConsumoAgente(mensagens));
+  const assunto = consumo ? "consumo" : assuntoAtual === "indefinido" && revenda ? "revenda" : assuntoAtual;
+  // "Não tenho esse valor" mentions money but declines the minimum: it is not a commercial question.
+  let motivo = recusouMinimo && obrigatorio === "condicao_comercial" ? null : obrigatorio;
   let pergunta: string | null = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
-    const oferta = ofertaVarejoAgente(c);
+    const oferta = ofertaVarejoAgente(c, minimoNaConversaAgente(mensagens)?.aceitou === false);
     if (oferta) {
-      const enviada = mensagens.some((m) => m.role === "assistant" && m.content === oferta);
+      const enviada = mensagens.some((m) => m.role === "assistant" &&
+        (m.content === ofertaVarejoAgente(c) || m.content === ofertaVarejoAgente(c, true)));
       return { motivo: null, pergunta: null, politica: null, formulario: null, material: undefined,
         revenda: undefined, atacado: false, assunto, varejo: enviada ? RETORNO_VAREJO_AGENTE : oferta };
     }
@@ -953,7 +980,7 @@ export function respostaDeterministicaAgente(
       resposta: "Posso ajudar com a revenda.", dados: cadastro, encaminhar: false, motivo: "",
     }, new Date(), catalogoApresentado, rascunhoModelo);
   }
-  if ((escolheuRevenda || Object.keys(cadastro).length || fichaCompleta || anterior?.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) || minimoNaConversaAgente(mensagens)) && (dados.revenda || fluxo.revenda) && !temImagem &&
+  if ((escolheuRevenda || Object.keys(cadastro).length || fichaCompleta || perguntaMinimoAgente(anterior) || minimoNaConversaAgente(mensagens)) && (dados.revenda || fluxo.revenda) && !temImagem &&
     !fluxo.pergunta && !fluxo.politica && !fluxo.material && !fluxo.formulario) {
     return finalizarResultadoAgente(c, mensagens, dados, {
       resposta: "Obrigada pelas informações!",
@@ -1072,7 +1099,7 @@ export function aguardandoCadastroAgente(mensagens: MensagemAgente[]) {
   if (anterior?.role !== "assistant") return false;
   const texto = normal(anterior.content);
   return coletaEncaminhamentoPendenteAgente(mensagens) ||
-    anterior.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) ||
+    perguntaMinimoAgente(anterior.content) ||
     perguntasAgente(texto).some(pergunta =>
       [perguntasDeCadastro.nome, perguntasDeCadastro.cidade_uf, perguntasDeCadastro.estabelecimento]
         .some(padrao => padrao?.test(pergunta))) ||
@@ -1143,7 +1170,7 @@ export function finalizarResultadoAgente(
     };
   }
   if (!dados.revenda && fluxo.revenda && !objetivoConsumoAgente(mensagens)) dados.revenda = { valor: fluxo.revenda, evidencia: fluxo.revenda };
-  const perguntaBase = proximaPerguntaSondagemAgente(c, dados);
+  const perguntaBase = perguntaDaVezAgente(mensagens, proximaPerguntaSondagemAgente(c, dados));
   const perguntaSondagem = fluxo.atacado && perguntaBase === PERGUNTA_REVENDA_AGENTE
     ? "Como você pretende vender ou usar os produtos que procura no atacado?"
     : perguntaBase;
@@ -1241,6 +1268,7 @@ export function respostaContingenciaAgente(
     ? ["Qual parte da imagem você quer que eu veja?"]
     : retorno.dados.revenda || fluxo.assunto === "revenda" || fluxo.atacado
       ? perguntasPendentesSondagemAgente(c, retorno.dados).filter(pergunta => !perguntaRevendaAgente(pergunta))
+        .map(pergunta => perguntaDaVezAgente(mensagens, pergunta))
       : [
           PERGUNTA_ASSUNTO_AGENTE,
           "Você busca informações sobre algum produto específico da MiMo?",
@@ -1294,7 +1322,7 @@ export function respostaSeguraAgente(
     ? "O que você gostaria de saber sobre essa imagem?"
     : !memoria.nome
       ? PERGUNTA_NOME_AGENTE
-      : (revenda && proximaPerguntaSondagemAgente(c, memoria)) || PERGUNTA_ASSUNTO_AGENTE;
+      : (revenda && perguntaDaVezAgente(mensagens, proximaPerguntaSondagemAgente(c, memoria))) || PERGUNTA_ASSUNTO_AGENTE;
   return {
     resposta, dados: memoria, estado: "agente", encaminhar: false, motivo: "",
     resumo: contingencia.resumo || "Coleta incompleta.",
