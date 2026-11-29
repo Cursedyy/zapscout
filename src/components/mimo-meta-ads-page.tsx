@@ -11,6 +11,7 @@ import { importarMetaAdsMimo, listarImportacoesMetaMimo } from '@/lib/mimo-meta-
 import { analisarCsvMeta, META_MAX_BYTES, ROTULOS_CAMPO, type ResultadoMeta } from '@/lib/mimo-meta-ads';
 import { atualizarConsultasMimo } from '@/lib/mimo-cache';
 import { MimoCodigosCampanha } from './mimo-codigos-campanha';
+import { MimoMetaConexao } from './mimo-meta-conexao';
 
 export { importacoesMetaOptions } from '@/lib/mimo-meta-ads.queries';
 const brl = (v: number | null) => v === null ? 'vazio' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -48,8 +49,9 @@ export function MimoMetaAdsPage() {
   const r = arquivo?.r;
 
   return <section className="px-4 py-6 md:px-8 md:py-8">
-    <header><p className="text-xs uppercase text-muted-foreground">Comercial MiMo</p><h1 className="mt-1 text-2xl font-semibold">Importar Meta Ads</h1>
+    <header><p className="text-xs uppercase text-muted-foreground">Comercial MiMo</p><h1 className="mt-1 text-2xl font-semibold">Meta Ads</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Envie o CSV exportado do Gerenciador de Anúncios. Os números ficam separados do CRM: os "leads" do Meta são o que o Meta informou, não leads qualificados nem vendas.</p></header>
+    <MimoMetaConexao />
 
     {data.podeImportar ? <div className="mt-6 border-y border-border py-5">
       <input ref={input} type="file" accept=".csv,text/csv" className="sr-only" id="csv-meta" onChange={e => void escolher(e.target.files?.[0])} />

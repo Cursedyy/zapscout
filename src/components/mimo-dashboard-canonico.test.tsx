@@ -108,3 +108,5 @@ it('mostra performance, qualidade e funil da campanha sem inferir dados ausentes
   expect(within(funil).getByText('Qualificados')).toBeTruthy();
   expect(within(funil).getByText('Atendimento')).toBeTruthy();
 });
+
+vi.mock("./mimo-meta-conexao", () => ({ MimoMetaConexao: () => null }));

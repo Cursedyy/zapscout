@@ -188,3 +188,5 @@ describe('WhatsApp comercial', () => {
     expect((screen.getByRole('button', { name: 'Enviar mensagem' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+vi.mock("./mimo-meta-conexao", () => ({ MimoMetaConexao: () => null }));
