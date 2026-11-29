@@ -51,6 +51,7 @@ export async function idempotenciaPreviaOmie(
 
 export async function consultarPedidoOmie(cfg: ConfigOmie, pedidoId: number, fetcher = fetchOmie) {
   codigoOmieSchema.parse(pedidoId);
+  let credenciaisRecusadas = false;
   try {
     const resposta = await fetcher("https://app.omie.com.br/api/v1/produtos/pedido/", {
       method: "POST",
@@ -64,8 +65,12 @@ export async function consultarPedidoOmie(cfg: ConfigOmie, pedidoId: number, fet
         param: [{ codigo_pedido: pedidoId }],
       }),
     });
+    const bruto = await resposta.json().catch(() => undefined);
+    credenciaisRecusadas =
+      resposta.status === 401 ||
+      resposta.status === 403 ||
+      /app[_ -]?(key|secret)|credencia/i.test(String(bruto?.faultstring ?? ""));
     if (!resposta.ok) throw Error("http");
-    const bruto = await resposta.json();
     if (bruto?.faultcode || bruto?.faultstring) throw Error("omie");
     // The official response wraps the document in pedido_venda_produto.
     const resultado = pedidoOmieSchema.safeParse(bruto?.pedido_venda_produto);
@@ -75,7 +80,9 @@ export async function consultarPedidoOmie(cfg: ConfigOmie, pedidoId: number, fet
   } catch {
     // Never surface provider bodies, credentials, schema details or transport errors.
     throw Error(
-      "Não foi possível consultar este pedido no OMIE. Confira o código e tente novamente.",
+      credenciaisRecusadas
+        ? "Não foi possível consultar o OMIE: as credenciais configuradas foram recusadas. Solicite à administração a conferência do aplicativo Omie."
+        : "Não foi possível consultar este pedido no OMIE. Confira o código e tente novamente.",
     );
   }
 }

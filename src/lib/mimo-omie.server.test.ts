@@ -57,6 +57,15 @@ it("não repete chamada após timeout ou erro HTTP", async () => {
     consultarPedidoOmie(cfg, 123, async () => new Response("segredo", { status: 401 })),
   ).rejects.toThrow(/Não foi possível/);
 });
+it.each([
+  () => new Response("segredo", { status: 401 }),
+  () => Response.json({ faultstring: "ERROR: app_key inválida" }, { status: 500 }),
+])("avisa que as credenciais foram recusadas sem expor a resposta", async (resposta) => {
+  const erro = await consultarPedidoOmie(cfg, 123, async () => resposta()).catch((e) => e.message);
+  expect(erro).toMatch(/credenciais configuradas foram recusadas/);
+  expect(erro).not.toMatch(/segredo|app_key/);
+});
+
 it("a versão cobre todo o documento, empresa e aplicativo, sem depender da ordem das chaves", async () => {
   const original = await versaoOmie(cfg, pedido);
   expect(
