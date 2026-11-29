@@ -45,9 +45,9 @@ describe('interface de envio separado', () => {
       ],
     };
     renderLogistica(p);
-    const separados = screen.getByRole('region', { name: 'Brindes com envio separado' });
-    expect(within(separados).getByText(/Brinde externo sintético/).textContent).toContain('× 2');
-    const caixas = screen.getByText(/Conferir ou ajustar caixas/).closest('details')!;
+    const separados = screen.getByText(/Brindes com envio separado/).closest('details')!;
+    expect(within(separados).getByText(/Brinde externo sintético/).closest('li')!.textContent).toContain('× 2');
+    const caixas = screen.getByRole('region', { name: 'Caixas da remessa' });
     expect(within(caixas).getByText('Volume 1')).toBeTruthy();
     expect(within(caixas).queryByText('Volume 2')).toBeNull();
     expect(within(caixas).queryByText(/Brinde externo sintético/)).toBeNull();
@@ -66,8 +66,7 @@ describe('interface de envio separado', () => {
 
   it('pedido somente separado não mostra caixas, pesos, cotação ou pagador', () => {
     renderLogistica({ ...novoPedido(), itens: [externo] });
-    expect(screen.getByText('Nenhuma caixa na remessa principal', { exact: false })).toBeTruthy();
-    expect(screen.queryByText(/Conferir ou ajustar caixas/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Caixas da remessa' })).toBeNull();
     expect(screen.queryByLabelText(/Peso total ajustado/)).toBeNull();
     expect(screen.queryByText('Frete e transportadoras')).toBeNull();
     expect(screen.queryByText('Responsável pelo frete *')).toBeNull();

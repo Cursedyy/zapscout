@@ -25,7 +25,7 @@ it("aplica as permissões do painel no Postgres e protege o status e os autores"
       GRANT USAGE ON SCHEMA auth TO authenticated;
       CREATE FUNCTION auth.uid() RETURNS uuid STABLE LANGUAGE sql AS
         $$ SELECT nullif(current_setting('app.uid', true), '')::uuid $$;
-      CREATE TYPE public.empresa_papel AS ENUM ('administrador','gestor','vendedor','marketing','administrativo');
+      CREATE TYPE public.empresa_papel AS ENUM ('administrador','gestor','vendedor','marketing','lider_marketing','administrativo');
       CREATE TABLE public.empresas(id uuid PRIMARY KEY, slug text, ativa boolean);
       CREATE TABLE public.empresa_membros(empresa_id uuid, user_id uuid, papel public.empresa_papel, ativo boolean);
       GRANT SELECT ON public.empresas TO authenticated;
@@ -42,7 +42,7 @@ it("aplica as permissões do painel no Postgres e protege o status e os autores"
       await db.query("INSERT INTO auth.users VALUES ($1)", [conta(i)]);
       await db.query("INSERT INTO public.empresa_membros VALUES ($1,$2,$3,true)", [empresa, conta(i), papel]);
     }
-    await db.query("INSERT INTO public.empresa_membros VALUES ($1,$2,'administrador',true)", [outraEmpresa, conta(5)]);
+    await db.query("INSERT INTO public.empresa_membros VALUES ($1,$2,'administrador',true)", [outraEmpresa, conta(PAPEIS_MIMO.length)]);
 
     const entrar = (i: number) => db.query("SELECT set_config('app.uid', $1, false)", [conta(i)]);
     const enviar = (i: number, escopo = empresa, titulo = "Melhoria do painel") =>
@@ -78,7 +78,7 @@ it("aplica as permissões do painel no Postgres e protege o status e os autores"
     await expect(db.query("DELETE FROM public.mimo_feedbacks WHERE id=$1", [feedback(0)]))
       .rejects.toThrow(/permission denied/);
 
-    await entrar(5);
+    await entrar(PAPEIS_MIMO.length);
     expect((await listar()).rows).toEqual([]);
     await expect(enviar(6)).rejects.toThrow(/row-level security/);
     await expect(enviar(6, outraEmpresa)).rejects.toThrow(/row-level security/);
