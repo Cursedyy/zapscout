@@ -236,30 +236,28 @@ describe('Tira-pedido · interface com servidor simulado', () => {
 
   it('vendedor não consegue faturar, enviar, entregar, cancelar nem confirmar recebimento', async () => {
     semear('confirmado'); const user = userEvent.setup(); await montar('vendedor'); await abrirPedido(user, 1);
-    for (const nome of ['Faturar', 'Cancelar']) expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Faturar' })).toBeNull();
+    for (const nome of ['Cancelar']) expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Pagamento' }));
     expect((await screen.findByRole('button', { name: /Confirmar pagamento PIX/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(s.chamadas.filter(c => c.fn === 'status' || c.fn === 'receber')).toHaveLength(0);
   });
 
-  it('gestor: PIX pendente bloqueia faturamento; após confirmar PIX fatura, envia e entrega', async () => {
+  it('gestor não fatura localmente; envia e entrega após reconciliação Omie', async () => {
     const p = semear('confirmado'); const user = userEvent.setup(); await montar('gestor'); await abrirPedido(user, 1);
-    await user.click(screen.getByRole('button', { name: 'Faturar' }));
-    const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByRole('alert').textContent).toMatch(/PIX/);
-    expect((within(dlg).getByRole('button', { name: /Confirmar ação/ }) as HTMLButtonElement).disabled).toBe(true);
-    await user.keyboard('{Escape}');
-    // Recebimento PIX simulado direto no servidor falso (o campo de valor é validado nos testes de regras).
+    expect(screen.queryByRole('button', { name: 'Faturar' })).toBeNull();
+    expect(s.chamadas.filter(c => c.fn === 'status')).toHaveLength(0);
+    // Simulate the server result after authorized Omie reconciliation, never a local status action.
     p.pix = { valor: p.total, usuarioId: USER, confirmadoEm: new Date().toISOString() }; p.recebimentos = [p.pix];
+    p.status = 'faturado'; p.documento.status = 'faturado'; p.documento.pagamento.faturadoEm = '2026-11-28'; p.versao++;
     await user.click(screen.getByRole('button', { name: /Voltar aos pedidos/ })); await abrirPedido(user, 1);
-    for (const destino of ['Faturar', 'Enviar', 'Entregar']) {
+    for (const destino of ['Enviar', 'Entregar']) {
       await user.click(screen.getByRole('button', { name: destino }));
       const d = await screen.findByRole('dialog'); await user.click(within(d).getByRole('button', { name: /Confirmar ação/ }));
-      await waitFor(() => expect(s.chamadas.filter(c => c.fn === 'status')).toHaveLength(['Faturar', 'Enviar', 'Entregar'].indexOf(destino) + 1));
+      await waitFor(() => expect(s.chamadas.filter(c => c.fn === 'status')).toHaveLength(['Enviar', 'Entregar'].indexOf(destino) + 1));
       await abrirPedido(user, 1);
     }
-    expect(s.chamadas.filter(c => c.fn === 'status').map(c => c.data.status)).toEqual(['faturado', 'enviado', 'entregue']);
-    expect(s.chamadas.find(c => c.data.status === 'faturado')!.data.faturadoEm).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(s.chamadas.filter(c => c.fn === 'status').map(c => c.data.status)).toEqual(['enviado', 'entregue']);
   });
 
   it('gestor cancela somente com motivo de pelo menos 5 caracteres', async () => {

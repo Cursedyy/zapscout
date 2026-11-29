@@ -68,9 +68,10 @@ export const listarPedidosMimo=createServerFn({method:'POST'}).middleware([requi
   return {disponivel:true,itens,total:r.count??0,indicadores:indicadoresTira(itens),contextoPedidos};
 });
 export const alterarStatusPedidoMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>z.object({id:z.string().uuid(),versao:z.number().int().min(1),status:statusEnum,motivo:z.string().max(1000).nullable(),faturadoEm:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(v+'T12:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;},'Data inválida.').nullable()}).parse(v)).handler(async({data,context})=>{
+  if(data.status==='faturado')throw new Error('Faturamento exige NF-e autorizada e conciliada no Omie. Use Consultar autorização no painel de pedidos.');
   const {exigirAtivacaoTira}=await import('@/lib/mimo-tira.server');exigirAtivacaoTira();const {exigirMimo}=await import('@/lib/mimo-leads.server');const a=semMarketing(await exigirMimo(context.supabase,context.userId));const {tiraClient}=await import('@/lib/mimo-pedido-db');
   const atual=await tiraClient(context.supabase).from('mimo_tira_pedidos_seguros').select('*').eq('empresa_id',a.empresaId).eq('id',data.id).single();if(atual.error||!atual.data||atual.data.versao!==data.versao)throw new Error('Pedido indisponível ou alterado. Reabra antes de continuar.');
-  const p=mapear(atual.data);const doc={...p.documento,pagamento:{...p.documento.pagamento,faturadoEm:data.status==='faturado'?(data.faturadoEm??p.documento.pagamento.faturadoEm):p.documento.pagamento.faturadoEm}};
+  const p=mapear(atual.data);const doc=p.documento;
   const erro=erroTransicao(a.papel,p.status,data.status,doc,p.pix);if(erro)throw new Error(erro);
   const motivo=data.status==='cancelado'?motivoCancelamentoSchema.parse(data.motivo??''):null;
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const r=await tiraClient(supabaseAdmin).rpc('mimo_tira_status',{_empresa:a.empresaId,_ator:context.userId,_id:data.id,_versao:data.versao,_status:data.status,_motivo:motivo as unknown as string,_faturado:doc.pagamento.faturadoEm as unknown as string});

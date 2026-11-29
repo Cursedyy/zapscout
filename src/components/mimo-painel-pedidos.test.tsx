@@ -10,8 +10,24 @@ const f = vi.hoisted(() => ({
   listar: vi.fn(),
   contexto: vi.fn(),
   alterar: vi.fn(),
+  produtosEnvioOmie: vi.fn(),
+  clienteEnvioOmie: vi.fn(),
+  enviarOmie: vi.fn(),
+  faturamentoOmie: vi.fn(),
+  operarFiscal: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => <div>Vendas por vendedor preservadas</div> }));
+vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({ PAPEIS_VENDAS_VENDEDOR: ['administrador', 'gestor', 'administrativo'] }));
+vi.mock("@/lib/mimo-omie-envio.functions", () => ({
+  consultarProdutosPedidoEnvioOmieMimo: f.produtosEnvioOmie,
+  consultarClientePedidoEnvioOmieMimo: f.clienteEnvioOmie,
+  enviarPedidoParaConferenciaOmieMimo: f.enviarOmie,
+}));
+vi.mock("@/lib/mimo-omie-producao.functions", () => ({
+  consultarFaturamentoOmieMimo: f.faturamentoOmie,
+  operarFaturamentoOmieMimo: f.operarFiscal,
+}));
 vi.mock("@/lib/mimo-pedido.functions", () => ({
   listarPedidosMimo: f.listar,
   alterarStatusPedidoMimo: f.alterar,
@@ -61,6 +77,7 @@ beforeEach(() => {
     papel: "vendedor",
   });
   f.listar.mockResolvedValue(resposta);
+  f.faturamentoOmie.mockResolvedValue({ estado: "desativado" });
 });
 afterEach(() => {
   cleanup();
@@ -164,7 +181,7 @@ it("não consulta pedidos se a autorização do contexto falhar", async () => {
   expect(f.listar).not.toHaveBeenCalled();
 });
 
-it("exibe o faturamento sem oferecer teste do Omie nos pedidos confirmados", async () => {
+it("oferece somente o envio ao Omie para pedidos confirmados", async () => {
   f.contexto.mockResolvedValue({
     empresaId: empresa,
     usuarioId: usuario,
@@ -173,6 +190,84 @@ it("exibe o faturamento sem oferecer teste do Omie nos pedidos confirmados", asy
   });
   f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
   montar();
-  expect(await screen.findByRole("button", { name: "Faturar pedido 42" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Enviar ao Omie" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Faturar pedido 42" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirmar faturamento" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Testar no Omie" })).toBeNull();
+});
+
+it("preenche os produtos para o administrativo enviar ao Omie sem digitar os códigos", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrativo",
+    disponivel: true,
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
+  const versaoProdutos = "f".repeat(64);
+  f.produtosEnvioOmie.mockResolvedValue({
+    versaoProdutos,
+    envioAtivo: true,
+    itens: [
+      {
+        id: "a",
+        codigo: "SKU1",
+        nome: "Produto A",
+        quantidade: 2,
+        unidade: "Unidade",
+        produto: { id: 123, codigo: "SKU1", nome: "Produto A no Omie", unidade: "UN" },
+      },
+      {
+        id: "b",
+        codigo: "SKU2",
+        nome: "Produto B",
+        quantidade: 3,
+        unidade: "Unidade",
+        produto: { id: 456, codigo: "SKU2", nome: "Produto B no Omie", unidade: "UN" },
+      },
+    ],
+  });
+  f.clienteEnvioOmie.mockResolvedValue({ id: 98, nome: "Cliente de teste no Omie" });
+  f.enviarOmie.mockResolvedValue({ codigo: 314, numero: "221" });
+  const user = montar();
+  await user.click(await screen.findByRole("button", { name: "Enviar ao Omie" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Enviar pedido #42 ao Omie" }));
+  expect(await dialog.findByText(/SKU1 · Produto A no Omie/)).toBeTruthy();
+  expect(dialog.getByText(/SKU2 · Produto B no Omie/)).toBeTruthy();
+  await user.type(dialog.getByLabelText(/CPF ou CNPJ/), "12345678000100");
+  await user.click(dialog.getByRole("button", { name: "Consultar cliente" }));
+  await user.type(await dialog.findByLabelText("Código da categoria"), "1.01");
+  await user.type(dialog.getByLabelText("Código da conta corrente"), "20");
+  await user.type(dialog.getByLabelText("Código da condição de pagamento"), "001");
+  await user.selectOptions(dialog.getByLabelText("Modalidade de frete"), "9");
+  await user.selectOptions(dialog.getByLabelText("Consumidor final"), "N");
+  await user.click(dialog.getByRole("checkbox", { name: /Conferi o cliente/ }));
+  await user.click(dialog.getByRole("button", { name: "Enviar pedido para conferência" }));
+  expect(await dialog.findByText(/Pedido 221 localizado no Omie/)).toBeTruthy();
+  expect(f.enviarOmie).toHaveBeenCalledWith({
+    data: expect.objectContaining({ versaoProdutos, clienteId: 98 }),
+  });
+  expect(f.alterar).not.toHaveBeenCalled();
+});
+
+it("somente consulta a autorização e reconcilia a NF-e faturada manualmente no Omie", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrativo",
+    disponivel: true,
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
+  f.faturamentoOmie.mockResolvedValue({
+    estado: "vinculado",
+    numero: "221",
+  });
+  f.operarFiscal.mockResolvedValueOnce({ estado: "autorizado", nota: "87" });
+  const user = montar();
+  await user.click(await screen.findByRole("button", { name: "Enviar ao Omie" }));
+  expect(screen.queryByRole("button", { name: "Solicitar emissão da NF-e" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Consultar autorização" }));
+  expect(await screen.findByText(/NF-e 87 autorizada/)).toBeTruthy();
+  expect(f.operarFiscal).toHaveBeenCalledWith({ data: { id: pedido.id, versao: pedido.versao } });
+  expect(f.alterar).not.toHaveBeenCalled();
 });
