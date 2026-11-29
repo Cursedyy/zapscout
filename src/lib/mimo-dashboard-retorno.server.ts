@@ -34,11 +34,9 @@ export async function carregarRetornoCampanhas(
         .from("mimo_whatsapp_eventos")
         .select("id,empresa_id,lead_id,direcao,contato_em,referencia_anuncio", { count: "exact" })
         .eq("empresa_id", acesso.empresaId)
-        .eq("direcao", "recebida")
         .gte("contato_em", de)
         .lte("contato_em", ate)
         .not("lead_id", "is", null)
-        .not("referencia_anuncio", "is", null)
         .order("id")
         .range(inicio, fim),
     ),
@@ -57,7 +55,7 @@ export async function carregarRetornoCampanhas(
   );
 }
 
-const CAMPOS_META = "id,empresa_id,chave,campanha,conjunto,anuncio,data_inicio,data_fim,investimento,leads_meta";
+const CAMPOS_META = "id,empresa_id,chave,campanha,conjunto,anuncio,data_inicio,data_fim,investimento,impressoes,alcance,leads_meta";
 const CAMPOS_META_COM_IDS = `${CAMPOS_META},campanha_id,conjunto_id,anuncio_id` as const;
 
 async function carregarMetricasMeta(db: SupabaseClient<Database>, empresaId: string, periodo: FiltroDashboard) {
@@ -86,7 +84,7 @@ async function carregarMetricasMeta(db: SupabaseClient<Database>, empresaId: str
   return { linhas, comIds: usarIds };
 }
 
-const CAMPOS_LEAD = "id,empresa_id,entrada_em";
+const CAMPOS_LEAD = "id,empresa_id,entrada_em,origem,qualificacao";
 const CAMPOS_LEAD_COM_CODIGO = `${CAMPOS_LEAD},campanha_codigo_id,campanha_codigo_origem`;
 
 /** Lê o código do lead quando a coluna existe; antes da migração segue só com a coorte. */

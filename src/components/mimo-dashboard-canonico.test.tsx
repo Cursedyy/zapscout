@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { calcularDashboard } from '@/lib/mimo-dashboard';
+import { calcularRetornoCampanhas } from '@/lib/mimo-retorno-campanhas';
 const f = vi.hoisted(() => ({ dashboard: vi.fn(), conversao: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/mimo-comercial-conversao.functions', () => ({ conversaoPedidosMimo: f.conversao }));
@@ -82,4 +83,28 @@ it('não mistura investimento anterior com a conversão ao trocar o período', a
   const d = calcularDashboard(data, [], []);
   resolver({ permitido: true, escopo: 'empresa', ...d, indicadores: { ...d.indicadores, investimento: 6400 } });
   await waitFor(() => expect(oficial().getByText(/200,00/)).toBeTruthy());
+});
+it('mostra performance, qualidade e funil da campanha sem inferir dados ausentes', async () => {
+  f.dashboard.mockImplementation(async ({ data }) => {
+    const base = calcularDashboard(data, [], []);
+    const inicio = `${data.inicio}T12:00:00Z`;
+    const retorno = calcularRetornoCampanhas('empresa', data, [{
+      id: 'm1', empresa_id: 'empresa', chave: 'm1', campanha_id: '10', conjunto_id: '20',
+      anuncio_id: '30', campanha: 'Campanha verão', conjunto: 'Conjunto', anuncio: 'Anúncio',
+      data_inicio: data.inicio, data_fim: data.inicio, investimento: 50, alcance: 1000,
+      impressoes: 1500, leads_meta: 20,
+    }], [{ id: 'l1', empresa_id: 'empresa', entrada_em: inicio, origem: 'whatsapp', qualificacao: 'qualificado' }],
+    [{ id: 'p1', empresa_id: 'empresa', lead_id: 'l1', status: 'faturado', total: 120000, primeira_confirmacao: inicio }],
+    [{ id: 'e1', empresa_id: 'empresa', lead_id: 'l1', direcao: 'recebida', contato_em: inicio, referencia_anuncio: { fonte: 'metadado_whatsapp', id: '30' } },
+      { id: 'e2', empresa_id: 'empresa', lead_id: 'l1', direcao: 'enviada', contato_em: inicio, referencia_anuncio: null }]);
+    return { permitido: true, escopo: 'empresa', ...base, retorno, avisoRetorno: null };
+  });
+  renderPage();
+  const tabela = await screen.findByLabelText('Performance por campanha');
+  expect(within(tabela).getByText('Campanha verão')).toBeTruthy();
+  expect(within(tabela).getByText('WhatsApp: 1')).toBeTruthy();
+  const funil = screen.getByLabelText('Funil da jornada por campanha');
+  expect(within(funil).getByText('Alcance')).toBeTruthy();
+  expect(within(funil).getByText('Qualificados')).toBeTruthy();
+  expect(within(funil).getByText('Atendimento')).toBeTruthy();
 });

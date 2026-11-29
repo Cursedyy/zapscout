@@ -46,7 +46,9 @@ Investimento Meta vinculado fica indisponível quando: o banco ainda não tem os
 
 ## Bloco Meta por campanha
 
-Mostra investimento, leads Meta e CPL Meta por campanha importada. Quando o CSV traz IDs (campanha/anúncio) e o banco tem a migração de IDs, leads CRM são atribuídos à campanha pelo ID exato do anúncio do contato autenticado do WhatsApp, e pedidos pelo `lead_id`. Sem IDs, leads CRM, pedidos, receita, CAC e ROAS por campanha ficam indisponíveis. O bloco **Não atribuídos** mostra a captação e os pedidos sem vínculo exato.
+Mostra alcance, impressões, investimento e leads Meta por campanha importada. Quando o CSV traz IDs (campanha/anúncio) e o banco tem a migração de IDs, leads CRM são atribuídos à campanha pelo ID exato do anúncio do contato autenticado do WhatsApp, e pedidos pelo `lead_id`. O mesmo agregado apresenta origem, qualificação (qualificado, triagem ou não qualificado), atendimento por mensagem enviada e o funil alcance → lead → qualificado → atendimento → pedido. Sem IDs, leads CRM, qualidade, atendimento, pedidos, receita e CAC por campanha ficam indisponíveis. O bloco **Não atribuídos** mostra a captação e os pedidos sem vínculo exato.
+
+Quando não existe linha Meta integral no período, o painel mostra um aviso explícito e não converte a ausência de relatório em zero. Alcance e impressões são somados como informados nas linhas importadas; sobreposição ou valor ausente deixa a métrica indisponível.
 
 ## Período, contagens e unidades
 
