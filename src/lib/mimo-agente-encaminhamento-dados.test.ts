@@ -44,3 +44,24 @@ it("respeita a recusa e mantém a interrupção de mensagens disponível", () =>
   ], {}, rascunho);
   expect(parar.estado).toBe("bloqueada");
 });
+
+it("não grava uma pergunta do cliente como ramo de atuação", () => {
+  const pergunta = "De que cidade vocês são";
+  const resultado = finalizarResultadoAgente(configInicialAgente, [
+    { role: "user", content: pergunta },
+  ], {
+    nome: dados.nome,
+    cidade_uf: dados.cidade_uf,
+    revenda: { valor: "Revenda", evidencia: "Revenda" },
+    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" },
+  }, {
+    resposta: "Somos de São Paulo.",
+    dados: { estabelecimento: { valor: pergunta, evidencia: pergunta } },
+    encaminhar: false,
+    motivo: "",
+  });
+
+  expect(resultado.dados.estabelecimento).toBeUndefined();
+  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+  expect(resultado.resposta).toMatch(/ramo de atuação|tipo de produto ou serviço/i);
+});

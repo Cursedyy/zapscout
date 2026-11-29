@@ -207,7 +207,12 @@ export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
   return minimoNaConversaAgente(mensagens)?.aceitou === false && objetivoConsumoAgente(mensagens);
 }
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
-  return !!ramo && !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor));
+  return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
+    !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor));
+}
+
+function perguntaDoClienteAgente(texto: string) {
+  return texto.includes("?") || /^(?:(?:de|em|para) que|qual(?:is)?|quanto|como|quando|onde|por que)\b/.test(normal(texto).trim());
 }
 
 // Words that make a one-line answer something other than a place name.
@@ -1166,6 +1171,7 @@ export function finalizarResultadoAgente(
     const d = r.dados[k];
     if (
       d &&
+      !(k === "estabelecimento" && perguntaDoClienteAgente(d.valor)) &&
       !d.evidencia.startsWith("[Formulário de revenda verificado]") &&
       textos.some((t) => t.includes(d.evidencia)) &&
       normal(d.evidencia).includes(normal(d.valor))
