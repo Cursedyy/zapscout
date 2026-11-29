@@ -121,7 +121,7 @@ export function FilaStatusPanel() {
   const perto = filaMax > 0 && total / filaMax >= 0.8;
   const cheio = filaMax > 0 && total >= filaMax;
 
-  // Alertas de fila (cheia/quase cheia/pausada/desativada) são disparados
+  // Alertas de fila (cheia/quase cheia/desativada) são disparados
   // pelo FilaAlertsWatcher global e aparecem no sininho de notificações
   // da página. Este painel apenas exibe o estado atual.
 
