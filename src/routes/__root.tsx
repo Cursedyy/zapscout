@@ -17,6 +17,8 @@ import { RouteProgress } from "@/components/route-progress";
 import { ClickRipple } from "@/components/click-ripple";
 import { Toaster } from "@/components/ui/sonner";
 import { RouteFavicons } from "@/components/route-favicons";
+import { ehCaminhoMimo } from "@/components/mimo-tela-carregando";
+import { TEMA_MIMO } from "@/lib/mimo-tema";
 
 function NotFoundComponent() {
   return (
@@ -113,8 +115,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 const reducedMotionBootstrap = `(function(){try{var m=localStorage.getItem('zapscout:reduced-motion')||'auto';var r=m==='on'||(m==='auto'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);if(r)document.documentElement.classList.add('reduce-motion');}catch(e){}})();`;
 
 function RootShell({ children }: { children: React.ReactNode }) {
+  // Tema MiMo já no HTML do servidor: o primeiro quadro de /mimo nasce creme, sem
+  // piscar o fundo escuro. Segue a rota resolvida para não tingir a página anterior
+  // durante uma navegação.
+  const mimo = useRouterState({
+    select: (s) => ehCaminhoMimo((s.resolvedLocation ?? s.location).pathname),
+  });
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" data-theme={mimo ? TEMA_MIMO : undefined}>
       <head>
         <HeadContent />
         <RouteFavicons />
