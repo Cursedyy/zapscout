@@ -36,7 +36,7 @@ async function listarNotas(cfg:ConfigOmie, periodo:PeriodoOmie, fetcher:typeof f
 }
 export async function consultarNotasLiquidasOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:{fetcher?:typeof fetch}={}) {
   const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(await listarNotas(cfg,periodo,deps.fetcher??fetchOmie),periodo);
-  const totais=notas.reduce((a,n)=>({totalCentavos:a.totalCentavos+n.totalCentavos,freteCentavos:a.freteCentavos+n.freteCentavos,descontoCentavos:a.descontoCentavos+n.descontoCentavos,liquidoCentavos:a.liquidoCentavos+n.liquidoCentavos}),{totalCentavos:0,freteCentavos:0,descontoCentavos:0,liquidoCentavos:0});
+  const totais=notas.reduce((a,n)=>({totalCentavos:a.totalCentavos+n.totalCentavos,freteCentavos:a.freteCentavos+n.freteCentavos,descontoCentavos:a.descontoCentavos+n.descontoCentavos,devolvidoCentavos:a.devolvidoCentavos+n.devolvidoCentavos,liquidoCentavos:a.liquidoCentavos+n.liquidoCentavos}),{totalCentavos:0,freteCentavos:0,descontoCentavos:0,devolvidoCentavos:0,liquidoCentavos:0});
   return {linhas:notas,parciais:notasParciais,totais,invalidas,limite:"O Omie expõe desconto fiscal (vDesc), mas não um campo separado de abatimento financeiro; nenhum abatimento é estimado."};
 }
 export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:{fetcher?:typeof fetch}={}) {

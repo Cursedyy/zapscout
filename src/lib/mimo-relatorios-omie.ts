@@ -48,11 +48,27 @@ const notaSchema = z.object({
   ide: z.object({ nNF: texto, serie: texto, dEmi: z.string(), tpNF: texto, finNFe: texto, tpAmb: texto, dCan: texto, dInut: texto, cDeneg: texto }),
   nfDestInt: z.object({ nCodCli: codigo, cRazao: texto }),
   total: z.object({ ICMSTot: z.object({ vNF: numero, vFrete: numero, vDesc: numero }) }),
-  det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto, qCom:numero.optional() }), itemPedido:z.object({ cItemDevolvido:texto, nItemQtdDevolvida:numero.optional() }).optional() })).optional(),
+  det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto, qCom:numero.optional(), vUnCom:numero.optional(), vProd:numero.optional() }), itemPedido:z.object({ cItemDevolvido:texto, nItemQtdDevolvida:numero.optional() }).optional() })).optional(),
 });
 const isoOmie = (v: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : null;
 
-export type NotaLiquida = { id: number; nf: string; data: string; clienteId: number; cliente: string; totalCentavos: number; freteCentavos: number; descontoCentavos: number; liquidoCentavos: number; devolucaoParcial: boolean };
+export type NotaLiquida = { id: number; nf: string; data: string; clienteId: number; cliente: string; totalCentavos: number; freteCentavos: number; descontoCentavos: number; devolvidoCentavos: number; liquidoCentavos: number; devolucaoParcial: boolean };
+function valorDevolvidoCentavos(itens: z.infer<typeof notaSchema>["det"]) {
+  const devolvidos = (itens ?? []).filter((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
+  if (!devolvidos.length) return null;
+  let total = 0;
+  for (const item of devolvidos) {
+    const quantidade = item.itemPedido?.nItemQtdDevolvida ?? item.prod.qCom;
+    const inteiro = item.itemPedido?.cItemDevolvido === "S" && (quantidade === undefined || item.prod.qCom === undefined || quantidade >= item.prod.qCom);
+    const valor = inteiro && item.prod.vProd !== undefined ? item.prod.vProd
+      : quantidade !== undefined && item.prod.vUnCom !== undefined ? quantidade * item.prod.vUnCom : null;
+    const centavos = valor === null ? null : reaisOmieParaCentavos(valor);
+    if (centavos === null) return null;
+    total += centavos;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
 export function normalizarNotasRelatorios(registros: unknown[], periodo: PeriodoOmie) {
   const notas: NotaLiquida[] = [], notasParciais: NotaLiquida[] = [], notasSku: NotaLiquida[] = [];
   const compras = new Map<number, Set<string>>(); let invalidas = 0;
@@ -65,9 +81,10 @@ export function normalizarNotasRelatorios(registros: unknown[], periodo: Periodo
     if (periodo.vendedor && n.pedido?.nIdVendedor !== periodo.vendedor) continue;
     const parcial = n.pedido?.cDevParcial === "S" || (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
     if (n.pedido?.cDevolvido === "S" && !parcial) continue;
-    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, liquidoCentavos:total-frete-desconto, devolucaoParcial:parcial };
+    const devolvido = parcial ? valorDevolvidoCentavos(n.det) : 0;
+    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, devolvidoCentavos:devolvido ?? 0, liquidoCentavos:total-frete-desconto-(devolvido ?? 0), devolucaoParcial:parcial };
     const detalheDevolucao = parcial && (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
-    if (parcial) notasParciais.push(nota); else notas.push(nota);
+    if (parcial && devolvido === null) notasParciais.push(nota); else notas.push(nota);
     if (!parcial || detalheDevolucao) notasSku.push(nota);
     const set = compras.get(n.nfDestInt.nCodCli) ?? new Set<string>();
     for (const item of n.det ?? []) {
@@ -95,5 +112,5 @@ export function indicadorSkuClientes(notas: NotaLiquida[], compras: Map<number, 
 
 const reais = (c: number) => c / 100;
 export const csvSeparacao = (linhas: ReturnType<typeof consolidarItensSeparacao>["linhas"]) => gerarCsv(["Produto","SKU/código","Quantidade","Nº de pedidos"], linhas.map((l) => [l.produto,l.sku,l.quantidade,l.pedidos]));
-export const csvNotasLiquidas = (linhas: NotaLiquida[]) => gerarCsv(["NF","Data","Cliente","Valor total (R$)","Frete (R$)","Desconto (R$)","Líquido (R$)"], linhas.map((n) => [n.nf,dataBr(n.data),n.cliente,reais(n.totalCentavos),reais(n.freteCentavos),reais(n.descontoCentavos),reais(n.liquidoCentavos)]));
+export const csvNotasLiquidas = (linhas: NotaLiquida[]) => gerarCsv(["NF","Data","Cliente","Valor total (R$)","Frete (R$)","Desconto (R$)","Devolvido (R$)","Líquido (R$)"], linhas.map((n) => [n.nf,dataBr(n.data),n.cliente,reais(n.totalCentavos),reais(n.freteCentavos),reais(n.descontoCentavos),reais(n.devolvidoCentavos),reais(n.liquidoCentavos)]));
 export const csvSkuClientes = (linhas: ReturnType<typeof indicadorSkuClientes>) => gerarCsv(["Cliente","SKUs distintos comprados","Total do catálogo","SKUs que não compra"], linhas.map((l) => [l.cliente,l.comprados,l.totalCatalogo,l.naoCompra.map((p) => `${p.sku} — ${p.produto}`).join(" | ")]));
