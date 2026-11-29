@@ -72,6 +72,7 @@ import { Route as AuthenticatedMimoPerdasRouteImport } from './routes/_authentic
 import { Route as AuthenticatedMimoProdutosRouteImport } from './routes/_authenticated/mimo.produtos'
 import { Route as AuthenticatedMimoRastreamentoRouteImport } from './routes/_authenticated/mimo.rastreamento'
 import { Route as AuthenticatedMimoRelatoriosRouteImport } from './routes/_authenticated/mimo.relatorios'
+import { Route as AuthenticatedMimoRelatoriosOmieRouteImport } from './routes/_authenticated/mimo.relatorios-omie'
 import { Route as AuthenticatedMimoRepresentantesRouteImport } from './routes/_authenticated/mimo.representantes'
 import { Route as AuthenticatedMimoRepresentantesComerciaisRouteImport } from './routes/_authenticated/mimo.representantes-comerciais'
 import { Route as AuthenticatedMimoTiraPedidoRouteImport } from './routes/_authenticated/mimo.tira-pedido'
@@ -426,6 +427,12 @@ const AuthenticatedMimoRelatoriosRoute =
     path: '/relatorios',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
+const AuthenticatedMimoRelatoriosOmieRoute =
+  AuthenticatedMimoRelatoriosOmieRouteImport.update({
+    id: '/relatorios-omie',
+    path: '/relatorios-omie',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoRepresentantesRoute =
   AuthenticatedMimoRepresentantesRouteImport.update({
     id: '/representantes',
@@ -632,6 +639,7 @@ export interface FileRoutesByFullPath {
   '/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
   '/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
   '/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
@@ -719,6 +727,7 @@ export interface FileRoutesByTo {
   '/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
   '/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
   '/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
@@ -810,6 +819,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
   '/_authenticated/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
   '/_authenticated/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/_authenticated/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/_authenticated/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/_authenticated/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/_authenticated/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
@@ -901,6 +911,7 @@ export interface FileRouteTypes {
     | '/mimo/produtos'
     | '/mimo/rastreamento'
     | '/mimo/relatorios'
+    | '/mimo/relatorios-omie'
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
@@ -988,6 +999,7 @@ export interface FileRouteTypes {
     | '/mimo/produtos'
     | '/mimo/rastreamento'
     | '/mimo/relatorios'
+    | '/mimo/relatorios-omie'
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
@@ -1078,6 +1090,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/produtos'
     | '/_authenticated/mimo/rastreamento'
     | '/_authenticated/mimo/relatorios'
+    | '/_authenticated/mimo/relatorios-omie'
     | '/_authenticated/mimo/representantes'
     | '/_authenticated/mimo/representantes-comerciais'
     | '/_authenticated/mimo/tira-pedido'
@@ -1594,6 +1607,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoRelatoriosRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/relatorios-omie': {
+      id: '/_authenticated/mimo/relatorios-omie'
+      path: '/relatorios-omie'
+      fullPath: '/mimo/relatorios-omie'
+      preLoaderRoute: typeof AuthenticatedMimoRelatoriosOmieRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/representantes': {
       id: '/_authenticated/mimo/representantes'
       path: '/representantes'
@@ -1792,6 +1812,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoProdutosRoute: typeof AuthenticatedMimoProdutosRoute
   AuthenticatedMimoRastreamentoRoute: typeof AuthenticatedMimoRastreamentoRoute
   AuthenticatedMimoRelatoriosRoute: typeof AuthenticatedMimoRelatoriosRoute
+  AuthenticatedMimoRelatoriosOmieRoute: typeof AuthenticatedMimoRelatoriosOmieRoute
   AuthenticatedMimoRepresentantesRoute: typeof AuthenticatedMimoRepresentantesRoute
   AuthenticatedMimoRepresentantesComerciaisRoute: typeof AuthenticatedMimoRepresentantesComerciaisRoute
   AuthenticatedMimoTiraPedidoRoute: typeof AuthenticatedMimoTiraPedidoRoute
@@ -1820,6 +1841,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoProdutosRoute: AuthenticatedMimoProdutosRoute,
   AuthenticatedMimoRastreamentoRoute: AuthenticatedMimoRastreamentoRoute,
   AuthenticatedMimoRelatoriosRoute: AuthenticatedMimoRelatoriosRoute,
+  AuthenticatedMimoRelatoriosOmieRoute: AuthenticatedMimoRelatoriosOmieRoute,
   AuthenticatedMimoRepresentantesRoute: AuthenticatedMimoRepresentantesRoute,
   AuthenticatedMimoRepresentantesComerciaisRoute:
     AuthenticatedMimoRepresentantesComerciaisRoute,
@@ -1964,3 +1986,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
