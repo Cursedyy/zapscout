@@ -6,6 +6,7 @@ import type { PapelMimo } from "@/lib/mimo-acesso";
 import { Route } from "@/routes/_authenticated/mimo";
 
 const estado = vi.hoisted(() => ({
+  tema: true,
   caminho: "/mimo/meta-ads",
   papel: "marketing" as PapelMimo,
 }));
@@ -24,6 +25,15 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useRouterState: ({ select }: { select: (value: unknown) => unknown }) =>
     select({ location: { pathname: estado.caminho }, isLoading: false }),
+}));
+vi.mock("@/lib/mimo-tema", () => ({
+  FONTE_MARCA_URL: "",
+  get MIMO_TEMA_MARCA() {
+    return estado.tema;
+  },
+  get TEMA_MIMO() {
+    return estado.tema ? "mimo-marca" : undefined;
+  },
 }));
 vi.mock("@/lib/use-mimo-preload", () => ({
   useMimoPreload: () => Object.assign(vi.fn(), { cancelar: vi.fn() }),
@@ -48,7 +58,10 @@ function renderMenu(papel: PapelMimo, caminho: string) {
   return within(screen.getByRole("navigation", { name: "Navegação MiMo" }));
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  estado.tema = true;
+});
 
 const grupo = (menu: ReturnType<typeof renderMenu>, nome: string) =>
   menu.getByRole("button", { name: nome });
@@ -100,4 +113,22 @@ it("mostra como link simples o grupo em que o cargo só abre uma página", () =>
   expect(menu.queryByRole("button", { name: "Atendimento" })).toBeNull();
   expect(menu.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toBe("/mimo/whatsapp");
   expect(menu.queryByRole("link", { name: "Agente de atendimento" })).toBeNull();
+});
+
+it("aplica o tema da marca só no escopo do painel quando a chave está ligada", () => {
+  renderMenu("administrador", "/mimo");
+  expect(document.documentElement.dataset.theme).toBe("mimo-marca");
+  expect(document.querySelector("div.mimo-app")?.getAttribute("data-theme")).toBe("mimo-marca");
+  expect(screen.getByAltText("MiMo. Esse Pode!").getAttribute("src")).toBe("/mimo/logo-marca.png");
+  cleanup();
+  expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+});
+
+it("volta ao visual anterior, sem tema, logo ou fonte da marca, com a chave desligada", () => {
+  estado.tema = false;
+  renderMenu("administrador", "/mimo");
+  expect(document.querySelector("[data-theme]")).toBeNull();
+  expect(screen.queryByAltText("MiMo. Esse Pode!")).toBeNull();
+  expect(screen.getByText("Esse Pode!")).toBeTruthy();
+  expect(Route.options.head!({} as never)).toMatchObject({ links: [] });
 });

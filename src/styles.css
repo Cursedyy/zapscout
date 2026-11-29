@@ -507,3 +507,128 @@ html.mimo-app body::before { display: none; }
 html.mimo-app *::-webkit-scrollbar-thumb { background: rgba(97, 40, 8, 0.22); }
 html.mimo-app *::-webkit-scrollbar-thumb:hover { background: rgba(252, 108, 12, 0.5); }
 html.mimo-app * { scrollbar-color: rgba(97, 40, 8, 0.3) transparent; }
+
+/* ============================================================
+   Tema "mimo-marca" (ticket #66): identidade do site mimoessepode.com.br
+   aplicada ao painel /mimo. Só vale sob [data-theme="mimo-marca"], que o
+   layout /mimo coloca quando MIMO_TEMA_MARCA (src/lib/mimo-tema.ts) está
+   ligado. Sem o atributo, nada deste bloco se aplica.
+   Valores e origem: docs/mimo-identidade-visual.md
+   ============================================================ */
+[data-theme="mimo-marca"],
+[data-theme="mimo-marca"] .mimo-app,
+[data-theme="mimo-marca"] .mimo-tira {
+  /* Cores exatas do site */
+  --mimo-laranja: #ff6a00;
+  --mimo-marrom: #54270f;
+  --mimo-creme: #f7f3e5;
+  --mimo-verde: #a3c5ae;
+  --mimo-amarelo: #ffd56b;
+  /* Derivadas para contraste AA (o laranja puro não passa como texto) */
+  --mimo-laranja-texto: #b34800;
+  --mimo-marrom-escuro: #45200c;
+  --mimo-fonte-marca: 'Fredoka', 'Fredoka One', system-ui, sans-serif;
+
+  --background: var(--mimo-creme);
+  --foreground: var(--mimo-marrom);
+  --card: #ffffff;
+  --card-foreground: var(--mimo-marrom);
+  --popover: #ffffff;
+  --popover-foreground: var(--mimo-marrom);
+
+  --primary: var(--mimo-laranja);
+  --primary-foreground: var(--mimo-marrom-escuro);
+  --primary-glow: var(--mimo-laranja-texto);
+
+  --secondary: #dee5d4;
+  --secondary-foreground: var(--mimo-marrom);
+  --muted: #ede7d8;
+  --muted-foreground: #75503a;
+  --accent: #fbe6ae;
+  --accent-foreground: var(--mimo-marrom);
+
+  --destructive: #b03c38;
+  --destructive-foreground: #ffffff;
+  --success: #2a7353;
+  --warning: #8f5410;
+  --info: var(--mimo-laranja-texto);
+
+  --border: #e3dbca;
+  --input: #ddd2bf;
+  --ring: var(--mimo-marrom);
+
+  --zap: #2a7353;
+  --zap-foreground: #ffffff;
+
+  --chart-1: #ff6a00;
+  --chart-2: #6fa283;
+  --chart-3: #54270f;
+  --chart-4: #e0a92e;
+  --chart-5: #dd7774;
+
+  --sidebar: #cddcca;
+  --sidebar-foreground: var(--mimo-marrom);
+  --sidebar-primary: var(--mimo-laranja);
+  --sidebar-primary-foreground: var(--mimo-marrom-escuro);
+  --sidebar-accent: var(--mimo-creme);
+  --sidebar-accent-foreground: var(--mimo-marrom);
+  --sidebar-border: #b7cdb9;
+  --sidebar-ring: var(--mimo-marrom);
+
+  --color-bg-base: var(--mimo-creme);
+  --color-bg-surface: var(--mimo-creme);
+  --color-bg-card: #ffffff;
+  --color-bg-elevated: #ffffff;
+  --color-text-primary: var(--mimo-marrom);
+  --color-text-secondary: var(--mimo-marrom);
+  --color-text-muted: #75503a;
+  --color-border: #e3dbca;
+  --color-border-subtle: rgba(84, 39, 15, 0.12);
+  --color-zap: #2a7353;
+
+  --gradient-primary: var(--mimo-laranja);
+  --gradient-primary-soft: linear-gradient(135deg, rgba(255, 213, 107, 0.45), rgba(255, 213, 107, 0.1));
+  --gradient-card: #ffffff;
+  --gradient-surface: var(--mimo-creme);
+  --gradient-border: linear-gradient(135deg, rgba(255, 106, 0, 0.4), rgba(255, 106, 0, 0));
+
+  /* O site é quase plano: sombras curtas e quentes */
+  --shadow-xs: 0 1px 2px rgba(84, 39, 15, 0.05);
+  --shadow-sm: 0 1px 6px rgba(84, 39, 15, 0.08);
+  --shadow-md: 0 4px 8px rgba(84, 39, 15, 0.08), 0 0 1px rgba(84, 39, 15, 0.12);
+  --shadow-lg: 0 12px 32px -12px rgba(84, 39, 15, 0.18);
+  --shadow-primary: 0 4px 14px -6px rgba(255, 106, 0, 0.5);
+  --shadow-card: 0 1px 6px rgba(84, 39, 15, 0.08);
+  --shadow-glow: 0 0 0 3px rgba(255, 213, 107, 0.5);
+  --glow-page-header: rgba(255, 213, 107, 0.55);
+}
+
+[data-theme="mimo-marca"] :is(h1, h2, h3, h4, .font-display) {
+  font-family: var(--mimo-fonte-marca);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--mimo-marrom);
+}
+[data-theme="mimo-marca"] :is(button, [role="tab"], nav a) {
+  font-family: var(--mimo-fonte-marca);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+/* Botões e abas em pílula, como as faixas e etiquetas do site */
+[data-theme="mimo-marca"] :is(button, a).inline-flex.whitespace-nowrap.rounded-md {
+  border-radius: 999px;
+}
+[data-theme="mimo-marca"] :is(button, a).inline-flex.whitespace-nowrap.rounded-md:active {
+  transform: translateY(1px);
+}
+/* Laranja como texto precisa da versão escura para manter AA sobre creme e branco */
+[data-theme="mimo-marca"] .text-primary { color: var(--mimo-laranja-texto); }
+[data-theme="mimo-marca"] .text-gradient-primary { color: var(--mimo-marrom); }
+[data-theme="mimo-marca"] ::selection { background: var(--mimo-amarelo); color: var(--mimo-marrom); }
+
+/* Menu lateral: página atual em faixa amarela, como os títulos de seção do site */
+[data-theme="mimo-marca"] nav a[data-ativo] {
+  background: var(--mimo-amarelo);
+  color: var(--mimo-marrom);
+}
+[data-theme="mimo-marca"] nav a[data-ativo] svg { color: var(--mimo-marrom); }
