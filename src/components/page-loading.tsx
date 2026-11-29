@@ -1,5 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { MIMO_TEMA_MARCA } from "@/lib/mimo-tema";
+import { MimoTelaCarregando, ehCaminhoMimo } from "./mimo-tela-carregando";
 
 const PHRASES = [
   "Preparando o terreno...",
@@ -12,9 +14,15 @@ const PHRASES = [
 
 /**
  * Tela de loading elegante que aparece entre transições de rotas.
- * Usada como defaultPendingComponent no router.
+ * Usada como defaultPendingComponent no router. Em /mimo, com o tema da marca
+ * ligado, entra o carregamento MiMo (decidido pela URL: o layout ainda não montou).
  */
 export function PageLoading() {
+  const mimo = useRouterState({ select: (s) => ehCaminhoMimo(s.location.pathname) });
+  return mimo && MIMO_TEMA_MARCA ? <MimoTelaCarregando /> : <ZapScoutLoading />;
+}
+
+function ZapScoutLoading() {
   const isNavigating = useRouterState({
     select: (s) => s.isLoading || s.status === "pending",
   });

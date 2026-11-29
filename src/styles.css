@@ -603,6 +603,15 @@ html.mimo-app * { scrollbar-color: rgba(97, 40, 8, 0.3) transparent; }
   --glow-page-header: rgba(255, 213, 107, 0.55);
 }
 
+/* Tema no <html> (posto pelo shell em /mimo, antes de o layout montar): sem o
+   brilho roxo de fundo e com a barra de progresso de rota nas cores da marca */
+html[data-theme="mimo-marca"] body::before { display: none; }
+html[data-theme="mimo-marca"] {
+  --color-primary: var(--mimo-laranja);
+  --color-primary-light: var(--mimo-amarelo);
+  --color-primary-dark: var(--mimo-laranja-texto);
+}
+
 [data-theme="mimo-marca"] :is(h1, h2, h3, h4, .font-display) {
   font-family: var(--mimo-fonte-marca);
   font-weight: 600;

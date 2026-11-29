@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tan
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import { MimoCarregando } from "@/components/mimo-carregando";
+import { MimoTelaCarregando } from "@/components/mimo-tela-carregando";
 import { NotificationBell } from "@/components/notification-bell";
 import { MimoFeedbackButton } from "@/components/mimo-feedback-button";
 import { MimoLeadsEspera } from "@/components/mimo-leads-espera";
@@ -140,6 +141,7 @@ const idGrupo = (grupo: string) =>
     .toLowerCase()}`;
 
 function Carregando({ texto }: { texto: string }) {
+  if (MIMO_TEMA_MARCA) return <MimoTelaCarregando texto={texto} />;
   return (
     <div
       data-theme={TEMA_MIMO}
