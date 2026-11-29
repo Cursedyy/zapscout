@@ -112,7 +112,7 @@ describe("frete automático na entrega", () => {
     const barata = await screen.findByRole("radio", { name: /Transportadora economica/ });
     expect((barata as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText("Menor prazo")).toBeTruthy();
-    expect(screen.getByText(/O comparativo soma o frete de todas as caixas/)).toBeTruthy();
+    expect(screen.getByText(/O valor cobre todas as caixas/)).toBeTruthy();
     expect(calls.cotar.mock.calls[0][0].data.pedido.volumes).toHaveLength(4);
     await userEvent.setup().click(screen.getByRole("radio", { name: /Transportadora expressa/ }));
     expect((barata as HTMLInputElement).checked).toBe(false);

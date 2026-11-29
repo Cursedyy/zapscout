@@ -11,6 +11,10 @@ const f = vi.hoisted(() => ({
   contexto: vi.fn(),
   alterar: vi.fn(),
 }));
+vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => null }));
+vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({
+  PAPEIS_VENDAS_VENDEDOR: ["administrador", "gestor", "administrativo"],
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-pedido.functions", () => ({
   listarPedidosMimo: f.listar,

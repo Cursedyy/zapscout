@@ -4,7 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { listarPedidosMimo } from "./mimo-pedido.functions";
 import { filtroPedidosSchema } from "./mimo-tira-regras";
 import { novoPedido, CATALOGO, itemDeProduto } from "./mimo-pedido";
-import { PAPEIS_MIMO, podeAbrirPagina } from "./mimo-acesso";
+import { PAPEIS_MIMO, ehMarketing, podeAbrirPagina } from "./mimo-acesso";
 const f = vi.hoisted(() => ({ acesso: vi.fn(), ativo: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
@@ -146,5 +146,5 @@ it.each([{ inicio: "2026-02-30" }, { inicio: "2026-11-24", fim: "2026-11-01" }])
   },
 );
 it.each(PAPEIS_MIMO)("preserva os cargos autorizados no menu de pedidos: %s", (papel) => {
-  expect(podeAbrirPagina(papel, "/mimo/pedidos")).toBe(papel !== "marketing");
+  expect(podeAbrirPagina(papel, "/mimo/pedidos")).toBe(!ehMarketing(papel));
 });

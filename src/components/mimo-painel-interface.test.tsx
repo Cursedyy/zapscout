@@ -74,11 +74,11 @@ describe('Dashboard, relatórios e perdas', () => {
   });
   it('dashboard concentra retorno por ID exato e separa não atribuídos', async () => {
     s.dashboard.mockImplementation(async ({ data }) => ({ permitido: true, escopo: 'empresa', ...calcularDashboard(data, [], []),
-      retorno: { campanhas: [{ identidade: 'id:1001', campanhaId: '1001', campanha: 'Campanha verificada', investimento: 1000, leadsMeta: 2, sobreposto: false, cplMeta: 500, leadsCrm: 1, pedidosFechados: 1, receitaAtribuida: 12000, cac: 1000, roas: 12 }],
+      retorno: { campanhas: [{ identidade: 'id:1001', campanhaId: '1001', campanha: 'Campanha verificada', investimento: 1000, leadsMeta: 2, sobreposto: false, cplMeta: 500, leadsCrm: 1, pedidosFechados: 1, receitaAtribuida: 12000, cac: 1000, roas: 12, impressoes: 10, alcance: 5, origens: {}, qualificados: 1, emTriagem: 0, naoQualificados: 0, atendidos: 1 }], porCodigo: null,
         naoAtribuidos: { leads: 3, pedidos: 2, clientes: 1, receitaFaturada: 9000, leadsAtribuidos: 1, leadsAmbiguos: 1, pedidosForaCoorte: 0, receitaForaCoorte: 0 },
         avisos: { parciais: 0, semMeta: false, semVinculoCampanha: false, pedidosDisponiveis: true } } }));
     montar(<MimoDashboardPage />);
-    expect(await screen.findByRole('table', { name: 'Retorno por campanha' })).toBeTruthy();
+    expect(await screen.findByRole('table', { name: 'Performance por campanha' })).toBeTruthy();
     expect(screen.getByText('ID 1001')).toBeTruthy();
     expect(screen.getByText(/Nomes e UTMs não criam vínculo/)).toBeTruthy();
     expect(screen.getByText('Chaves ambíguas')).toBeTruthy();
