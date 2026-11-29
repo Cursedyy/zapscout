@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { limitesPeriodo } from "./mimo-dashboard";
 import { parseData } from "./mimo-meta-ads";
+import { contagemVazia, situacaoLead } from "./mimo-situacao-lead";
 import type { DadosCodigosRetorno } from "./mimo-campanhas-codigos";
 
 const dataSchema = z.string().refine((v) => parseData(v) === v, "Informe uma data válida.");
@@ -35,6 +36,8 @@ export type LeadRetorno = {
   entrada_em: string;
   origem?: string | null;
   qualificacao?: string | null;
+  etapa?: string | null;
+  ultimo_contato_whatsapp_em?: string | null;
   /** Ausente no esquema anterior à migração de códigos de campanha. */
   campanha_codigo_id?: string | null;
   campanha_codigo_origem?: string | null;
@@ -256,11 +259,26 @@ export function calcularRetornoCampanhas(
     }
   }
   const vendasNaoAtribuidas = daCoorte?.filter((p) => !atribuicao.has(p.lead_id)) ?? null;
+  const compradores = new Set(daCoorte?.map((p) => p.lead_id) ?? []);
+  const situacoes = contagemVazia();
+  const agora = Date.now();
+  for (const lead of leadsCoorte) {
+    const contagem = situacoes[situacaoLead({
+      etapa: lead.etapa,
+      qualificacao: lead.qualificacao,
+      ultimoContatoEm: lead.ultimo_contato_whatsapp_em,
+      foiRespondido: atendidos.has(lead.id),
+      temPedidoConfirmado: compradores.has(lead.id),
+    }, agora)];
+    contagem.total++;
+    if (lead.origem === 'meta_ads') contagem.metaAds++;
+  }
   const porCodigo = dadosCodigos
     ? calcularPorCodigo(empresa, filtro, dadosCodigos, campanhas, leadsCoorte, daCoorte, receita)
     : null;
   return {
     porCodigo,
+    situacoes,
     campanhas: campanhas.map(c => c.temChaveAtribuicao ? c : {
       ...c, leadsCrm: null, origens: null, qualificados: null, emTriagem: null,
       naoQualificados: null, atendidos: null, pedidosFechados: null,

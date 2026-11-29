@@ -84,7 +84,7 @@ async function carregarMetricasMeta(db: SupabaseClient<Database>, empresaId: str
   return { linhas, comIds: usarIds };
 }
 
-const CAMPOS_LEAD = "id,empresa_id,entrada_em,origem,qualificacao";
+const CAMPOS_LEAD = "id,empresa_id,entrada_em,origem,qualificacao,etapa,ultimo_contato_whatsapp_em";
 const CAMPOS_LEAD_COM_CODIGO = `${CAMPOS_LEAD},campanha_codigo_id,campanha_codigo_origem`;
 
 /** Lê o código do lead quando a coluna existe; antes da migração segue só com a coorte. */
