@@ -18,6 +18,9 @@ export const CHAMADAS_PERMITIDAS = {
   "financas/contareceber/": ["ListarContasReceber"],
   "geral/clientes/": ["ConsultarCliente", "ListarClientes"],
   "geral/vendedores/": ["ListarVendedores"],
+  "geral/produtos/": ["ListarProdutosResumido"],
+  "produtos/pedido/": ["ListarPedidos"],
+  "produtos/etapafat/": ["ListarEtapasFaturamento"],
   "produtos/nfconsultar/": ["ListarNF"],
 } as const;
 export type EndpointOmie = keyof typeof CHAMADAS_PERMITIDAS;
