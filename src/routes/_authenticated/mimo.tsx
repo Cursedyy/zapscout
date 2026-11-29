@@ -10,6 +10,7 @@ import { useMimoPreload } from "@/lib/use-mimo-preload";
 import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
 import {
   BarChart3,
+  Globe2,
   ChevronDown,
   KanbanSquare,
   Users,
@@ -126,6 +127,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     icon: Settings2,
     itens: [
       { to: "/mimo/relatorios", label: "Relatórios", icon: BarChart3 },
+      { to: "/mimo/mercado", label: "Inteligência de mercado", icon: Globe2 },
       { to: "/mimo/relatorios-omie", label: "Relatórios Omie", icon: Receipt },
       { to: "/mimo/inadimplencia", label: "Inadimplência", icon: Wallet },
       { to: "/mimo/equipe", label: "Equipe", icon: Users },

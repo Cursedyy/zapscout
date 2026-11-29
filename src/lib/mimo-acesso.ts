@@ -52,6 +52,10 @@ for (const papel of ["administrador", "gestor"] as const) {
 for (const papel of ["administrador", "gestor", "vendedor", "administrativo"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/pedidos", "/mimo/rastreamento"];
 }
+// Inteligência de mercado usa só dados públicos do IBGE; administrativo não precisa dela.
+for (const papel of ["administrador", "gestor", "vendedor", "marketing", "lider_marketing"] as const) {
+  PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/mercado"];
+}
 export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_POR_PAPEL[papel].includes(caminho);
 /** Dashboard e relatórios gerais (marketing recebe sem nomes de clientes). */
 export const vePainelGeral = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);
