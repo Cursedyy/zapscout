@@ -25,12 +25,16 @@ export type MetaRetorno = {
   data_inicio: string;
   data_fim: string;
   investimento: number | null;
+  impressoes?: number | null;
+  alcance?: number | null;
   leads_meta: number | null;
 };
 export type LeadRetorno = {
   id: string;
   empresa_id: string;
   entrada_em: string;
+  origem?: string | null;
+  qualificacao?: string | null;
   /** Ausente no esquema anterior à migração de códigos de campanha. */
   campanha_codigo_id?: string | null;
   campanha_codigo_origem?: string | null;
@@ -67,11 +71,11 @@ function somar(valores: number[]) {
   if (!Number.isSafeInteger(total)) throw Error("Total indisponível. Reduza o período.");
   return total;
 }
-const valorConhecido = (linhas: MetaRetorno[], campo: "investimento" | "leads_meta") => {
-  if (!linhas.length || linhas.some((l) => l[campo] === null)) return null;
+const valorConhecido = (linhas: MetaRetorno[], campo: "investimento" | "impressoes" | "alcance" | "leads_meta") => {
+  if (!linhas.length || linhas.some((l) => l[campo] == null)) return null;
   if (
-    campo === "leads_meta" &&
-    linhas.some((l) => !Number.isSafeInteger(l.leads_meta) || l.leads_meta! < 0)
+    campo !== "investimento" &&
+    linhas.some((l) => !Number.isSafeInteger(l[campo]) || l[campo]! < 0)
   )
     throw Error("Contagem Meta indisponível.");
   return somar(linhas.map((l) => (campo === "investimento" ? centavos(l[campo]!) : l[campo]!)));
@@ -150,6 +154,8 @@ export function calcularRetornoCampanhas(
       // Refuse the campaign total instead of estimating how to split it.
       const sobreposto = temSobreposicao(linhas);
       const investimento = sobreposto ? null : valorConhecido(linhas, "investimento");
+      const impressoes = sobreposto ? null : valorConhecido(linhas, "impressoes");
+      const alcance = sobreposto ? null : valorConhecido(linhas, "alcance");
       const leadsMeta = sobreposto ? null : valorConhecido(linhas, "leads_meta");
       return {
         identidade,
@@ -157,6 +163,8 @@ export function calcularRetornoCampanhas(
         temChaveAtribuicao: linhas.some(linha => linha.campanha_id && linha.anuncio_id),
         campanha: linhas[0].campanha,
         investimento,
+        impressoes,
+        alcance,
         leadsMeta,
         sobreposto,
         cplMeta:
@@ -164,6 +172,11 @@ export function calcularRetornoCampanhas(
             ? investimento / leadsMeta
             : null,
         leadsCrm: 0,
+        origens: {} as Record<string, number>,
+        qualificados: 0,
+        emTriagem: 0,
+        naoQualificados: 0,
+        atendidos: 0,
         pedidosFechados: pedidos === null ? null : 0,
         receitaAtribuida: pedidos === null ? null : 0,
         cac: null as number | null,
@@ -192,7 +205,23 @@ export function calcularRetornoCampanhas(
     if (!evidenciaAmbigua.has(lead.id) && candidatas?.size === 1) atribuicao.set(lead.id, [...candidatas][0]);
     else if (evidenciaAmbigua.has(lead.id) || (candidatas && candidatas.size > 1)) ambiguos++;
   }
-  for (const identidade of atribuicao.values()) campanhasPorIdentidade.get(identidade)!.leadsCrm++;
+  const atendidos = new Set(
+    unicos(eventos, empresa)
+      .filter((evento) => evento.direcao === "enviada" && !!evento.lead_id && coorte.has(evento.lead_id) && noPeriodo(evento.contato_em))
+      .map((evento) => evento.lead_id!),
+  );
+  for (const lead of leadsCoorte) {
+    const identidade = atribuicao.get(lead.id);
+    if (!identidade) continue;
+    const campanha = campanhasPorIdentidade.get(identidade)!;
+    campanha.leadsCrm++;
+    const origem = lead.origem?.trim() || "nao_informada";
+    campanha.origens[origem] = (campanha.origens[origem] ?? 0) + 1;
+    if (lead.qualificacao === "qualificado") campanha.qualificados++;
+    else if (lead.qualificacao === "nao_qualificado") campanha.naoQualificados++;
+    else campanha.emTriagem++;
+    if (atendidos.has(lead.id)) campanha.atendidos++;
+  }
   const vendas =
     pedidos === null
       ? null
@@ -233,7 +262,9 @@ export function calcularRetornoCampanhas(
   return {
     porCodigo,
     campanhas: campanhas.map(c => c.temChaveAtribuicao ? c : {
-      ...c, leadsCrm: null, pedidosFechados: null, receitaAtribuida: null, cac: null, roas: null,
+      ...c, leadsCrm: null, origens: null, qualificados: null, emTriagem: null,
+      naoQualificados: null, atendidos: null, pedidosFechados: null,
+      receitaAtribuida: null, cac: null, roas: null,
     }),
     naoAtribuidos: {
       leads: coorte.size - atribuicao.size,

@@ -21,12 +21,16 @@ const meta: MetaRetorno = {
   data_inicio: "2026-11-01",
   data_fim: "2026-11-01",
   investimento: 12.34,
+  impressoes: 1000,
+  alcance: 800,
   leads_meta: 2,
 };
 const lead: LeadRetorno & { campanha_origem: string; anuncio_origem: string } = {
   id: "l1",
   empresa_id: "mimo",
   entrada_em: "2026-11-01T03:00:00Z",
+  origem: "whatsapp",
+  qualificacao: "qualificado",
   campanha_origem: "Campanha A",
   anuncio_origem: "Anúncio",
 };
@@ -65,8 +69,12 @@ it("nomes exatamente iguais não viram vínculo estável de receita", () => {
   });
 });
 it("atribui Meta → lead → pedido apenas pelo ID exato autenticado", () => {
-  const r = calcular([meta], [lead], [pedido], [evento, evento]);
-  expect(r.campanhas[0]).toMatchObject({ campanhaId: "1001", leadsCrm: 1, pedidosFechados: 1, receitaAtribuida: 12345, cac: 1234, roas: 12345 / 1234 });
+  const atendimento = { ...evento, id: "saida", direcao: "enviada", referencia_anuncio: null };
+  const r = calcular([meta], [lead], [pedido], [evento, evento, atendimento]);
+  expect(r.campanhas[0]).toMatchObject({ campanhaId: "1001", alcance: 800, impressoes: 1000,
+    leadsCrm: 1, origens: { whatsapp: 1 }, qualificados: 1, emTriagem: 0,
+    naoQualificados: 0, atendidos: 1, pedidosFechados: 1, receitaAtribuida: 12345,
+    cac: 1234, roas: 12345 / 1234 });
   expect(r.naoAtribuidos).toMatchObject({ leads: 0, pedidos: 0, receitaFaturada: 0, leadsAtribuidos: 1 });
 });
 it("não atribui sem chave, com chave não autenticada ou com múltiplas campanhas", () => {
