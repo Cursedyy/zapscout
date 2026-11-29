@@ -51,10 +51,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MimoFeedbackNavIndicator } from "@/components/mimo-feedback-nav-indicator";
+import { FONTE_MARCA_URL, MIMO_TEMA_MARCA, TEMA_MIMO } from "@/lib/mimo-tema";
 
 export const Route = createFileRoute("/_authenticated/mimo")({
   beforeLoad: async () => ({ mimoAcesso: await obterAcessoMimo() }),
-  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  head: () => ({
+    meta: [{ name: "robots", content: "noindex, nofollow" }],
+    links: MIMO_TEMA_MARCA ? [{ rel: "stylesheet", href: FONTE_MARCA_URL }] : [],
+  }),
   pendingComponent: () => <Carregando texto="Verificando seu acesso…" />,
   errorComponent: () => <AcessoNegado />,
   notFoundComponent: () => <AcessoNegado />,
@@ -77,7 +81,11 @@ const nav: (LinkMenu | GrupoMenu)[] = [
       { to: "/mimo/carteira", label: "Carteira", icon: BriefcaseBusiness },
       { to: "/mimo/arvore-comercial", label: "Árvore Comercial", icon: Network },
       { to: "/mimo/representantes", label: "Representantes MiMo", icon: Handshake },
-      { to: "/mimo/representantes-comerciais", label: "Representantes comerciais", icon: BadgePercent },
+      {
+        to: "/mimo/representantes-comerciais",
+        label: "Representantes comerciais",
+        icon: BadgePercent,
+      },
       { to: "/mimo/perdas", label: "Perdas", icon: TrendingDown },
     ],
   },
@@ -126,11 +134,17 @@ const nav: (LinkMenu | GrupoMenu)[] = [
 ];
 
 const idGrupo = (grupo: string) =>
-  `mimo-grupo-${grupo.normalize("NFD").replace(/[^\w]+/g, "-").toLowerCase()}`;
+  `mimo-grupo-${grupo
+    .normalize("NFD")
+    .replace(/[^\w]+/g, "-")
+    .toLowerCase()}`;
 
 function Carregando({ texto }: { texto: string }) {
   return (
-    <div className="mimo-app grid min-h-dvh place-items-center bg-background">
+    <div
+      data-theme={TEMA_MIMO}
+      className="mimo-app grid min-h-dvh place-items-center bg-background"
+    >
       <div className="flex flex-col items-center gap-3 text-muted-foreground">
         <Loader2 className="h-7 w-7 animate-spin text-primary" />
         <p className="text-sm">{texto}</p>
@@ -141,7 +155,10 @@ function Carregando({ texto }: { texto: string }) {
 
 function AcessoNegado() {
   return (
-    <main className="mimo-app grid min-h-dvh place-items-center bg-background p-6">
+    <main
+      data-theme={TEMA_MIMO}
+      className="mimo-app grid min-h-dvh place-items-center bg-background p-6"
+    >
       <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
         <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
         <h1 className="mt-4 text-2xl font-semibold">Acesso negado</h1>
@@ -178,7 +195,11 @@ function MimoLayout() {
   useEffect(() => {
     const el = document.documentElement;
     el.classList.add("mimo-app");
-    return () => el.classList.remove("mimo-app");
+    if (TEMA_MIMO) el.dataset.theme = TEMA_MIMO;
+    return () => {
+      el.classList.remove("mimo-app");
+      if (TEMA_MIMO) delete el.dataset.theme;
+    };
   }, []);
   const caminho = pathname.replace(/\/+$/, "") || "/mimo";
   const permitido = !mimoAcesso.autorizado || podeAbrirPagina(mimoAcesso.papel, caminho);
@@ -208,6 +229,7 @@ function MimoLayout() {
         onPointerEnter={() => preload(to)}
         onFocus={() => preload(to)}
         onTouchStart={() => preload(to)}
+        data-ativo={ativo || undefined}
         className={cn(
           "flex shrink-0 items-center gap-3 rounded-lg text-sm transition-colors",
           filho ? "px-2 py-2" : "px-3 py-2.5",
@@ -230,16 +252,33 @@ function MimoLayout() {
   }
 
   return (
-    <div className="mimo-app flex min-h-dvh flex-col bg-background md:flex-row">
+    <div
+      data-theme={TEMA_MIMO}
+      className="mimo-app flex min-h-dvh flex-col bg-background md:flex-row"
+    >
       <aside className="border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:flex-col md:border-b-0 md:border-r">
         <div className="border-b border-sidebar-border px-5 py-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-display text-2xl leading-none tracking-tight text-secondary-foreground">
-              MiMo<span className="text-primary">.</span>
-            </p>
+            {MIMO_TEMA_MARCA ? (
+              <img
+                src="/mimo/logo-marca.png"
+                alt="MiMo. Esse Pode!"
+                width={172}
+                height={147}
+                className="h-16 w-auto"
+              />
+            ) : (
+              <p className="font-display text-2xl leading-none tracking-tight text-secondary-foreground">
+                MiMo<span className="text-primary">.</span>
+              </p>
+            )}
             {(papel === "administrador" || papel === "gestor") && <NotificationBell />}
           </div>
-          <p className="mt-1 font-display text-sm italic leading-tight text-primary">Esse Pode!</p>
+          {!MIMO_TEMA_MARCA && (
+            <p className="mt-1 font-display text-sm italic leading-tight text-primary">
+              Esse Pode!
+            </p>
+          )}
           <p className="mt-2 text-xs text-muted-foreground">{empresa} · Ambiente comercial</p>
         </div>
         <nav
