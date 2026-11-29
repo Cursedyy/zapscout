@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
-import { Check, X, FileDown, Eye, RotateCcw } from 'lucide-react';
+import { ArrowRight, Check, X, FileDown, Eye, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Escolha } from '@/components/mimo-lead-editor';
 import { alterarStatusPedidoMimo, historicoPedidoMimo, restaurarVersaoMimo, emitirPropostaMimo, listarPropostasMimo, arquivoPropostaMimo } from '@/lib/mimo-pedido.functions';
-import { compararVersoes, erroTransicao, ehGestao, motivoCancelamentoSchema, podeEditarComercial, bloqueioAcao } from '@/lib/mimo-tira-regras';
-import { dinheiro, calcularPedido, STATUS, type Pedido, type PedidoSalvo } from '@/lib/mimo-pedido';
+import { compararVersoes, erroTransicao, motivoCancelamentoSchema, podeEditarComercial, bloqueioAcao, TRANSICOES } from '@/lib/mimo-tira-regras';
+import { dinheiro, calcularPedido, STATUS, type Pedido, type PedidoSalvo, type StatusPedido } from '@/lib/mimo-pedido';
 import { gerarPdfProposta, mensagemWhatsApp } from '@/lib/mimo-proposta';
 import type { ContextoTira } from '@/components/mimo-pedido-editor';
 
@@ -18,18 +18,78 @@ export async function baixarProposta(d: Parameters<typeof gerarPdfProposta>[0], 
   if(visualizar)window.open(url,'_blank','noopener,noreferrer');else {const a=document.createElement('a');a.href=url;a.download=`${d.numero}-v${d.versao}.pdf`;a.click();}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+const ETAPAS: readonly StatusPedido[] = ['rascunho', 'aguardando_pagamento', 'confirmado', 'faturado', 'enviado', 'entregue'];
+const ACAO: Record<StatusPedido, { rotulo: string; voltar?: string; titulo: string; efeito: string }> = {
+  rascunho: { rotulo: 'Voltar a rascunho', titulo: 'Voltar o pedido a rascunho?', efeito: 'O pedido volta a ser um rascunho.' },
+  aguardando_pagamento: { rotulo: 'Aguardar pagamento', voltar: 'Voltar a aguardar pagamento', titulo: 'Aguardar o pagamento?', efeito: 'O pedido fica aguardando o pagamento do cliente.' },
+  confirmado: { rotulo: 'Confirmar', titulo: 'Confirmar o pedido?', efeito: 'O pedido passa a valer e segue para o faturamento.' },
+  faturado: { rotulo: 'Faturar', titulo: 'Faturar o pedido?', efeito: 'Depois de faturado, os valores do pedido não podem mais ser alterados.' },
+  enviado: { rotulo: 'Enviar', titulo: 'Marcar o pedido como enviado?', efeito: 'Registra que o pedido saiu para entrega.' },
+  entregue: { rotulo: 'Entregar', titulo: 'Marcar o pedido como entregue?', efeito: 'Registra que o cliente recebeu o pedido. É a última etapa.' },
+  cancelado: { rotulo: 'Cancelar pedido', titulo: 'Cancelar o pedido?', efeito: 'O pedido é encerrado e não pode ser reaberto.' },
+};
+function rotuloAcao(s: StatusPedido, posicao: number) {
+  const a = ACAO[s];
+  return a.voltar && ETAPAS.indexOf(s) < posicao ? a.voltar : a.rotulo;
+}
+
 export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSaved}:{atual:PedidoSalvo|null;pedido:Pedido;contexto:ContextoTira;igual:boolean;ocupado:boolean;executar:(fn:()=>Promise<void>)=>Promise<void>;onSaved:()=>void}) {
-  const alterar=useServerFn(alterarStatusPedidoMimo);const [destino,setDestino]=useState<Pedido['status']|null>(null);const [motivo,setMotivo]=useState('');const [data,setData]=useState(new Date().toISOString().slice(0,10));const [erro,setErro]=useState('');
-  const estado=atual?.status??'rascunho';const doc={...pedido,pagamento:{...pedido.pagamento,faturadoEm:destino==='faturado'?data:pedido.pagamento.faturadoEm}};
-  const validacao=destino?erroTransicao(contexto.papel,estado,destino,doc,atual?.pix??null):null;
-  const ajudaPapel=ehGestao(contexto.papel)?'':contexto.papel==='administrativo'
-    ? ' Você pode faturar pedidos confirmados. Envio, entrega, cancelamento e confirmação de recebimentos são restritos a administradores e gestores.'
-    : ' Faturamento é restrito a administradores, gestores e ao Administrativo. Envio, entrega, cancelamento e confirmação de recebimentos são restritos a administradores e gestores.';
-  return <section className="space-y-3 border-y border-border py-4"><div className="flex flex-wrap gap-2">{(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado'] as const).map(s=>{
-    const bloqueio=bloqueioAcao(contexto.papel,estado,s,contexto.disponivel,!!atual,igual);
-    return <span key={s} title={bloqueio??STATUS[s]}><Button variant={s==='cancelado'?'destructive':'outline'} disabled={!!bloqueio||ocupado} onClick={()=>{setDestino(s);setErro('');}}>{s==='cancelado'?<X/>:<Check/>}{{rascunho:'Voltar a rascunho',aguardando_pagamento:'Aguardar pagamento',confirmado:'Confirmar',faturado:'Faturar',enviado:'Enviar',entregue:'Entregar',cancelado:'Cancelar'}[s]}</Button></span>;
-  })}</div><p className="text-xs text-muted-foreground">{!contexto.disponivel?'Ações indisponíveis até a ativação autorizada.':!atual?'As ações exigem um pedido salvo.':!igual?'Há alterações não salvas.':`Estado atual: ${STATUS[estado]}.`}{ajudaPapel}</p>
-  <Dialog open={destino!==null} onOpenChange={v=>{if(!v&&!ocupado)setDestino(null);}}><DialogContent className="mimo-tira max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto"><DialogHeader><DialogTitle>{destino?STATUS[destino]:'Ação do pedido'}</DialogTitle><DialogDescription>Esta ação cria uma nova versão e preserva o histórico do pedido.</DialogDescription></DialogHeader>{destino==='cancelado'&&<label className="grid gap-2 text-sm">Motivo obrigatório<Textarea aria-label="Motivo do cancelamento" value={motivo} maxLength={1000} onChange={e=>setMotivo(e.target.value)}/></label>}{destino==='faturado'&&<label className="grid gap-2 text-sm">Data de faturamento<Input aria-label="Faturar em" type="date" value={data} onChange={e=>setData(e.target.value)}/></label>}{(erro||validacao)&&<p role="alert" className="text-sm text-destructive">{erro||validacao}</p>}<Button disabled={!contexto.disponivel||!atual||ocupado||!!validacao} onClick={()=>void executar(async()=>{if(!atual||!destino)return;if(destino==='cancelado'){const v=motivoCancelamentoSchema.safeParse(motivo);if(!v.success){setErro(v.error.issues[0]?.message??'Informe o motivo.');return;}}await alterar({data:{id:atual.id,versao:atual.versao,status:destino,motivo:destino==='cancelado'?motivo:null,faturadoEm:destino==='faturado'?data:null}});setDestino(null);onSaved();})}><Check/>Confirmar ação</Button></DialogContent></Dialog></section>;
+  const alterar = useServerFn(alterarStatusPedidoMimo);
+  const [destino, setDestino] = useState<StatusPedido | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [erro, setErro] = useState('');
+  const estado: StatusPedido = atual?.status ?? 'rascunho';
+  const posicao = ETAPAS.indexOf(estado);
+  const doc = { ...pedido, pagamento: { ...pedido.pagamento, faturadoEm: destino === 'faturado' ? data : pedido.pagamento.faturadoEm } };
+  const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null) : null;
+
+  // Só as ações possíveis na etapa atual; a que mais avança o pedido é a principal.
+  const acoes = TRANSICOES[estado].map(s => ({ s, bloqueio: bloqueioAcao(contexto.papel, estado, s, contexto.disponivel, !!atual, igual) }));
+  const principal = acoes.filter(a => ETAPAS.indexOf(a.s) > posicao).at(-1)?.s;
+  const aviso = !contexto.disponivel ? 'Ações indisponíveis até a ativação autorizada.'
+    : !atual ? 'Salve o pedido para liberar as ações.'
+    : !igual ? 'Salve ou descarte as alterações para liberar as ações.'
+    : !acoes.length ? 'Não há mais ações para este pedido.'
+    : [...new Set(acoes.map(a => a.bloqueio).filter(Boolean))].join(' ');
+
+  const confirmar = () => void executar(async () => {
+    if (!atual || !destino) return;
+    if (destino === 'cancelado') {
+      const v = motivoCancelamentoSchema.safeParse(motivo);
+      if (!v.success) { setErro(v.error.issues[0]?.message ?? 'Informe o motivo.'); return; }
+    }
+    await alterar({ data: { id: atual.id, versao: atual.versao, status: destino, motivo: destino === 'cancelado' ? motivo : null, faturadoEm: destino === 'faturado' ? data : null } });
+    setDestino(null); onSaved();
+  });
+
+  return <section aria-label="Andamento do pedido" className="space-y-3 border-y border-border py-4">
+    {estado === 'cancelado'
+      ? <p className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1 text-sm font-medium text-destructive"><X aria-hidden="true" className="size-4" />Pedido cancelado</p>
+      : <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-xs">{ETAPAS.map((s, i) => <li key={s} className="flex items-center gap-1.5" aria-current={i === posicao ? 'step' : undefined}>
+          {i > 0 && <span aria-hidden="true" className={`h-px w-3 sm:w-5 ${i <= posicao ? 'bg-primary' : 'bg-border'}`} />}
+          <span className={i === posicao ? 'rounded-full bg-primary px-2.5 py-1 font-medium text-primary-foreground' : i < posicao ? 'inline-flex items-center gap-1 text-foreground' : 'text-muted-foreground'}>
+            {i < posicao && <Check aria-hidden="true" className="size-3 text-primary" />}{STATUS[s]}
+          </span>
+        </li>)}</ol>}
+    {acoes.length > 0 && <div className="flex flex-wrap items-center gap-2">{acoes.map(({ s, bloqueio }) =>
+      <Button key={s} variant={s === principal ? 'default' : s === 'cancelado' ? 'ghost' : 'outline'} className={s === 'cancelado' ? 'text-destructive hover:bg-destructive/10 hover:text-destructive sm:ml-auto' : undefined} disabled={!!bloqueio || ocupado} onClick={() => { setDestino(s); setErro(''); }}>
+        {s === 'cancelado' ? <X /> : s === principal ? <ArrowRight /> : null}{rotuloAcao(s, posicao)}
+      </Button>)}</div>}
+    {aviso && <p role="status" className="text-xs text-muted-foreground">{aviso}</p>}
+    <Dialog open={destino !== null} onOpenChange={v => { if (!v && !ocupado) setDestino(null); }}>
+      <DialogContent className="mimo-tira max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto">
+        <DialogHeader><DialogTitle>{destino ? ACAO[destino].titulo : 'Ação do pedido'}</DialogTitle><DialogDescription>{destino && ACAO[destino].efeito} O histórico do pedido é preservado.</DialogDescription></DialogHeader>
+        {destino === 'cancelado' && <label className="grid gap-2 text-sm">Motivo do cancelamento (obrigatório)<Textarea aria-label="Motivo do cancelamento" value={motivo} maxLength={1000} onChange={e => setMotivo(e.target.value)} /></label>}
+        {destino === 'faturado' && <label className="grid gap-2 text-sm">Data de faturamento<Input aria-label="Faturar em" type="date" value={data} onChange={e => setData(e.target.value)} /></label>}
+        {(erro || validacao) && <p role="alert" className="text-sm text-destructive">{erro || validacao}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={ocupado} onClick={() => setDestino(null)}>Voltar</Button>
+          <Button variant={destino === 'cancelado' ? 'destructive' : 'default'} disabled={!contexto.disponivel || !atual || ocupado || !!validacao} onClick={confirmar}>{destino === 'cancelado' ? <X /> : <Check />}{destino ? rotuloAcao(destino, posicao) : 'Confirmar'}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  </section>;
 }
 export function HistoricoPedido({atual,contexto,executar,onSaved}:{atual:PedidoSalvo|null;contexto:ContextoTira;executar:(fn:()=>Promise<void>)=>Promise<void>;onSaved:()=>void}) {
   const buscar=useServerFn(historicoPedidoMimo),restaurar=useServerFn(restaurarVersaoMimo);const [a,setA]=useState('');const [b,setB]=useState('');const [origem,setOrigem]=useState<number|null>(null);const [busy,setBusy]=useState(false);
