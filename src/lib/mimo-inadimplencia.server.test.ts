@@ -172,6 +172,16 @@ describe("consulta ao Omie (somente leitura)", () => {
       /recusou as credenciais/,
     ],
     [
+      json(
+        {
+          faultstring: "Para consumir a API Omie é necessário ativar um addon na Omie Store",
+          faultcode: "SOAP-ENV:Client-1",
+        },
+        403,
+      ),
+      /ativar o add-on de API na Omie Store/,
+    ],
+    [
       json({ faultstring: "Erro interno", faultcode: "SOAP-ENV:Server" }, 500),
       /recusou a consulta \(ListarContasReceber, HTTP 500\)/,
     ],

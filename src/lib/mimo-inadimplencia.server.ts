@@ -51,6 +51,12 @@ export type DependenciasOmie = {
 /** O Omie responde "Não existem registros" como falha; quem chama decide se é lista vazia. */
 export class SemRegistros extends Error {}
 export class LimiteOmieError extends Error {}
+export class AcessoOmieError extends Error {}
+
+const MENSAGEM_ADDON_OMIE =
+  "Para consultar o Omie, é preciso ativar o add-on de API na Omie Store. Solicite a ativação à administração.";
+const MENSAGEM_CREDENCIAIS_OMIE =
+  "O Omie recusou as credenciais configuradas. Solicite à administração a conferência do aplicativo Omie.";
 
 /** Única saída para o Omie nos painéis de leitura: recusa qualquer chamada fora da lista. */
 export async function chamarOmie(
@@ -97,6 +103,7 @@ export async function chamarOmie(
     throw new LimiteOmieError(
       "O Omie limitou as consultas (consumo repetido ou excessivo). Aguarde alguns minutos e tente novamente.",
     );
+  if (/add[ -]?on|omie store/i.test(texto)) throw new AcessoOmieError(MENSAGEM_ADDON_OMIE);
   if (
     resposta.status === 401 ||
     resposta.status === 403 ||
@@ -104,9 +111,7 @@ export async function chamarOmie(
       texto,
     )
   )
-    throw Error(
-      "O Omie recusou as credenciais configuradas. Solicite à administração a conferência do aplicativo Omie.",
-    );
+    throw new AcessoOmieError(MENSAGEM_CREDENCIAIS_OMIE);
   if (/n[aã]o existem registros|nenhum registro encontrado/i.test(texto)) throw new SemRegistros();
   if (!resposta.ok || temFalha || bruto === undefined) {
     console.error("[omie-leitura] Consulta recusada", { call, status: resposta.status });

@@ -14,15 +14,17 @@ import { periodoInicialMimo } from "@/lib/mimo-periodo";
 
 const dinheiro=(c:number)=>(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function baixar(c:string,n:string){const u=URL.createObjectURL(new Blob([c],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function Estado({q}:{q:{isLoading:boolean;isError:boolean;error:unknown}}){if(q.isLoading)return <p className="mt-6 flex gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Consultando o Omie…</p>;if(q.isError)return <p role="alert" className="mt-6 text-sm text-destructive">{q.error instanceof Error?q.error.message:"Não foi possível consultar o Omie."}</p>;return null}
+class ErroRelatorioOmie extends Error {}
+async function resultado<T>(consulta:Promise<{disponivel:false;mensagem:string}|{disponivel:true;resultado:T}>){const resposta=await consulta;if(!resposta.disponivel)throw new ErroRelatorioOmie(resposta.mensagem);return resposta.resultado;}
+function Estado({q}:{q:{isLoading:boolean;isError:boolean;error:unknown}}){if(q.isLoading)return <p className="mt-6 flex gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Consultando o Omie…</p>;if(q.isError)return <p role="alert" className="mt-6 text-sm text-destructive">{q.error instanceof ErroRelatorioOmie?q.error.message:"Não foi possível consultar o Omie. Tente novamente em instantes."}</p>;return null}
 
 export function MimoRelatoriosOmiePage(){
  const sepFn=useServerFn(relatorioSeparacaoOmie),notasFn=useServerFn(relatorioNotasLiquidasOmie),skuFn=useServerFn(relatorioSkuClientesOmie);
  const [periodo,setPeriodo]=useState(()=>periodoInicialMimo(30)); const [vendedor,setVendedor]=useState("todos");
  const valido=periodo.inicio<=periodo.fim&&(Date.parse(periodo.fim)-Date.parse(periodo.inicio))/86400000<=92;
- const sep=useQuery({queryKey:["mimo-omie-separacao"],queryFn:()=>sepFn(),staleTime:60000});
- const notas=useQuery({queryKey:["mimo-omie-notas",periodo],queryFn:()=>notasFn({data:periodo}),enabled:valido,staleTime:60000});
- const sku=useQuery({queryKey:["mimo-omie-sku",periodo,vendedor],queryFn:()=>skuFn({data:{...periodo,vendedor:vendedor==="todos"?undefined:Number(vendedor)}}),enabled:valido,staleTime:60000});
+ const sep=useQuery({queryKey:["mimo-omie-separacao"],queryFn:()=>resultado(sepFn()),staleTime:60000});
+ const notas=useQuery({queryKey:["mimo-omie-notas",periodo],queryFn:()=>resultado(notasFn({data:periodo})),enabled:valido,staleTime:60000});
+ const sku=useQuery({queryKey:["mimo-omie-sku",periodo,vendedor],queryFn:()=>resultado(skuFn({data:{...periodo,vendedor:vendedor==="todos"?undefined:Number(vendedor)}})),enabled:valido,staleTime:60000});
  const datas=<div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="omie-i">Início</Label><Input id="omie-i" type="date" value={periodo.inicio} onChange={e=>setPeriodo(p=>({...p,inicio:e.target.value}))}/></div><div><Label htmlFor="omie-f">Fim</Label><Input id="omie-f" type="date" value={periodo.fim} onChange={e=>setPeriodo(p=>({...p,fim:e.target.value}))}/></div></div>;
  return <section className="px-4 py-6 md:px-8"><header><p className="text-xs uppercase text-muted-foreground">Gestão MiMo</p><h1 className="mt-1 text-2xl font-semibold">Relatórios Omie</h1><p className="mt-2 text-sm text-muted-foreground">Consultas somente leitura. Dados ausentes nunca são estimados.</p></header>
  <Tabs defaultValue="separacao" className="mt-6"><TabsList className="h-auto flex-wrap"><TabsTrigger value="separacao">Separar estoque</TabsTrigger><TabsTrigger value="notas">Líquido por NF</TabsTrigger><TabsTrigger value="sku">SKU por cliente</TabsTrigger></TabsList>
