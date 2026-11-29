@@ -67,3 +67,11 @@ it("pede ao menos uma categoria quando todas são desmarcadas", async () => {
   }
   expect(screen.getByText("Escolha pelo menos uma categoria.")).toBeTruthy();
 });
+
+it("avisa preço inválido sem mandar ao servidor", async () => {
+  await abrir();
+  await screen.findByText("6 t");
+  fireEvent.change(screen.getByPlaceholderText("R$ por kg"), { target: { value: "abc" } });
+  expect(await screen.findByText("Use um valor como 12,50")).toBeTruthy();
+  expect(chamadas.every((filtro) => filtro.precoKg === null)).toBe(true);
+});

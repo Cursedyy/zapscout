@@ -35,6 +35,7 @@ const reais = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 0,
 });
 const porcento = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+const PRECO_MAXIMO_KG = 100_000;
 const seletor = "h-9 rounded-md border bg-background px-3 text-sm";
 
 export function MimoMercadoPage() {
@@ -48,14 +49,16 @@ export function MimoMercadoPage() {
   const [uf, setUf] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [preco, setPreco] = useState("");
-  const precoKg = Number(preco.replace(",", "."));
+  const precoDigitado = useDeferredValue(preco).trim();
+  const precoKg = Number(precoDigitado.replace(/\./g, "").replace(",", "."));
+  const precoValido = Number.isFinite(precoKg) && precoKg > 0 && precoKg <= PRECO_MAXIMO_KG;
   const filtro: FiltroMercado = {
     categorias,
     nivel,
     regiao,
     uf,
     busca: useDeferredValue(busca),
-    precoKg: preco && Number.isFinite(precoKg) && precoKg > 0 ? precoKg : null,
+    precoKg: precoDigitado && precoValido ? precoKg : null,
   };
   const consulta = useQuery({
     queryKey: ["mimo", "mercado", filtro],
@@ -187,7 +190,12 @@ export function MimoMercadoPage() {
             value={preco}
             placeholder="R$ por kg"
             onChange={(e) => setPreco(e.target.value)}
+            aria-invalid={precoDigitado !== "" && !precoValido}
+            aria-describedby="mimo-mercado-preco-erro"
           />
+          <span id="mimo-mercado-preco-erro" role="status" className="text-destructive">
+            {precoDigitado !== "" && !precoValido ? "Use um valor como 12,50" : ""}
+          </span>
         </label>
       </div>
 
@@ -209,7 +217,10 @@ export function MimoMercadoPage() {
       )}
 
       {dados && categorias.length > 0 && (
-        <div className={`space-y-5 transition-opacity ${consulta.isFetching ? "opacity-60" : ""}`}>
+        <div
+          aria-busy={consulta.isFetching}
+          className={`space-y-5 transition-opacity ${consulta.isFetching ? "opacity-60" : ""}`}
+        >
           <dl className="grid gap-3 sm:grid-cols-3">
             <Indicador rotulo="População coberta" valor={numero.format(dados.total.populacao)} />
             <Indicador

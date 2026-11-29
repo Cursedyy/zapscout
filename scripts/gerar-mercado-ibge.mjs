@@ -21,8 +21,13 @@ for (const resultado of pof[0].resultados) {
   const [id] = Object.keys(resultado.classificacoes[0].categoria);
   kgPerCapita[id] = {};
   for (const serie of resultado.series) {
-    const valor = Number(serie.serie["2018"]);
-    kgPerCapita[id][serie.localidade.id] = Number.isFinite(valor) ? valor : 0;
+    // No IBGE, "-" é zero absoluto; "X" ou "..." é dado omitido e não pode virar zero.
+    const bruto = serie.serie["2018"];
+    const valor = bruto === "-" ? 0 : Number(bruto);
+    if (!Number.isFinite(valor)) {
+      throw new Error(`POF sem valor em ${serie.localidade.nome}, categoria ${id}: ${bruto}`);
+    }
+    kgPerCapita[id][serie.localidade.id] = valor;
   }
 }
 
