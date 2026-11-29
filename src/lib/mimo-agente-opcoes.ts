@@ -3,6 +3,8 @@ export const PERGUNTA_ASSUNTO_AGENTE = "O que melhor descreve você?";
 export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
 export const PERGUNTA_MINIMO_REVENDA_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+/** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
+export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = "Só para confirmar: na revenda, o pedido mínimo é de R$ 1.000,00. Você aceita esse valor para seguir com a revenda?";
 export const PERGUNTA_UF_DISTRIBUICAO_AGENTE = "Em qual estado você pretende distribuir?";
 export const PERGUNTA_REVENDA_AGENTE = "Você tem interesse em revender os produtos da MiMo?";
 export const PERGUNTA_RAMO_AGENTE = "Qual é o seu ramo de atuação?";
@@ -26,11 +28,13 @@ const revenda = { id: "mimo_revenda", rotulo: "Quero revender" };
 const revendedor = { ...revenda, rotulo: "Revendedor(a)", resposta: revenda.rotulo };
 const outro = { id: "mimo_outro_assunto", rotulo: OUTRO_ASSUNTO_AGENTE };
 const influencia = { id: "mimo_influencia", rotulo: "Sou influenciador(a)", resposta: "Quero parceria como influenciador" };
+const opcoesMinimo = [
+  { id: "mimo_minimo_sim", rotulo: "Sim", resposta: "Sim, concordo" },
+  { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
+];
 const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?: string }[] }[] = [
-  { pergunta: PERGUNTA_MINIMO_REVENDA_AGENTE, opcoes: [
-    { id: "mimo_minimo_sim", rotulo: "Sim", resposta: "Sim, concordo" },
-    { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
-  ] },
+  { pergunta: PERGUNTA_MINIMO_REVENDA_AGENTE, opcoes: opcoesMinimo },
+  { pergunta: PERGUNTA_MINIMO_REFORMULADA_AGENTE, opcoes: opcoesMinimo },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,
     distribuir,

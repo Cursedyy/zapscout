@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { configInicialAgente, finalizarResultadoAgente, memoriaClienteAgente, objetivoConsumoAgente, recusaMinimoParaConsumoAgente,
   respostaDeterministicaAgente, revisaoRespostaAgente, type DadosAgente } from "./mimo-agente";
-import { PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
+import { PERGUNTA_MINIMO_REFORMULADA_AGENTE, PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
 
 const u = (content: string) => ({ role: "user" as const, content });
@@ -65,9 +65,9 @@ it("não permite que o modelo crie a procedência de formulário", () => {
   });
   expect(r.resposta).toBe(pergunta);
 });
-it("repete a pergunta pendente sem saltar para o ramo", () => {
+it("reformula a pergunta pendente uma vez, sem saltar para o ramo", () => {
   const r = responder("Talvez");
-  expect(r.resposta).toBe(pergunta);
+  expect(r.resposta).toBe(PERGUNTA_MINIMO_REFORMULADA_AGENTE);
   expect(revisaoRespostaAgente([...inicio, a(pergunta), u("Talvez")], r)).toBeNull();
 });
 it("sem oferta aprovada encaminha consumo, sem pedir estado e ramo", () => {
