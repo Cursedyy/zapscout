@@ -35,6 +35,8 @@ export type LeadRetorno = {
   entrada_em: string;
   origem?: string | null;
   qualificacao?: string | null;
+  etapa?: string | null;
+  ultimo_contato_whatsapp_em?: string | null;
   /** Ausente no esquema anterior à migração de códigos de campanha. */
   campanha_codigo_id?: string | null;
   campanha_codigo_origem?: string | null;
