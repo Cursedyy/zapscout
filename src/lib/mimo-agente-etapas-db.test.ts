@@ -305,8 +305,8 @@ it("follow-ups legados 40min/3h: prazo, resposta, escalonamento e autorização 
     await db.exec(catalogoMarketing);
     expect((await db.query("SELECT file_size_limit::int AS l FROM storage.buckets WHERE id='mimo-agente-materiais'")).rows)
       .toEqual([{ l: 52428800 }]);
-    expect((await db.query(`SELECT position($$m.tipo='catalogo'$$ IN pg_get_functiondef('mimo_agente_worker(text,jsonb)'::regprocedure))>0 AS w,
-      position($$mm.tipo='catalogo'$$ IN pg_get_functiondef('mimo_agente_operar(uuid,uuid,text,jsonb)'::regprocedure))>0 AS o`)).rows)
+    expect((await db.query(`SELECT position($$OR m.tipo='catalogo'$$ IN pg_get_functiondef('mimo_agente_worker(text,jsonb)'::regprocedure))>0 AS w,
+      position($$OR mm.tipo='catalogo'$$ IN pg_get_functiondef('mimo_agente_operar(uuid,uuid,text,jsonb)'::regprocedure))>0 AS o`)).rows)
       .toEqual([{ w: true, o: true }]);
     const marketingCat = crypto.randomUUID();
     await db.query("INSERT INTO empresa_membros VALUES($1,$2,'marketing',true)", [emp, marketingCat]);
