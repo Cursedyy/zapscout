@@ -10,7 +10,7 @@ export function MimoMetaConexao() {
   const client = useQueryClient();
   const consultar = useServerFn(conexaoMetaAdsMimo);
   const sincronizar = useServerFn(sincronizarMetaAdsMimo);
-  const { data } = useQuery({ queryKey: ["mimo", "meta-conexao"], queryFn: () => consultar() });
+  const { data } = useQuery({ queryKey: ["mimo-meta-conexao"], queryFn: () => consultar() });
   const mut = useMutation({
     mutationFn: () => sincronizar(),
     onSuccess: () => void atualizarConsultasMimo(client),
@@ -43,8 +43,14 @@ export function MimoMetaConexao() {
           {mut.error.message}
         </p>
       )}
-      {mut.data && !mut.data.novas && !mut.data.atualizadas && (
+      {mut.data && !mut.data.novas && !mut.data.atualizadas && !mut.data.sobrepostas && (
         <p>O Meta não informou anúncios nos últimos 30 dias.</p>
+      )}
+      {!!mut.data?.sobrepostas && (
+        <p role="alert" className="text-destructive">
+          {mut.data.sobrepostas} registros não foram gravados: esses dias já têm planilha em outro
+          formato e o valor somaria em dobro.
+        </p>
       )}
       {mut.data?.semCodigos && (
         <p role="alert" className="text-destructive">

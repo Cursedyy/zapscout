@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { exigirMimo } from "@/lib/mimo-leads.server";
+import { separarDoBanco } from "@/lib/mimo-meta-ads-sobreposicao.server";
 import {
   chaveMeta,
   parseData,
@@ -18,6 +19,9 @@ const DIAS_RELIDOS = 30;
 const INTERVALO_AUTOMATICO_MS = 6 * 3_600_000;
 const LINHAS_POR_PAGINA = 500;
 const TEMPO_LIMITE_MS = 30_000;
+const INTERVALO_MINIMO_MS = 5 * 60_000;
+// ponytail: trava por instância do servidor; usar registro no banco se houver várias instâncias.
+let ultimaTentativa = 0;
 export const NOME_IMPORTACAO_API = "Meta Ads (conexão automática)";
 const PAPEIS = ["administrador", "gestor", "marketing", "lider_marketing"];
 
@@ -133,8 +137,11 @@ export async function buscarInsightsMeta(
     for (const item of corpo.data) linhas.push(converterLinhaMeta(item, linhas.length + 1));
     if (linhas.length > META_MAX_LINHAS)
       throw new Error("O Meta devolveu linhas demais. Nada foi gravado.");
-    const proximo = corpo.paging?.next ? corpo.paging.cursors?.after : undefined;
-    if (!proximo || proximo === parametros.get("after")) return linhas;
+    if (!corpo.paging?.next) return linhas;
+    const proximo = corpo.paging.cursors?.after;
+    // Devolver parte dos dados como se fosse tudo esconderia investimento.
+    if (!proximo || proximo === parametros.get("after"))
+      throw new Error("O Meta devolveu uma paginação incompleta. Nada foi gravado.");
     parametros.set("after", proximo);
   }
 }
@@ -170,8 +177,12 @@ export async function sincronizarMetaAds(db: SupabaseClient<Database>, userId: s
   if (!podeAtualizar) throw new Error("Somente administração, gestão e marketing podem atualizar.");
   const config = lerConfigMeta();
   if (!config) throw new Error("A conexão com o Meta Ads ainda não foi configurada.");
-  const linhas = (await buscarInsightsMeta(config)).map(({ linha: _l, ...l }) => l);
-  if (!linhas.length) return { novas: 0, atualizadas: 0, semCodigos: false };
+  if (Date.now() - ultimaTentativa < INTERVALO_MINIMO_MS)
+    throw new Error("O Meta Ads foi consultado há pouco. Aguarde alguns minutos.");
+  ultimaTentativa = Date.now();
+  const recebidas = (await buscarInsightsMeta(config)).map(({ linha: _l, ...l }) => l);
+  const { livres: linhas, sobrepostas } = await separarDoBanco(db, acesso.empresaId, recebidas);
+  if (!linhas.length) return { novas: 0, atualizadas: 0, semCodigos: false, sobrepostas };
   // O horário entra no resumo para permitir reler os mesmos números; a chave por linha evita soma em dobro.
   const hash = await sha256Hex(JSON.stringify(linhas) + new Date().toISOString());
   const { data, error } = await db.rpc("mimo_importar_meta_ads", {
@@ -195,5 +206,5 @@ export async function sincronizarMetaAds(db: SupabaseClient<Database>, userId: s
     .eq("importacao_id", resultado.id)
     .neq("anuncio_id" as "anuncio", "");
   const semCodigos = linhas.some((l) => l.anuncio_id) && (!!comCodigo.error || !comCodigo.count);
-  return { novas: resultado.novas, atualizadas: resultado.atualizadas, semCodigos };
+  return { novas: resultado.novas, atualizadas: resultado.atualizadas, semCodigos, sobrepostas };
 }
