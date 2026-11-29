@@ -14,7 +14,7 @@ DECLARE
   a_autorizar constant text := $m$AND ativo AND v->'materiais' ? id::text FOR SHARE;$m$;
   a_publicar constant text := $m$mm.ativo AND mm.id::text=x.id$m$;
 BEGIN
-  IF position($m$m.tipo='catalogo'$m$ IN worker) = 0 THEN
+  IF position($m$OR m.tipo='catalogo'$m$ IN worker) = 0 THEN
     IF (length(worker)-length(replace(worker,a_reserva,''))) <> length(a_reserva)
        OR (length(worker)-length(replace(worker,a_autorizar,''))) <> length(a_autorizar) THEN
       RAISE EXCEPTION 'Definição de mimo_agente_worker incompatível com o catálogo do marketing';
@@ -24,7 +24,7 @@ BEGIN
     EXECUTE worker;
   END IF;
   -- A replaced catalog may still be listed in the draft; it no longer blocks publishing.
-  IF position($m$mm.tipo='catalogo'$m$ IN operar) = 0 THEN
+  IF position($m$OR mm.tipo='catalogo'$m$ IN operar) = 0 THEN
     IF (length(operar)-length(replace(operar,a_publicar,''))) <> length(a_publicar) THEN
       RAISE EXCEPTION 'Definição de mimo_agente_operar incompatível com o catálogo do marketing';
     END IF;
