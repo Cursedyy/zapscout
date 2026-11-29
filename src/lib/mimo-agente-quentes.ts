@@ -49,7 +49,8 @@ export function detectarLeadQuente(mensagens:MensagemObservada[]):SinalQuente{
  return {quente:false,motivos:[],evidencias:[]};
 }
 const cortesia = /^(?:sim|claro|ok|tenho interesse|gostaria|obrigad[oa])[.! ]*$/i;
-const perguntaCliente = /\?|^(?:(?:de|em|para) que|qual|quais|quanto|como|quando|onde|por que)\b|\b(?:(?:preciso|quero|queria|gostaria de) saber|queria ver|duvidas? (?:sobre|de))\b/;
+const perguntaCliente = /\?|^(?:qual|quais|quanto|como|quando|onde)\b|\b(?:(?:preciso|quero|queria|gostaria de) saber|queria ver|duvidas? (?:sobre|de))\b/;
+const atuacaoInterrogativa = /\?|^(?:(?:de|em|para) que|por que)\b/;
 const pedidoInicial = /\b(?:valor inicial|investimento inicial|pedido minimo|valor minimo|para comecar)\b/;
 const linhaDeProdutos = /\b(?:que tipo de (?:mimo|produto[s]?)|quais (?:sao )?(?:os )?produtos|o que (?:e a mimo|a mimo (?:vende|oferece)|voces (?:vendem|oferecem)))\b/;
 const precosDeProdutos = /\b(?:quanto (?:e|custa[m]?|fica|sai)|precos?|quais (?:sao )?os valores|qual (?:e )?o valor)\b/;
@@ -88,7 +89,7 @@ export function textoAlertaQuente(
   const nomeCadastro = trechoDoAviso(nome, 80);
   const local = trechoDoAviso(dados?.cidade_uf?.valor, 100);
   const perfilInformado = trechoDoAviso(dados?.estabelecimento?.valor, 100);
-  const perfil = perguntaCliente.test(normal(perfilInformado)) ? "" : perfilInformado;
+  const perfil = atuacaoInterrogativa.test(normal(perfilInformado)) ? "" : perfilInformado;
   const interesse = trechoDoAviso(dados?.revenda?.valor, 100);
   const necessidade = trechoDoAviso(dados?.necessidade?.evidencia, 160);
   const problema = trechoDoAviso(dados?.problema?.evidencia, 160);

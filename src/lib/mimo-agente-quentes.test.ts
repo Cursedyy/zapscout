@@ -39,6 +39,22 @@ it('não exibe pergunta do cliente como atuação no alerta', () => {
   expect(texto).not.toContain('De que cidade vocês são');
 });
 
+it.each([
+  'Empório',
+  'Trabalho por conta própria',
+  'Loja de produtos naturais',
+  'Revendedora',
+  'Como revendedora autônoma',
+])('mantém atuação declarativa legítima no alerta: %s', atuacao => {
+  const texto = textoAlertaQuente('Cadastro', '5511999999999', {
+    quente: false, motivos: ['encaminhamento_equipe'], evidencias: [],
+  }, {
+    dados: { estabelecimento: { valor: atuacao, evidencia: atuacao } },
+  });
+
+  expect(texto).toContain(`*👤 Quem é*\nCadastro\n${atuacao}`);
+});
+
 it('omite blocos vazios, ficha inválida e separadores soltos', () => {
   const texto = textoAlertaQuente(' \n*_ ', '5511999999999', {
     quente: true, motivos: [], evidencias: [{ evento: '1', trecho: 'Sim' }],

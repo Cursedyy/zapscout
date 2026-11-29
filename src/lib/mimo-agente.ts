@@ -212,7 +212,7 @@ function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
 }
 
 function perguntaDoClienteAgente(texto: string) {
-  return texto.includes("?") || /^(?:(?:de|em|para) que|qual(?:is)?|quanto|como|quando|onde|por que)\b/.test(normal(texto).trim());
+  return texto.includes("?") || /^(?:(?:de|em|para) que|por que)\b/.test(normal(texto).trim());
 }
 
 // Words that make a one-line answer something other than a place name.
