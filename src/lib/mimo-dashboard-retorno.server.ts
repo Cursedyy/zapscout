@@ -8,6 +8,7 @@ import {
   type MetaRetorno,
   type PedidoRetorno,
 } from "./mimo-retorno-campanhas";
+import { contarSituacoes, type EventoContado } from "./mimo-situacao-lead";
 import type {
   CodigoRetorno,
   DadosCodigosRetorno,
@@ -43,7 +44,8 @@ export async function carregarRetornoCampanhas(
     carregarPedidos(db, acesso, de, ate),
     carregarCodigos(db, acesso.empresaId, data),
   ]);
-  return calcularRetornoCampanhas(
+  const situacao = await carregarSituacoes(db, leadsDb, acesso, leads.linhas, de);
+  const retorno = calcularRetornoCampanhas(
     acesso.empresaId,
     { inicio: data.inicio, fim: data.fim },
     meta.linhas,
@@ -53,6 +55,40 @@ export async function carregarRetornoCampanhas(
     // Códigos só valem quando cadastro e coluna do lead existem; senão a seção fica indisponível.
     codigos && leads.comCodigo ? { ...codigos, metaComIds: meta.comIds } : null,
   );
+  return { ...retorno, ...situacao };
+}
+
+/** Respostas e pedidos até hoje. Falha aqui não derruba o restante do retorno. */
+async function carregarSituacoes(
+  db: SupabaseClient<Database>,
+  leadsDb: SupabaseClient<Database>,
+  acesso: Acesso,
+  leads: LeadRetorno[],
+  de: string,
+) {
+  try {
+    const agora = new Date();
+    const [eventos, pedidos] = await Promise.all([
+      // Marketing não lê conversas pelo próprio acesso: só colunas sem conteúdo, para o total agregado.
+      lerPaginasComerciais<EventoContado>((inicio, fim) =>
+        leadsDb
+          .from("mimo_whatsapp_eventos")
+          .select("id,empresa_id,lead_id,direcao,contato_em", { count: "exact" })
+          .eq("empresa_id", acesso.empresaId)
+          .gte("contato_em", de)
+          .not("lead_id", "is", null)
+          .order("id")
+          .range(inicio, fim),
+      ),
+      carregarPedidos(db, acesso, de, agora.toISOString()),
+    ]);
+    return {
+      situacoes: contarSituacoes(acesso.empresaId, leads, eventos, pedidos ?? [], agora.getTime()),
+      situacoesComPedidos: pedidos !== null,
+    };
+  } catch {
+    return { situacoes: null, situacoesComPedidos: false };
+  }
 }
 
 const CAMPOS_META = "id,empresa_id,chave,campanha,conjunto,anuncio,data_inicio,data_fim,investimento,impressoes,alcance,leads_meta";
