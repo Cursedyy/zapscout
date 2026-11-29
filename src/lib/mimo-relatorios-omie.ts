@@ -43,31 +43,44 @@ export function consolidarItensSeparacao(registros: unknown[], codigoEtapa: stri
 }
 
 const notaSchema = z.object({
-  compl: z.object({ nIdNF: codigo, nIdVendedor: codigo.optional() }),
+  compl: z.object({ nIdNF: codigo }),
+  pedido: z.object({ nIdVendedor: codigo.optional(), cDevolvido: texto, cDevParcial: texto }).optional(),
   ide: z.object({ nNF: texto, serie: texto, dEmi: z.string(), tpNF: texto, finNFe: texto, tpAmb: texto, dCan: texto, dInut: texto, cDeneg: texto }),
   nfDestInt: z.object({ nCodCli: codigo, cRazao: texto }),
   total: z.object({ ICMSTot: z.object({ vNF: numero, vFrete: numero, vDesc: numero }) }),
-  det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto }) })).optional(),
+  det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto, qCom:numero.optional() }), itemPedido:z.object({ cItemDevolvido:texto, nItemQtdDevolvida:numero.optional() }).optional() })).optional(),
 });
 const isoOmie = (v: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : null;
 
-export type NotaLiquida = { id: number; nf: string; data: string; clienteId: number; cliente: string; totalCentavos: number; freteCentavos: number; descontoCentavos: number; liquidoCentavos: number };
+export type NotaLiquida = { id: number; nf: string; data: string; clienteId: number; cliente: string; totalCentavos: number; freteCentavos: number; descontoCentavos: number; liquidoCentavos: number; devolucaoParcial: boolean };
 export function normalizarNotasRelatorios(registros: unknown[], periodo: PeriodoOmie) {
-  const notas: NotaLiquida[] = []; const compras = new Map<number, Set<string>>(); let invalidas = 0;
+  const notas: NotaLiquida[] = [], notasParciais: NotaLiquida[] = [], notasSku: NotaLiquida[] = [];
+  const compras = new Map<number, Set<string>>(); let invalidas = 0;
   for (const bruto of registros) {
     const r = notaSchema.safeParse(bruto); if (!r.success) { invalidas++; continue; }
     const n = r.data, data = isoOmie(n.ide.dEmi);
     const total = reaisOmieParaCentavos(n.total.ICMSTot.vNF), frete = reaisOmieParaCentavos(n.total.ICMSTot.vFrete), desconto = reaisOmieParaCentavos(n.total.ICMSTot.vDesc);
     if (!data || data < periodo.inicio || data > periodo.fim || total === null || frete === null || desconto === null) { invalidas++; continue; }
     if (n.ide.tpNF !== "1" || n.ide.finNFe !== "1" || n.ide.tpAmb === "2" || n.ide.dCan || n.ide.dInut || n.ide.cDeneg === "S") continue;
-    if (periodo.vendedor && n.compl.nIdVendedor !== periodo.vendedor) continue;
-    notas.push({ id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, liquidoCentavos:total-frete-desconto });
+    if (periodo.vendedor && n.pedido?.nIdVendedor !== periodo.vendedor) continue;
+    const parcial = n.pedido?.cDevParcial === "S" || (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
+    if (n.pedido?.cDevolvido === "S" && !parcial) continue;
+    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, liquidoCentavos:total-frete-desconto, devolucaoParcial:parcial };
+    const detalheDevolucao = parcial && (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
+    if (parcial) notasParciais.push(nota); else notas.push(nota);
+    if (!parcial || detalheDevolucao) notasSku.push(nota);
     const set = compras.get(n.nfDestInt.nCodCli) ?? new Set<string>();
-    for (const item of n.det ?? []) if (item.prod.cProd) set.add(item.prod.cProd);
-    compras.set(n.nfDestInt.nCodCli, set);
+    for (const item of n.det ?? []) {
+      if (!item.prod.cProd || (parcial && !detalheDevolucao)) continue;
+      const devolvida = item.itemPedido?.nItemQtdDevolvida ?? 0;
+      const inteira = item.itemPedido?.cItemDevolvido === "S" && (item.prod.qCom === undefined || devolvida >= item.prod.qCom);
+      if (!inteira) set.add(item.prod.cProd);
+    }
+    if (!parcial || detalheDevolucao) compras.set(n.nfDestInt.nCodCli, set);
   }
   notas.sort((a,b) => a.data.localeCompare(b.data) || a.nf.localeCompare(b.nf));
-  return { notas, compras, invalidas };
+  notasParciais.sort((a,b) => a.data.localeCompare(b.data) || a.nf.localeCompare(b.nf));
+  return { notas, notasParciais, notasSku, compras, invalidas };
 }
 
 export type SkuCatalogo = { sku: string; produto: string };
