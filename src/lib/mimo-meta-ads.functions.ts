@@ -28,3 +28,18 @@ export const listarImportacoesMetaMimo = createServerFn({ method: 'GET' })
       itens: (data ?? []).map(i => ({ ...i, responsavel: nomes[i.importado_por] ?? 'Membro removido' })),
     };
   });
+
+export const conexaoMetaAdsMimo = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { situacaoConexaoMeta } = await import('@/lib/mimo-meta-ads-api.server');
+    const { acesso: _a, ...situacao } = await situacaoConexaoMeta(context.supabase, context.userId);
+    return situacao;
+  });
+
+export const sincronizarMetaAdsMimo = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { sincronizarMetaAds } = await import('@/lib/mimo-meta-ads-api.server');
+    return sincronizarMetaAds(context.supabase, context.userId);
+  });

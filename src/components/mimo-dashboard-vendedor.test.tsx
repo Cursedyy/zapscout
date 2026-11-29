@@ -45,3 +45,5 @@ it("periodo sem leads pessoais orienta consultar outras datas", async () => {
   expect(await screen.findByText(/Nenhum lead atribu\u00eddo a voc\u00ea entrou neste per\u00edodo/)).toBeTruthy();
   expect(screen.queryByText(/importe um relat\u00f3rio/)).toBeNull();
 });
+
+vi.mock("./mimo-meta-conexao", () => ({ MimoMetaConexao: () => null }));
