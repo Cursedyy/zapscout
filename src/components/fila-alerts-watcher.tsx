@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 
 import { useHasSession } from "@/hooks/use-has-session";
 import { supabase } from "@/integrations/supabase/client";
-import { getWhatsAppConfig, listEnviosManuaisFila } from "@/lib/whatsapp.functions";
+import { getWhatsAppConfig } from "@/lib/whatsapp.functions";
 
 /**
  * Watcher global de alertas da fila.
@@ -48,9 +48,6 @@ async function notificar(payload: {
 export function FilaAlertsWatcher() {
   const hasSession = useHasSession();
   const cfgFn = useServerFn(getWhatsAppConfig);
-  const listFn = useServerFn(listEnviosManuaisFila);
-  const lastLevelRef = useRef<Level | null>(null);
-  const lastDesativadaRef = useRef<boolean | null>(null);
 
   const { data: cfg } = useQuery({
     queryKey: ["wa-config"],
@@ -60,20 +57,12 @@ export function FilaAlertsWatcher() {
     staleTime: 20000,
   });
 
-  const { data: fila } = useQuery({
-    queryKey: ["fila-envios-manuais"],
-    queryFn: () => listFn(),
-    enabled: hasSession === true,
-    refetchInterval: 30000,
-    staleTime: 15000,
-  });
-
   useEffect(() => {
     if (!cfg || !("filaMax" in cfg)) return;
 
     const filaMax = cfg.filaMax ?? 0;
     const filaAtiva = "filaAtiva" in cfg ? cfg.filaAtiva !== false : true;
-    const total = (fila?.pendentes?.length ?? 0) as number;
+    const total = cfg.filaAtual ?? 0;
 
     // ---- Nível de uso (perto/cheio) ----
     if (filaMax > 0) {
@@ -81,17 +70,12 @@ export function FilaAlertsWatcher() {
       const level: Level =
         total >= filaMax ? "cheio" : total / filaMax >= 0.8 ? "perto" : "ok";
 
-      if (lastLevelRef.current === null) {
-        try {
-          const v = localStorage.getItem(KEY_NIVEL) as Level | null;
-          lastLevelRef.current = v ?? "ok";
-        } catch {
-          lastLevelRef.current = "ok";
-        }
-      }
-      const prev = lastLevelRef.current;
+      // Lido a cada execução: outra aba pode ter avisado antes.
+      let prev: Level = "ok";
+      try {
+        prev = (localStorage.getItem(KEY_NIVEL) as Level | null) ?? "ok";
+      } catch { /* ignore */ }
       if (level !== prev) {
-        lastLevelRef.current = level;
         try { localStorage.setItem(KEY_NIVEL, level); } catch { /* ignore */ }
 
         if (level === "cheio" && prev !== "cheio") {
@@ -114,15 +98,11 @@ export function FilaAlertsWatcher() {
 
     // ---- Fila desativada (sem intervalo) ----
     const desativada = !filaAtiva;
-    if (lastDesativadaRef.current === null) {
-      try {
-        lastDesativadaRef.current = localStorage.getItem(KEY_DESATIVADA) === "1";
-      } catch {
-        lastDesativadaRef.current = false;
-      }
-    }
-    if (desativada !== lastDesativadaRef.current) {
-      lastDesativadaRef.current = desativada;
+    let estavaDesativada = false;
+    try {
+      estavaDesativada = localStorage.getItem(KEY_DESATIVADA) === "1";
+    } catch { /* ignore */ }
+    if (desativada !== estavaDesativada) {
       try { localStorage.setItem(KEY_DESATIVADA, desativada ? "1" : "0"); } catch { /* ignore */ }
       if (desativada) {
         notificar({
@@ -133,7 +113,7 @@ export function FilaAlertsWatcher() {
         });
       }
     }
-  }, [cfg, fila]);
+  }, [cfg]);
 
   return null;
 }
