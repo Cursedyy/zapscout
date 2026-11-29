@@ -456,9 +456,6 @@ export function EditorPedido({
               opcoes={opcoesResponsavel}
               onChange={(v) => alterar({ responsavelPedidoId: v || null })}
             />
-            <p className="self-end py-2 text-sm text-muted-foreground">
-              Situação: {STATUS[p.status]}
-            </p>
           </div>
           <AcoesPedido
             atual={atual}

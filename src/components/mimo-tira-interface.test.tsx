@@ -252,10 +252,17 @@ describe('Tira-pedido · interface com servidor simulado', () => {
 
   it('vendedor não consegue faturar, enviar, entregar, cancelar nem confirmar recebimento', async () => {
     semear('confirmado'); const user = userEvent.setup(); await montar('vendedor'); await abrirPedido(user, 1);
-    for (const nome of ['Faturar', 'Cancelar']) expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
+    for (const nome of ['Faturar', 'Cancelar pedido']) expect((screen.getByRole('button', { name: nome }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Pagamento' }));
     expect((await screen.findByRole('button', { name: /Confirmar pagamento PIX/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(s.chamadas.filter(c => c.fn === 'status' || c.fn === 'receber')).toHaveLength(0);
+  });
+
+  it('mostra a etapa atual e somente as ações possíveis nela', async () => {
+    semear('confirmado'); const user = userEvent.setup(); await montar('gestor'); await abrirPedido(user, 1);
+    const andamento = within(screen.getByRole('region', { name: 'Andamento do pedido' }));
+    expect(andamento.getAllByRole('listitem').find(li => li.getAttribute('aria-current') === 'step')?.textContent).toBe('Confirmado');
+    expect(andamento.getAllByRole('button').map(b => b.textContent)).toEqual(['Voltar a rascunho', 'Voltar a aguardar pagamento', 'Faturar', 'Cancelar pedido']);
   });
 
   it('gestor: PIX pendente bloqueia faturamento; após confirmar PIX fatura, envia e entrega', async () => {
@@ -263,14 +270,14 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await user.click(screen.getByRole('button', { name: 'Faturar' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByRole('alert').textContent).toMatch(/PIX/);
-    expect((within(dlg).getByRole('button', { name: /Confirmar ação/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dlg).getByRole('button', { name: 'Faturar' }) as HTMLButtonElement).disabled).toBe(true);
     await user.keyboard('{Escape}');
     // Recebimento PIX simulado direto no servidor falso (o campo de valor é validado nos testes de regras).
     p.pix = { valor: p.total, usuarioId: USER, confirmadoEm: new Date().toISOString() }; p.recebimentos = [p.pix];
     await user.click(screen.getByRole('button', { name: /Voltar aos pedidos/ })); await abrirPedido(user, 1);
     for (const destino of ['Faturar', 'Enviar', 'Entregar']) {
       await user.click(screen.getByRole('button', { name: destino }));
-      const d = await screen.findByRole('dialog'); await user.click(within(d).getByRole('button', { name: /Confirmar ação/ }));
+      const d = await screen.findByRole('dialog'); await user.click(within(d).getByRole('button', { name: destino }));
       await waitFor(() => expect(s.chamadas.filter(c => c.fn === 'status')).toHaveLength(['Faturar', 'Enviar', 'Entregar'].indexOf(destino) + 1));
       await abrirPedido(user, 1);
     }
@@ -280,14 +287,14 @@ describe('Tira-pedido · interface com servidor simulado', () => {
 
   it('gestor cancela somente com motivo de pelo menos 5 caracteres', async () => {
     semear('rascunho'); const user = userEvent.setup(); await montar('gestor'); await abrirPedido(user, 1);
-    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar pedido' }));
     const d = await screen.findByRole('dialog');
     await user.type(within(d).getByLabelText('Motivo do cancelamento'), 'abc');
-    await user.click(within(d).getByRole('button', { name: /Confirmar ação/ }));
+    await user.click(within(d).getByRole('button', { name: 'Cancelar pedido' }));
     expect((await within(d).findByRole('alert')).textContent).toMatch(/mínimo 5/);
     expect(s.chamadas.filter(c => c.fn === 'status')).toHaveLength(0);
     await user.type(within(d).getByLabelText('Motivo do cancelamento'), ' cliente desistiu');
-    await user.click(within(d).getByRole('button', { name: /Confirmar ação/ }));
+    await user.click(within(d).getByRole('button', { name: 'Cancelar pedido' }));
     await waitFor(() => expect(s.chamadas.find(c => c.fn === 'status')?.data).toMatchObject({ status: 'cancelado', motivo: 'abc cliente desistiu' }));
   });
 
