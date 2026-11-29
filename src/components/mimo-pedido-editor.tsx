@@ -16,6 +16,10 @@ import {
   MessageCircle,
   Check,
   X,
+  Percent,
+  AlertTriangle,
+  CheckCircle2,
+  StickyNote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,6 +65,8 @@ import { gerarPdfProposta, mensagemWhatsApp, linkWhatsApp } from "@/lib/mimo-pro
 import { useMimoRascunho } from "@/lib/use-mimo-rascunho";
 export type ContextoTira = Awaited<ReturnType<typeof carregarTiraMimo>>;
 
+const AVISO_MS = 3000;
+
 export function EditorPedido({
   contexto,
   atual,
@@ -104,6 +110,15 @@ export function EditorPedido({
   const [brinde, setBrinde] = useState("");
   const [manual, setManual] = useState("");
   const [brindeReutilizavel, setBrindeReutilizavel] = useState("");
+  const [painel, setPainel] = useState<"brinde" | "desconto" | "linha" | null>(null);
+  const [tipoBrinde, setTipoBrinde] = useState<"catalogo" | "cadastrado" | "externo">("catalogo");
+  const [aviso, setAviso] = useState("");
+  const [verObservacoes, setVerObservacoes] = useState(false);
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(""), AVISO_MS);
+    return () => clearTimeout(t);
+  }, [aviso]);
   const editavel = !atual || podeEditarComercial(atual.status);
   // Sem escolha, o pedido responde ao responsável do cliente; só a gestão define outro.
   const equipe = Object.fromEntries(contexto.responsaveis.map((r) => [r.id, r.nome]));
@@ -175,7 +190,13 @@ export function EditorPedido({
     } catch (e) {
       const m = e instanceof Error ? e.message.trim() : "";
       // Erros de esquema chegam como JSON técnico; mostra orientação legível.
-      setErro(!m ? "Não foi possível concluir." : m.startsWith("[") || m.startsWith("{") ? "Há campos inválidos no pedido. Confira itens, valores e endereço." : m);
+      setErro(
+        !m
+          ? "Não foi possível concluir."
+          : m.startsWith("[") || m.startsWith("{")
+            ? "Há campos inválidos no pedido. Confira itens, valores e endereço."
+            : m,
+      );
     } finally {
       setOcupado(false);
     }
@@ -188,6 +209,40 @@ export function EditorPedido({
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Produto indisponível.");
     }
+  }
+  function adicionarBrinde() {
+    if (tipoBrinde === "catalogo") return adicionar(brinde, true);
+    if (tipoBrinde === "cadastrado") {
+      const b = contexto.brindes.find((b) => b.id === brindeReutilizavel);
+      if (b) alterar({ itens: [...p.itens, itemDeBrinde(b)] });
+      else setErro("Selecione um brinde.");
+      return;
+    }
+    if (!manual.trim()) {
+      setErro("Informe o nome do brinde.");
+      return;
+    }
+    alterar({
+      itens: [
+        ...p.itens,
+        {
+          id: crypto.randomUUID(),
+          codigo: "",
+          nome: manual.trim(),
+          unidade: "Unidade",
+          tipo: "outro",
+          quantidade: 1,
+          precoOriginal: 0,
+          precoNegociado: 0,
+          desconto: { modo: "percentual", valor: 0 },
+          brinde: true,
+          custoInterno: null,
+          pesoG: null,
+          envioSeparado: true,
+        },
+      ],
+    });
+    setManual("");
   }
   const [prazoLivre, setPrazoLivre] = useState("");
   // Os auxiliares validam, ordenam e impedem lista vazia, repetida ou acima de 6 vencimentos.
@@ -247,7 +302,10 @@ export function EditorPedido({
     pedido: p,
   };
   const mensagemGerada = mensagemWhatsApp(dadosProposta);
-  const [mensagemEditada, setMensagemEditada] = useState<{ pedidoId: string; texto: string } | null>(null);
+  const [mensagemEditada, setMensagemEditada] = useState<{
+    pedidoId: string;
+    texto: string;
+  } | null>(null);
   // Edição vale só para este pedido; outro pedido sempre parte do texto gerado.
   const mensagemCliente = mensagemEditada?.pedidoId === id ? mensagemEditada.texto : mensagemGerada;
   const salvoIgual = !!atual && JSON.stringify(p) === JSON.stringify(atual.documento);
@@ -462,126 +520,101 @@ export function EditorPedido({
                   onAlterarItens={(itens) => alterar({ itens })}
                   onAdicionarProduto={(codigo, quantidade) => adicionar(codigo, false, quantidade)}
                 />
-                <details className="border-y border-border py-4">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    Adicionar brindes ou bonificações
-                  </summary>
-                  <section className="pt-4">
-                    <h2 className="mb-3 flex items-center gap-2 text-lg">
-                      <Gift className="text-primary" />
-                      Bonificações
-                    </h2>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                <div
+                  className="flex flex-wrap gap-2 border-t border-border pt-4"
+                  role="group"
+                  aria-label="Mais opções do pedido"
+                >
+                  {(
+                    [
+                      ["brinde", "Brinde", Gift],
+                      ["desconto", "Desconto", Percent],
+                      ["linha", "Outra linha de produto", Plus],
+                    ] as const
+                  ).map(([chave, rotulo, Icone]) => (
+                    <Button
+                      key={chave}
+                      type="button"
+                      size="sm"
+                      variant={painel === chave ? "default" : "outline"}
+                      aria-expanded={painel === chave}
+                      onClick={() => setPainel(painel === chave ? null : chave)}
+                    >
+                      <Icone />
+                      {rotulo}
+                    </Button>
+                  ))}
+                </div>
+                {painel === "brinde" && (
+                  <section
+                    aria-label="Adicionar brinde"
+                    className="grid gap-3 rounded-lg border border-border bg-card p-4 duration-150 animate-in fade-in-0 motion-reduce:animate-none sm:grid-cols-[12rem_1fr_auto] sm:items-end"
+                  >
+                    <Escolha
+                      label="Tipo de brinde"
+                      value={tipoBrinde}
+                      opcoes={{
+                        catalogo: "Produto do catálogo",
+                        cadastrado: "Brinde cadastrado",
+                        externo: "Brinde externo",
+                      }}
+                      onChange={(v) => setTipoBrinde(v as typeof tipoBrinde)}
+                    />
+                    {tipoBrinde === "catalogo" && (
                       <Escolha
-                        label="Produto bonificado"
+                        label="Produto"
                         value={brinde}
                         opcoes={{
-                          "": "Escolher brinde",
+                          "": "Escolher produto",
                           ...Object.fromEntries(
                             contexto.catalogo.filter((p) => p.ativo).map((p) => [p.codigo, p.nome]),
                           ),
                         }}
                         onChange={setBrinde}
                       />
-                      <Button
-                        variant="outline"
-                        className="self-end"
-                        onClick={() => adicionar(brinde, true)}
-                      >
-                        <Gift />
-                        Adicionar bonificação
-                      </Button>
+                    )}
+                    {tipoBrinde === "cadastrado" && (
                       <Escolha
-                        label="Brinde reutilizável"
+                        label="Brinde"
                         value={brindeReutilizavel}
                         opcoes={{
-                          "": "Selecionar brinde",
+                          "": "Escolher brinde",
                           ...Object.fromEntries(
                             contexto.brindes.filter((b) => b.ativo).map((b) => [b.id, b.nome]),
                           ),
                         }}
                         onChange={setBrindeReutilizavel}
                       />
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          const b = contexto.brindes.find((b) => b.id === brindeReutilizavel);
-                          if (b) alterar({ itens: [...p.itens, itemDeBrinde(b)] });
-                          else setErro("Selecione um brinde.");
-                        }}
-                      >
-                        <Gift />
-                        Adicionar brinde cadastrado
-                      </Button>
-                      <Input
-                        aria-label="Nome do brinde externo"
-                        placeholder="Nome do brinde externo"
-                        value={manual}
-                        onChange={(e) => setManual(e.target.value)}
-                      />
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          if (!manual.trim()) {
-                            setErro("Informe o nome do brinde.");
-                            return;
-                          }
-                          alterar({
-                            itens: [
-                              ...p.itens,
-                              {
-                                id: crypto.randomUUID(),
-                                codigo: "",
-                                nome: manual.trim(),
-                                unidade: "Unidade",
-                                tipo: "outro",
-                                quantidade: 1,
-                                precoOriginal: 0,
-                                precoNegociado: 0,
-                                desconto: { modo: "percentual", valor: 0 },
-                                brinde: true,
-                                custoInterno: null,
-                                pesoG: null,
-                                envioSeparado: true,
-                              },
-                            ],
-                          });
-                          setManual("");
-                        }}
-                      >
-                        <Plus />
-                        Brinde externo
-                      </Button>
-                    </div>
-                  </section>
-                </details>
-                <details className="rounded-md border border-border px-3 py-3">
-                  <summary className="cursor-pointer text-sm">Adicionar outra linha de produto</summary>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <Escolha
-                      label="Adicionar produto"
-                      value={produto}
-                      opcoes={{
-                        "": "Escolher produto",
-                        ...Object.fromEntries(
-                          contexto.catalogo
-                            .filter((p) => p.ativo)
-                            .map((p) => [p.codigo, `${p.nome} · ${dinheiro(p.preco ?? 0)}`]),
-                        ),
-                      }}
-                      onChange={setProduto}
-                    />
-                    <Button className="self-end" variant="outline" onClick={() => adicionar(produto)}>
-                      <Plus />
-                      Adicionar produto
+                    )}
+                    {tipoBrinde === "externo" && (
+                      <label className="grid gap-2 text-sm">
+                        Nome do brinde
+                        <Input
+                          aria-label="Nome do brinde externo"
+                          placeholder="Ex.: ecobag"
+                          value={manual}
+                          onChange={(e) => setManual(e.target.value)}
+                        />
+                      </label>
+                    )}
+                    <Button type="button" onClick={adicionarBrinde}>
+                      <Gift />
+                      Adicionar
                     </Button>
-                  </div>
-                </details>
-                <details>
-                  <summary className="cursor-pointer text-sm">Aplicar desconto no pedido</summary>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                    {tipoBrinde === "externo" && (
+                      <p className="text-xs text-muted-foreground sm:col-span-3">
+                        Brinde externo é enviado separado, fora das caixas e do frete.
+                      </p>
+                    )}
+                  </section>
+                )}
+                {painel === "desconto" && (
+                  <section
+                    aria-label="Desconto no pedido"
+                    className="grid gap-3 rounded-lg border border-border bg-card p-4 duration-150 animate-in fade-in-0 motion-reduce:animate-none sm:grid-cols-2"
+                  >
                     <Escolha
-                      label="Desconto geral"
+                      label="Tipo de desconto"
                       value={p.descontoGeral.modo}
                       opcoes={{
                         percentual: "Percentual sobre produtos",
@@ -598,7 +631,7 @@ export function EditorPedido({
                     />
                     <CampoNumero
                       imediato
-                      label={`Valor desconto geral (${p.descontoGeral.modo === "fixo" ? "R$" : "%"})`}
+                      label={`Valor do desconto (${p.descontoGeral.modo === "fixo" ? "R$" : "%"})`}
                       moeda
                       valor={p.descontoGeral.valor}
                       onChange={(v) =>
@@ -607,8 +640,36 @@ export function EditorPedido({
                         })
                       }
                     />
-                  </div>
-                </details>
+                  </section>
+                )}
+                {painel === "linha" && (
+                  <section
+                    aria-label="Outra linha de produto"
+                    className="grid gap-3 rounded-lg border border-border bg-card p-4 duration-150 animate-in fade-in-0 motion-reduce:animate-none sm:grid-cols-[1fr_auto] sm:items-end"
+                  >
+                    <Escolha
+                      label="Produto"
+                      value={produto}
+                      opcoes={{
+                        "": "Escolher produto",
+                        ...Object.fromEntries(
+                          contexto.catalogo
+                            .filter((p) => p.ativo)
+                            .map((p) => [p.codigo, `${p.nome} · ${dinheiro(p.preco ?? 0)}`]),
+                        ),
+                      }}
+                      onChange={setProduto}
+                    />
+                    <Button type="button" onClick={() => adicionar(produto)}>
+                      <Plus />
+                      Adicionar linha
+                    </Button>
+                    <p className="text-xs text-muted-foreground sm:col-span-2">
+                      Use para repetir um produto que já está na tabela, por exemplo com outro
+                      preço.
+                    </p>
+                  </section>
+                )}
               </fieldset>
             </TabsContent>
             <TabsContent value="logistica" className="pt-4">
@@ -907,7 +968,7 @@ export function EditorPedido({
                   onClick={() =>
                     void executar(async () => {
                       await navigator.clipboard.writeText(mensagemCliente);
-                      setErro("Mensagem copiada.");
+                      setAviso("Mensagem copiada.");
                     })
                   }
                 >
@@ -956,20 +1017,34 @@ export function EditorPedido({
               />
             </TabsContent>
           </Tabs>
-          <label className="grid gap-2 text-sm">
-            Observações comerciais
-            <Textarea
+          {!verObservacoes && !p.observacoes ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
               disabled={!editavel}
-              aria-label="Observações comerciais"
-              value={p.observacoes}
-              maxLength={10000}
-              onChange={(e) => alterar({ observacoes: e.target.value })}
-            />
-          </label>
+              onClick={() => setVerObservacoes(true)}
+            >
+              <StickyNote />
+              Adicionar observação
+            </Button>
+          ) : (
+            <label className="grid gap-2 text-sm">
+              Observações comerciais
+              <Textarea
+                autoFocus={verObservacoes && !p.observacoes}
+                disabled={!editavel}
+                aria-label="Observações comerciais"
+                value={p.observacoes}
+                maxLength={10000}
+                onChange={(e) => alterar({ observacoes: e.target.value })}
+              />
+            </label>
+          )}
           <footer className="border-y border-border bg-card px-4 py-5">
-            <details key={tab} open={tab !== "itens"}>
-              <summary className="mb-3 cursor-pointer text-sm font-medium">Resumo financeiro</summary>
-              <div className="grid gap-4 sm:grid-cols-4">
+            <section aria-label="Resumo financeiro">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div>
                   <p className="text-xs text-muted-foreground">Produtos líquidos</p>
                   <strong>{dinheiro(resultado?.produtos ?? 0)}</strong>
@@ -989,15 +1064,30 @@ export function EditorPedido({
                   </strong>
                 </div>
               </div>
-            </details>
+            </section>
             {pendencias.length > 0 && (
-              <ul className="mt-4 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-                {pendencias.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
+              <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                <p className="flex items-center gap-2 font-medium">
+                  <AlertTriangle aria-hidden="true" className="size-4" />
+                  Falta para concluir o pedido
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-6">
+                  {pendencias.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              </div>
             )}
           </footer>
+          {aviso && (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 duration-150 animate-in fade-in-0 motion-reduce:animate-none dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-100"
+            >
+              <CheckCircle2 aria-hidden="true" className="size-4" />
+              {aviso}
+            </p>
+          )}
           {erro && (
             <p role="alert" className="rounded-md border border-border bg-accent p-3 text-sm">
               {erro}

@@ -155,6 +155,22 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     expect(quantidade.value).toBe('4');
   });
 
+  it('rodapé simples: total visível, pendências destacadas e brinde externo em um passo', async () => {
+    const user = userEvent.setup(); await montar('vendedor');
+    await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
+    expect(screen.getByRole('region', { name: 'Resumo financeiro' }).textContent).toContain('Total cobrado');
+    expect(screen.getByText('Falta para concluir o pedido')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Adicionar brinde' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Brinde' }));
+    const painel = screen.getByRole('region', { name: 'Adicionar brinde' });
+    await escolher(user, 'Tipo de brinde', 'Brinde externo');
+    await user.type(within(painel).getByRole('textbox', { name: 'Nome do brinde externo' }), 'Ecobag sintética');
+    await user.click(within(painel).getByRole('button', { name: /Adicionar/ }));
+    expect((await screen.findAllByText(/Ecobag sintética/)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Brinde' }));
+    expect(screen.queryByRole('region', { name: 'Adicionar brinde' })).toBeNull();
+  });
+
   it('monta o pedido pela tabela, atualiza os totais e mantém os ajustes por item', async () => {
     const user = userEvent.setup();
     await montar('vendedor');
