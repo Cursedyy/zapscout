@@ -60,11 +60,16 @@ export async function consultarEventosFrenet(
       method: "POST",
       headers: { token, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ ShippingServiceCode: servico, TrackingNumber: codigo }),
-      redirect: "error",
-      signal: AbortSignal.timeout(10_000),
+      // Cloudflare Workers rejeita redirect "error" antes da rede; "manual" nunca segue o
+      // redirecionamento, então o token não vai para outro destino.
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
     });
   } catch {
     throw Error("Não foi possível consultar a Frenet. Tente novamente.");
+  }
+  if (resposta.status >= 300 && resposta.status < 400) {
+    throw Error("A Frenet retornou um redirecionamento inesperado. Tente novamente.");
   }
   if (resposta.status === 401 || resposta.status === 403) {
     throw Error("A Frenet recusou a conexão da conta. Peça à gestão para verificar.");
