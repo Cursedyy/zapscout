@@ -4,6 +4,7 @@ import {
   anularInvestimentoSchema,
   codigoCampanhaSchema,
   investimentoManualSchema,
+  podeGerirCodigos,
 } from "@/lib/mimo-campanhas-codigos";
 
 export const listarCodigosCampanhaMimo = createServerFn({ method: "GET" })
@@ -42,4 +43,14 @@ export const preencherHistoricoCodigosMimo = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { preencherHistoricoCodigos } = await import("@/lib/mimo-campanhas-codigos.server");
     return preencherHistoricoCodigos(context.supabase, context.userId);
+  });
+
+export const situacaoCampanhasMetaMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { exigirMimo } = await import("@/lib/mimo-leads.server");
+    const acesso = await exigirMimo(context.supabase, context.userId);
+    if (!podeGerirCodigos(acesso.papel)) throw new Error("Acesso negado.");
+    const { situacaoCampanhasMeta } = await import("@/lib/mimo-meta-campanhas-status.server");
+    return situacaoCampanhasMeta();
   });
