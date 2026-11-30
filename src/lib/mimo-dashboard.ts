@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { limitesMes } from './mimo-periodo';
+import { calcularVendasMensais } from './mimo-vendas-mensais';
 
 // Pure, client-safe calculation of the MiMo commercial dashboard.
 // Cohort rule: every metric uses only the leads that ENTERED in the period, and only
@@ -142,3 +144,26 @@ export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], m
   };
 }
 export type Dashboard = ReturnType<typeof calcularDashboard>;
+
+/**
+ * Miniatura de cada mês fechado: indicadores do dashboard daquele mês (mesma coorte) e,
+ * para a gestão, meta e realizado das vendas diárias. Mês sem vendas registradas fica
+ * com `vendas: null`, nunca com zero presumido.
+ */
+export function resumirMeses(competencias: string[], leads: LeadDash[], metricas: MetricaDash[], vendasBrutas: unknown[]) {
+  const vendas = new Map<string, ReturnType<typeof calcularVendasMensais>['total']>();
+  for (const bruto of vendasBrutas) {
+    try { const v = calcularVendasMensais(bruto); vendas.set(v.competencia, v.total); } catch { /* registro inválido fica de fora */ }
+  }
+  return competencias.map((competencia) => {
+    const filtro = filtroDashboardSchema.parse(limitesMes(competencia));
+    const i = calcularDashboard(filtro, leads, metricas).indicadores;
+    return {
+      competencia,
+      leads: i.leadsGerados, qualificados: i.qualificados, clientes: i.novosClientes, receita: i.receita,
+      taxaConversao: i.taxaConversao, investimento: i.investimento, cacMidia: i.cacMidia,
+      vendas: vendas.get(competencia) ?? null,
+    };
+  });
+}
+export type ResumoMes = ReturnType<typeof resumirMeses>[number];

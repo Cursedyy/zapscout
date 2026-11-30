@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, Info, LayoutDashboard } from "lucide-react";
@@ -34,7 +34,7 @@ import {
 import { dashboardMimo } from "@/lib/mimo-dashboard.functions";
 import type { PapelMimo } from "@/lib/mimo-acesso";
 import { ORIGENS, PERFIS } from "@/lib/mimo-leads";
-import { periodoInicialMimo } from "@/lib/mimo-periodo";
+import { periodoMesAtualMimo } from "@/lib/mimo-periodo";
 import { cn } from "@/lib/utils";
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoConversaoPedidos } from "./mimo-conversao-pedidos";
@@ -42,6 +42,7 @@ import { MimoEvolucaoClientes } from "./mimo-evolucao-clientes";
 import { MimoRetornoCodigos } from "./mimo-retorno-codigos";
 import { MimoSituacaoLeads } from "./mimo-situacao-leads";
 import { MimoMetaConexao } from "./mimo-meta-conexao";
+import { MimoMesesAnteriores } from "./mimo-meses-anteriores";
 import { MimoAviso, MimoCabecalho, MimoIndicador, MimoRecolhivel, mimoCartao } from "./mimo-ui";
 
 const VAZIO = "—";
@@ -73,7 +74,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
     fim: string;
     campanha: string;
     origem: "" | keyof typeof ORIGENS;
-  }>(() => periodoInicialMimo(30));
+  }>(() => periodoMesAtualMimo());
   const valido =
     filtro.inicio &&
     filtro.fim &&
@@ -86,7 +87,23 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
-  const set = (k: keyof typeof filtro, v: string) => setFiltro((p) => ({ ...p, [k]: v }));
+  // Enquanto o dashboard estiver no mês corrente, acompanha o dia e vira sozinho no dia 1º.
+  const [mesAutomatico, setMesAutomatico] = useState(true);
+  useEffect(() => {
+    if (!mesAutomatico) return;
+    const acompanhar = () =>
+      setFiltro((p) => {
+        const { inicio, fim } = periodoMesAtualMimo();
+        return p.inicio === inicio && p.fim === fim ? p : { ...p, inicio, fim };
+      });
+    acompanhar();
+    const id = window.setInterval(acompanhar, 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, [mesAutomatico]);
+  const set = (k: keyof typeof filtro, v: string) => {
+    if (k === "inicio" || k === "fim") setMesAutomatico(false);
+    setFiltro((p) => ({ ...p, [k]: v }));
+  };
   const d = q.data;
   const pessoal = d?.permitido && d.escopo === "pessoal";
   const gestao = !pessoal && (papel === "administrador" || papel === "gestor");
@@ -240,6 +257,16 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
           </Select>
         </div>
       </div>
+
+      {papel !== "administrativo" && (
+        <MimoMesesAnteriores
+          selecionado={filtro}
+          escolher={(periodo) => {
+            setMesAutomatico(!periodo);
+            if (periodo) setFiltro((p) => ({ ...p, ...periodo }));
+          }}
+        />
+      )}
 
       {!valido && (
         <MimoAviso tom="erro" role="alert">

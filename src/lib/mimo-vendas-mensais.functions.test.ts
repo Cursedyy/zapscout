@@ -1,24 +1,50 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { consultarVendasMensais, salvarValorVendas } from "./mimo-vendas-mensais.functions";
-const f = vi.hoisted(() => ({ acesso: vi.fn() }));
+import { abrirMesCorrente, consultarVendasMensais, salvarValorVendas } from "./mimo-vendas-mensais.functions";
+import { montarDemonstrativoMes } from "./mimo-vendas-mensais";
+const f = vi.hoisted(() => ({ acesso: vi.fn(), upsert: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ createServerFn: () => {
   const builder = { middleware: () => builder, inputValidator: () => builder, handler: (fn: unknown) => fn };
   return builder;
 } }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 vi.mock("./mimo-leads.server", () => ({ exigirMimo: f.acesso }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ upsert: f.upsert }) } }));
 const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
-  order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
+  order: vi.fn().mockReturnThis(), limit: vi.fn() };
 const from = vi.fn(() => query);
-const ler = () => (consultarVendasMensais as unknown as (args: unknown) => Promise<unknown>)(
-  { context: { supabase: { from }, userId: "usuario" } });
-beforeEach(() => vi.clearAllMocks());
-it.each(["administrador", "gestor"])("consulta o mês mais recente da empresa para %s", async papel => {
+const ler = (data?: unknown) => (consultarVendasMensais as unknown as (args: unknown) => Promise<unknown>)(
+  { context: { supabase: { from }, userId: "usuario" }, data });
+const mes = (competencia: string, meta = 5_000_000) =>
+  ({ competencia, demonstrativo: montarDemonstrativoMes(competencia, meta), ajustes: {} });
+beforeEach(() => { vi.clearAllMocks(); vi.useRealTimers(); });
+it.each(["administrador", "gestor"])("consulta os meses da empresa para %s", async papel => {
   f.acesso.mockResolvedValue({ papel, empresaId: "empresa" });
-  query.maybeSingle.mockResolvedValue({ data: null, error: null });
+  query.limit.mockResolvedValue({ data: [], error: null });
   expect(await ler()).toBeNull();
   expect(query.eq).toHaveBeenCalledWith("empresa_id", "empresa");
   expect(query.order).toHaveBeenCalledWith("competencia", { ascending: false });
+  expect(f.upsert).not.toHaveBeenCalled(); // sem mês anterior não há meta para copiar
+});
+it("abre o mês novo com a meta do anterior e devolve a lista de meses", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+  f.acesso.mockResolvedValue({ papel: "gestor", empresaId: "empresa" });
+  f.upsert.mockResolvedValue({ error: null });
+  query.limit.mockResolvedValueOnce({ data: [mes("2026-11-01", 4_000_000)], error: null })
+    .mockResolvedValueOnce({ data: [mes("2026-12-01", 4_000_000), mes("2026-11-01", 4_000_000)], error: null });
+  expect(await ler()).toMatchObject({ competencia: "2026-12-01", competencias: ["2026-12-01", "2026-11-01"], total: { orcado: 4_000_000 } });
+  expect(f.upsert).toHaveBeenCalledWith(expect.objectContaining({ empresa_id: "empresa", competencia: "2026-12-01", ajustes: {} }),
+    { onConflict: "empresa_id,competencia", ignoreDuplicates: true });
+});
+it("consulta um mês anterior escolhido sem abrir nada", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+  f.acesso.mockResolvedValue({ papel: "gestor", empresaId: "empresa" });
+  query.limit.mockResolvedValue({ data: [mes("2026-11-01"), mes("2026-10-01")], error: null });
+  expect(await ler({ competencia: "2026-10-01" })).toMatchObject({ competencia: "2026-10-01" });
+  expect(f.upsert).not.toHaveBeenCalled();
+});
+it("não recria nem altera um mês que já existe", async () => {
+  expect(await abrirMesCorrente("empresa", [mes("2026-11-01")], Date.parse("2026-11-30T12:00:00Z"))).toBe(false);
+  expect(f.upsert).not.toHaveBeenCalled();
 });
 it.each(["administrativo", "marketing", "vendedor"])("bloqueia a consulta direta por %s", async papel => {
   f.acesso.mockResolvedValue({ papel, empresaId: "empresa" });

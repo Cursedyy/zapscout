@@ -7,7 +7,7 @@ import { calcularRetornoCampanhas } from '@/lib/mimo-retorno-campanhas';
 const f = vi.hoisted(() => ({ dashboard: vi.fn(), conversao: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/mimo-comercial-conversao.functions', () => ({ conversaoPedidosMimo: f.conversao }));
-vi.mock('@/lib/mimo-dashboard.functions', () => ({ dashboardMimo: f.dashboard }));
+vi.mock('@/lib/mimo-dashboard.functions', () => ({ dashboardMimo: f.dashboard, historicoMensalMimo: async () => ({ permitido: false }) }));
 vi.mock('recharts', () => {
   const Container = ({ children }: any) => <div>{children}</div>;
   const Empty = () => null;

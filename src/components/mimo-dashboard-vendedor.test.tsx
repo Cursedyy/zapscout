@@ -8,7 +8,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/mimo-comercial-conversao.functions', () => ({
   conversaoPedidosMimo: async () => ({disponivel:false,motivo:'Conversão de pedidos aguardando ativação.'}),
 }));
-vi.mock("@/lib/mimo-dashboard.functions", () => ({ dashboardMimo: f.dashboard }));
+vi.mock("@/lib/mimo-dashboard.functions", () => ({ dashboardMimo: f.dashboard, historicoMensalMimo: async () => ({ permitido: false }) }));
 vi.mock("recharts", () => {
   const Container = ({ children }: any) => <div>{children}</div>;
   const Empty = () => null;

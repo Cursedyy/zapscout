@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { periodoInicialMimo } from "./mimo-periodo";
+import { periodoInicialMimo, periodoMesAtualMimo } from "./mimo-periodo";
 
 /** Leituras autenticadas com as mesmas chaves das telas; nunca inicia ações comerciais. */
 export async function preloadDadosMimo(to: string, qc: QueryClient) {
@@ -7,7 +7,7 @@ export async function preloadDadosMimo(to: string, qc: QueryClient) {
   switch (to) {
     case "/mimo": {
       const { dashboardMimo } = await import("./mimo-dashboard.functions");
-      const filtro = periodoInicialMimo(30);
+      const filtro = periodoMesAtualMimo();
       return qc.prefetchQuery({
         queryKey: ["mimo-dashboard", filtro],
         queryFn: () => dashboardMimo({ data: filtro }),
