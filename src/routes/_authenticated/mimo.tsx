@@ -170,7 +170,7 @@ function AcessoNegado() {
           Sua conta não tem permissão para acessar esta área.
         </p>
         <Button asChild className="mt-6">
-          <Link to="/app">Voltar ao ZapScout</Link>
+          <Link to="/app">Voltar ao início</Link>
         </Button>
       </div>
     </main>

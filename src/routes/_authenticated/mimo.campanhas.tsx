@@ -8,10 +8,10 @@ export const Route = createFileRoute("/_authenticated/mimo/campanhas")({
   pendingMinMs: 200,
   head: () => ({
     meta: [
-      { title: "Campanhas MiMo — ZapScout" },
-      { name: "description", content: "Campanhas privadas da MiMo no ZapScout." },
-      { property: "og:title", content: "Campanhas MiMo — ZapScout" },
-      { property: "og:description", content: "Campanhas privadas da MiMo no ZapScout." },
+      { title: "Campanhas — MiMo" },
+      { name: "description", content: "Campanhas privadas da MiMo." },
+      { property: "og:title", content: "Campanhas — MiMo" },
+      { property: "og:description", content: "Campanhas privadas da MiMo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

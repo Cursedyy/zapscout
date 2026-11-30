@@ -146,7 +146,7 @@ export function MimoWhatsAppPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg">Sua conexão ZapScout Cloud</h2>
+              <h2 className="text-lg">Sua conexão</h2>
               <MimoSelo tom={tomStatus}>
                 {conectado
                   ? "Conectado"
@@ -193,10 +193,10 @@ export function MimoWhatsAppPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Trocar o WhatsApp conectado?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  O número atual será desconectado desta conta ZapScout. A captura de leads, o
-                  agente e a recuperação por WhatsApp ficarão pausados. Depois, leia o QR Code com o
-                  celular do novo número, confirme o número comercial e reative os serviços que
-                  deseja usar. Seus leads e históricos serão preservados.
+                  O número atual será desconectado desta conta. A captura de leads, o agente e a
+                  recuperação por WhatsApp ficarão pausados. Depois, leia o QR Code com o celular do
+                  novo número, confirme o número comercial e reative os serviços que deseja usar.
+                  Seus leads e históricos serão preservados.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -224,7 +224,7 @@ export function MimoWhatsAppPage() {
         )}
         {!d.disponivel && (
           <MimoAviso tom="atencao">
-            O serviço de conexão precisa ser configurado pela administração do ZapScout.
+            O serviço de conexão precisa ser configurado pela administração do sistema.
           </MimoAviso>
         )}
         {!d.gestao && !d.conversaPessoalDisponivel && (
@@ -235,8 +235,8 @@ export function MimoWhatsAppPage() {
         )}
         {!d.compativel && (
           <MimoAviso tom="atencao">
-            Sua conta usa outro provedor. O pareamento da MiMo nesta tela usa a conexão ZapScout
-            Cloud por QR Code.
+            Sua conta usa outro provedor. O pareamento da MiMo nesta tela usa a conexão própria por
+            QR Code.
           </MimoAviso>
         )}
         {d.erro && (
@@ -332,7 +332,7 @@ export function MimoWhatsAppPage() {
           </MimoAviso>
         )}
         <p className="text-xs text-muted-foreground">
-          Esta conexão é a mesma usada pela sua conta ZapScout.
+          Esta conexão é a mesma usada no restante da sua conta.
           {d.gestao &&
             " A ativação começa com novas mensagens; os cadastros e configurações de IA já existentes permanecem como estão."}
           {d.servidor && (

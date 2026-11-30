@@ -59,7 +59,7 @@ export async function listarReferenciasOmieTeste(
           ? "OMIE-RUNTIME"
           : "OMIE-REDE";
     console.error("[omie-teste] Falha na consulta", { codigo });
-    throw Error(`A conexão do ZapScout com o Omie de teste falhou (${codigo}).`);
+    throw Error(`A conexão com o Omie de teste falhou (${codigo}).`);
   } finally {
     clearTimeout(prazo);
   }

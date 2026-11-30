@@ -10,9 +10,9 @@ export const Route = createFileRoute("/_authenticated/mimo/")({
   pendingMs: 150,
   pendingMinMs: 200,
   head: () => ({ meta: [
-    { title: "Dashboard MiMo — ZapScout" },
+    { title: "Dashboard — MiMo" },
     { name: "description", content: "Indicadores comerciais privados da MiMo." },
-    { property: "og:title", content: "Dashboard MiMo — ZapScout" },
+    { property: "og:title", content: "Dashboard — MiMo" },
     { property: "og:description", content: "Indicadores comerciais privados da MiMo." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },

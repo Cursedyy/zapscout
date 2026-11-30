@@ -143,7 +143,7 @@ async function perfil(db: SupabaseClient<Database>, usuario: string) {
     .select("uazapi_instance_token,wa_provider,wa_method")
     .eq("id", usuario)
     .single();
-  if (r.error || !r.data) throw Error("Não foi possível localizar sua conexão do ZapScout.");
+  if (r.error || !r.data) throw Error("Não foi possível localizar sua conexão de WhatsApp.");
   return r.data;
 }
 const compativel = (p: { wa_provider: string | null; wa_method: string | null }) =>
@@ -253,14 +253,14 @@ export async function iniciarConexaoMimo(c: Contexto, troca?: TrocaNumero) {
   const { a, db } = await recursos(c, troca ? "gestao" : "pessoal");
   const gestao = a.papel === "administrador";
   if (!process.env.UAZAPI_BASE_URL || !process.env.UAZAPI_WEBHOOK_SECRET)
-    throw Error("O serviço de WhatsApp precisa ser configurado pela administração do ZapScout.");
+    throw Error("O serviço de WhatsApp precisa ser configurado pela administração do sistema.");
   const existente = emConexao.get(c.userId);
   if (existente) return existente;
   const tarefa = (async () => {
     let p = await perfil(db, c.userId);
     if (!compativel(p))
       throw Error(
-        "Sua conta usa outro provedor de WhatsApp. A conexão por QR Code da MiMo usa o ZapScout Cloud.",
+        "Sua conta usa outro provedor de WhatsApp. A conexão por QR Code da MiMo usa a conexão própria.",
       );
     let tokenRecusado: string | null = null;
     if (p.uazapi_instance_token) {

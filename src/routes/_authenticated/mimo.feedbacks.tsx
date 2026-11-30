@@ -4,6 +4,6 @@ import { MimoFeedbacksPage } from "@/components/mimo-feedbacks-page";
 
 export const Route = createFileRoute("/_authenticated/mimo/feedbacks")({
   pendingComponent: MimoCarregando,
-  head: () => ({ meta: [{ title: "Feedbacks MiMo — ZapScout" }] }),
+  head: () => ({ meta: [{ title: "Feedbacks — MiMo" }] }),
   component: MimoFeedbacksPage,
 });
