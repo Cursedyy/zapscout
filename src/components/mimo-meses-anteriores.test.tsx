@@ -57,7 +57,7 @@ it("esconde os meses sem nenhum dado e some quando todos estão vazios", async (
   ] });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><MimoMesesAnteriores selecionado={{ inicio: "2026-12-01", fim: "2026-12-01" }} escolher={vi.fn()} /></QueryClientProvider>);
-  await screen.findByRole("button", { name: /nov.*2026/i });
+  expect((await screen.findByRole("button", { name: /nov.*2026/i })).textContent).toMatch(/1 lead · 0 clientes/);
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   cleanup();
   f.historico.mockResolvedValueOnce({ permitido: true, escopo: "empresa", meses: [vazio("2026-10-01"), vazio("2026-09-01")] });
