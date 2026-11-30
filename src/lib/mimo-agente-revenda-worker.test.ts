@@ -77,11 +77,28 @@ it.each([
   expect(responder(estado)?.resposta).toBe(ramo);
   // Distributors get a free-text question: resale niche buttons made them pick the wrong option.
   expect(opcoesPerguntaAgente(ramo)).toEqual(id === "mimo_revenda"
-    ? ["Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia"]
+    ? ["Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Outro|mimo_ramo_outro"]
     : undefined);
   expect(responder([...estado,a(ramo),resposta])).toMatchObject({
     encaminhar:true, motivo:"pre_qualificacao_pendente_revisao",
     dados:{nome:{valor:"Ana"},cidade_uf:{valor:"SP"},estabelecimento:{valor}},
+  });
+});
+it.each([
+  { escolha: clique("mimo_ramo_outro"), descricao: "botão Outro" },
+  { escolha: u("Outro"), descricao: "Outro digitado" },
+])("no ramo, $descricao pede a descrição e registra o ramo escrito", ({ escolha }) => {
+  const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
+  const ramo="Qual é o seu ramo de atuação?";
+  const perguntaEstado="Em qual estado você pretende revender?";
+  const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+  const ate=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique("mimo_revenda"),a(minimo),clique("mimo_minimo_sim"),a(perguntaEstado),u("MS"),a(ramo),escolha];
+  const outro=responder(ate);
+  expect(outro).toMatchObject({ resposta: "Que tipo de produto ou serviço você vende ou pretende vender?", encaminhar: false });
+  expect(outro?.dados?.estabelecimento).toBeUndefined();
+  expect(responder([...ate,a(outro!.resposta),u("Vendo doces")])).toMatchObject({
+    encaminhar:true, motivo:"pre_qualificacao_pendente_revisao",
+    dados:{cidade_uf:{valor:"MS"},estabelecimento:{valor:"Vendo doces"}},
   });
 });
 it("abre o menu quando o nome já foi verificado", () => {

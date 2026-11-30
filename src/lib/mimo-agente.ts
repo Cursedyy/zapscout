@@ -216,7 +216,12 @@ export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
 }
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
-    !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor));
+    !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
+    !escolheuOutroRamoAgente(ramo.valor);
+}
+/** The "Outro" branch button: not a branch by itself, so the lead is asked to describe it. */
+function escolheuOutroRamoAgente(texto: string) {
+  return /^outros?(?: ramos?)?[.!]*$/.test(normal(texto).trim());
 }
 
 function perguntaDoClienteAgente(texto: string) {
@@ -990,6 +995,19 @@ export function respostaDeterministicaAgente(
       encaminhar: false,
       motivo: "",
       resumo: "Aguardando a descrição do negócio após explicar o ramo de atuação.",
+    };
+  }
+  // "Outro" on the branch buttons: ask what the lead sells; the written answer becomes the branch.
+  if (!temImagem && anterior && !fluxo.motivo && !fluxo.pergunta && !fluxo.politica && !fluxo.formulario &&
+      !ramoInformadoAgente(memoria.estabelecimento) && escolheuOutroRamoAgente(texto) &&
+      perguntasAgente(anterior).some((pergunta) => perguntasDeCadastro.estabelecimento?.test(pergunta))) {
+    return {
+      resposta: PERGUNTA_EXEMPLO_RAMO,
+      dados: memoria,
+      estado: "agente",
+      encaminhar: false,
+      motivo: "",
+      resumo: "Aguardando a descrição do negócio após o lead escolher Outro no ramo de atuação.",
     };
   }
   const escolheuRevenda = !!fluxo.revenda && (
