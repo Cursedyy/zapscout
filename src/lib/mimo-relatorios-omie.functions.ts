@@ -2,8 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { periodoOmieSchema } from "./mimo-relatorios-omie";
 
+/** Mostra à gestão o motivo real: as mensagens são do próprio painel ou o faultstring do Omie, sem credenciais. */
+export function mensagemFalhaRelatorioOmie(erro:unknown){
+  if(erro instanceof Error&&erro.name==="ZodError") return "O Omie respondeu num formato inesperado. Nenhum valor foi calculado.";
+  if(erro instanceof Error&&erro.message) return erro.message.slice(0,300);
+  return "Não foi possível consultar o Omie. Tente novamente em instantes.";
+}
 export type RespostaRelatorioOmie<T>={disponivel:false;mensagem:string}|{disponivel:true;resultado:T};
-async function consultar<T>(operacao:()=>Promise<T>):Promise<RespostaRelatorioOmie<T>>{try{return {disponivel:true,resultado:await operacao()};}catch(erro){const {AcessoOmieError,LimiteOmieError}=await import("./mimo-inadimplencia.server");if(erro instanceof AcessoOmieError||erro instanceof LimiteOmieError)return {disponivel:false,mensagem:erro.message};console.error("[mimo-relatorios-omie] Consulta recusada");return {disponivel:false,mensagem:"Não foi possível consultar o Omie. Tente novamente em instantes."};}}
+async function consultar<T>(operacao:()=>Promise<T>):Promise<RespostaRelatorioOmie<T>>{try{return {disponivel:true,resultado:await operacao()};}catch(erro){const {AcessoOmieError,LimiteOmieError}=await import("./mimo-inadimplencia.server");if(erro instanceof AcessoOmieError||erro instanceof LimiteOmieError)return {disponivel:false,mensagem:erro.message};console.error("[mimo-relatorios-omie] Consulta recusada");return {disponivel:false,mensagem:mensagemFalhaRelatorioOmie(erro)};}}
 
 async function contexto(context:{supabase:any;userId:string}) {
   const { exigirMimo }=await import("./mimo-leads.server"); const acesso=await exigirMimo(context.supabase,context.userId);

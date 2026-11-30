@@ -115,7 +115,15 @@ export async function chamarOmie(
   if (/n[aã]o existem registros|nenhum registro encontrado/i.test(texto)) throw new SemRegistros();
   if (!resposta.ok || temFalha || bruto === undefined) {
     console.error("[omie-leitura] Consulta recusada", { call, status: resposta.status });
-    throw Error(`O Omie recusou a consulta (${call}, HTTP ${resposta.status}).`);
+    const motivo = [cfg.appKey, cfg.secret]
+      .filter((valor) => valor.length >= 8)
+      .reduce((t, valor) => t.split(valor).join("[oculto]"), texto)
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200);
+    throw Error(
+      `O Omie recusou a consulta (${call}, HTTP ${resposta.status})${motivo ? `: ${motivo}` : ""}.`,
+    );
   }
   return bruto;
 }
