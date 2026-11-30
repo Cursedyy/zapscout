@@ -32,6 +32,8 @@ import {
 } from "./mimo-arvore-abas";
 
 const CHAVE = ["mimo-arvore-comercial"];
+// Mesmo respiro das demais telas /mimo; mais larga porque as tabelas têm muitas colunas.
+const pagina = "mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8 md:py-8";
 type Previa = { arquivo: string; dados: Arvore; revisao: ReturnType<typeof revisarImportacao> };
 
 export function MimoArvorePage() {
@@ -118,11 +120,13 @@ export function MimoArvorePage() {
   if (q.isPending) return <MimoCarregando />;
   if (q.isError)
     return (
-      <MimoAviso tom="erro" role="alert">
-        {q.error instanceof Error
-          ? q.error.message
-          : "Não foi possível carregar a Árvore Comercial."}
-      </MimoAviso>
+      <div className={pagina}>
+        <MimoAviso tom="erro" role="alert">
+          {q.error instanceof Error
+            ? q.error.message
+            : "Não foi possível carregar a Árvore Comercial."}
+        </MimoAviso>
+      </div>
     );
 
   const ocupado = salvar.isPending || importar.isPending;
@@ -149,7 +153,7 @@ export function MimoArvorePage() {
   );
 
   return (
-    <div className="space-y-6">
+    <section className={pagina}>
       <MimoCabecalho
         faixa="Comercial"
         titulo="Árvore Comercial"
@@ -318,6 +322,6 @@ export function MimoArvorePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }
