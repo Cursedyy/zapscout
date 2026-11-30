@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prometeEncaminhar } from "./ia-escalonamento";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
+import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import {
   OUTRO_ASSUNTO_AGENTE,
   PERGUNTA_ASSUNTO_AGENTE,
@@ -953,6 +954,9 @@ export function respostaDeterministicaAgente(
   temImagem = false,
   criativo: AssuntoCriativoAgente | null = null,
 ): ResultadoAgente | null {
+  // Two profile buttons tapped: ask for one before any terminal outcome is decided.
+  const duplas = escolhasDuplasAgente(mensagens, dados);
+  if (duplas) return duplas;
   const encerramento = encerramentoRevendaAgente(mensagens, dados) ?? parceriaInfluenciaAgente(mensagens, dados) ??
     representacaoAgente(mensagens, dados);
   if (encerramento) return encerramento;
@@ -1188,7 +1192,8 @@ export function finalizarResultadoAgente(
   catalogoApresentado = false,
   rascunhoModelo = false,
 ): ResultadoAgente {
-  const encerramento = encerramentoRevendaAgente(mensagens, anterior) ?? parceriaInfluenciaAgente(mensagens, anterior);
+  const encerramento = escolhasDuplasAgente(mensagens, anterior) ?? encerramentoRevendaAgente(mensagens, anterior) ??
+    parceriaInfluenciaAgente(mensagens, anterior);
   if (encerramento) return encerramento;
   const r = resultadoAgenteSchema.parse(bruto);
   const textos = mensagens.filter((m) => m.role === "user").map((m) => m.content);

@@ -68,3 +68,19 @@ export function opcoesPerguntaAgente(texto: string) {
     .map(({ rotulo, id }) => `${rotulo}|${id}`);
 }
 
+
+const normalizarEscolha = (texto: string) => texto.trim().replace(/[!.]+$/, "").toLowerCase();
+const respondeOpcao = (opcao: { rotulo: string; resposta?: string }, texto: string) =>
+  normalizarEscolha(opcao.resposta ?? opcao.rotulo) === normalizarEscolha(texto);
+const menuPerfil = menus.find(({ pergunta }) => pergunta === PERGUNTA_ASSUNTO_AGENTE)!;
+
+/** Button label of the profile-menu option this exact answer selects, if any. */
+export function escolhaPerfilAgente(texto: string) {
+  return menuPerfil.opcoes.find((opcao) => respondeOpcao(opcao, texto))?.rotulo;
+}
+
+/** True when the text answers the buttons of another menu (not the profile one) ending `pergunta`. */
+export function respondeOutroMenuAgente(pergunta: string, texto: string) {
+  const menu = menus.find((m) => pergunta.trim().endsWith(m.pergunta));
+  return !!menu && menu !== menuPerfil && menu.opcoes.some((opcao) => respondeOpcao(opcao, texto));
+}

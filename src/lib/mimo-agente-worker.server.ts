@@ -32,6 +32,7 @@ import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarRespostaAgente } from "./mimo-agente-processador.server";
 import { opcoesPerguntaAgente, PERGUNTA_ASSUNTO_AGENTE } from "./mimo-agente-opcoes";
+import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
 import { conteudoRecebidoMimo, marcadorImagemWhatsApp, mensagemMimo } from "./mimo-whatsapp";
 export { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
@@ -194,6 +195,9 @@ export async function executarAgenteMimo() {
         return undefined;
       };
       const marketing = (m: typeof t.mensagens) => esclarecimentoMarketingAgente(m, t.dados);
+      // Two profile buttons tapped: ask for a single choice before any terminal outcome.
+      const duplas = escolhasDuplasAgente(t.mensagens, t.dados);
+      if (duplas) return duplas;
       const finalTexto = terminal(t.mensagens);
       if (finalTexto !== undefined) return finalTexto || null;
       const perguntaMarketing = marketing(t.mensagens);
