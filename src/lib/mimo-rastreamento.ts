@@ -73,20 +73,36 @@ export function entregaDoPedido(pedido: PedidoSalvo): EntregaMimo | null {
   };
 }
 
-export function correspondeBuscaEntrega(entrega: EntregaMimo, entrada: string) {
+/** Dados de faturamento usados só para buscar no servidor; nunca vão na resposta da tela. */
+type FaturamentoBusca = { cnpj?: string; razaoSocial?: string };
+const digitos = (v: string) => v.replace(/\D/g, "");
+
+export function correspondeBuscaEntrega(
+  entrega: EntregaMimo,
+  entrada: string,
+  faturamento: FaturamentoBusca = {},
+) {
   const busca = buscaSegura(entrada).toLocaleLowerCase("pt-BR");
   if (!busca) return true;
-  return [String(entrega.numero), entrega.cliente, entrega.codigoServico ?? ""].some((valor) =>
-    valor.toLocaleLowerCase("pt-BR").includes(busca),
-  );
+  const textos = [
+    String(entrega.numero),
+    entrega.cliente,
+    entrega.codigoServico ?? "",
+    faturamento.razaoSocial ?? "",
+  ];
+  if (textos.some((valor) => valor.toLocaleLowerCase("pt-BR").includes(busca))) return true;
+  // CNPJ/CPF com ou sem pontuação: compara só os dígitos, a partir de 5 para não casar por acaso.
+  const numeros = digitos(entrada);
+  return numeros.length >= 5 && digitos(faturamento.cnpj ?? "").includes(numeros);
 }
 
 export function filtrarEntregas(pedidos: PedidoSalvo[], busca: string) {
-  return pedidos
-    .map(entregaDoPedido)
-    .filter(
-      (entrega): entrega is EntregaMimo => !!entrega && correspondeBuscaEntrega(entrega, busca),
-    );
+  return pedidos.flatMap((pedido) => {
+    const entrega = entregaDoPedido(pedido);
+    return entrega && correspondeBuscaEntrega(entrega, busca, pedido.documento.faturamento)
+      ? [entrega]
+      : [];
+  });
 }
 
 export function statusEntrega(status: StatusPedido) {

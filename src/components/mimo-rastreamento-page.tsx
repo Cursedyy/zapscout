@@ -86,7 +86,7 @@ export function MimoRastreamentoPage() {
         className={cn(mimoCartao, "grid gap-4 sm:grid-cols-2 lg:grid-cols-4")}
       >
         <label className="grid gap-1 text-sm sm:col-span-2 lg:col-span-1">
-          Pedido, cliente ou código do serviço
+          Pedido, cliente, CNPJ ou código do serviço
           <div className="relative">
             <Search
               className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"

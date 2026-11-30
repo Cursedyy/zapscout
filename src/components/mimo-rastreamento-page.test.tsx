@@ -85,7 +85,7 @@ it("mostra fonte canônica, aviso de limite e layout de entrega", async () => {
 it("envia busca e filtros, valida período e limpa", async () => {
   const user = montar();
   await screen.findByText("Cliente sintético");
-  await user.type(screen.getByLabelText("Pedido, cliente ou código do serviço"), "EXP-42");
+  await user.type(screen.getByLabelText("Pedido, cliente, CNPJ ou código do serviço"), "EXP-42");
   await user.selectOptions(screen.getByLabelText("Status"), "enviado");
   fireEvent.change(screen.getByLabelText("Atualizados de"), { target: { value: "2026-11-01" } });
   fireEvent.change(screen.getByLabelText("Atualizados até"), { target: { value: "2026-11-24" } });
