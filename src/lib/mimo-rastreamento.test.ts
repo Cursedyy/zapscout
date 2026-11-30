@@ -72,6 +72,23 @@ describe("domínio do rastreamento MiMo", () => {
     expect(correspondeBuscaEntrega(entregaDoPedido(pedido())!, busca)).toBe(true);
   });
 
+  it.each(["37839069000113", "37.839.069/0001-13", "839069", "maxisul"])(
+    "busca pelo CNPJ (com ou sem pontuação) e pela razão social: %s",
+    (busca) => {
+      const faturamento = { cnpj: "37.839.069/0001-13", razaoSocial: "MAXISUL COMERCIO LTDA" };
+      expect(correspondeBuscaEntrega(entregaDoPedido(pedido())!, busca, faturamento)).toBe(true);
+    },
+  );
+
+  it("não casa CNPJ por poucos dígitos nem expõe o CNPJ na entrega", () => {
+    const faturamento = { cnpj: "37.839.069/0001-13", razaoSocial: "" };
+    expect(correspondeBuscaEntrega(entregaDoPedido(pedido())!, "0001", faturamento)).toBe(false);
+    expect(correspondeBuscaEntrega(entregaDoPedido(pedido())!, "11111111000111", faturamento)).toBe(
+      false,
+    );
+    expect(JSON.stringify(entregaDoPedido(pedido()))).not.toMatch(/cnpj|razaoSocial/i);
+  });
+
   it("não chama código de serviço de código de rastreio nem inventa estado", () => {
     expect(statusEntrega("faturado")).toBe("Preparando envio");
     expect(statusEntrega("enviado")).toBe("Enviado");
