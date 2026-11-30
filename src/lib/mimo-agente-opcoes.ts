@@ -48,6 +48,8 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_mercado", rotulo: "Mercado" },
     { id: "mimo_padaria", rotulo: "Padaria" },
     { id: "mimo_farmacia", rotulo: "Farmácia" },
+    // Leads outside the four branches; the agent then asks what they sell (escolheuOutroRamoAgente).
+    { id: "mimo_ramo_outro", rotulo: "Outro", resposta: "Outro ramo" },
   ] },
   { pergunta: PERGUNTA_MARKETING_AGENTE, opcoes: [influencia, outro] },
   { pergunta: PERGUNTA_PARCERIA_AGENTE, opcoes: [influencia, outro] },
