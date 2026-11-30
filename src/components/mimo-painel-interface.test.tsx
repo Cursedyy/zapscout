@@ -21,7 +21,7 @@ vi.mock('./mimo-revenda-fichas', () => ({ FichasRevenda: () => null }));
 vi.mock('./mimo-comercial-numeros', () => ({ MimoComercialNumeros: () => null }));
 vi.mock('@/lib/mimo-comercial.functions', () => ({ abrirLeadComercialMimo: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}) }));
-vi.mock('@/lib/mimo-dashboard.functions', () => ({ dashboardMimo: s.dashboard }));
+vi.mock('@/lib/mimo-dashboard.functions', () => ({ dashboardMimo: s.dashboard, historicoMensalMimo: async () => ({ permitido: false }) }));
 vi.mock('@/lib/mimo-relatorio.functions', () => ({ relatorioMimo: s.relatorio }));
 vi.mock('@/lib/mimo-equipe.functions', () => ({ listarEquipeMimo: s.equipe, convidarMembroMimo: s.convite, definirAtivoMimo: s.ativo, alterarPapelMimo: vi.fn(), reatribuirLeadsMimo: s.transferir }));
 vi.mock('@/lib/mimo-leads.functions', () => ({ contextoLeadsMimo: s.contexto, listarLeadsMimo: s.leads, perdasMimo: s.perdas, gravarLeadMimo: vi.fn(), historicoLeadMimo: vi.fn(async () => []), verificarDuplicadosMimo: vi.fn(async () => []) }));

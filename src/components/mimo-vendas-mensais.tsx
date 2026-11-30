@@ -251,28 +251,52 @@ export function MimoVendasMensais() {
   const qc = useQueryClient();
   const consultar = useServerFn(consultarVendasMensais);
   const alterar = useServerFn(salvarValorVendas);
-  const queryKey = ["mimo-vendas-mensais", user?.id];
+  // Vazio = mês mais recente; o servidor abre sozinho o mês corrente no dia 1º.
+  const [competencia, setCompetencia] = useState("");
+  const queryKey = ["mimo-vendas-mensais", user?.id, competencia];
   const q = useQuery({
     queryKey,
-    queryFn: () => consultar(),
+    queryFn: () => consultar({ data: competencia ? { competencia } : {} }),
     enabled: !!user?.id,
     staleTime: 60_000,
+    refetchInterval: competencia ? false : 10 * 60_000,
   });
   async function salvar(edicao: EdicaoVendas) {
     await qc.cancelQueries({ queryKey });
     try {
       const nova = await alterar({ data: edicao });
-      qc.setQueryData(queryKey, nova);
+      qc.setQueryData(queryKey, { ...nova, competencias: q.data?.competencias ?? [nova.competencia] });
     } finally {
       void qc.invalidateQueries({ queryKey });
     }
   }
   if (!user || (!q.data && !q.isPending && !q.isError)) return null;
+  const competencias = q.data?.competencias ?? [];
   return (
     <section
       aria-label="Acompanhamento mensal de vendas"
       className="mx-auto max-w-7xl px-4 pt-6 md:px-8"
     >
+      {competencias.length > 1 && (
+        <div className="mb-2 flex items-center justify-end gap-2 text-sm">
+          <label htmlFor="vendas-mes" className="text-muted-foreground">
+            Mês das vendas diárias
+          </label>
+          <select
+            id="vendas-mes"
+            className={`rounded-md border bg-background px-2 py-1 capitalize ${foco}`}
+            value={competencia || competencias[0]}
+            onChange={(e) => setCompetencia(e.target.value === competencias[0] ? "" : e.target.value)}
+          >
+            {competencias.map((c, i) => (
+              <option key={c} value={c}>
+                {mes.format(new Date(c + "T00:00:00Z"))}
+                {i === 0 ? " (mais recente)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {q.data ? (
         <TabelaVendasMensais key={q.data.competencia} dados={q.data} salvar={salvar} />
       ) : q.isError ? (
