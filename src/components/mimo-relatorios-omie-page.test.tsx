@@ -44,3 +44,25 @@ it("mostra a recusa amigável nas três abas sem renderizar HTML de erro", async
   expect(document.body.textContent).not.toContain("This page didn't load");
   expect(document.body.textContent).not.toContain("<html");
 });
+
+it("envia às server functions só os campos que os validadores aceitam", async () => {
+  const { periodoOmieSchema, periodoOmieSemVendedorSchema } = await import(
+    "@/lib/mimo-relatorios-omie"
+  );
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MimoRelatoriosOmiePage />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("tab", { name: "Líquido por NF" }));
+  await userEvent.click(screen.getByRole("tab", { name: "SKU por cliente" }));
+  await vi.waitFor(() => {
+    expect(api.notas).toHaveBeenCalled();
+    expect(api.sku).toHaveBeenCalled();
+  });
+  // Os validadores são strict: campos extras (ex.: campanha/origem do período padrão) dão erro no servidor.
+  expect(periodoOmieSemVendedorSchema.safeParse(api.notas.mock.calls[0][0].data).success).toBe(true);
+  expect(periodoOmieSchema.safeParse(api.sku.mock.calls[0][0].data).success).toBe(true);
+});
