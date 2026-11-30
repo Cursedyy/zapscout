@@ -107,6 +107,19 @@ export function normalizarNotasRelatorios(registros: unknown[], periodo: Periodo
 }
 
 export type SkuCatalogo = { sku: string; produto: string };
+/**
+ * Catálogo = SKUs vendidos (em alguma NF de venda) no período, para a empresa toda.
+ * O cadastro do Omie mistura matéria-prima, embalagem e itens que não são vendidos;
+ * usá-lo inteiro fazia todo cliente "não comprar" farinha, pouch e caixa de papelão.
+ * O nome vem do cadastro (ativo ou não) e, se faltar, do próprio código.
+ */
+export function catalogoVendidoNoPeriodo(compras: Map<number, Set<string>>, cadastro: SkuCatalogo[]): SkuCatalogo[] {
+  const nomes = new Map(cadastro.map((p) => [p.sku, p.produto]));
+  const vendidos = new Set([...compras.values()].flatMap((s) => [...s]));
+  return [...vendidos]
+    .map((sku) => ({ sku, produto: nomes.get(sku) ?? sku }))
+    .sort((a, b) => a.produto.localeCompare(b.produto, "pt-BR"));
+}
 export function indicadorSkuClientes(notas: NotaLiquida[], compras: Map<number, Set<string>>, catalogo: SkuCatalogo[]) {
   const mapa = new Map(catalogo.map((p) => [p.sku, p]));
   const clientes = new Map<number, string>(); for (const n of notas) clientes.set(n.clienteId, n.cliente);

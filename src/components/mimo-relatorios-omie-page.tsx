@@ -311,7 +311,7 @@ export function MimoRelatoriosOmiePage() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm">
-                  Catálogo ativo: <b>{sku.data.catalogo} SKUs</b>
+                  Catálogo vendido no período: <b>{sku.data.catalogo} SKUs</b>
                 </p>
                 <Button
                   variant="outline"
