@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
-import { MessageCircle, QrCode, RefreshCw } from "lucide-react";
+import { Check, MessageCircle, QrCode, RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
 import {
   AlertDialog,
@@ -14,7 +14,16 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog";
 import { MimoCarregando } from "./mimo-carregando";
-import { MimoComercialNumeros } from './mimo-comercial-numeros';
+import { MimoComercialNumeros } from "./mimo-comercial-numeros";
+import {
+  MimoAviso,
+  MimoCabecalho,
+  MimoRecolhivel,
+  MimoSelo,
+  mimoCartao,
+  type MimoTom,
+} from "./mimo-ui";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import {
   estadoWhatsAppMimo,
@@ -23,6 +32,8 @@ import {
   pausarWhatsAppMimo,
   trocarWhatsAppMimo,
 } from "@/lib/mimo-whatsapp.functions";
+
+const PASSOS = ["Ler o QR Code", "Confirmar o número", "Pronto para usar"];
 
 export function MimoWhatsAppPage() {
   const { user } = useAuth();
@@ -76,132 +87,166 @@ export function MimoWhatsAppPage() {
   if (!user || q.isPending) return <MimoCarregando />;
   if (q.isError || !q.data)
     return (
-      <section className="p-6">
-        <p role="alert">Não foi possível carregar a conexão da MiMo.</p>
-        <Button className="mt-3" onClick={() => void q.refetch()}>
-          Tentar novamente
-        </Button>
+      <section className="mx-auto max-w-4xl space-y-3 px-4 py-6 md:px-8 md:py-8">
+        <MimoAviso tom="erro" role="alert">
+          Não foi possível carregar a conexão da MiMo.
+        </MimoAviso>
+        <Button onClick={() => void q.refetch()}>Tentar novamente</Button>
       </section>
     );
   const d = q.data;
   const atual = d.vinculos.find((v) => v.minhaConexao && v.numero === d.numero && v.ativo);
+  const conectado = d.status === "connected";
+  const passo = !conectado ? 0 : atual ? 2 : 1;
+  const tomStatus: MimoTom = conectado ? "ativo" : d.status === "connecting" ? "atencao" : "neutro";
   return (
     <section className="mx-auto max-w-4xl space-y-6 px-4 py-6 md:px-8 md:py-8">
-      <header>
-        <p className="text-xs font-medium uppercase text-primary">
-          {d.gestao ? "Entrada de contatos" : "Conexão pessoal"}
-        </p>
-        <h1 className="mt-1 text-3xl">WhatsApp MiMo</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {d.gestao
+      <MimoCabecalho
+        faixa={d.gestao ? "Atendimento · Entrada de contatos" : "Atendimento · Conexão pessoal"}
+        titulo="WhatsApp MiMo"
+        icon={MessageCircle}
+        descricao={
+          d.gestao
             ? "Conecte o número comercial e confirme a entrada automática de novos contatos no menu Leads."
-            : "Use seu WhatsApp pessoal para enviar e receber mensagens no chat de leads já cadastrados na MiMo. Seu número não cadastra novos leads automaticamente."}
-        </p>
-      </header>
-      <div className="space-y-5 rounded-xl border bg-card p-5">
+            : "Use seu WhatsApp pessoal para enviar e receber mensagens no chat de leads já cadastrados na MiMo. Seu número não cadastra novos leads automaticamente."
+        }
+      />
+      <ol aria-label="Etapas da conexão" className="grid gap-2 sm:grid-cols-3">
+        {PASSOS.map((nome, i) => (
+          <li
+            key={nome}
+            aria-current={i === passo ? "step" : undefined}
+            className={cn(
+              "flex items-center gap-3 rounded-xl border px-4 py-3 text-sm transition-colors",
+              i === passo
+                ? "border-primary bg-card font-medium"
+                : i < passo
+                  ? "border-success/30 bg-success/10"
+                  : "border-border text-muted-foreground",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "grid size-7 shrink-0 place-items-center rounded-full font-display text-sm",
+                i < passo
+                  ? "bg-success text-white"
+                  : i === passo
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted",
+              )}
+            >
+              {i < passo ? <Check className="size-4" /> : i + 1}
+            </span>
+            {nome}
+          </li>
+        ))}
+      </ol>
+      <div className={cn(mimoCartao, "space-y-5")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <MessageCircle className="text-primary" />
-            <div>
-              <h2 className="font-medium">Sua conexão ZapScout Cloud</h2>
-              <p className="text-sm text-muted-foreground">
-                {d.status === "connected"
-                  ? d.numero
-                    ? `Número conectado: +${d.numero}`
-                    : "Conectado. Aguardando identificação do número."
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg">Sua conexão ZapScout Cloud</h2>
+              <MimoSelo tom={tomStatus}>
+                {conectado
+                  ? "Conectado"
                   : d.status === "connecting"
-                    ? "Aguardando leitura do QR Code"
-                    : d.status === "unknown"
-                      ? "Status não confirmado"
-                      : "WhatsApp desconectado"}
-              </p>
+                    ? "Aguardando"
+                    : "Desconectado"}
+              </MimoSelo>
             </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {conectado
+                ? d.numero
+                  ? `Número conectado: +${d.numero}`
+                  : "Conectado. Aguardando identificação do número."
+                : d.status === "connecting"
+                  ? "Aguardando leitura do QR Code"
+                  : d.status === "unknown"
+                    ? "Status não confirmado"
+                    : "WhatsApp desconectado"}
+            </p>
           </div>
-          <Button
-            variant="outline"
-            disabled={ocupado || q.isFetching}
-            onClick={() => void q.refetch()}
-          >
-            <RefreshCw className={q.isFetching ? "animate-spin" : ""} />
-            Atualizar status
-          </Button>
-        </div>
-        {d.gestao && d.status === "connected" && (
-          <Button
-            variant="outline"
-            disabled={ocupado || q.isFetching || !d.numero || !d.desafio}
-            onClick={() => setConfirmarTroca(true)}
-          >
-            Trocar número
-          </Button>
-        )}
-        {d.gestao && <AlertDialog open={confirmarTroca} onOpenChange={setConfirmarTroca}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Trocar o WhatsApp conectado?</AlertDialogTitle>
-              <AlertDialogDescription>
-                O número atual será desconectado desta conta ZapScout. A captura de leads, o agente
-                e a recuperação por WhatsApp ficarão pausados. Depois, leia o QR Code com o celular
-                do novo número, confirme o número comercial e reative os serviços que deseja usar.
-                Seus leads e históricos serão preservados.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  const { numero, desafio } = d;
-                  if (!numero || !desafio) return;
-                  void executar(async () => {
-                    setQr(null);
-                    setConfirmado(false);
-                    const r = await trocar({
-                      data: {
-                        numero,
-                        desafio,
-                        confirmado: true,
-                      },
-                    });
-                    if (r.qrcode) setQr(r.qrcode);
-                    setAviso(
-                      "Troca iniciada. Conecte o novo número pelo QR Code e confirme-o abaixo. O agente e a recuperação por WhatsApp continuam pausados até a reativação.",
-                    );
-                  });
-                }}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={ocupado || q.isFetching}
+              onClick={() => void q.refetch()}
+            >
+              <RefreshCw className={q.isFetching ? "motion-safe:animate-spin" : ""} />
+              Atualizar status
+            </Button>
+            {d.gestao && conectado && (
+              <Button
+                variant="outline"
+                disabled={ocupado || q.isFetching || !d.numero || !d.desafio}
+                onClick={() => setConfirmarTroca(true)}
               >
-                Desconectar e gerar QR Code
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>}
-        {d.servidor && (
-          <p className="break-all text-xs text-muted-foreground">
-            Servidor configurado: {d.servidor}
-          </p>
+                Trocar número
+              </Button>
+            )}
+          </div>
+        </div>
+        {d.gestao && (
+          <AlertDialog open={confirmarTroca} onOpenChange={setConfirmarTroca}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Trocar o WhatsApp conectado?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  O número atual será desconectado desta conta ZapScout. A captura de leads, o
+                  agente e a recuperação por WhatsApp ficarão pausados. Depois, leia o QR Code com o
+                  celular do novo número, confirme o número comercial e reative os serviços que
+                  deseja usar. Seus leads e históricos serão preservados.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    const { numero, desafio } = d;
+                    if (!numero || !desafio) return;
+                    void executar(async () => {
+                      setQr(null);
+                      setConfirmado(false);
+                      const r = await trocar({ data: { numero, desafio, confirmado: true } });
+                      if (r.qrcode) setQr(r.qrcode);
+                      setAviso(
+                        "Troca iniciada. Conecte o novo número pelo QR Code e confirme-o abaixo. O agente e a recuperação por WhatsApp continuam pausados até a reativação.",
+                      );
+                    });
+                  }}
+                >
+                  Desconectar e gerar QR Code
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
         {!d.disponivel && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <MimoAviso tom="atencao">
             O serviço de conexão precisa ser configurado pela administração do ZapScout.
-          </p>
+          </MimoAviso>
         )}
         {!d.gestao && !d.conversaPessoalDisponivel && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Atendimento pessoal indisponível: o pareamento pode ser feito, mas o envio de mensagens pelo seu número está desativado e nada sai pelo número compartilhado.
-          </p>
+          <MimoAviso tom="atencao">
+            Atendimento pessoal indisponível: o pareamento pode ser feito, mas o envio de mensagens
+            pelo seu número está desativado e nada sai pelo número compartilhado.
+          </MimoAviso>
         )}
         {!d.compativel && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <MimoAviso tom="atencao">
             Sua conta usa outro provedor. O pareamento da MiMo nesta tela usa a conexão ZapScout
             Cloud por QR Code.
-          </p>
+          </MimoAviso>
         )}
         {d.erro && (
-          <p role="alert" className="text-sm text-destructive">
+          <MimoAviso tom="erro" role="alert">
             {d.erro}
-          </p>
+          </MimoAviso>
         )}
-        {d.status !== "connected" && (
+        {!conectado && (
           <Button
+            size="lg"
             disabled={ocupado || !d.disponivel || !d.compativel}
             onClick={() =>
               void executar(async () => {
@@ -220,24 +265,25 @@ export function MimoWhatsAppPage() {
           </Button>
         )}
         {qr && (
-          <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-5 rounded-xl bg-muted/60 p-4">
             <img
-              className="h-64 w-64 rounded-lg bg-white p-3"
+              className="size-64 max-w-full rounded-xl bg-white p-3"
               src={qr}
               alt="QR Code para conectar o WhatsApp da sua conta"
             />
-            <p className="text-sm text-muted-foreground">
+            <p className="max-w-xs text-sm text-muted-foreground">
               {d.gestao
                 ? "Leia com o WhatsApp comercial. A captura só será ativada após confirmar o número abaixo."
                 : "Leia com o WhatsApp da sua conta. O atendimento só será ativado após você confirmar o número."}
             </p>
           </div>
         )}
-        {d.status === "connected" && d.numero && !atual && d.conversaPessoalDisponivel && (
-          <div className="space-y-4 border-t pt-4">
-            <label className="flex items-start gap-3 text-sm">
+        {conectado && d.numero && !atual && d.conversaPessoalDisponivel && (
+          <div className="space-y-4 rounded-xl border border-primary/40 bg-accent/40 p-4">
+            <label className="flex cursor-pointer items-start gap-3 text-sm">
               <input
                 type="checkbox"
+                className="mt-0.5 size-4"
                 checked={confirmado}
                 disabled={ocupado}
                 onChange={(e) => setConfirmado(e.target.checked)}
@@ -255,9 +301,7 @@ export function MimoWhatsAppPage() {
                 const { numero, desafio } = d;
                 if (!numero || !desafio || !confirmado) return;
                 void executar(async () => {
-                  await ativar({
-                    data: { numero, desafio, confirmado: true },
-                  });
+                  await ativar({ data: { numero, desafio, confirmado: true } });
                   setAviso(
                     d.gestao
                       ? "Captura ativada. Envie uma nova mensagem de teste de outro número e confira o menu Leads."
@@ -266,68 +310,97 @@ export function MimoWhatsAppPage() {
                 });
               }}
             >
-              {ocupado ? "Ativando…" : d.gestao ? "Ativar leads automáticos" : "Ativar atendimento pessoal"}
+              {ocupado
+                ? "Ativando…"
+                : d.gestao
+                  ? "Ativar leads automáticos"
+                  : "Ativar atendimento pessoal"}
             </Button>
           </div>
         )}
         {atual && d.conversaPessoalDisponivel && (
-          <p role="status" className="rounded-lg bg-primary/10 p-3 text-sm">
+          <MimoAviso tom="ativo">
             {d.gestao
               ? `Leads automáticos ativos para +${d.numero}. Novas mensagens recebidas podem cadastrar o contato sem duplicar telefones.`
               : `Atendimento pessoal ativo em +${d.numero}, somente para leads já cadastrados.`}
-          </p>
+          </MimoAviso>
+        )}
+        {aviso && <MimoAviso>{aviso}</MimoAviso>}
+        {erro && (
+          <MimoAviso tom="erro" role="alert">
+            {erro}
+          </MimoAviso>
         )}
         <p className="text-xs text-muted-foreground">
           Esta conexão é a mesma usada pela sua conta ZapScout.
-          {d.gestao && " A ativação começa com novas mensagens; os cadastros e configurações de IA já existentes permanecem como estão."}
+          {d.gestao &&
+            " A ativação começa com novas mensagens; os cadastros e configurações de IA já existentes permanecem como estão."}
+          {d.servidor && (
+            <span className="block break-all">Servidor configurado: {d.servidor}</span>
+          )}
         </p>
       </div>
-      {aviso && (
-        <p role="status" className="text-sm text-primary">
-          {aviso}
-        </p>
-      )}
-      {erro && (
-        <p role="alert" className="text-sm text-destructive">
-          {erro}
-        </p>
-      )}
-      {d.gestao && <MimoComercialNumeros />}
       <section className="space-y-3">
-        <h2 className="text-lg">{d.gestao ? "Números vinculados à MiMo" : "Meu vínculo com a MiMo"}</h2>
+        <h2 className="text-lg">
+          {d.gestao ? "Números vinculados à MiMo" : "Meu vínculo com a MiMo"}
+        </h2>
         {!d.vinculos.length ? (
-          <p className="text-sm text-muted-foreground">Nenhum número confirmado ainda.</p>
+          <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            Nenhum número confirmado ainda.
+          </p>
         ) : (
-          d.vinculos.map((v) => (
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
-              key={v.id}
-            >
-              <div>
-                <p className="font-medium">+{v.numero}</p>
-                <p className="text-xs text-muted-foreground">
-                  {d.gestao ? (v.ativo ? "Vínculo ativo" : "Vínculo pausado") : (v.ativo && d.conversaPessoalDisponivel ? "Atendimento ativo" : "Atendimento desativado")} · Confirmado em{" "}
-                  {new Date(v.confirmadoEm).toLocaleString("pt-BR")}
-                </p>
+          d.vinculos.map((v) => {
+            const ligado = d.gestao ? v.ativo : v.ativo && d.conversaPessoalDisponivel;
+            return (
+              <div
+                className={cn(mimoCartao, "flex flex-wrap items-center justify-between gap-3 py-4")}
+                key={v.id}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium tabular-nums">+{v.numero}</p>
+                    <MimoSelo tom={ligado ? "ativo" : "neutro"}>
+                      {d.gestao
+                        ? v.ativo
+                          ? "Vínculo ativo"
+                          : "Vínculo pausado"
+                        : ligado
+                          ? "Atendimento ativo"
+                          : "Atendimento desativado"}
+                    </MimoSelo>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Confirmado em {new Date(v.confirmadoEm).toLocaleString("pt-BR")}
+                  </p>
+                </div>
+                {v.ativo && (
+                  <Button
+                    variant="outline"
+                    disabled={ocupado}
+                    onClick={() =>
+                      void executar(async () => {
+                        await pausar({ data: { id: v.id } });
+                        setAviso(
+                          d.gestao
+                            ? "Captura pausada. O WhatsApp continua conectado à sua conta."
+                            : "Atendimento pessoal pausado. O WhatsApp continua conectado à sua conta.",
+                        );
+                      })
+                    }
+                  >
+                    {d.gestao ? "Pausar captura" : "Pausar atendimento"}
+                  </Button>
+                )}
               </div>
-              {v.ativo && (
-                <Button
-                  variant="outline"
-                  disabled={ocupado}
-                  onClick={() =>
-                    void executar(async () => {
-                      await pausar({ data: { id: v.id } });
-                      setAviso(d.gestao ? "Captura pausada. O WhatsApp continua conectado à sua conta." : "Atendimento pessoal pausado. O WhatsApp continua conectado à sua conta.");
-                    })
-                  }
-                >
-                  {d.gestao ? "Pausar captura" : "Pausar atendimento"}
-                </Button>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </section>
+      {d.gestao && (
+        <MimoRecolhivel titulo="Configurações avançadas: números adicionais e avisos internos">
+          <MimoComercialNumeros />
+        </MimoRecolhivel>
+      )}
     </section>
   );
 }

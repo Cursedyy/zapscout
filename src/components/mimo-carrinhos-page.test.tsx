@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MimoCarrinhosPage } from "./mimo-carrinhos-page";
@@ -131,7 +131,9 @@ it("sem conexão deixa sincronização desabilitada e não inicia contatos", asy
     ((await screen.findByRole("button", { name: "Sincronizar loja" })) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(screen.getByText(/WhatsApp · Envios automáticos desativados/)).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Recuperação por WhatsApp" })).getByText("Pausado"),
+  ).toBeTruthy();
   expect(api.sync).not.toHaveBeenCalled();
 });
 it("sincroniza somente após ação explícita e preserva feedback de falha", async () => {

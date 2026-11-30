@@ -18,7 +18,7 @@ export function MimoComercialNumeros(){
  function limpar(){setLive(null);setQr(null);setCheck(false);}
  const dados=q.data?.disponivel?q.data:null;
  const alvo={id:id==='principal'?null:id,finalidade};
- return <section className="space-y-4 border-t py-5"><h2 className="text-xl">Números comerciais adicionais</h2>
+ return <section className="space-y-4"><h2 className="text-lg">Números comerciais adicionais</h2>
  {q.isPending?<p role="status">Consultando preparação…</p>:q.isError?<p role="alert">Configuração não apurada. <Button variant="link" onClick={()=>void q.refetch()}>Tentar novamente</Button></p>:!dados?<p role="alert">{q.data&&!q.data.disponivel?q.data.motivo:'Configuração pendente.'}</p>:<>
  <div className="flex flex-wrap gap-3"><Select value={id} onValueChange={v=>{setId(v);limpar();}}><SelectTrigger aria-label="Instância comercial" className="w-64"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="principal">Principal · confirmar finalidade</SelectItem>{dados.instancias.map(i=><SelectItem key={i.id} value={i.id}>{i.nome??i.tipo} · {i.status}</SelectItem>)}</SelectContent></Select>
  <Select value={finalidade} onValueChange={v=>{setFinalidade(v as 'entrada'|'fechamento');limpar();}}><SelectTrigger aria-label="Finalidade do número" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="entrada">Entrada</SelectItem><SelectItem value="fechamento">Fechamento</SelectItem></SelectContent></Select>

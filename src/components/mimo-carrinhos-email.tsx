@@ -10,7 +10,10 @@ import {
 } from "@/lib/mimo-email.functions";
 import type { DiagnosticoCarrinho } from "@/lib/mimo-carrinhos-diagnostico";
 import { mensagensRecuperacaoMimo } from "@/lib/mimo-carrinhos-mensagens";
+import { Mail } from "lucide-react";
 import { Button } from "./ui/button";
+import { MimoIndicador, MimoSelo, mimoCartao } from "./mimo-ui";
+import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { MENSAGENS_GMAIL, resultadoGmailSeguro } from "@/lib/mimo-gmail-status";
 const motivos: Record<string, string> = {
@@ -76,14 +79,13 @@ export function MimoEmailResumo({ checkoutTeste }: { checkoutTeste?: string }) {
     resultadoGmailSeguro(d?.resultadoGmail) ??
     (retorno === "falha" ? "falha_interna" : retorno === "sucesso" ? "sucesso" : null);
   return (
-    <section
-      className="space-y-3 rounded-xl border bg-card p-4 text-sm"
-      aria-label="Recuperação por e-mail"
-    >
+    <section className={cn(mimoCartao, "space-y-4 text-sm")} aria-label="Recuperação por e-mail">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-medium">
-          E-mail · {d?.ativo ? "Recuperação ativa" : "Envios automáticos desativados"}
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <Mail aria-hidden="true" className="size-5 text-primary" />
+          <h2 className="text-lg">Lembretes por e-mail</h2>
+          <MimoSelo tom={d?.ativo ? "ativo" : "neutro"}>{d?.ativo ? "Ativo" : "Pausado"}</MimoSelo>
+        </div>
         <Button
           size="sm"
           variant="outline"
@@ -100,26 +102,38 @@ export function MimoEmailResumo({ checkoutTeste }: { checkoutTeste?: string }) {
       <p className="text-muted-foreground">
         Um e-mail por carrinho, após duas horas, com o cupom MIMOCONSULTOR e opção de descadastro.
       </p>
-      {q.isPending && <p>Consultando conexão de e-mail…</p>}
-      {q.isError && <p role="alert">Não foi possível consultar o e-mail.</p>}
+      {q.isPending && <p className="text-muted-foreground">Consultando conexão de e-mail…</p>}
+      {q.isError && (
+        <p role="alert" className="text-destructive">
+          Não foi possível consultar o e-mail.
+        </p>
+      )}
       {d && (!d.configurada || !d.disponivel) && (
-        <p>A preparação da conexão do Gmail ainda precisa ser concluída pela equipe responsável.</p>
+        <p className="rounded-xl bg-accent/60 px-4 py-3">
+          A preparação da conexão do Gmail ainda precisa ser concluída pela equipe responsável.
+        </p>
       )}
       {resultado === "sucesso" && (
-        <p role="status">
+        <p role="status" className="text-success">
           {d?.conectado
             ? MENSAGENS_GMAIL.sucesso
             : "A autorização ainda não foi confirmada no servidor. Atualize a página para verificar a conexão."}
         </p>
       )}
-      {resultado && resultado !== "sucesso" && <p role="alert">{MENSAGENS_GMAIL[resultado]}</p>}
+      {resultado && resultado !== "sucesso" && (
+        <p role="alert" className="text-destructive">
+          {MENSAGENS_GMAIL[resultado]}
+        </p>
+      )}
       {d?.conectado && (
         <>
           <p>Remetente: {d.remetente}</p>
-          <p>
-            Envios aceitos: {d.enviadas} · Na fila: {d.pendentes} · Incertos: {d.incertas}
-          </p>
-          <div className="space-y-2 rounded-lg border p-3">
+          <dl className="grid grid-cols-3 gap-3">
+            <MimoIndicador rotulo="Envios aceitos" valor={d.enviadas} />
+            <MimoIndicador rotulo="Na fila" valor={d.pendentes} />
+            <MimoIndicador rotulo="Incertos" valor={d.incertas} />
+          </dl>
+          <div className="space-y-2 rounded-xl bg-muted/60 p-4">
             <label className="block" htmlFor="mimo-email-teste">
               E-mail da equipe para receber o teste interno
             </label>
@@ -161,7 +175,7 @@ export function MimoEmailResumo({ checkoutTeste }: { checkoutTeste?: string }) {
           </div>
           <Button
             size="sm"
-            variant="outline"
+            variant={d.ativo ? "outline" : "default"}
             disabled={config.isPending || (!d.ativo && (!d.pilotoOk || !d.configurada))}
             onClick={() => config.mutate(!d.ativo)}
           >
