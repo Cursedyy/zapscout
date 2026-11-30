@@ -86,7 +86,7 @@ export function MimoRelatoriosOmiePage() {
   });
   const notas = useQuery({
     queryKey: ["mimo-omie-notas", periodo],
-    queryFn: () => resultado(notasFn({ data: periodo })),
+    queryFn: () => resultado(notasFn({ data: { inicio: periodo.inicio, fim: periodo.fim } })),
     enabled: valido,
     staleTime: 60000,
   });
@@ -95,7 +95,11 @@ export function MimoRelatoriosOmiePage() {
     queryFn: () =>
       resultado(
         skuFn({
-          data: { ...periodo, vendedor: vendedor === "todos" ? undefined : Number(vendedor) },
+          data: {
+            inicio: periodo.inicio,
+            fim: periodo.fim,
+            vendedor: vendedor === "todos" ? undefined : Number(vendedor),
+          },
         }),
       ),
     enabled: valido,
