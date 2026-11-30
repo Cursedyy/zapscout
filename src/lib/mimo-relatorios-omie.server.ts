@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ConfigOmie } from "./mimo-omie.server";
-import { chamarOmie, fetchOmie, SemRegistros } from "./mimo-inadimplencia.server";
+import { chamarOmie, fetchOmie, pausar, SemRegistros } from "./mimo-inadimplencia.server";
 import { consolidarItensSeparacao, indicadorSkuClientes, normalizarNotasRelatorios, type PeriodoOmie, type SkuCatalogo } from "./mimo-relatorios-omie";
 
 const paginaPedidos = z.object({ total_de_paginas: z.number().int().nonnegative(), pedido_venda_produto: z.array(z.unknown()).nullish() });
@@ -11,41 +11,64 @@ const etapaSchema = z.object({ cCodigo:z.string(), cDescricao:z.string(), cInati
 const etapasSchema = z.object({ total_de_paginas:z.number().int().nonnegative(), cadastros: z.array(z.object({ etapas:z.array(etapaSchema).nullish() })).nullish() });
 const br = (iso:string) => iso.split("-").reverse().join("/");
 
-async function paginar(cfg:ConfigOmie, endpoint: Parameters<typeof chamarOmie>[1], call: Parameters<typeof chamarOmie>[2], campo:string, param:object, schema:z.ZodTypeAny, fetcher:typeof fetch, registrosPorPagina=100) {
-  const out:unknown[]=[]; let total=1;
-  for(let pagina=1; pagina<=total; pagina++) {
-    let bruto; try { bruto=await chamarOmie(cfg,endpoint,call,{...param,pagina,registros_por_pagina:registrosPorPagina},fetcher); } catch(e) { if(e instanceof SemRegistros && pagina===1) return []; throw e; }
-    const r=schema.parse(bruto) as {total_de_paginas:number; [k:string]:unknown}; total=r.total_de_paginas;
-    if(total*registrosPorPagina>5000) throw Error("A consulta excede 5.000 registros. Reduza o período.");
+/** Limites para a consulta caber no tempo de uma requisição do servidor e no consumo do Omie. */
+export const LIMITES_RELATORIOS_OMIE = {
+  /** Pausa entre páginas sequenciais, como na inadimplência. */
+  pausaMs: 400,
+  /** Páginas por listagem; acima disso a tela pede um período menor. */
+  maxPaginas: 20,
+  /** Tempo total da consulta; acima disso a tela pede um período menor em vez de travar. */
+  orcamentoMs: 45_000,
+};
+
+type DepsRelatorio = { fetcher?: typeof fetch; esperar?: (ms: number) => Promise<void>; relogio?: () => number };
+type Ctx = { cfg: ConfigOmie; fetcher: typeof fetch; esperar: (ms: number) => Promise<void>; relogio: () => number; inicio: number };
+function ctx(cfg: ConfigOmie, deps: DepsRelatorio): Ctx {
+  const relogio = deps.relogio ?? Date.now;
+  return { cfg, fetcher: deps.fetcher ?? fetchOmie, esperar: deps.esperar ?? pausar, relogio, inicio: relogio() };
+}
+const DEMOROU = "O Omie demorou demais para responder esta consulta. Reduza o período e tente novamente.";
+
+async function paginar(c: Ctx, endpoint: Parameters<typeof chamarOmie>[1], call: Parameters<typeof chamarOmie>[2], campo: string, param: object, schema: z.ZodTypeAny, registrosPorPagina = 100) {
+  const out: unknown[] = []; let total = 1;
+  for (let pagina = 1; pagina <= total; pagina++) {
+    if (c.relogio() - c.inicio > LIMITES_RELATORIOS_OMIE.orcamentoMs) throw Error(DEMOROU);
+    if (pagina > 1) await c.esperar(LIMITES_RELATORIOS_OMIE.pausaMs);
+    let bruto; try { bruto = await chamarOmie(c.cfg, endpoint, call, { ...param, pagina, registros_por_pagina: registrosPorPagina }, c.fetcher); } catch (e) { if (e instanceof SemRegistros && pagina === 1) return []; throw e; }
+    const r = schema.parse(bruto) as { total_de_paginas: number; [k: string]: unknown }; total = r.total_de_paginas;
+    if (total > LIMITES_RELATORIOS_OMIE.maxPaginas) throw Error(`A consulta tem mais de ${(LIMITES_RELATORIOS_OMIE.maxPaginas * registrosPorPagina).toLocaleString("pt-BR")} registros no Omie. Reduza o período.`);
     out.push(...(((r[campo] as unknown[]) ?? [])));
   } return out;
 }
 
-export async function consultarSeparacaoOmie(cfg:ConfigOmie, deps:{fetcher?:typeof fetch}={}) {
-  const fetcher=deps.fetcher ?? fetchOmie;
-  const grupos=await paginar(cfg,"produtos/etapafat/","ListarEtapasFaturamento","cadastros",{},etapasSchema,fetcher,50);
-  const etapas=(grupos as NonNullable<z.infer<typeof etapasSchema>["cadastros"]>).flatMap((c)=>c.etapas ?? []);
-  const etapa=etapas.find((e)=>e.cInativo!=="S" && e.cDescricao.trim().toLocaleLowerCase("pt-BR")==="separar estoque");
-  if(!etapa) throw Error('A etapa ativa "separar estoque" não foi encontrada no Omie. Nenhum código foi presumido.');
-  const pedidos=await paginar(cfg,"produtos/pedido/","ListarPedidos","pedido_venda_produto",{apenas_importado_api:"N"},paginaPedidos,fetcher);
-  return { etapa:etapa.cDescricao, ...consolidarItensSeparacao(pedidos,etapa.cCodigo) };
+export async function consultarSeparacaoOmie(cfg: ConfigOmie, deps: DepsRelatorio = {}) {
+  const c = ctx(cfg, deps);
+  const grupos = await paginar(c, "produtos/etapafat/", "ListarEtapasFaturamento", "cadastros", {}, etapasSchema, 50);
+  const etapas = (grupos as NonNullable<z.infer<typeof etapasSchema>["cadastros"]>).flatMap((g) => g.etapas ?? []);
+  const etapa = etapas.find((e) => e.cInativo !== "S" && e.cDescricao.trim().toLocaleLowerCase("pt-BR") === "separar estoque");
+  if (!etapa) throw Error('A etapa ativa "separar estoque" não foi encontrada no Omie. Nenhum código foi presumido.');
+  // Só os pedidos dessa etapa: listar o histórico inteiro estourava o tempo da requisição.
+  const pedidos = await paginar(c, "produtos/pedido/", "ListarPedidos", "pedido_venda_produto", { apenas_importado_api: "N", etapa: etapa.cCodigo }, paginaPedidos);
+  return { etapa: etapa.cDescricao, ...consolidarItensSeparacao(pedidos, etapa.cCodigo) };
 }
 
-async function listarNotas(cfg:ConfigOmie, periodo:PeriodoOmie, fetcher:typeof fetch) {
-  return paginar(cfg,"produtos/nfconsultar/","ListarNF","nfCadastro",{apenas_importado_api:"N",dEmiInicial:br(periodo.inicio),dEmiFinal:br(periodo.fim),tpNF:"1",cApenasResumo:"N",cDetalhesPedido:"S"},paginaNotas,fetcher);
+async function listarNotas(c: Ctx, periodo: PeriodoOmie) {
+  return paginar(c, "produtos/nfconsultar/", "ListarNF", "nfCadastro", { apenas_importado_api: "N", dEmiInicial: br(periodo.inicio), dEmiFinal: br(periodo.fim), tpNF: "1", cApenasResumo: "N", cDetalhesPedido: "S" }, paginaNotas);
 }
-export async function consultarNotasLiquidasOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:{fetcher?:typeof fetch}={}) {
-  const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(await listarNotas(cfg,periodo,deps.fetcher??fetchOmie),periodo);
+
+export async function consultarNotasLiquidasOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
+  const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(await listarNotas(ctx(cfg,deps),periodo),periodo);
   const totais=notas.reduce((a,n)=>({totalCentavos:a.totalCentavos+n.totalCentavos,freteCentavos:a.freteCentavos+n.freteCentavos,descontoCentavos:a.descontoCentavos+n.descontoCentavos,devolvidoCentavos:a.devolvidoCentavos+n.devolvidoCentavos,liquidoCentavos:a.liquidoCentavos+n.liquidoCentavos}),{totalCentavos:0,freteCentavos:0,descontoCentavos:0,devolvidoCentavos:0,liquidoCentavos:0});
   return {linhas:notas,parciais:notasParciais,totais,invalidas,limite:"O Omie expõe desconto fiscal (vDesc), mas não um campo separado de abatimento financeiro; nenhum abatimento é estimado."};
 }
-export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:{fetcher?:typeof fetch}={}) {
-  const fetcher=deps.fetcher??fetchOmie;
-  const [brutas,produtosRaw,vendedoresRaw]=await Promise.all([
-    listarNotas(cfg,periodo,fetcher),
-    paginar(cfg,"geral/produtos/","ListarProdutosResumido","produto_servico_resumido",{apenas_importado_api:"N",filtrar_apenas_omiepdv:"N"},paginaProdutos,fetcher),
-    paginar(cfg,"geral/vendedores/","ListarVendedores","cadastro",{apenas_importado_api:"N"},paginaVendedores,fetcher),
-  ]);
+export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
+  const c=ctx(cfg,deps);
+  // Em sequência, com pausa: três listagens em paralelo concorriam pelo limite de consumo do Omie.
+  const brutas=await listarNotas(c,periodo);
+  await c.esperar(LIMITES_RELATORIOS_OMIE.pausaMs);
+  const produtosRaw=await paginar(c,"geral/produtos/","ListarProdutosResumido","produto_servico_resumido",{apenas_importado_api:"N",filtrar_apenas_omiepdv:"N"},paginaProdutos);
+  await c.esperar(LIMITES_RELATORIOS_OMIE.pausaMs);
+  const vendedoresRaw=await paginar(c,"geral/vendedores/","ListarVendedores","cadastro",{apenas_importado_api:"N"},paginaVendedores);
   const {notasSku,notasParciais,compras,invalidas}=normalizarNotasRelatorios(brutas,periodo);
   const catalogo:SkuCatalogo[]=(produtosRaw as NonNullable<z.infer<typeof paginaProdutos>["produto_servico_resumido"]>).filter((p)=>p.inativo!=="S" && p.codigo).map((p)=>({sku:p.codigo,produto:p.descricao}));
   const vendedores=(vendedoresRaw as NonNullable<z.infer<typeof paginaVendedores>["cadastro"]>).filter((v)=>v.inativo!=="S").map(({codigo,nome})=>({codigo,nome}));
