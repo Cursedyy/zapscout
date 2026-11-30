@@ -15,16 +15,18 @@ export const TRANSICOES: Record<StatusPedido, StatusPedido[]> = {
   entregue: [],
   cancelado: [],
 };
-const SOMENTE_GESTAO: readonly StatusPedido[] = ['enviado', 'entregue', 'cancelado'];
+/** Faturar, enviar, entregar e cancelar: gestão e Administrativo. Recebimentos seguem só com a gestão. */
+const MUDA_STATUS: readonly string[] = ['administrador', 'gestor', 'administrativo'];
+const STATUS_OPERACIONAIS: readonly StatusPedido[] = ['faturado', 'enviado', 'entregue', 'cancelado'];
 export const EDITAVEIS: StatusPedido[] = ['rascunho', 'aguardando_pagamento', 'confirmado'];
 export const ehGestao = (papel: string) => (GESTAO as readonly string[]).includes(papel);
 export const podeEditarComercial = (status: StatusPedido) => EDITAVEIS.includes(status);
 
 function erroPermissaoStatus(papel: string, status: StatusPedido): string | null {
-  if (ehGestao(papel)) return null;
-  if (status === 'faturado' && papel !== 'administrativo') return 'Somente administrador, gestor ou administrativo pode faturar.';
-  if (SOMENTE_GESTAO.includes(status)) return `Somente administrador ou gestor pode marcar ${STATUS[status]}.`;
-  return null;
+  if (MUDA_STATUS.includes(papel) || !STATUS_OPERACIONAIS.includes(status)) return null;
+  return status === 'faturado'
+    ? 'Somente administrador, gestor ou administrativo pode faturar.'
+    : `Somente administrador, gestor ou administrativo pode marcar ${STATUS[status]}.`;
 }
 
 export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedido, pedido: Pedido, pix: Recebimento): string | null {

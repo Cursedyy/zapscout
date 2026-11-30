@@ -25,7 +25,7 @@
 ## MiMo — escopo operacional do Administrativo no Tira-pedido
 - [x] Permissões e ajuda na interface, validação no servidor e SQL preparado com a autorização equivalente.
 - [x] Faturamento direto no painel por meio da ação de status já autorizada.
-- [ ] Aplicação da migração preparada: fora do escopo da correção de interface e sem autorização neste pedido.
+- [x] 30/11/2026: Administrativo também envia, entrega e cancela pedidos; confirmação de recebimentos segue só com administrador/gestor. O banco já permitia (0041); a migração preparada que restringia foi descartada.
 
 ## MiMo — segunda fatia comercial compartilhada
 - [ ] Acesso compartilhado cliente/servidor e SQL/RPC preparado, mantendo custos e áreas pessoais restritas.
