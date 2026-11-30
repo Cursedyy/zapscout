@@ -26,6 +26,9 @@ const rotuloMes = (competencia: string) =>
     .replace(" de ", "/")
     .replace(".", "");
 
+const contagem = (n: number, singular: string, plural: string) =>
+  `${n.toLocaleString("pt-BR")} ${n === 1 ? singular : plural}`;
+
 const mesVazio = (m: ResumoMes) =>
   m.leads === 0 && m.clientes === 0 && !m.receita && !m.investimento && m.vendas === null;
 
@@ -110,8 +113,7 @@ export function MimoMesesAnteriores({
                 </span>
               )}
               <span className="mt-1 block text-muted-foreground tabular-nums">
-                {m.leads.toLocaleString("pt-BR")} leads · {m.clientes.toLocaleString("pt-BR")}{" "}
-                clientes
+                {contagem(m.leads, "lead", "leads")} · {contagem(m.clientes, "cliente", "clientes")}
               </span>
               <span className="block text-muted-foreground tabular-nums">
                 Conversão {pct(m.taxaConversao)}
