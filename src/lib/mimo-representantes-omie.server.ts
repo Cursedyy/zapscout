@@ -200,6 +200,34 @@ async function consultarClientes(ctx: Contexto, codigos: number[]) {
   return { mapa, naoConsultados: codigos.filter((c) => !mapa.has(c)).length, limitado };
 }
 
+/**
+ * NF-e de saída válidas do período (mesmos filtros do faturamento por representante),
+ * sem consultar clientes. Usada para sugerir o faturamento dos pedidos do Tira-pedido.
+ */
+export async function listarNotasSaidaOmie(
+  cfg: ConfigOmie,
+  periodoBruto: PeriodoRepresentantes,
+  deps: DependenciasFaturamentoOmie = {},
+) {
+  const periodo = periodoRepresentantesSchema.parse(periodoBruto);
+  const relogio = deps.relogio ?? Date.now;
+  const ctx: Contexto = {
+    cfg,
+    fetcher: deps.fetcher ?? fetchOmie,
+    esperar: deps.esperar ?? pausar,
+    relogio,
+    inicio: relogio(),
+    chamadas: 0,
+  };
+  const registros = await listarNotas(ctx, periodo);
+  const r = normalizarNotasOmie(registros, periodo);
+  if (registros.length && r.invalidas === registros.length)
+    throw Error(
+      "O Omie retornou notas fiscais sem os campos necessários (emissão, valor ou cliente). Nenhum valor foi calculado.",
+    );
+  return { ...r, lidas: registros.length };
+}
+
 export type BaseFaturamentoOmie = {
   representantes: RepresentanteComercial[];
   territorios: TerritorioRepresentante[];

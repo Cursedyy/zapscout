@@ -38,6 +38,7 @@ import {
 } from "@/lib/mimo-tira-regras";
 import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
+import { MimoFaturarOmie } from "@/components/mimo-faturar-omie";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
 import {
@@ -266,6 +267,8 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           </MimoAviso>
         )}
       </form>
+
+      {podeFaturar && <MimoFaturarOmie />}
 
       <section aria-labelledby="mimo-pedidos-recentes" className="mt-6">
         <TituloLista
