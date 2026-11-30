@@ -12,7 +12,7 @@ import {
   type Arvore,
 } from "./mimo-arvore";
 import { lerXlsx, planilhaParaArvore } from "./mimo-arvore-planilha";
-import { lerNumero } from "@/components/mimo-arvore-campos";
+import { lerNumero, mostrarNumero } from "@/components/mimo-arvore-campos";
 
 // Dados fictícios: o repositório é público e nunca recebe custos reais.
 const CANAIS_PLANILHA = [
@@ -308,4 +308,11 @@ it("só administração e gestão abrem a Árvore Comercial (custos e margens)",
     expect(podeAbrirPagina(papel, "/mimo/arvore-comercial")).toBe(false);
   for (const papel of ["administrador", "gestor"] as const)
     expect(podeAbrirPagina(papel, "/mimo/arvore-comercial")).toBe(true);
+});
+
+it("campo de dinheiro mostra sempre os centavos", () => {
+  expect(mostrarNumero("14.2", "moeda")).toBe("14,20");
+  expect(mostrarNumero("3.9124", "moeda")).toBe("3,9124");
+  expect(mostrarNumero("0.5", "pct")).toBe("50");
+  expect(mostrarNumero(null, "moeda")).toBe("");
 });
