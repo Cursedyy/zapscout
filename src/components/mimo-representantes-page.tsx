@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Handshake } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,11 +27,28 @@ import {
   excluirRepresentanteMimo,
   historicoRepresentanteMimo,
 } from "@/lib/mimo-representantes.functions";
-const norm = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+import { cn } from "@/lib/utils";
+import { MimoCarregando } from "./mimo-carregando";
+import {
+  MimoAviso,
+  MimoCabecalho,
+  MimoIndicador,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+  type MimoTom,
+} from "./mimo-ui";
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const tomEtapa = (etapa: string): MimoTom =>
+  etapa === "Aprovado" || etapa === "Confirmado"
+    ? "ativo"
+    : etapa === "Não selecionado"
+      ? "erro"
+      : etapa === "Novo" || etapa === "Desistiu"
+        ? "neutro"
+        : "atencao";
+const CAMPO_TEXTO =
+  "mt-2 min-h-28 w-full rounded-md border border-input bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 export function MimoRepresentantesPage() {
   const q = useQuery({
     queryKey: ["mimo-representantes"],
@@ -63,9 +81,7 @@ export function MimoRepresentantesPage() {
         (!f.core || r.core === f.core),
     )
     .sort((a, b) =>
-      ordem === "nome"
-        ? a.nome.localeCompare(b.nome)
-: b.created_at.localeCompare(a.created_at),
+      ordem === "nome" ? a.nome.localeCompare(b.nome) : b.created_at.localeCompare(a.created_at),
     );
   const paginas = Math.max(1, Math.ceil(rows.length / 25)),
     atual = Math.min(pagina, paginas);
@@ -84,68 +100,65 @@ export function MimoRepresentantesPage() {
     URL.revokeObjectURL(url);
   }
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Representantes MiMo</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Cadastros, regiões de atuação e seleção de representantes comerciais.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(`${window.location.origin}/representantes`);
-                toast.success("Link do formulário copiado.");
-              } catch {
-                toast.error("Abra o formulário e copie o endereço.");
-              }
-            }}
-          >
-            Copiar link do formulário
-          </Button>
-          <Button variant="outline" asChild>
-            <a href="/representantes" target="_blank" rel="noreferrer">
-              Abrir formulário
-            </a>
-          </Button>
-        </div>
-      </header>
-      <section
-        aria-label="Indicadores de representantes"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Comercial"
+        titulo="Representantes MiMo"
+        icon={Handshake}
+        descricao="Cadastros, regiões de atuação e seleção de representantes comerciais."
       >
-        {[
-          ["Inscritos", todos.length],
-          ["Em análise", todos.filter((r) => r.etapa === "Em análise").length],
-          ["Aprovados", todos.filter((r) => r.etapa === "Aprovado").length],
-          ["Confirmados", todos.filter((r) => r.etapa === "Confirmado").length],
-        ].map(([l, n]) => (
-          <div key={l} className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{l}</p>
-            <strong className="mt-2 block text-2xl">{n}</strong>
-          </div>
-        ))}
+        <Button
+          variant="outline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(`${window.location.origin}/representantes`);
+              toast.success("Link do formulário copiado.");
+            } catch {
+              toast.error("Abra o formulário e copie o endereço.");
+            }
+          }}
+        >
+          Copiar link do formulário
+        </Button>
+        <Button variant="outline" asChild>
+          <a href="/representantes" target="_blank" rel="noreferrer">
+            Abrir formulário
+          </a>
+        </Button>
+      </MimoCabecalho>
+      <section aria-label="Indicadores de representantes">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <MimoIndicador rotulo="Inscritos" valor={todos.length} />
+          <MimoIndicador
+            rotulo="Em análise"
+            valor={todos.filter((r) => r.etapa === "Em análise").length}
+          />
+          <MimoIndicador
+            rotulo="Aprovados"
+            valor={todos.filter((r) => r.etapa === "Aprovado").length}
+          />
+          <MimoIndicador
+            rotulo="Confirmados"
+            valor={todos.filter((r) => r.etapa === "Confirmado").length}
+          />
+        </dl>
       </section>
-      <section
-        aria-label="Inscrições por experiência"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {Object.entries(EXPERIENCIAS_REP).map(([k, l]) => (
-          <div role="group" aria-label={l} key={k} className="rounded-xl border bg-card p-4">
-            <p className="text-sm">{l}</p>
-            <strong className="mt-2 block text-xl">
-              {todos.filter((r) => r.experiencia === k).length}
-            </strong>
-            <p className="mt-1 text-xs text-muted-foreground">inscritos</p>
-          </div>
-        ))}
+      <section aria-label="Inscrições por experiência" className={cn(mimoCartao, "space-y-3")}>
+        <h2 className="text-base">Inscrições por experiência</h2>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {Object.entries(EXPERIENCIAS_REP).map(([k, l]) => (
+            <div role="group" aria-label={l} key={k} className="rounded-xl bg-muted/60 px-4 py-3">
+              <p className="text-xs text-muted-foreground">{l}</p>
+              <strong className="mt-1 block font-display text-xl tabular-nums">
+                {todos.filter((r) => r.experiencia === k).length}
+              </strong>
+            </div>
+          ))}
+        </div>
       </section>
       <section
         aria-label="Filtros de representantes"
-        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4"
+        className={cn(mimoCartao, "grid gap-3 sm:grid-cols-2 xl:grid-cols-4")}
       >
         <Input
           aria-label="Buscar representantes"
@@ -179,13 +192,9 @@ export function MimoRepresentantesPage() {
         />
         <Filtro label="CORE" value={f.core} mudar={(v) => filtro("core", v)} opcoes={CORE_REP} />
 
-        <label className="text-sm">
-          Ordenar por
-          <select
-            className="ml-2 rounded-md border bg-background p-2"
-            value={ordem}
-            onChange={(e) => setOrdem(e.target.value)}
-          >
+        <label className="flex items-center gap-2 text-sm">
+          <span className="shrink-0">Ordenar por</span>
+          <select className={mimoCampo} value={ordem} onChange={(e) => setOrdem(e.target.value)}>
             <option value="recentes">Mais recentes</option>
             <option value="nome">Nome</option>
           </select>
@@ -200,7 +209,7 @@ export function MimoRepresentantesPage() {
               experiencia: "",
               segmento: "",
               core: "",
-                                });
+            });
             setPagina(1);
           }}
         >
@@ -211,7 +220,7 @@ export function MimoRepresentantesPage() {
         <p className="text-sm text-muted-foreground">
           {rows.length} cadastros encontrados · atualização a cada 30 segundos
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={q.isFetching} onClick={() => q.refetch()}>
             Atualizar
           </Button>
@@ -221,19 +230,32 @@ export function MimoRepresentantesPage() {
         </div>
       </div>
       {q.isPending ? (
-        <p role="status">Carregando representantes…</p>
+        <MimoCarregando />
       ) : q.isError ? (
-        <div role="alert" className="rounded-xl border p-5 text-destructive">
-          <p>{q.error.message}</p>
-          <Button variant="outline" className="mt-3" onClick={() => q.refetch()}>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">{q.error.message}</p>
+          <Button variant="outline" onClick={() => q.refetch()}>
             Tentar novamente
           </Button>
         </div>
+      ) : !rows.length ? (
+        <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+          <div className="max-w-md">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+              <Handshake aria-hidden="true" className="size-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {todos.length
+                ? "Nenhum cadastro corresponde aos filtros."
+                : "Os cadastros aparecerão aqui assim que o formulário receber inscrições."}
+            </p>
+          </div>
+        </div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   {[
                     "Nome e contato",
@@ -251,7 +273,7 @@ export function MimoRepresentantesPage() {
               </thead>
               <tbody>
                 {rows.slice((atual - 1) * 25, atual * 25).map((r) => (
-                  <tr key={r.id} className="border-t">
+                  <tr key={r.id} className="border-t border-border">
                     <td className="p-4">
                       <p className="font-medium">{r.nome}</p>
                       <p className="text-xs text-muted-foreground">{r.email}</p>
@@ -264,10 +286,20 @@ export function MimoRepresentantesPage() {
                     </td>
                     <td className="p-4">
                       <p>{EXPERIENCIAS_REP[r.experiencia]}</p>
-
                     </td>
-                    <td className="p-4">{r.segmentos.map((s) => ROTULOS_SEGMENTOS_REP[s as keyof typeof ROTULOS_SEGMENTOS_REP] ?? s).join(", ")}</td>
-                    <td className="p-4">{r.etapa}</td>
+                    <td className="p-4">
+                      {r.segmentos
+                        .map(
+                          (s) =>
+                            ROTULOS_SEGMENTOS_REP[s as keyof typeof ROTULOS_SEGMENTOS_REP] ?? s,
+                        )
+                        .join(", ")}
+                    </td>
+                    <td className="p-4">
+                      <MimoSelo tom={tomEtapa(r.etapa)} className="whitespace-nowrap">
+                        {r.etapa}
+                      </MimoSelo>
+                    </td>
                     <td className="p-4">
                       <Button variant="outline" onClick={() => setPessoa(r)}>
                         Avaliar
@@ -277,19 +309,12 @@ export function MimoRepresentantesPage() {
                 ))}
               </tbody>
             </table>
-            {!rows.length && (
-              <p className="p-8 text-center text-muted-foreground">
-                {todos.length
-                  ? "Nenhum cadastro corresponde aos filtros."
-                  : "Os cadastros aparecerão aqui assim que o formulário receber inscrições."}
-              </p>
-            )}
           </div>
-          <div className="flex items-center justify-end gap-3 text-sm">
+          <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
             <Button variant="outline" disabled={atual <= 1} onClick={() => setPagina(atual - 1)}>
               Anterior
             </Button>
-            <span>
+            <span className="tabular-nums">
               Página {atual} de {paginas}
             </span>
             <Button
@@ -320,7 +345,7 @@ function Filtro({
   return (
     <select
       aria-label={label}
-      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+      className={mimoCampo}
       value={value}
       onChange={(e) => mudar(e.target.value)}
     >
@@ -395,23 +420,33 @@ function Ficha({ pessoa: r, fechar }: { pessoa: Representante; fechar: () => voi
             <strong>Experiência:</strong> {EXPERIENCIAS_REP[r.experiencia]}
           </p>
           <p>
-            <strong>Canais de referência comercial:</strong> {r.segmentos.map((s) => ROTULOS_SEGMENTOS_REP[s as keyof typeof ROTULOS_SEGMENTOS_REP] ?? s).join(", ")}
+            <strong>Canais de referência comercial:</strong>{" "}
+            {r.segmentos
+              .map((s) => ROTULOS_SEGMENTOS_REP[s as keyof typeof ROTULOS_SEGMENTOS_REP] ?? s)
+              .join(", ")}
           </p>
           <p className="whitespace-pre-wrap">
             <strong>Principais clientes nos canais selecionados:</strong>{" "}
             {r.principais_clientes || "Não informado (cadastro anterior à inclusão da pergunta)"}
           </p>
           {r.carteira_clientes != null && (
-            <p><strong>Carteira informada no cadastro anterior:</strong> {r.carteira_clientes.toLocaleString("pt-BR")} clientes ativos</p>
+            <p>
+              <strong>Carteira informada no cadastro anterior:</strong>{" "}
+              {r.carteira_clientes.toLocaleString("pt-BR")} clientes ativos
+            </p>
           )}
           <p className="whitespace-pre-wrap">
-            <strong>Marcas representadas e tempo informado:</strong> {r.marcas_atuais || "Não informado"}
+            <strong>Marcas representadas e tempo informado:</strong>{" "}
+            {r.marcas_atuais || "Não informado"}
           </p>
           <p>
             <strong>CORE:</strong> {CORE_REP[r.core]}
           </p>
           {r.disponibilidade && (
-            <p><strong>Disponibilidade informada no cadastro anterior:</strong> {DISPONIBILIDADES_REP[r.disponibilidade]}</p>
+            <p>
+              <strong>Disponibilidade informada no cadastro anterior:</strong>{" "}
+              {DISPONIBILIDADES_REP[r.disponibilidade]}
+            </p>
           )}
           <p className="whitespace-pre-wrap">
             <strong>Porque gostaria de representar a MiMo:</strong>{" "}
@@ -426,7 +461,7 @@ function Ficha({ pessoa: r, fechar }: { pessoa: Representante; fechar: () => voi
           <select
             value={etapa}
             onChange={(e) => setEtapa(e.target.value as typeof etapa)}
-            className="mt-2 h-10 w-full rounded-md border bg-background px-3"
+            className={cn(mimoCampo, "mt-2")}
           >
             {ETAPAS_REP.map((e) => (
               <option key={e}>{e}</option>
@@ -439,7 +474,7 @@ function Ficha({ pessoa: r, fechar }: { pessoa: Representante; fechar: () => voi
             value={notas}
             onChange={(e) => setNotas(e.target.value)}
             maxLength={5000}
-            className="mt-2 min-h-28 w-full rounded-md border bg-background p-3"
+            className={CAMPO_TEXTO}
           />
         </label>
         <Button disabled={ocupado} onClick={() => salvar.mutate()}>
@@ -449,13 +484,13 @@ function Ficha({ pessoa: r, fechar }: { pessoa: Representante; fechar: () => voi
           <div
             role="group"
             aria-label="Confirmar exclusão"
-            className="space-y-3 rounded-lg border border-destructive/40 p-4"
+            className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4"
           >
             <p className="text-sm">
               Excluir este representante da lista e dos indicadores? O WhatsApp e o e-mail
               continuarão bloqueados para inscrições repetidas.
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="destructive" disabled={ocupado} onClick={() => excluir.mutate()}>
                 {excluir.isPending ? "Excluindo…" : "Confirmar exclusão"}
               </Button>
@@ -476,14 +511,14 @@ function Ficha({ pessoa: r, fechar }: { pessoa: Representante; fechar: () => voi
         )}
         <section className="space-y-2">
           <h3 className="text-sm font-medium">Histórico de avaliação</h3>
-          {h.isPending && <p className="text-xs">Carregando histórico…</p>}
+          {h.isPending && <p className="text-xs text-muted-foreground">Carregando histórico…</p>}
           {h.isError && (
-            <p role="alert" className="text-xs text-destructive">
+            <MimoAviso tom="erro" role="alert" className="text-xs">
               {h.error.message}
-            </p>
+            </MimoAviso>
           )}
           {h.data?.map((e) => (
-            <div key={e.id} className="rounded-lg border p-3 text-xs">
+            <div key={e.id} className="rounded-xl bg-muted/60 p-3 text-xs">
               <p>
                 {new Date(e.created_at).toLocaleString("pt-BR")} ·{" "}
                 {e.acao === "excluido" ? "Excluído da lista" : e.etapa}

@@ -34,6 +34,8 @@ interface MimoCabecalhoProps {
   titulo: string;
   descricao?: ReactNode;
   icon?: LucideIcon;
+  /** Para o aria-labelledby da seção. */
+  id?: string;
   children?: ReactNode;
 }
 
@@ -42,6 +44,7 @@ export function MimoCabecalho({
   titulo,
   descricao,
   icon: Icon,
+  id,
   children,
 }: MimoCabecalhoProps) {
   return (
@@ -56,7 +59,9 @@ export function MimoCabecalho({
               <Icon aria-hidden="true" className="size-5" />
             </span>
           )}
-          <h1 className="text-2xl font-semibold sm:text-3xl">{titulo}</h1>
+          <h1 id={id} className="text-2xl font-semibold sm:text-3xl">
+            {titulo}
+          </h1>
         </div>
         {descricao && <p className="mt-2 text-sm text-muted-foreground">{descricao}</p>}
       </div>

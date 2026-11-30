@@ -3,12 +3,20 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listarCampanhasMimo, salvarCampanhaMimo } from "@/lib/mimo-campanhas.functions";
 import { campanhaMimoSchema, situacaoCampanha, type CampanhaMimoInput } from "@/lib/mimo-campanhas";
+import { Megaphone } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
-import { Badge } from "./ui/badge";
+import { MimoCarregando } from "./mimo-carregando";
+import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
 
 const chave = ["mimo-campanhas-comerciais"];
+const TOM_SITUACAO: Record<string, MimoTom> = {
+  "Em vigor": "ativo",
+  Programada: "atencao",
+  Rascunho: "atencao",
+};
 const hojeLocal = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dia = (s: string) => s.split("-").reverse().join("/");
@@ -51,13 +59,12 @@ export function MimoCampanhasPage() {
     setEdicao((atual) => (atual ? { ...atual, [campo]: valor } : null));
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Campanhas de vendas</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Consulte as promoções, os produtos e as condições comerciais da MiMo.
-          </p>
-        </div>
+      <MimoCabecalho
+        faixa="Marketing"
+        titulo="Campanhas de vendas"
+        icon={Megaphone}
+        descricao="Consulte as promoções, os produtos e as condições comerciais da MiMo."
+      >
         {consulta.data?.podeGerenciar && !edicao && (
           <Button
             onClick={() => {
@@ -68,11 +75,11 @@ export function MimoCampanhasPage() {
             Nova campanha
           </Button>
         )}
-      </header>
-      {consulta.isPending && <p role="status">Carregando campanhas…</p>}
+      </MimoCabecalho>
+      {consulta.isPending && <MimoCarregando />}
       {consulta.isError && (
-        <div role="alert">
-          <p>{consulta.error.message}</p>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">{consulta.error.message}</p>
           <Button variant="outline" onClick={() => void consulta.refetch()}>
             Tentar novamente
           </Button>
@@ -80,7 +87,7 @@ export function MimoCampanhasPage() {
       )}
       {edicao && (
         <form
-          className="space-y-4 rounded-xl border bg-card p-5"
+          className={cn(mimoCartao, "space-y-4")}
           onSubmit={(e) => {
             e.preventDefault();
             const r = campanhaMimoSchema.safeParse(edicao);
@@ -92,9 +99,7 @@ export function MimoCampanhasPage() {
             gravar.mutate(r.data);
           }}
         >
-          <h2 className="text-lg font-semibold">
-            {edicao.id ? "Editar campanha" : "Nova campanha"}
-          </h2>
+          <h2 className="text-lg">{edicao.id ? "Editar campanha" : "Nova campanha"}</h2>
           <fieldset disabled={gravar.isPending} className="space-y-4">
             <label className="grid gap-2 text-sm">
               Nome da campanha
@@ -151,7 +156,7 @@ export function MimoCampanhasPage() {
             <label className="grid gap-2 text-sm">
               Disponibilidade
               <select
-                className="rounded-md border bg-background p-2"
+                className={mimoCampo}
                 value={edicao.status}
                 onChange={(e) => mudar("status", e.target.value)}
               >
@@ -165,11 +170,11 @@ export function MimoCampanhasPage() {
               vigor ou encerrada.
             </p>
             {erro && (
-              <p role="alert" className="text-sm text-destructive">
+              <MimoAviso tom="erro" role="alert">
                 {erro}
-              </p>
+              </MimoAviso>
             )}
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button type="submit">{gravar.isPending ? "Salvando…" : "Salvar campanha"}</Button>
               <Button
                 type="button"
@@ -190,7 +195,7 @@ export function MimoCampanhasPage() {
           <label className="flex flex-wrap items-center gap-3 text-sm">
             Mostrar
             <select
-              className="rounded-md border bg-background p-2"
+              className={cn(mimoCampo, "w-auto")}
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
             >
@@ -200,20 +205,29 @@ export function MimoCampanhasPage() {
             </select>
           </label>
           {!campanhas.length && (
-            <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-              Nenhuma campanha neste filtro.
-              {consulta.data.podeGerenciar
-                ? " Use Nova campanha para cadastrar a promoção do mês."
-                : " As promoções publicadas pela gestão aparecerão aqui."}
+            <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+              <div className="max-w-md">
+                <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                  <Megaphone aria-hidden="true" className="size-6" />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma campanha neste filtro.
+                  {consulta.data.podeGerenciar
+                    ? " Use Nova campanha para cadastrar a promoção do mês."
+                    : " As promoções publicadas pela gestão aparecerão aqui."}
+                </p>
+              </div>
             </div>
           )}
-          <div className="grid gap-5">
+          <div className="grid gap-4">
             {campanhas.map((c) => (
-              <article key={c.id} className="space-y-4 rounded-xl border bg-card p-5">
+              <article key={c.id} className={cn(mimoCartao, "space-y-4")}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <Badge variant="outline">{situacaoCampanha(c, hoje)}</Badge>
-                    <h2 className="mt-2 text-xl font-semibold">{c.nome}</h2>
+                  <div className="min-w-0">
+                    <MimoSelo tom={TOM_SITUACAO[situacaoCampanha(c, hoje)] ?? "neutro"}>
+                      {situacaoCampanha(c, hoje)}
+                    </MimoSelo>
+                    <h2 className="mt-2 break-words text-xl">{c.nome}</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {dia(c.inicio)} a {dia(c.fim)}
                     </p>
@@ -231,15 +245,15 @@ export function MimoCampanhasPage() {
                     </Button>
                   )}
                 </div>
-                <div className="grid gap-5 md:grid-cols-2">
-                  <section>
-                    <h3 className="font-medium">Produtos participantes</h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <section className="rounded-xl bg-muted/60 px-4 py-3">
+                    <h3 className="text-sm">Produtos participantes</h3>
                     <p className="mt-2 whitespace-pre-wrap break-words text-sm">
                       {c.produtos || "Ainda não informado."}
                     </p>
                   </section>
-                  <section>
-                    <h3 className="font-medium">Preços e condições</h3>
+                  <section className="rounded-xl bg-muted/60 px-4 py-3">
+                    <h3 className="text-sm">Preços e condições</h3>
                     <p className="mt-2 whitespace-pre-wrap break-words text-sm">
                       {c.condicoes || "Ainda não informado."}
                     </p>

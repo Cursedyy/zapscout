@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, Wallet } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MimoCabecalho, MimoAviso, MimoRecolhivel, mimoCartao } from "@/components/mimo-ui";
 import { consultarInadimplenciaMimo } from "@/lib/mimo-inadimplencia.functions";
 import {
   csvInadimplencia,
@@ -19,6 +21,10 @@ import {
 } from "@/lib/mimo-inadimplencia";
 
 const MAX_CLIENTES_TELA = 30;
+const tabela = "overflow-x-auto rounded-2xl border border-border bg-card";
+const cabecalhoTabela = "bg-muted/50 text-xs text-muted-foreground [&_th]:font-medium";
+const celula = "px-4 py-2";
+const celulaNumero = "px-4 py-2 text-right tabular-nums";
 
 function baixarCsv(resultado: ResultadoInadimplencia) {
   const blob = new Blob([csvInadimplencia(resultado)], { type: "text/csv;charset=utf-8" });
@@ -32,10 +38,10 @@ function baixarCsv(resultado: ResultadoInadimplencia) {
 
 function Indicador({ titulo, valor, detalhe }: { titulo: string; valor: string; detalhe: string }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <p className="text-xs text-muted-foreground">{titulo}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{valor}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{detalhe}</p>
+    <div className="rounded-xl bg-muted/60 px-4 py-3">
+      <dt className="text-xs text-muted-foreground">{titulo}</dt>
+      <dd className="mt-1 font-display text-2xl tabular-nums">{valor}</dd>
+      <dd className="mt-1 text-xs text-muted-foreground">{detalhe}</dd>
     </div>
   );
 }
@@ -56,19 +62,20 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
         </Button>
       </div>
       {r.avisos.length > 0 && (
-        <ul role="status" className="space-y-1 rounded-lg border border-amber-500/40 p-3 text-sm">
+        <ul
+          role="status"
+          className="space-y-1 rounded-xl border border-accent-foreground/20 bg-accent/60 px-4 py-3 text-sm"
+        >
           {r.avisos.map((a) => (
             <li key={a}>{a}</li>
           ))}
         </ul>
       )}
       {r.total.quantidade === 0 && r.cancelados.quantidade === 0 ? (
-        <p role="status" className="rounded-lg border bg-card p-4 text-sm">
-          Nenhum título com vencimento neste período foi encontrado no Omie.
-        </p>
+        <MimoAviso>Nenhum título com vencimento neste período foi encontrado no Omie.</MimoAviso>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <dl className={cn(mimoCartao, "grid gap-3 sm:grid-cols-2 xl:grid-cols-3")}>
             <Indicador
               titulo="Índice de inadimplência (valor)"
               valor={percentualBr(r.indiceValor)}
@@ -107,37 +114,37 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
               valor={reais(r.total.valor)}
               detalhe={`${titulos(r.total.quantidade)} · ${titulos(r.cancelados.quantidade)} cancelado(s) excluído(s) (${reais(r.cancelados.valor)})`}
             />
-          </div>
+          </dl>
 
           <section aria-labelledby="inad-faixas" className="space-y-2">
-            <h2 id="inad-faixas" className="font-semibold">
+            <h2 id="inad-faixas" className="text-lg">
               Vencido em aberto por faixa de atraso
             </h2>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className={tabela}>
               <table className="w-full text-left text-sm">
-                <thead className="bg-muted/40">
+                <thead className={cabecalhoTabela}>
                   <tr>
-                    <th scope="col" className="p-2">
+                    <th scope="col" className={celula}>
                       Faixa
                     </th>
-                    <th scope="col" className="p-2 text-right">
+                    <th scope="col" className="px-4 py-2 text-right">
                       Valor
                     </th>
-                    <th scope="col" className="p-2 text-right">
+                    <th scope="col" className="px-4 py-2 text-right">
                       Títulos
                     </th>
-                    <th scope="col" className="p-2 text-right">
+                    <th scope="col" className="px-4 py-2 text-right">
                       % do vencido em aberto
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {r.faixas.map((f) => (
-                    <tr key={f.id} className="border-t">
-                      <td className="p-2">{f.rotulo}</td>
-                      <td className="p-2 text-right tabular-nums">{reais(f.valor)}</td>
-                      <td className="p-2 text-right tabular-nums">{f.quantidade}</td>
-                      <td className="p-2 text-right tabular-nums">
+                    <tr key={f.id} className="border-t border-border">
+                      <td className={celula}>{f.rotulo}</td>
+                      <td className={celulaNumero}>{reais(f.valor)}</td>
+                      <td className={celulaNumero}>{f.quantidade}</td>
+                      <td className={celulaNumero}>
                         {r.vencidoAberto.valor
                           ? percentualBr(
                               Math.round((f.valor * 10000) / r.vencidoAberto.valor) / 100,
@@ -152,7 +159,7 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
           </section>
 
           <section aria-labelledby="inad-clientes" className="space-y-2">
-            <h2 id="inad-clientes" className="font-semibold">
+            <h2 id="inad-clientes" className="text-lg">
               Clientes com maior valor vencido em aberto
             </h2>
             {r.clientes.length === 0 ? (
@@ -160,35 +167,35 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
                 Nenhum cliente inadimplente no período.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border">
+              <div className={tabela}>
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-muted/40">
+                  <thead className={cabecalhoTabela}>
                     <tr>
-                      <th scope="col" className="p-2">
+                      <th scope="col" className={celula}>
                         #
                       </th>
-                      <th scope="col" className="p-2">
+                      <th scope="col" className={celula}>
                         Cliente
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Vencido em aberto
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Títulos
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Maior atraso
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {r.clientes.slice(0, MAX_CLIENTES_TELA).map((c, i) => (
-                      <tr key={c.cliente} className="border-t">
-                        <td className="p-2 tabular-nums">{i + 1}</td>
-                        <td className="p-2">{nomeCliente(c)}</td>
-                        <td className="p-2 text-right tabular-nums">{reais(c.valor)}</td>
-                        <td className="p-2 text-right tabular-nums">{c.quantidade}</td>
-                        <td className="p-2 text-right tabular-nums">{c.maiorAtraso} dias</td>
+                      <tr key={c.cliente} className="border-t border-border">
+                        <td className="px-4 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
+                        <td className={celula}>{nomeCliente(c)}</td>
+                        <td className={celulaNumero}>{reais(c.valor)}</td>
+                        <td className={celulaNumero}>{c.quantidade}</td>
+                        <td className={celulaNumero}>{c.maiorAtraso} dias</td>
                       </tr>
                     ))}
                   </tbody>
@@ -204,41 +211,39 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
           </section>
 
           <section aria-labelledby="inad-vendedores" className="space-y-2">
-            <h2 id="inad-vendedores" className="font-semibold">
+            <h2 id="inad-vendedores" className="text-lg">
               Por vendedor (cadastro do Omie)
             </h2>
             {r.vendedores.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum título vencido no período.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border">
+              <div className={tabela}>
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-muted/40">
+                  <thead className={cabecalhoTabela}>
                     <tr>
-                      <th scope="col" className="p-2">
+                      <th scope="col" className={celula}>
                         Vendedor
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Vencido no período
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Em aberto
                       </th>
-                      <th scope="col" className="p-2 text-right">
+                      <th scope="col" className="px-4 py-2 text-right">
                         Índice (valor)
                       </th>
                     </tr>
                   </thead>
                   <tbody>
                     {r.vendedores.map((v) => (
-                      <tr key={v.vendedor ?? "sem"} className="border-t">
-                        <td className="p-2">{nomeVendedor(v)}</td>
-                        <td className="p-2 text-right tabular-nums">{reais(v.vencidoValor)}</td>
-                        <td className="p-2 text-right tabular-nums">
+                      <tr key={v.vendedor ?? "sem"} className="border-t border-border">
+                        <td className={celula}>{nomeVendedor(v)}</td>
+                        <td className={celulaNumero}>{reais(v.vencidoValor)}</td>
+                        <td className={celulaNumero}>
                           {reais(v.emAbertoValor)} · {titulos(v.emAbertoQuantidade)}
                         </td>
-                        <td className="p-2 text-right tabular-nums">
-                          {percentualBr(v.indiceValor)}
-                        </td>
+                        <td className={celulaNumero}>{percentualBr(v.indiceValor)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -248,13 +253,15 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
           </section>
         </>
       )}
-      <p className="text-xs text-muted-foreground">
-        Índice = valor (ou quantidade) dos títulos vencidos no período ainda sem baixa no Omie ÷
-        valor (ou quantidade) de todos os títulos vencidos no período, sem cancelados. Títulos que
-        vencem hoje ainda não contam como vencidos. Baixas parciais não são descontadas: o título
-        conta pelo valor do documento até ser baixado. Consulta somente leitura; nada é alterado no
-        Omie.
-      </p>
+      <MimoRecolhivel titulo="Como o índice é calculado">
+        <p className="text-muted-foreground">
+          Índice = valor (ou quantidade) dos títulos vencidos no período ainda sem baixa no Omie ÷
+          valor (ou quantidade) de todos os títulos vencidos no período, sem cancelados. Títulos que
+          vencem hoje ainda não contam como vencidos. Baixas parciais não são descontadas: o título
+          conta pelo valor do documento até ser baixado. Consulta somente leitura; nada é alterado
+          no Omie.
+        </p>
+      </MimoRecolhivel>
     </div>
   );
 }
@@ -272,18 +279,16 @@ export function MimoInadimplenciaPage() {
     refetchOnWindowFocus: false,
   });
   return (
-    <section className="space-y-5 p-4 sm:p-6" aria-labelledby="inad-titulo">
-      <header>
-        <h1 id="inad-titulo" className="text-2xl font-semibold">
-          Inadimplência
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Índice de inadimplência do comercial interno a partir das contas a receber do Omie, pelo
-          vencimento dos títulos.
-        </p>
-      </header>
+    <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8" aria-labelledby="inad-titulo">
+      <MimoCabecalho
+        id="inad-titulo"
+        faixa="Gestão"
+        titulo="Inadimplência"
+        icon={Wallet}
+        descricao="Índice de inadimplência do comercial interno a partir das contas a receber do Omie, pelo vencimento dos títulos."
+      />
       <form
-        className="flex flex-wrap items-end gap-3"
+        className={cn(mimoCartao, "flex flex-wrap items-end gap-3")}
         onSubmit={(e) => {
           e.preventDefault();
           const r = periodoInadimplenciaSchema.safeParse(rascunho);
@@ -314,17 +319,18 @@ export function MimoInadimplenciaPage() {
         <Button disabled={consulta.isFetching}>Consultar</Button>
       </form>
       {erroPeriodo && (
-        <p role="alert" className="text-sm text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {erroPeriodo}
-        </p>
+        </MimoAviso>
       )}
       {consulta.isFetching ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Consultando contas a receber no Omie…
+          <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Consultando
+          contas a receber no Omie…
         </p>
       ) : consulta.isError ? (
-        <div role="alert" className="space-y-2 rounded-lg border border-destructive/40 p-4 text-sm">
-          <p>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">
             {consulta.error instanceof Error && consulta.error.message
               ? consulta.error.message
               : "Não foi possível consultar o Omie."}
@@ -335,9 +341,7 @@ export function MimoInadimplenciaPage() {
           </Button>
         </div>
       ) : consulta.data && !consulta.data.disponivel ? (
-        <p role="status" className="rounded-lg border bg-card p-4 text-sm">
-          {consulta.data.mensagem}
-        </p>
+        <MimoAviso tom="atencao">{consulta.data.mensagem}</MimoAviso>
       ) : consulta.data?.disponivel ? (
         <Painel r={consulta.data.resultado} />
       ) : null}

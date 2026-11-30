@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { atualizarConsultasMimo } from '@/lib/mimo-cache';
+import { atualizarConsultasMimo } from "@/lib/mimo-cache";
 import {
   keepPreviousData,
   useQuery,
@@ -8,8 +8,10 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Search, Users, Upload, CalendarClock } from "lucide-react";
+import { BriefcaseBusiness, Plus, Search, Users, Upload, CalendarClock } from "lucide-react";
 import { contextoMimoOptions } from "@/lib/mimo-contexto";
+import { cn } from "@/lib/utils";
+import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -40,6 +42,12 @@ const dataCurta = (s: string | null) =>
         minute: "2-digit",
       })
     : "Sem próximo contato";
+const TOM_SITUACAO: Record<string, MimoTom> = {
+  "Em contato": "atencao",
+  "Em negociação": "atencao",
+  Cliente: "ativo",
+  "Sem interesse": "erro",
+};
 export function MimoCarteiraPage() {
   const { data: contexto } = useSuspenseQuery(contextoMimoOptions);
   const listar = useServerFn(listarCarteiraMimo),
@@ -73,29 +81,27 @@ export function MimoCarteiraPage() {
   }
   const ativo = q.data?.disponivel ?? false;
   return (
-    <section className="px-4 py-6 md:px-8 md:py-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase text-primary">Comercial MiMo</p>
-          <h1 className="mt-1 text-3xl">Carteira</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Unidades, parceiros e próximas conversas.
-          </p>
-        </div>
+    <section className="mx-auto max-w-6xl space-y-5 px-4 py-6 md:px-8 md:py-8">
+      <MimoCabecalho
+        faixa="Comercial"
+        titulo="Carteira"
+        icon={BriefcaseBusiness}
+        descricao="Unidades, parceiros e próximas conversas."
+      >
         <Button disabled={!ativo} onClick={() => setFicha("nova")}>
-          <Plus />
+          <Plus aria-hidden="true" />
           Nova unidade
         </Button>
-      </header>
+      </MimoCabecalho>
       {gestao && (
-        <div className="my-5 flex gap-2" role="tablist" aria-label="Carteira">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Carteira">
           <Button
             role="tab"
             aria-selected={aba === "carteira"}
             variant={aba === "carteira" ? "default" : "outline"}
             onClick={() => setAba("carteira")}
           >
-            <Users />
+            <Users aria-hidden="true" />
             Unidades
           </Button>
           <Button
@@ -104,7 +110,7 @@ export function MimoCarteiraPage() {
             variant={aba === "importar" ? "default" : "outline"}
             onClick={() => setAba("importar")}
           >
-            <Upload />
+            <Upload aria-hidden="true" />
             Importar base
           </Button>
         </div>
@@ -115,119 +121,133 @@ export function MimoCarteiraPage() {
         </Suspense>
       ) : (
         <>
-          <div className="my-5 flex flex-wrap gap-2">
-            {(
-              [
-                ["", "Todas"],
-                ["hoje", "Para hoje"],
-                ["atrasados", "Atrasados"],
-                ["sem", "Sem próxima ação"],
-              ] as const
-            ).map(([key, label]) => (
-              <Button
-                key={key}
-                variant={f.agenda === key ? "default" : "outline"}
-                onClick={() => filtrar("agenda", key)}
-              >
-                <CalendarClock className="h-4 w-4" />
-                {label}
-              </Button>
-            ))}
-          </div>
-          <form
-            className="flex max-w-xl gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              filtrar("busca", busca);
-            }}
-          >
-            <Input
-              aria-label="Buscar unidades"
-              placeholder="Unidade, rede, cidade ou CNPJ"
-              value={busca}
-              maxLength={200}
-              onChange={(e) => setBusca(e.target.value)}
-            />
-            <Button aria-label="Pesquisar" type="submit">
-              <Search />
-            </Button>
-          </form>
-          <div className="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Filtro
-              label="Potencial"
-              value={f.classe}
-              onChange={(v) => filtrar("classe", v as FiltrosCarteira["classe"])}
-              options={{ "": "Todas as classes", A: "A", B: "B", C: "C", sem: "Não classificado" }}
-            />
-            <Filtro
-              label="Situação"
-              value={f.situacao}
-              onChange={(v) => filtrar("situacao", v as FiltrosCarteira["situacao"])}
-              options={{
-                "": "Todas",
-                ...Object.fromEntries(SITUACOES_CARTEIRA.map((s) => [s, s])),
+          <div className={cn(mimoCartao, "space-y-4")}>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["", "Todas"],
+                  ["hoje", "Para hoje"],
+                  ["atrasados", "Atrasados"],
+                  ["sem", "Sem próxima ação"],
+                ] as const
+              ).map(([key, label]) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={f.agenda === key ? "default" : "outline"}
+                  aria-pressed={f.agenda === key}
+                  onClick={() => filtrar("agenda", key)}
+                >
+                  <CalendarClock aria-hidden="true" className="h-4 w-4" />
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <form
+              className="flex max-w-xl gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                filtrar("busca", busca);
               }}
-            />
-            {gestao && (
-              <Filtro
-                label="Responsável"
-                value={f.responsavel}
-                onChange={(v) => filtrar("responsavel", v)}
-                options={{ "": "Todos", sem: "Sem responsável", ...membros }}
+            >
+              <Input
+                aria-label="Buscar unidades"
+                placeholder="Unidade, rede, cidade ou CNPJ"
+                value={busca}
+                maxLength={200}
+                onChange={(e) => setBusca(e.target.value)}
               />
-            )}
-            <details className="self-end rounded border p-2 text-sm">
-              <summary className="cursor-pointer">Rede e região</summary>
-              <div className="mt-3 grid gap-2">
-                {(["rede", "grupo", "cidade", "uf"] as const).map((k) => (
-                  <label key={k} className="grid gap-1 text-xs">
-                    {{ rede: "Rede", grupo: "Grupo econômico", cidade: "Cidade", uf: "UF" }[k]}
-                    <Input
-                      value={f[k]}
-                      maxLength={k === "uf" ? 2 : 150}
-                      onChange={(e) => filtrar(k, e.target.value)}
-                    />
-                  </label>
-                ))}
-              </div>
-            </details>
+              <Button aria-label="Pesquisar" type="submit">
+                <Search aria-hidden="true" />
+              </Button>
+            </form>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Filtro
+                label="Potencial"
+                value={f.classe}
+                onChange={(v) => filtrar("classe", v as FiltrosCarteira["classe"])}
+                options={{
+                  "": "Todas as classes",
+                  A: "A",
+                  B: "B",
+                  C: "C",
+                  sem: "Não classificado",
+                }}
+              />
+              <Filtro
+                label="Situação"
+                value={f.situacao}
+                onChange={(v) => filtrar("situacao", v as FiltrosCarteira["situacao"])}
+                options={{
+                  "": "Todas",
+                  ...Object.fromEntries(SITUACOES_CARTEIRA.map((s) => [s, s])),
+                }}
+              />
+              {gestao && (
+                <Filtro
+                  label="Responsável"
+                  value={f.responsavel}
+                  onChange={(v) => filtrar("responsavel", v)}
+                  options={{ "": "Todos", sem: "Sem responsável", ...membros }}
+                />
+              )}
+              <details className="self-end rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  Rede e região
+                </summary>
+                <div className="mt-3 grid gap-2">
+                  {(["rede", "grupo", "cidade", "uf"] as const).map((k) => (
+                    <label key={k} className="grid gap-1 text-xs">
+                      {{ rede: "Rede", grupo: "Grupo econômico", cidade: "Cidade", uf: "UF" }[k]}
+                      <Input
+                        value={f[k]}
+                        maxLength={k === "uf" ? 2 : 150}
+                        onChange={(e) => filtrar(k, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setF(filtrosCarteiraSchema.parse({}));
+                setBusca("");
+                setSelecionadas({});
+              }}
+            >
+              Limpar filtros
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setF(filtrosCarteiraSchema.parse({}));
-              setBusca("");
-              setSelecionadas({});
-            }}
-          >
-            Limpar filtros
-          </Button>
           {q.isPending ? (
             <MimoCarregando />
           ) : q.isError ? (
-            <div role="alert" className="py-8">
-              <p>Não foi possível carregar a carteira.</p>
-              <Button onClick={() => void q.refetch()}>Tentar novamente</Button>
+            <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+              <p className="text-destructive">Não foi possível carregar a carteira.</p>
+              <Button variant="outline" onClick={() => void q.refetch()}>
+                Tentar novamente
+              </Button>
             </div>
           ) : !ativo ? (
-            <p className="mt-5 rounded-lg border p-6 text-muted-foreground">
+            <MimoAviso tom="atencao">
               A carteira aguarda a liberação do banco.{" "}
               {gestao ? "Você já pode conferir a prévia em Importar base." : ""}
-            </p>
+            </MimoAviso>
           ) : (
             <>
-              <p role="status" className="my-4 text-sm text-muted-foreground">
+              <p role="status" className="text-sm text-muted-foreground">
                 {q.data.total} unidades {q.isFetching ? "· Atualizando…" : ""}
               </p>
               {ids.length > 0 && (
-                <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
-                  <p className="text-sm">{ids.length} selecionadas</p>
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-accent/60 px-4 py-3">
+                  <p className="text-sm font-medium">{ids.length} selecionadas</p>
                   {gestao && (
                     <>
                       <select
                         aria-label="Atribuir responsável"
-                        className="max-w-64 rounded border bg-background p-2 text-sm"
+                        className={cn(mimoCampo, "max-w-64")}
                         value={responsavel}
                         onChange={(e) => setResponsavel(e.target.value)}
                       >
@@ -255,15 +275,19 @@ export function MimoCarteiraPage() {
                   >
                     Negociar com selecionadas
                   </Button>
-                  {atribuicao.isError && <p role="alert">{atribuicao.error.message}</p>}
+                  {atribuicao.isError && (
+                    <MimoAviso tom="erro" role="alert" className="basis-full">
+                      {atribuicao.error.message}
+                    </MimoAviso>
+                  )}
                 </div>
               )}
               <div
-                className="max-w-full overflow-x-auto rounded-lg border"
+                className={cn(mimoCartao, "max-w-full overflow-x-auto p-0")}
                 aria-busy={q.isFetching}
               >
                 <table className="w-full text-left text-sm">
-                  <thead>
+                  <thead className="bg-muted/60 text-xs text-muted-foreground">
                     <tr>
                       <th className="p-3">
                         <input
@@ -332,7 +356,11 @@ export function MimoCarteiraPage() {
                           {u.cidade || "—"} / {u.uf || "—"}
                         </td>
                         <td className="p-3">{u.classe || "Não classificado"}</td>
-                        <td className="whitespace-nowrap p-3">{u.situacao}</td>
+                        <td className="whitespace-nowrap p-3">
+                          <MimoSelo tom={TOM_SITUACAO[u.situacao] ?? "neutro"}>
+                            {u.situacao}
+                          </MimoSelo>
+                        </td>
                         <td className="p-3">
                           {u.responsavel_id
                             ? membros[u.responsavel_id] || "Membro inativo"
@@ -354,12 +382,17 @@ export function MimoCarteiraPage() {
                   </tbody>
                 </table>
                 {!q.data.total && (
-                  <p className="p-10 text-center text-muted-foreground">
-                    Nenhuma unidade encontrada para estes filtros.
-                  </p>
+                  <div className="grid place-items-center border-t border-dashed border-border p-8 text-center">
+                    <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                      <Users aria-hidden="true" className="size-6" />
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Nenhuma unidade encontrada para estes filtros.
+                    </p>
+                  </div>
                 )}
               </div>
-              <div className="mt-4 flex items-center justify-end gap-3">
+              <nav aria-label="Páginas da carteira" className="flex items-center justify-end gap-3">
                 <Button
                   variant="outline"
                   disabled={!f.pagina || q.isFetching}
@@ -383,7 +416,7 @@ export function MimoCarteiraPage() {
                 >
                   Próxima
                 </Button>
-              </div>
+              </nav>
             </>
           )}
         </>
@@ -420,10 +453,10 @@ function Filtro({
   options: Record<string, string>;
 }) {
   return (
-    <label className="grid gap-1 text-xs">
+    <label className="grid gap-1.5 text-xs text-muted-foreground">
       {label}
       <select
-        className="rounded border bg-background p-2 text-sm"
+        className={cn(mimoCampo, "text-foreground")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -489,7 +522,7 @@ export function Negociar({
         <label className="grid gap-1 text-sm">
           Unidade principal
           <select
-            className="rounded border bg-background p-2"
+            className={mimoCampo}
             value={principal}
             onChange={(e) => setPrincipal(e.target.value)}
           >
@@ -516,17 +549,17 @@ export function Negociar({
           <Button variant="outline">Buscar</Button>
         </form>
         {q.isPending ? (
-          <p role="status">Carregando leads…</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando leads…
+          </p>
         ) : q.isError ? (
-          <p role="alert">Não foi possível buscar leads.</p>
+          <MimoAviso tom="erro" role="alert">
+            Não foi possível buscar leads.
+          </MimoAviso>
         ) : (
           <label className="grid gap-1 text-sm">
             Lead comercial
-            <select
-              className="rounded border bg-background p-2"
-              value={lead}
-              onChange={(e) => setLead(e.target.value)}
-            >
+            <select className={mimoCampo} value={lead} onChange={(e) => setLead(e.target.value)}>
               <option value="">Criar nova negociação</option>
               {q.data.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -536,7 +569,11 @@ export function Negociar({
             </select>
           </label>
         )}
-        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+        {mutation.isError && (
+          <MimoAviso tom="erro" role="alert">
+            {mutation.error.message}
+          </MimoAviso>
+        )}
         <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>
           {mutation.isPending ? "Vinculando…" : lead ? "Vincular negociação" : "Criar negociação"}
         </Button>

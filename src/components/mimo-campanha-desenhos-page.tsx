@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Download, Film, ImageIcon } from "lucide-react";
+import { Copy, Download, Film, ImageIcon, ImageUp } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoCarregando } from "@/components/mimo-carregando";
+import { MimoAviso, MimoCabecalho, MimoSelo, mimoCartao } from "@/components/mimo-ui";
 import { baixarDesenhoMimo, listarDesenhosMimo } from "@/lib/mimo-campanha-desenhos.functions";
 
 const linkCampanha = "https://zapscout.com.br/campanha-desenhos";
@@ -47,14 +49,14 @@ export function MimoCampanhaDesenhosPage() {
   }
 
   return (
-    <section className="space-y-6 p-4 pb-24 sm:p-6 sm:pb-24">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Campanha de desenhos</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Fotos e vídeos enviados pelos participantes do Instagram.
-        </p>
-      </header>
-      <div className="space-y-2 rounded-xl border bg-card p-4">
+    <section className="mx-auto max-w-6xl space-y-6 p-4 pb-24 md:p-8 md:pb-24">
+      <MimoCabecalho
+        faixa="Marketing"
+        titulo="Campanha de desenhos"
+        icon={ImageUp}
+        descricao="Fotos e vídeos enviados pelos participantes do Instagram."
+      />
+      <div className={cn(mimoCartao, "space-y-3")}>
         <label htmlFor="link-campanha-desenhos" className="text-sm font-medium">
           Link para compartilhar no Instagram
         </label>
@@ -64,17 +66,13 @@ export function MimoCampanhaDesenhosPage() {
             <Copy /> Copiar link
           </Button>
         </div>
-        {aviso && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {aviso}
-          </p>
-        )}
+        {aviso && <MimoAviso tom="ativo">{aviso}</MimoAviso>}
       </div>
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Envios recebidos</h2>
+        <h2 className="text-lg">Envios recebidos</h2>
         {lista.isPending && <MimoCarregando />}
         {lista.isError && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className={cn(mimoCartao, "flex flex-wrap items-center gap-3")}>
             <p role="alert" className="text-sm text-destructive">
               Não foi possível carregar os envios.
             </p>
@@ -84,30 +82,37 @@ export function MimoCampanhaDesenhosPage() {
           </div>
         )}
         {lista.isSuccess && !envios.length && (
-          <p className="rounded-xl border border-dashed bg-card px-5 py-8 text-center text-sm text-muted-foreground">
-            Nenhum desenho recebido até agora.
-          </p>
+          <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+            <div className="max-w-md">
+              <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                <ImageUp aria-hidden="true" className="size-6" />
+              </div>
+              <p className="text-sm text-muted-foreground">Nenhum desenho recebido até agora.</p>
+            </div>
+          </div>
         )}
         {download.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <MimoAviso tom="erro" role="alert">
             Não foi possível baixar o arquivo. Tente novamente.
-          </p>
+          </MimoAviso>
         )}
         {envios.length > 0 && (
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
             {envios.map((envio) => {
               const video = envio.mime.startsWith("video/");
               const Icone = video ? Film : ImageIcon;
               return (
                 <li
                   key={envio.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <Icone aria-hidden="true" className="size-5 shrink-0 text-primary" />
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+                      <Icone aria-hidden="true" className="size-4" />
+                    </span>
                     <div className="min-w-0">
                       <a
-                        className="block truncate text-sm font-semibold hover:underline"
+                        className="block truncate rounded-sm text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         href={`https://www.instagram.com/${envio.instagram}/`}
                         target="_blank"
                         rel="noreferrer"
@@ -115,22 +120,24 @@ export function MimoCampanhaDesenhosPage() {
                         @{envio.instagram}
                       </a>
                       <p className="text-xs text-muted-foreground">
-                        {video ? "Vídeo" : "Foto"} ·{" "}
                         {formatoTamanho.format(envio.tamanho / 1024 / 1024)} MB
                         {envio.recebido_em &&
                           ` · ${formatoData.format(new Date(envio.recebido_em))}`}
                       </p>
                     </div>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={download.isPending}
-                    aria-label={`Baixar envio de @${envio.instagram}`}
-                    onClick={() => download.mutate(envio.id)}
-                  >
-                    <Download /> Baixar
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <MimoSelo>{video ? "Vídeo" : "Foto"}</MimoSelo>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={download.isPending}
+                      aria-label={`Baixar envio de @${envio.instagram}`}
+                      onClick={() => download.mutate(envio.id)}
+                    >
+                      <Download /> Baixar
+                    </Button>
+                  </div>
                 </li>
               );
             })}

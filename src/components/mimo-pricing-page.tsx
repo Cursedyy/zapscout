@@ -23,7 +23,14 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { toast } from "sonner";
+import { Network } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { ClientePricing, PoliticasPricing, NovoSkuPricing } from "./mimo-pricing-forms";
+import { MimoCarregando } from "./mimo-carregando";
+import { MimoAviso, MimoCabecalho, MimoIndicador, mimoCampo, mimoCartao } from "./mimo-ui";
+
+const rotulo = "grid content-start gap-1.5 text-sm";
+const tabela = cn(mimoCartao, "overflow-auto p-0");
 
 const moeda = (v: string | null | undefined) =>
   v == null
@@ -78,22 +85,23 @@ export function MimoPricingPage() {
     if (salvo) abrir(salvo);
     toast.success("Estudo salvo.");
   };
-  if (q.isPending) return <p className="p-8">Carregando Árvore Comercial…</p>;
+  if (q.isPending) return <MimoCarregando />;
   if (q.error)
     return (
-      <p role="alert" className="p-8">
-        {q.error.message}
-      </p>
+      <div className="mx-auto max-w-6xl p-4 md:p-8">
+        <MimoAviso tom="erro" role="alert">
+          {q.error.message}
+        </MimoAviso>
+      </div>
     );
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Árvore Comercial</h1>
-        <p className="text-sm text-muted-foreground">
-          Estudos independentes do Tira-pedido. Valores totais são projeções dos volumes informados.
-        </p>
-      </header>
-      <div className="flex flex-wrap gap-2">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Comercial"
+        titulo="Árvore Comercial"
+        icon={Network}
+        descricao="Estudos independentes do Tira-pedido. Valores totais são projeções dos volumes informados."
+      >
         <Button
           disabled={busy}
           onClick={() => action(async () => setPrevia(await previaPricing()))}
@@ -102,7 +110,7 @@ export function MimoPricingPage() {
         </Button>
         <select
           aria-label="Abrir estudo"
-          className="rounded border bg-card p-2"
+          className={cn(mimoCampo, "w-auto max-w-full")}
           value={registro?.id ?? ""}
           onChange={(e) => {
             const r = q.data?.find((r) => r.id === e.target.value);
@@ -116,30 +124,32 @@ export function MimoPricingPage() {
             </option>
           ))}
         </select>
-      </div>
+      </MimoCabecalho>
       {previa && (
-        <section className="space-y-3 rounded-xl border p-4">
-          <h2 className="font-semibold">Prévia de importação</h2>
-          <p>
+        <section className={cn(mimoCartao, "space-y-3")}>
+          <h2 className="text-lg">Prévia de importação</h2>
+          <p className="text-sm font-medium">
             {previa.origem} · {previa.dados.linhas.length} registros · {previa.revisao.novos} novos
             · {previa.revisao.alterados} alterações
           </p>
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Confirmar substitui a base atual. Cenários salvos permanecem independentes. Fórmulas do
             arquivo não são executadas.
           </p>
           {[...previa.revisao.erros, ...previa.revisao.avisos].map((a) => (
-            <p key={a} role="status">
+            <MimoAviso key={a} tom="atencao">
               {a}
-            </p>
+            </MimoAviso>
           ))}
-          <div className="max-h-56 overflow-auto">
-            <table className="w-full text-sm">
-              <thead>
+          <div className="max-h-56 overflow-auto rounded-xl border border-border">
+            <table className="w-full text-sm [&_td]:px-3 [&_td]:py-2 [&_tr]:border-t [&_tr]:border-border">
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr>
                   {["SKU", "Canal", "Custo original", "Preço original", "Anterior → novo"].map(
                     (t) => (
-                      <th key={t}>{t}</th>
+                      <th key={t} className="px-3 py-2 text-left">
+                        {t}
+                      </th>
                     ),
                   )}
                 </tr>
@@ -159,8 +169,10 @@ export function MimoPricingPage() {
                         {antes
                           ? `${moeda(antes.custo)} / ${moeda(antes.preco)} → ${moeda(l.custo)} / ${moeda(l.preco)}`
                           : "Novo"}
-                        <details className="mt-1">
-                          <summary>Precisão original</summary>
+                        <details className="mt-1 text-xs text-muted-foreground">
+                          <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            Precisão original
+                          </summary>
                           <p>Custo original: {l.custo ?? "Indisponível"}</p>
                           <p>Preço original: {l.preco ?? "Indisponível"}</p>
                           {antes && (
@@ -177,36 +189,38 @@ export function MimoPricingPage() {
               </tbody>
             </table>
           </div>
-          <Button
-            disabled={busy || !!previa.revisao.erros.length}
-            onClick={() =>
-              action(async () => {
-                await confirmarPricing({
-                  data: { hash: previa.hash, versao: previa.base?.versao ?? 0 },
-                });
-                const registros = await carregarPricing();
-                const base = registros.find((r) => r.tipo === "base");
-                if (base) abrir(base);
-                setPrevia(null);
-                toast.success("Base importada. Pronta para simular.");
-              })
-            }
-          >
-            Confirmar importação
-          </Button>
-          <Button variant="outline" onClick={() => setPrevia(null)}>
-            Cancelar
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy || !!previa.revisao.erros.length}
+              onClick={() =>
+                action(async () => {
+                  await confirmarPricing({
+                    data: { hash: previa.hash, versao: previa.base?.versao ?? 0 },
+                  });
+                  const registros = await carregarPricing();
+                  const base = registros.find((r) => r.tipo === "base");
+                  if (base) abrir(base);
+                  setPrevia(null);
+                  toast.success("Base importada. Pronta para simular.");
+                })
+              }
+            >
+              Confirmar importação
+            </Button>
+            <Button variant="outline" onClick={() => setPrevia(null)}>
+              Cancelar
+            </Button>
+          </div>
         </section>
       )}
       {!!doc.linhas.length && (
         <>
-          <section className="grid gap-3 rounded-xl border p-4 md:grid-cols-3">
-            <label>
+          <section className={cn(mimoCartao, "grid gap-4 md:grid-cols-3")}>
+            <label className={rotulo}>
               Nome
               <Input value={doc.nome} onChange={(e) => setDoc({ ...doc, nome: e.target.value })} />
             </label>
-            <label>
+            <label className={rotulo}>
               UF
               <Input
                 maxLength={2}
@@ -219,37 +233,40 @@ export function MimoPricingPage() {
               value={doc.cliente}
               onChange={(cliente, uf) => setDoc({ ...doc, cliente, uf: uf ?? doc.uf })}
             />
-            <Button disabled={busy} onClick={() => action(() => salvar("cenario", true))}>
-              Salvar como alternativa
-            </Button>
-            <Button
-              disabled={busy || !registro}
-              onClick={() => action(() => salvar(registro!.tipo))}
-            >
-              {registro?.tipo === "base" ? "Atualizar base explicitamente" : "Salvar cenário"}
-            </Button>
+            <div className="flex flex-wrap gap-2 md:col-span-3">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => action(() => salvar("cenario", true))}
+              >
+                Salvar como alternativa
+              </Button>
+              <Button
+                disabled={busy || !registro}
+                onClick={() => action(() => salvar(registro!.tipo))}
+              >
+                {registro?.tipo === "base" ? "Atualizar base explicitamente" : "Salvar cenário"}
+              </Button>
+            </div>
           </section>
-          <div className="grid gap-4 md:grid-cols-4">
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
               ["Faturamento previsto", moeda(total.receita)],
               ["Contribuição prevista", moeda(total.contribuicao)],
               ["Margem ponderada", pct(total.percentual)],
               ["Resultado líquido estimado", moeda(total.liquido)],
             ].map(([t, v]) => (
-              <div key={t} className="rounded-xl border p-4">
-                <p className="text-sm text-muted-foreground">{t}</p>
-                <p className="text-xl font-semibold">{v}</p>
-              </div>
+              <MimoIndicador key={t} rotulo={t} valor={v} />
             ))}
-          </div>
-          <p className="text-sm">
+          </dl>
+          <p className="text-sm text-muted-foreground">
             {total.volumes} registros com volumes previstos. Sem volume, consulte o resultado por
             unidade abaixo. Percentuais e taxas são frações: 0.15 = 15%.
           </p>
-          <label>
+          <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
             SKU{" "}
             <select
-              className="rounded border bg-card p-2"
+              className={cn(mimoCampo, "w-auto")}
               value={sku}
               onChange={(e) => setSku(e.target.value)}
             >
@@ -258,14 +275,21 @@ export function MimoPricingPage() {
               ))}
             </select>
           </label>
-          <div className="overflow-auto rounded-xl border">
+          <div className={tabela}>
             <table className="w-full whitespace-nowrap text-sm">
-              <thead>
+              <thead className="bg-muted/60">
                 <tr>
-                  <th className="p-3">Árvore por SKU</th>
+                  <th className="p-3 text-left">Árvore por SKU</th>
                   {CANAIS.map((c) => (
-                    <th key={c} className="p-3">
-                      <button onClick={() => setCanal(c)}>{c}</button>
+                    <th key={c} className="p-2">
+                      <button
+                        type="button"
+                        aria-pressed={canal === c}
+                        className="rounded-full px-3 py-1 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground motion-reduce:transition-none"
+                        onClick={() => setCanal(c)}
+                      >
+                        {c}
+                      </button>
                     </th>
                   ))}
                 </tr>
@@ -285,11 +309,16 @@ export function MimoPricingPage() {
                   "Preço mínimo tabela",
                   "PDV projetado",
                 ].map((nome, i) => (
-                  <tr key={nome} className="border-t">
-                    <th className="p-3 text-left">{nome}</th>
+                  <tr key={nome} className="border-t border-border">
+                    <th className="p-3 text-left font-medium">{nome}</th>
                     {CANAIS.map((c) => {
                       const l = linhas.find((l) => l.codigo === sku && l.canal === c);
-                      if (!l) return <td key={c}>Ausente</td>;
+                      if (!l)
+                        return (
+                          <td key={c} className="p-3 text-center text-muted-foreground">
+                            Ausente
+                          </td>
+                        );
                       const r = calcular(l, true);
                       const vs = [
                         l.custo,
@@ -306,7 +335,7 @@ export function MimoPricingPage() {
                         r.pdv,
                       ];
                       return (
-                        <td key={c} className="p-3">
+                        <td key={c} className="p-3 text-center tabular-nums">
                           {i === 8 ? pct(vs[i] ?? null) : moeda(vs[i])}
                         </td>
                       );
@@ -316,8 +345,8 @@ export function MimoPricingPage() {
               </tbody>
             </table>
           </div>
-          <div className="rounded-xl border p-4">
-            <h2 className="font-semibold">
+          <div className={cn(mimoCartao, "space-y-1 text-sm")}>
+            <h2 className="mb-2 text-lg">
               Diferenças de preço de tabela em relação à Venda Direta
             </h2>
             {CANAIS.filter((c) => c !== "Venda Direta").map((c) => {
@@ -332,17 +361,17 @@ export function MimoPricingPage() {
               );
             })}
           </div>
-          {[
-            ...revisar(doc.linhas).avisos,
-            ...conflitosPreco(linhas.filter((l) => l.codigo === sku)),
-          ].map((a) => (
-            <p key={a} className="text-amber-700">
-              {a}
-            </p>
-          ))}
+          <ul className="space-y-1.5 rounded-xl border border-accent-foreground/20 bg-accent/60 px-4 py-3 text-sm empty:hidden">
+            {[
+              ...revisar(doc.linhas).avisos,
+              ...conflitosPreco(linhas.filter((l) => l.codigo === sku)),
+            ].map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
           {selecionada && (
-            <section className="space-y-4 rounded-xl border p-4">
-              <h2 className="font-semibold">
+            <section className={cn(mimoCartao, "space-y-4")}>
+              <h2 className="text-lg">
                 Simular {selecionada.produto} · {canal}
               </h2>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -359,7 +388,7 @@ export function MimoPricingPage() {
                     "meta",
                   ] as const
                 ).map((k) => (
-                  <label key={k}>
+                  <label key={k} className={rotulo}>
                     {
                       {
                         preco: "Preço de tabela (R$)",
@@ -385,7 +414,7 @@ export function MimoPricingPage() {
                   </label>
                 ))}
               </div>
-              <p className="text-sm">
+              <p className="text-sm text-muted-foreground">
                 Despesas por unidade incidem sobre unidades entregues, incluindo bonificações.
                 Comissão do Broker entra uma única vez nas despesas; o Broker não compra nem
                 revende.
@@ -406,7 +435,7 @@ export function MimoPricingPage() {
                   />
                   <select
                     aria-label="Base da despesa"
-                    className="rounded border bg-card"
+                    className={cn(mimoCampo, "w-auto")}
                     value={e.base}
                     onChange={(ev) =>
                       editar({
@@ -463,11 +492,11 @@ export function MimoPricingPage() {
               ).map((k) => {
                 const key = k as "distribuidor" | "varejista";
                 return (
-                  <div className="flex items-center gap-2" key={key}>
-                    <label>
+                  <div className="flex flex-wrap items-center gap-2" key={key}>
+                    <label className="flex items-center gap-2 text-sm capitalize">
                       {key}
                       <select
-                        className="m-2 rounded border bg-card"
+                        className={cn(mimoCampo, "w-auto")}
                         value={selecionada[key]?.modo ?? ""}
                         onChange={(e) =>
                           editar({
@@ -515,8 +544,8 @@ export function MimoPricingPage() {
               } else toast.error("SKU/canal já cadastrado ou dados inválidos.");
             }}
           />
-          <section className="rounded-xl border p-4">
-            <h2 className="font-semibold">Oportunidades por contribuição total prevista</h2>
+          <section className={cn(mimoCartao, "space-y-3")}>
+            <h2 className="text-lg">Oportunidades por contribuição total prevista</h2>
             <div className="overflow-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -546,8 +575,8 @@ export function MimoPricingPage() {
                         Number(a.r.contribuicao ?? "-Infinity"),
                     )
                     .map(({ l, r }) => (
-                      <tr key={l.codigo + l.canal} className="border-t">
-                        <td className="p-2">
+                      <tr key={l.codigo + l.canal} className="border-t border-border [&>td]:p-2">
+                        <td>
                           {l.codigo} / {l.canal}
                         </td>
                         <td>{moeda(l.preco)}</td>
@@ -562,8 +591,8 @@ export function MimoPricingPage() {
               </table>
             </div>
           </section>
-          <section className="rounded-xl border p-4">
-            <h2 className="font-semibold">Comparar estudos salvos</h2>
+          <section className={cn(mimoCartao, "text-sm")}>
+            <h2 className="mb-2 text-lg">Comparar estudos salvos</h2>
             {q.data?.map((r) => {
               const a = agregar(
                 r.dados.linhas.map((l) =>
@@ -571,12 +600,12 @@ export function MimoPricingPage() {
                 ),
               );
               return (
-                <details key={r.id} className="border-b py-2">
-                  <summary>
+                <details key={r.id} className="border-b border-border py-2 last:border-b-0">
+                  <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {r.dados.nome} · v{r.versao} · contribuição {moeda(a.contribuicao)} · margem{" "}
                     {pct(a.percentual)}
                   </summary>
-                  <p>
+                  <p className="my-2 text-xs text-muted-foreground">
                     UF {r.dados.uf || "ausente"} · cliente {r.dados.cliente || "sem vínculo"} ·
                     atualizado {new Date(r.updated_at).toLocaleString("pt-BR")}
                   </p>
@@ -613,8 +642,11 @@ export function MimoPricingPage() {
                           );
                           const resultado = calcular(l);
                           return (
-                            <tr key={l.codigo + l.canal} className="border-t">
-                              <td className="p-2">
+                            <tr
+                              key={l.codigo + l.canal}
+                              className="border-t border-border [&>td]:p-2"
+                            >
+                              <td>
                                 {l.codigo} / {l.canal}
                               </td>
                               <td>{moeda(l.preco)}</td>
@@ -647,8 +679,8 @@ function Resultado({ linha }: { linha: Linha }) {
     linhaSchema.parse(linha);
     const r = calcular(linha);
     return (
-      <div className="space-y-2">
-        <h3 className="font-semibold">Memória de cálculo</h3>
+      <div className="space-y-2 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+        <h3 className="text-base">Memória de cálculo</h3>
         <p>Faturamento = quantidade × preço × (1 − desconto): {moeda(r.receita)}</p>
         <p>
           Margem bruta = faturamento − impostos − custo × (faturadas + bonificadas):{" "}
@@ -676,12 +708,16 @@ function Resultado({ linha }: { linha: Linha }) {
             representa lucro líquido.
           </p>
         ))}
-        <p role="status" className="text-amber-700">
+        <p role="status" className="text-[var(--warning)]">
           {r.pendentes.join(" · ")}
         </p>
       </div>
     );
   } catch {
-    return <p role="alert">Revise os valores. Use números positivos e frações válidas.</p>;
+    return (
+      <MimoAviso tom="erro" role="alert">
+        Revise os valores. Use números positivos e frações válidas.
+      </MimoAviso>
+    );
   }
 }
