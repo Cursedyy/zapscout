@@ -2,12 +2,18 @@ import { z } from "zod";
 import { gerarCsv, dataBr } from "./mimo-relatorio";
 import { reaisOmieParaCentavos } from "./mimo-representantes-omie";
 
-export const periodoOmieSchema = z.object({
+const datasOmie = {
   inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  vendedor: z.number().int().positive().optional(),
-}).strict().refine((v) => v.inicio <= v.fim, "Período inválido.")
-  .refine((v) => (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 92, "Escolha no máximo 93 dias.");
+};
+const periodoValido = (v: { inicio: string; fim: string }) => v.inicio <= v.fim;
+const ate93Dias = (v: { inicio: string; fim: string }) => (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 92;
+// O Zod 4 recusa .omit() em esquema com refine: isso quebrava o módulo inteiro das server functions
+// (HTTP 500 nas três abas). Cada variante é montada do zero.
+export const periodoOmieSchema = z.object({ ...datasOmie, vendedor: z.number().int().positive().optional() }).strict()
+  .refine(periodoValido, "Período inválido.").refine(ate93Dias, "Escolha no máximo 93 dias.");
+export const periodoOmieSemVendedorSchema = z.object(datasOmie).strict()
+  .refine(periodoValido, "Período inválido.").refine(ate93Dias, "Escolha no máximo 93 dias.");
 export type PeriodoOmie = z.infer<typeof periodoOmieSchema>;
 
 const numero = z.union([z.number(), z.string().trim().regex(/^\d+(\.\d+)?$/).transform(Number)]);

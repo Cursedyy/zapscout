@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { periodoOmieSchema } from "./mimo-relatorios-omie";
+import { periodoOmieSchema, periodoOmieSemVendedorSchema } from "./mimo-relatorios-omie";
 
 /** Mostra à gestão o motivo real: as mensagens são do próprio painel ou o faultstring do Omie, sem credenciais. */
 export function mensagemFalhaRelatorioOmie(erro:unknown){
@@ -21,7 +21,7 @@ async function contexto(context:{supabase:any;userId:string}) {
 export const relatorioSeparacaoOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const cfg=await contexto(context); const {consultarSeparacaoOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarSeparacaoOmie(cfg));
 });
-export const relatorioNotasLiquidasOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(periodoOmieSchema.omit({vendedor:true})).handler(async({context,data})=>{
+export const relatorioNotasLiquidasOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(periodoOmieSemVendedorSchema).handler(async({context,data})=>{
   const cfg=await contexto(context); const {consultarNotasLiquidasOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarNotasLiquidasOmie(cfg,data));
 });
 export const relatorioSkuClientesOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(periodoOmieSchema).handler(async({context,data})=>{
