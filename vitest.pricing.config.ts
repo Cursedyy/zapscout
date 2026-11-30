@@ -4,5 +4,11 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { include: ["src/lib/mimo-pricing*.test.ts", "src/components/mimo-pricing-page.test.tsx"] },
+  test: {
+    include: [
+      "src/lib/mimo-pricing*.test.ts",
+      "src/lib/mimo-arvore*.test.ts",
+      "src/components/mimo-arvore-page.test.tsx",
+    ],
+  },
 });

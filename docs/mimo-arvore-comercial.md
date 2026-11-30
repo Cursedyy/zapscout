@@ -1,42 +1,54 @@
 # Árvore Comercial MiMo
 
-Tela `/mimo/arvore-comercial`, exclusiva de administrador e gestor. Estudos são independentes do Tira-pedido: nenhuma tabela de pedidos, propostas ou preços operacionais é alterada.
+Tela `/mimo/arvore-comercial`, exclusiva de administrador e gestor. É um estudo de preços independente do Tira-pedido: nenhuma tabela de pedidos, propostas ou preços operacionais é alterada.
 
-## Base inicial e importação
+## Modelo (versão 2)
 
-A origem é `Arvore_Comercial_Matriz_.xlsx`, aba `ARVORE COMERCIAL`: 19 SKUs, seis canais, 114 combinações. A extração preserva custo, preço, impostos, FIDC, logística, comissão, RSNF, outros investimentos e preço sugerido, com 12 casas decimais. Não executa fórmulas do arquivo. A origem normalizada foi carregada privadamente na tabela `mimo_pricing_origens`, com RLS de administração/gestão. O repositório é público: os custos reais não são versionados nem incluídos nos bundles; testes publicados usam dados fictícios. O SKU M001 tem custos distintos entre canais; a interface sinaliza a diferença sem uniformizá-la.
+Segue a planilha `Arvore_Comercial_MiMo_V1.xlsx`. Cada aba da planilha virou uma aba da tela:
 
-Na tela, **Revisar importação inicial** mostra os valores originais, os anteriores, a contagem de novos/alterados e os avisos. **Confirmar importação** grava a base e sua origem/hash em transação. Hash já importado é rejeitado inclusive após edição posterior da base. A base inicial aguarda essa confirmação na interface; não foi gravada em nome de um usuário sem sua sessão.
+| Aba da tela | Aba da planilha | O que faz |
+| --- | --- | --- |
+| Árvore | ARVORE COMERCIAL | Produto × canal: custo fábrica, preço MiMo, custos variáveis, margem R$ e %, preço ao consumidor e observação. Editável. |
+| Parâmetros por canal | PARAMETROS CANAL | Impostos, FIDC, logística, comissão, RSNF e outros, em % do preço MiMo. Editável. |
+| Direto × Indireto | FORMAÇÃO POR CANAL + COMPARATIVO D x I | Margem ou markup do varejo (direto), do distribuidor e do varejo (indireto); comparação até o consumidor. Editável. |
+| Comparar canais | COMPARATIVO CANAIS | Dois cenários (canal + ajuste no preço MiMo + ajuste no consumidor). Simulação, não grava. |
+| Matriz de preços | MATRIZ PREÇOS CANAIS | Preço MiMo nos seis canais e diferença entre dois deles. |
+| Histórico | — | Versões gravadas, origem (planilha ou edição) e autor. |
 
-## Cálculos e premissas
+Canais: Venda Direta, Distribuidor, Televendas, E-commerce, Marketplace e TikTok Shop. O canal Broker do modelo anterior saiu; o banco ainda o aceita para preservar o histórico.
 
-`src/lib/mimo-pricing.ts` usa BigInt em escala fixa de 12 casas. Valores monetários são formatados em centavos somente na apresentação. As frações são informadas como `0.15` para 15%. Ausente e zero são distintos.
+## Importação
 
-- Faturamento: quantidade faturada × preço de tabela × (1 − desconto).
-- Margem bruta: faturamento − impostos − custo industrial de todas as unidades entregues.
-- Contribuição: margem bruta − despesas variáveis. Cada despesa tem uma única base: fração do faturamento, reais por unidade entregue ou reais por operação.
-- Líquido estimado: contribuição − faturamento × rateio fixo. Rateio ausente mantém o resultado pendente; zero explícito é válido.
-- Margens percentuais usam faturamento como denominador. Receita zero não produz percentual.
-- Preço mínimo resolve custos não percentuais ÷ [quantidade × (1 − desconto) × (1 − impostos − despesas percentuais − meta)]. Denominador não positivo, volume insuficiente ou premissas ausentes não produzem preço mínimo válido.
-- Comparativos por unidade rateiam bônus e despesas por operação pelos volumes faturados informados; sem volume para esse rateio, ficam indisponíveis.
-- Totais incluem somente volumes previstos explicitamente. Margens são ponderadas pelas receitas. Totais incompletos ficam indisponíveis.
+**Importar planilha** lê o `.xlsx` no navegador (até 5 MB). As abas e colunas são localizadas pelos títulos, não pela posição. Só são usados os valores já calculados e salvos pelo Excel: fórmulas nunca são executadas. Fórmula sem valor salvo, número negativo, etapa com margem e markup ao mesmo tempo, canal desconhecido ou faltante e linha produto × canal repetida bloqueiam a importação com mensagem.
 
-Distribuidor tem duas revendas; Venda Direta, Televendas e Broker têm varejista. Broker recebe comissão em despesas, sem etapa de aquisição/revenda. E-commerce e Marketplace encerram na venda da MiMo ao consumidor. Margem usa aquisição ÷ (1 − taxa); markup usa aquisição × (1 + taxa). A interface apresenta acréscimo, evolução e participação no PDV, sem chamar acréscimo de lucro líquido.
+Antes de gravar, uma prévia mostra produtos, linhas, novas/alteradas/removidas em relação à base atual, canais com percentuais alterados e pendências (produto sem custo ou preço, custo diferente entre canais). **Confirmar importação** grava a nova versão com o hash do conteúdo; a mesma planilha não é importada duas vezes. A base do modelo antigo é substituída e continua no histórico.
 
-Políticas são mantidas dentro do documento versionado: canal, canal/UF e cliente/canal/UF, nessa precedência. Nulo herda, zero substitui. Cliente é buscado na Carteira; o banco rejeita referências a unidades inexistentes ou de outra empresa. Alíquotas são parâmetros da gestão; não há determinação tributária automática. Cada cenário preserva sua própria cópia das premissas e políticas.
+## Cálculos
+
+`src/lib/mimo-arvore.ts`, decimal fixo com 12 casas (BigInt), compartilhado entre tela e servidor. Percentuais são frações (`0.15` = 15%).
+
+- Custos variáveis = preço MiMo × soma dos percentuais do canal.
+- Margem MiMo = preço MiMo − custo fábrica − custos variáveis; margem % = margem ÷ preço MiMo.
+- Margem (etapa) = preço ÷ (1 − taxa); markup = preço × (1 + taxa). Margem de 100% não gera preço.
+- Direto: preço MiMo da Venda Direta → varejo. Indireto: preço MiMo do Distribuidor → distribuidor → varejo.
+- Nos demais canais o preço ao consumidor é o "Preço final sugerido" da linha, informado na planilha ou na tela.
+- Valores ausentes ficam pendentes; nada é inferido. Médias consideram só produtos com os valores necessários.
+
+As médias das abas COMPARATIVO CANAIS e MATRIZ da planilha V1 cobrem um intervalo fixo de linhas (19 produtos); a tela usa todos os produtos importados, então os totais podem diferir dos da planilha.
 
 ## Persistência e segurança
 
-Migrações `0020_mimo_arvore_comercial`, `0021_mimo_pricing_utf8` e `0022_mimo_pricing_origens`, aplicadas pelo migrador oficial Drizzle pg-proxy, em transações com trava e conferência de baseline. A segunda normaliza mensagens UTF-8 após decodificação do transporte Windows; a terceira mantém a origem privada fora do código público. Backup recuperável verificado conforme registro de 03/11/2026 em `mimo-carteira-implementacao.md` e checkpoint de liberação.
+Tabelas `mimo_pricing_documentos` (uma base por empresa, `dados.modelo = 2`) e `mimo_pricing_historico` (todas as versões, origem, hash, autor e data), criadas em `0020`–`0022`. A gravação passa só pela RPC `mimo_pricing_salvar`, que confere papel, versão (concorrência otimista), linhas duplicadas, canais e hash; o navegador não tem INSERT/UPDATE/DELETE. A migração `0069_mimo_arvore_tiktok_shop` só acrescenta TikTok Shop à lista de canais da RPC.
 
-Tabelas próprias: `mimo_pricing_documentos` e `mimo_pricing_historico`. Uma base por empresa; cenários têm identidade e versão próprias. Histórico guarda todas as versões, origem de importação, hash, autor e data. RPC bloqueia o documento e confere versão antes de atualizar; navegador não tem privilégios de INSERT, UPDATE ou DELETE nas tabelas. Ambas têm RLS de leitura para administração/gestão da empresa MiMo ativa. Funções do servidor repetem autorização e validam os dados; resultados enviados pelo navegador não são persistidos.
+O repositório é público: custos reais ficam só no banco, com RLS de leitura para administração/gestão. Os testes usam dados fictícios montados no próprio teste.
 
 ## Verificação
 
 `node node_modules/vitest/vitest.mjs run --config vitest.pricing.config.ts --configLoader runner`
 
-Cobertura pública com 114 combinações fictícias: fórmulas, margem/markup, bonificação, desconto, rateio fixo, despesas com bases diferentes, exceções UF/cliente, Broker, preço mínimo, agregação ponderada, dados ausentes, duplicidades, cargos, empresas, escrita direta, reimportação e versões concorrentes. Testes React verificam prévia antes de confirmação, simulação sem gravação implícita e salvamento/reabertura de alternativa. Separadamente, reconciliação local conferiu as contribuições dos 114 registros reais contra os resultados armazenados no XLSX, com diferença absoluta máxima de 3,56 × 10⁻¹⁵.
+- `mimo-arvore.test.ts`: leitura de um `.xlsx` fictício (ZIP com entradas comprimidas e não comprimidas, valores salvos de fórmula, `&`), erros de importação, fórmulas de margem/markup, direto × indireto, comparação de canais, matriz, revisão da prévia, entrada numérica pt-BR e acesso por cargo.
+- `mimo-arvore-db.test.ts`: Postgres em memória; sem a 0069 TikTok Shop é recusado, com ela aceito; hash repetido, conflito de versão e bloqueio de vendedor.
+- `mimo-arvore-page.test.tsx`: prévia antes de gravar, erros da planilha, edição de preço recalculando a margem e salvamento da versão aberta.
+- `mimo-pricing-db.test.ts`: regras originais da RPC (modelo anterior).
 
-No banco de produção, uma transação com ROLLBACK validou gravação/leitura por administrador, atualização por gestor, conflito de versão, hash repetido, histórico e bloqueio do marketing. Nenhum cenário de teste foi mantido.
-
-Limite da verificação: o host de navegador e o controle nativo não estavam disponíveis; não foi possível conferir visualmente o fluxo em uma sessão real do usuário. Testes de interface e banco não substituem essa conferência visual.
+Os cálculos foram conferidos localmente contra a planilha real V1 (fora do repositório).
