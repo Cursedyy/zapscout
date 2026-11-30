@@ -180,7 +180,10 @@ function AcessoNegado() {
 function MimoLayout() {
   const { mimoAcesso }: { mimoAcesso: AcessoMimo } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [gruposAbertos, setGruposAbertos] = useState<Record<string, boolean>>({});
+  const [grupoAbertoManual, setGrupoAbertoManual] = useState<{
+    caminho: string;
+    grupo: string | null;
+  } | null>(null);
   const preload = useMimoPreload(
     mimoAcesso.autorizado ? PAGINAS_POR_PAPEL[mimoAcesso.papel] : [],
     pathname.replace(/\/+$/, "") || "/mimo",
@@ -222,6 +225,13 @@ function MimoLayout() {
     if (itens.length === 0) return [];
     return itens.length === 1 ? itens : [{ ...item, itens }];
   });
+  const grupoAberto =
+    grupoAbertoManual?.caminho === caminho
+      ? grupoAbertoManual.grupo
+      : (menu.find(
+          (item): item is GrupoMenu =>
+            "grupo" in item && item.itens.some((pagina) => ehAtivo(pagina.to)),
+        )?.grupo ?? null);
 
   function renderLink({ to, label, icon: Icon }: LinkMenu, filho = false) {
     const ativo = ehAtivo(to);
@@ -293,7 +303,7 @@ function MimoLayout() {
             if (!("grupo" in item)) return renderLink(item);
             const { grupo, icon: Icon, itens } = item;
             const contemAtivo = itens.some((i) => ehAtivo(i.to));
-            const aberto = gruposAbertos[grupo] ?? contemAtivo;
+            const aberto = grupoAberto === grupo;
             const id = idGrupo(grupo);
             return (
               <div key={grupo} className="shrink-0">
@@ -301,7 +311,9 @@ function MimoLayout() {
                   type="button"
                   aria-expanded={aberto}
                   aria-controls={id}
-                  onClick={() => setGruposAbertos((g) => ({ ...g, [grupo]: !aberto }))}
+                  onClick={() =>
+                    setGrupoAbertoManual({ caminho, grupo: aberto ? null : grupo })
+                  }
                   className={cn(
                     "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-sidebar-accent/50",
                     contemAtivo && !aberto

@@ -96,6 +96,22 @@ it("abre e fecha o grupo Marketing mantendo Campanhas e Campanha de desenhos jun
   expect(menu.getByRole("link", { name: "Campanha de desenhos" })).toBeTruthy();
 });
 
+it("abre somente um grupo por vez", () => {
+  const menu = renderMenu("administrador", "/mimo/leads");
+  const comercial = grupo(menu, "Comercial");
+  const marketing = grupo(menu, "Marketing");
+
+  expect(comercial.getAttribute("aria-expanded")).toBe("true");
+  expect(marketing.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(marketing);
+
+  expect(marketing.getAttribute("aria-expanded")).toBe("true");
+  expect(comercial.getAttribute("aria-expanded")).toBe("false");
+  expect(menu.queryByRole("link", { name: "Leads" })).toBeNull();
+  expect(menu.getByRole("link", { name: "Campanhas" })).toBeTruthy();
+});
+
 it("expande o grupo no link direto para a Liderança de marketing", () => {
   const menu = renderMenu("lider_marketing", "/mimo/campanha-desenhos");
   expect(grupo(menu, "Marketing").getAttribute("aria-expanded")).toBe("true");
