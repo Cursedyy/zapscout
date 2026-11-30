@@ -120,3 +120,24 @@ it.each([1, 2])("worker suprime lembrete de revenda da etapa %i", async (etapa) 
   await executarAgenteMimo();
   expect(f.processar).toHaveBeenCalledOnce();
 });
+
+// Caso relatado (conversa fictícia): lead de anúncio de revenda responde só "Consumo" à
+// pergunta do objetivo, depois de dois lembretes.
+const objetivoCurto = [
+  a("Como você se chama?"),
+  u("Olá! Posso ter mais informações sobre isso?"),
+  a("Claro! A MiMo produz alimentos saudáveis e saborosos. Você busca informações para revenda, consumo próprio ou suporte?"),
+  a("Olá! Ficou alguma dúvida sobre a revenda MiMo? Se ainda tiver interesse, estou por aqui para te ajudar."),
+  a("Olá! Ainda tem interesse em conhecer a revenda MiMo? Se quiser continuar nossa conversa, estou por aqui para ajudar."),
+];
+it.each(["Consumo", "consumo.", "É consumo", "Só consumo mesmo", "Para consumo", "Consumo pessoal", "Consumidor final", "Sou consumidora"])(
+  "resposta curta de consumo recebe a oferta, mesmo vindo de anúncio de revenda: %s", (texto) => {
+    const mensagens = [...objetivoCurto, u(texto)];
+    expect(consumoProprioAgente(texto)).toBe(true);
+    expect(respostaDeterministicaAgente(comCupom, mensagens, {}, false, true, false, "revenda")?.resposta).toContain("TESTE10");
+    expect(respostaContingenciaAgente(comCupom, mensagens, {}).resposta).toContain("TESTE10");
+  });
+it.each(["Qual o consumo mínimo?", "Não é consumo", "Revenda e consumo", "Consumo de quantas caixas por mês?", "Vendo para consumidor final"])(
+  "a palavra consumo dentro de outra frase não é objetivo de consumo próprio: %s", (texto) => {
+    expect(consumoProprioAgente(texto)).toBe(false);
+  });

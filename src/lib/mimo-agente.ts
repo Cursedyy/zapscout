@@ -664,7 +664,9 @@ const consumoDeclaradoAgente =
 /** Explicit own-consumption purchase intent; "manda o catálogo pra mim" is not one. */
 export function consumoProprioAgente(texto: string) {
   const t = normal(texto);
-  const respostaCurta = /^(?:(?:e|eh|seria|quero|so)\s+)*(?:para|pra) mim(?:\s+(?:mesm[oa]|msm))?[!.\s]*$/.test(t.trim());
+  // Whole-message answers to the objective question: "Pra mim", "Consumo", "Consumidor final".
+  // "consumo" inside a longer sentence ("qual o consumo mínimo?") is not an objective.
+  const respostaCurta = /^(?:(?:e|eh|seria|quero|so|apenas|sou)\s+)*(?:(?:para|pra) mim(?:\s+(?:mesm[oa]|msm))?|(?:(?:para|pra)\s+)?consumo(?:\s+(?:proprio|pessoal|mesmo|msm))*|consumidora?(?:\s+final)?)[!.\s]*$/.test(t.trim());
   return !consumoNegadoAgente.test(t) && (respostaCurta || consumoDeclaradoAgente.test(t));
 }
 /** Latest explicit objective in the conversation is own consumption (later city/job keeps it). */
