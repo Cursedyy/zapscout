@@ -29,11 +29,13 @@ import {
 import type { contextoLeadsMimo } from "@/lib/mimo-leads.functions";
 import { Negociar } from "./mimo-carteira-page";
 import { ETAPAS } from "@/lib/mimo-leads";
+import { cn } from "@/lib/utils";
+import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCampo, mimoCartao } from "./mimo-ui";
 const LeadEditor = lazy(() =>
   import("./mimo-lead-editor").then((m) => ({ default: m.MimoLeadEditor })),
 );
 type Contexto = Awaited<ReturnType<typeof contextoLeadsMimo>>;
-const inputClass = "rounded border border-input bg-background p-2 text-sm";
+const cartao = cn(mimoCartao, "space-y-2 p-4");
 export function FichaCarteira({
   id,
   contexto,
@@ -117,9 +119,11 @@ export function FichaCarteira({
         ) : q.isPending ? (
           <MimoCarregando />
         ) : q.isError ? (
-          <div role="alert">
-            <p>{q.error.message}</p>
-            <Button onClick={() => void q.refetch()}>Tentar novamente</Button>
+          <div role="alert" className={cn(cartao, "text-sm")}>
+            <p className="text-destructive">{q.error.message}</p>
+            <Button variant="outline" onClick={() => void q.refetch()}>
+              Tentar novamente
+            </Button>
           </div>
         ) : (
           v && (
@@ -161,9 +165,19 @@ export function FichaCarteira({
                     <p className="text-sm text-muted-foreground">Nenhuma negociação vinculada.</p>
                   )}
                   {v.negociacoes.map((n) => (
-                    <article key={n.lead_id} className="space-y-3 rounded-lg border p-4">
+                    <article key={n.lead_id} className={cn(cartao, "space-y-3")}>
                       <h3 className="font-medium">{n.nome}</h3>
-                      <p className="text-sm">{ETAPAS[n.etapa as keyof typeof ETAPAS] || n.etapa}</p>
+                      <MimoSelo
+                        tom={
+                          n.etapa === "pedido_fechado"
+                            ? "ativo"
+                            : n.etapa === "perdido"
+                              ? "erro"
+                              : "atencao"
+                        }
+                      >
+                        {ETAPAS[n.etapa as keyof typeof ETAPAS] || n.etapa}
+                      </MimoSelo>
                       <p className="text-xs text-muted-foreground">
                         Unidades autorizadas: {n.unidades.map((u) => u.nome).join(", ")}
                       </p>
@@ -232,7 +246,7 @@ export function FichaCarteira({
                     <p className="text-sm text-muted-foreground">Nenhuma alteração registrada.</p>
                   )}
                   {v.historico.map((h) => (
-                    <article key={h.id} className="rounded-lg border p-3">
+                    <article key={h.id} className={cn(cartao, "space-y-1")}>
                       <p className="text-sm font-medium">
                         {{
                           unidade: "Cadastro da unidade",
@@ -247,7 +261,9 @@ export function FichaCarteira({
                         {new Date(h.created_at).toLocaleString("pt-BR")}
                       </p>
                       <details className="mt-2 text-xs">
-                        <summary className="cursor-pointer">Ver alterações</summary>
+                        <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          Ver alterações
+                        </summary>
                         <Alteracoes antes={h.antes} depois={h.depois} membros={contexto.membros} />
                       </details>
                     </article>
@@ -374,7 +390,7 @@ function Cadastro({
         <label className="grid gap-1 text-sm">
           Potencial
           <select
-            className={inputClass}
+            className={mimoCampo}
             value={v.classe}
             onChange={(e) => setV({ ...v, classe: e.target.value as UnidadeInput["classe"] })}
           >
@@ -387,7 +403,7 @@ function Cadastro({
         <label className="grid gap-1 text-sm">
           Situação
           <select
-            className={inputClass}
+            className={mimoCampo}
             value={v.situacao}
             onChange={(e) => setV({ ...v, situacao: e.target.value as UnidadeInput["situacao"] })}
           >
@@ -400,7 +416,7 @@ function Cadastro({
           <label className="grid gap-1 text-sm">
             Responsável
             <select
-              className={inputClass}
+              className={mimoCampo}
               value={v.responsavel_id || ""}
               onChange={(e) => setV({ ...v, responsavel_id: e.target.value || null })}
             >
@@ -418,7 +434,7 @@ function Cadastro({
         <label className="grid gap-1 text-sm sm:col-span-2">
           Observações
           <textarea
-            className={inputClass}
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             maxLength={10000}
             rows={4}
             value={v.observacoes}
@@ -427,15 +443,11 @@ function Cadastro({
         </label>
       </fieldset>
       {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {mutation.error.message}
-        </p>
+        </MimoAviso>
       )}
-      {ok && (
-        <p role="status" className="text-sm">
-          Unidade salva.
-        </p>
-      )}
+      {ok && <MimoAviso tom="ativo">Unidade salva.</MimoAviso>}
       <Button disabled={mutation.isPending}>
         {mutation.isPending ? "Salvando…" : "Salvar unidade"}
       </Button>
@@ -509,9 +521,9 @@ function Contatos({
       {contatos.map((c) => {
         const wa = whatsappCarteira(c.whatsapp);
         return (
-          <article key={c.id} className="space-y-2 rounded-lg border p-4">
+          <article key={c.id} className={cartao}>
             <h3 className="font-medium">{c.nome || "Contato sem nome"}</h3>
-            <p className="text-xs text-primary">{c.papel}</p>
+            <MimoSelo tom="neutro">{c.papel}</MimoSelo>
             <p className="break-words text-sm">Telefone: {c.telefone || "—"}</p>
             <p className="break-words text-sm">WhatsApp: {c.whatsapp || "—"}</p>
             <p className="break-words text-sm">E-mail: {c.email || "—"}</p>
@@ -537,12 +549,9 @@ function Contatos({
         );
       })}
       {gestao && (
-        <details className="rounded-lg border p-4">
-          <summary className="cursor-pointer text-sm font-medium">
-            Associar comprador ou proprietário de outra unidade
-          </summary>
+        <MimoRecolhivel titulo="Associar comprador ou proprietário de outra unidade">
           <form
-            className="mt-3 flex gap-2"
+            className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               setTermo(busca);
@@ -557,10 +566,10 @@ function Contatos({
             />
             <Button variant="outline">Buscar</Button>
           </form>
-          <label className="mt-3 grid gap-1 text-sm">
+          <label className="grid gap-1 text-sm">
             Função nesta unidade
             <select
-              className={inputClass}
+              className={mimoCampo}
               value={papel}
               onChange={(e) => setPapel(e.target.value as Contato["papel"])}
             >
@@ -569,10 +578,18 @@ function Contatos({
               ))}
             </select>
           </label>
-          {q.isFetching && <p role="status">Buscando contatos…</p>}
-          {q.isError && <p role="alert">Não foi possível buscar.</p>}
+          {q.isFetching && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Buscando contatos…
+            </p>
+          )}
+          {q.isError && (
+            <MimoAviso tom="erro" role="alert">
+              Não foi possível buscar.
+            </MimoAviso>
+          )}
           {q.data?.map((c) => (
-            <div className="mt-3 flex items-center justify-between gap-2 text-sm" key={c.id}>
+            <div className="flex items-center justify-between gap-2 text-sm" key={c.id}>
               <span>{c.nome || c.telefone || c.email}</span>
               <Button
                 variant="outline"
@@ -583,8 +600,12 @@ function Contatos({
               </Button>
             </div>
           ))}
-          {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-        </details>
+          {mutation.isError && (
+            <MimoAviso tom="erro" role="alert">
+              {mutation.error.message}
+            </MimoAviso>
+          )}
+        </MimoRecolhivel>
       )}
     </section>
   );
@@ -614,7 +635,7 @@ function ContatoForm({
   const mutation = useMutation({ mutationFn: () => salvar({ data: v }), onSuccess: saved });
   return (
     <form
-      className="space-y-3 rounded-lg border bg-card p-4"
+      className={cn(cartao, "space-y-3")}
       onSubmit={(e) => {
         e.preventDefault();
         mutation.mutate();
@@ -623,7 +644,7 @@ function ContatoForm({
       <label className="grid gap-1 text-sm">
         Função
         <select
-          className={inputClass}
+          className={mimoCampo}
           value={v.papel}
           onChange={(e) => setV({ ...v, papel: e.target.value as Contato["papel"] })}
         >
@@ -642,7 +663,11 @@ function ContatoForm({
           />
         </label>
       ))}
-      {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+      {mutation.isError && (
+        <MimoAviso tom="erro" role="alert">
+          {mutation.error.message}
+        </MimoAviso>
+      )}
       <div className="flex gap-2">
         <Button disabled={mutation.isPending}>
           {mutation.isPending ? "Salvando…" : "Salvar contato"}
@@ -714,7 +739,7 @@ function Atividades({
         </p>
       )}
       <form
-        className="grid gap-3 rounded-lg border p-4"
+        className={cn(mimoCartao, "grid gap-3 p-4")}
         onSubmit={(e) => {
           e.preventDefault();
           nova.mutate();
@@ -722,7 +747,7 @@ function Atividades({
       >
         <select
           aria-label="Tipo de atividade"
-          className={inputClass}
+          className={mimoCampo}
           value={tipo}
           onChange={(e) => setTipo(e.target.value as typeof tipo)}
         >
@@ -748,7 +773,11 @@ function Atividades({
         <Button disabled={nova.isPending}>
           {nova.isPending ? "Agendando…" : "Agendar contato"}
         </Button>
-        {nova.isError && <p role="alert">{nova.error.message}</p>}
+        {nova.isError && (
+          <MimoAviso tom="erro" role="alert">
+            {nova.error.message}
+          </MimoAviso>
+        )}
       </form>
       {!itens.length && (
         <p className="text-sm text-muted-foreground">
@@ -756,13 +785,16 @@ function Atividades({
         </p>
       )}
       {itens.map((a) => (
-        <article className="space-y-2 rounded-lg border p-4" key={a.id}>
+        <article className={cartao} key={a.id}>
           <p className="text-sm font-medium">
             {a.tipo} · {new Date(a.prazo).toLocaleString("pt-BR")}
           </p>
           <p className="text-sm text-muted-foreground">{a.descricao}</p>
           {a.concluida_em ? (
-            <p className="text-sm">Concluída · {a.resultado}</p>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <MimoSelo tom="ativo">Concluída</MimoSelo>
+              {a.resultado}
+            </p>
           ) : (
             <>
               <div className="flex gap-2">
@@ -801,7 +833,11 @@ function Atividades({
                   <Button disabled={alteracao.isPending}>
                     {alteracao.isPending ? "Registrando…" : "Registrar"}
                   </Button>
-                  {alteracao.isError && <p role="alert">{alteracao.error.message}</p>}
+                  {alteracao.isError && (
+                    <MimoAviso tom="erro" role="alert">
+                      {alteracao.error.message}
+                    </MimoAviso>
+                  )}
                 </form>
               )}
             </>
@@ -832,7 +868,12 @@ function LeadComercial({
   });
   const membros = Object.fromEntries(contexto.membros.map((m) => [m.user_id, m.nome]));
   if (q.isPending) return <MimoCarregando />;
-  if (q.isError) return <p role="alert">{q.error.message}</p>;
+  if (q.isError)
+    return (
+      <MimoAviso tom="erro" role="alert">
+        {q.error.message}
+      </MimoAviso>
+    );
   return (
     <Suspense fallback={<MimoCarregando />}>
       <LeadEditor

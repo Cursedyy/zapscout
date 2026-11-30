@@ -4,8 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Pencil, Plus, Save, Ban, History } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCartao } from "./mimo-ui";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -73,31 +73,29 @@ export function MimoCodigosCampanha() {
 
   if (q.isPending)
     return (
-      <p className="mt-10 flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
         Carregando códigos de campanha…
       </p>
     );
   if (q.isError)
     return (
-      <p role="alert" className="mt-10 text-sm text-destructive">
+      <MimoAviso tom="erro" role="alert">
         Não foi possível carregar os códigos de campanha.
-      </p>
+      </MimoAviso>
     );
   const d = q.data;
   if (!d.podeGerir) return null;
 
   return (
-    <section aria-labelledby="codigos-titulo" className="mt-10">
+    <section aria-labelledby="codigos-titulo" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="codigos-titulo" className="text-lg font-semibold">
+        <div className="min-w-0">
+          <h2 id="codigos-titulo" className="text-lg">
             Códigos de campanha (centro de custo)
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Cada ação de marketing recebe um código. O lead guarda o código (escolhido no cadastro
-            ou capturado pelo anúncio Meta exato) e os pedidos herdam do lead. Investimento =
-            campanhas Meta vinculadas pelo ID + lançamentos manuais.
+            Cada ação de marketing recebe um código.
           </p>
         </div>
         {d.disponivel && (
@@ -108,8 +106,12 @@ export function MimoCodigosCampanha() {
                 disabled={historico.isPending}
                 onClick={() => historico.mutate()}
               >
-                {historico.isPending ? <Loader2 className="animate-spin" /> : <History />}Aplicar
-                aos leads antigos
+                {historico.isPending ? (
+                  <Loader2 className="motion-safe:animate-spin" />
+                ) : (
+                  <History />
+                )}
+                Aplicar aos leads antigos
               </Button>
             )}
             <Button onClick={() => setEditando("novo")}>
@@ -121,13 +123,26 @@ export function MimoCodigosCampanha() {
       </div>
 
       {!d.disponivel ? (
-        <p className="mt-4 border-y border-border py-5 text-sm text-muted-foreground">
+        <MimoAviso tom="atencao">
           O cadastro de códigos ainda não foi ativado no banco (migração preparada pendente). Nenhum
           dado foi alterado.
-        </p>
+        </MimoAviso>
       ) : (
         <>
-          <div className="mt-4 overflow-x-auto border-y border-border">
+          <MimoRecolhivel titulo="Como os códigos funcionam">
+            <div className="space-y-2 text-muted-foreground">
+              <p>
+                O lead guarda o código (escolhido no cadastro ou capturado pelo anúncio Meta exato)
+                e os pedidos herdam do lead.
+              </p>
+              <p>Investimento = campanhas Meta vinculadas pelo ID + lançamentos manuais.</p>
+              <p>
+                Lançamentos não são editados nem apagados: para corrigir, anule com motivo e lance
+                de novo. Tudo fica no histórico do código.
+              </p>
+            </div>
+          </MimoRecolhivel>
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
             <Table aria-label="Códigos de campanha">
               <TableHeader>
                 <TableRow>
@@ -151,11 +166,9 @@ export function MimoCodigosCampanha() {
                       )}
                     </TableCell>
                     <TableCell>
-                      {c.ativo ? (
-                        <Badge variant="secondary">Ativo</Badge>
-                      ) : (
-                        <Badge variant="outline">Arquivado</Badge>
-                      )}
+                      <MimoSelo tom={c.ativo ? "ativo" : "neutro"}>
+                        {c.ativo ? "Ativo" : "Arquivado"}
+                      </MimoSelo>
                     </TableCell>
                     <TableCell className="max-w-xs break-words font-mono text-xs">
                       {c.campanhasMeta.join(", ") || "—"}
@@ -186,8 +199,8 @@ export function MimoCodigosCampanha() {
 
           <InvestimentoManual codigos={d.codigos} />
 
-          <h3 className="mt-6 font-medium">Investimentos manuais</h3>
-          <div className="mt-2 overflow-x-auto border-y border-border">
+          <h3 className="pt-2 text-base">Investimentos manuais</h3>
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
             <Table aria-label="Investimentos manuais">
               <TableHeader>
                 <TableRow>
@@ -239,10 +252,6 @@ export function MimoCodigosCampanha() {
               </TableBody>
             </Table>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Lançamentos não são editados nem apagados: para corrigir, anule com motivo e lance de
-            novo. Tudo fica no histórico do código.
-          </p>
         </>
       )}
 
@@ -370,16 +379,16 @@ function EditorCodigo({ codigo, onClose }: { codigo: Codigo | null; onClose: () 
             </div>
           </fieldset>
           {erro && (
-            <p role="alert" className="text-sm text-destructive">
+            <MimoAviso tom="erro" role="alert">
               {erro}
-            </p>
+            </MimoAviso>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={mut.isPending}>
               Cancelar
             </Button>
             <Button type="submit" disabled={mut.isPending}>
-              {mut.isPending ? <Loader2 className="animate-spin" /> : <Save />}Salvar
+              {mut.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Save />}Salvar
             </Button>
           </div>
         </form>
@@ -422,12 +431,8 @@ function InvestimentoManual({ codigos }: { codigos: Codigo[] }) {
   }
   const ativos = codigos.filter((c) => c.ativo);
   return (
-    <form
-      onSubmit={enviar}
-      className="mt-6 rounded-xl border border-border p-4"
-      aria-labelledby="inv-titulo"
-    >
-      <h3 id="inv-titulo" className="font-medium">
+    <form onSubmit={enviar} className={mimoCartao} aria-labelledby="inv-titulo">
+      <h3 id="inv-titulo" className="text-base">
         Lançar investimento manual
       </h3>
       <p className="mt-1 text-xs text-muted-foreground">
@@ -493,13 +498,13 @@ function InvestimentoManual({ codigos }: { codigos: Codigo[] }) {
         </p>
       )}
       {erro && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
+        <MimoAviso tom="erro" role="alert" className="mt-3">
           {erro}
-        </p>
+        </MimoAviso>
       )}
       <div className="mt-3 flex justify-end">
         <Button type="submit" disabled={mut.isPending || !ativos.length}>
-          {mut.isPending ? <Loader2 className="animate-spin" /> : <Plus />}Lançar
+          {mut.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}Lançar
         </Button>
       </div>
     </form>
@@ -553,16 +558,16 @@ function AnularInvestimento({ id, onClose }: { id: string; onClose: () => void }
             />
           </div>
           {erro && (
-            <p role="alert" className="text-sm text-destructive">
+            <MimoAviso tom="erro" role="alert">
               {erro}
-            </p>
+            </MimoAviso>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={mut.isPending}>
               Cancelar
             </Button>
             <Button type="submit" variant="destructive" disabled={mut.isPending}>
-              {mut.isPending ? <Loader2 className="animate-spin" /> : <Ban />}Anular
+              {mut.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <Ban />}Anular
             </Button>
           </div>
         </form>

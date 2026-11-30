@@ -1,6 +1,18 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BadgePercent, Users } from "lucide-react";
 import { toast } from "sonner";
+import { MimoCarregando } from "@/components/mimo-carregando";
+import {
+  MimoAviso,
+  MimoCabecalho,
+  MimoIndicador,
+  MimoRecolhivel,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+} from "@/components/mimo-ui";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -60,6 +72,12 @@ const norm = (s: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+const TABELA =
+  "overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]";
+const AVISO_ATENCAO = "rounded-xl border border-accent-foreground/20 bg-accent/60 px-4 py-3";
+const VAZIO =
+  "grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center";
+
 type Base = {
   representantes: RepresentanteComercial[];
   territorios: TerritorioRepresentante[];
@@ -73,26 +91,25 @@ export function MimoRepresentantesComerciaisPage() {
     queryFn: () => carregarRepresentantesComerciais() as Promise<Base>,
   });
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Representantes comerciais</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Desempenho por representante: faturamento (notas fiscais do Omie), clientes da carteira e
-          comissão. Cada cliente segue o representante principal da sua UF, salvo atribuição manual.
-        </p>
-      </header>
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Comercial"
+        titulo="Representantes comerciais"
+        icon={BadgePercent}
+        descricao="Desempenho por representante: faturamento (notas fiscais do Omie), clientes da carteira e comissão. Cada cliente segue o representante principal da sua UF, salvo atribuição manual."
+      />
       {base.isPending ? (
-        <p role="status">Carregando representantes…</p>
+        <MimoCarregando />
       ) : base.isError ? (
-        <div role="alert" className="rounded-xl border p-5 text-destructive">
-          <p>{base.error.message}</p>
-          <Button variant="outline" className="mt-3" onClick={() => base.refetch()}>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">{base.error.message}</p>
+          <Button variant="outline" onClick={() => base.refetch()}>
             Tentar novamente
           </Button>
         </div>
       ) : (
         <Tabs defaultValue="desempenho">
-          <TabsList className="flex-wrap">
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="desempenho">Desempenho</TabsTrigger>
             <TabsTrigger value="cadastro">Representantes</TabsTrigger>
             <TabsTrigger value="clientes">Clientes</TabsTrigger>
@@ -244,8 +261,8 @@ function DesempenhoTab() {
   const rotuloQtd = fonte === "omie" ? "Notas fiscais" : "Pedidos faturados";
   return (
     <section aria-label="Desempenho por representante" className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
-        <div role="group" aria-label="Fonte do faturamento" className="flex gap-1">
+      <div className={cn(mimoCartao, "flex flex-wrap items-end gap-3")}>
+        <div role="group" aria-label="Fonte do faturamento" className="flex flex-wrap gap-1">
           <Button
             variant={fonte === "omie" ? "default" : "outline"}
             aria-pressed={fonte === "omie"}
@@ -286,51 +303,49 @@ function DesempenhoTab() {
           Exportar CSV
         </Button>
         {!valido.success && (
-          <p role="alert" className="text-sm text-destructive">
+          <MimoAviso tom="erro" role="alert" className="basis-full">
             {valido.error.issues[0]?.message}
-          </p>
+          </MimoAviso>
         )}
-        <p className="basis-full text-xs text-muted-foreground">
+      </div>
+      <MimoRecolhivel titulo="Como o faturamento e a comissão são calculados">
+        <p className="text-muted-foreground">
           {fonte === "omie"
             ? "Faturamento = valor total (vNF) das NF-e de saída de finalidade normal emitidas no período no Omie; canceladas, denegadas, inutilizadas, devoluções, complementares e de ajuste ficam fora. Devoluções recebidas não são abatidas. Cliente do Omie: CNPJ/CPF de unidade com atribuição manual; senão, principal ativo da UF do cadastro do cliente no Omie."
             : "Faturamento = pedidos do painel faturados, enviados ou entregues com data de faturamento no período, vinculados à carteira pela negociação. Valores atuais dos pedidos, não recebimentos."}{" "}
           Comissão = faturamento do período × % fixo do representante.
         </p>
-      </div>
+      </MimoRecolhivel>
       {q.isError ? (
-        <p role="alert" className="rounded-xl border p-4 text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {q.error.message}
-        </p>
+        </MimoAviso>
       ) : fonte === "omie" && omie.data && !omie.data.disponivel ? (
-        <div role="alert" className="rounded-xl border p-4">
+        <div role="alert" className={AVISO_ATENCAO}>
           <p className="font-medium">Faturamento do Omie indisponível</p>
           <p className="mt-1 text-sm text-muted-foreground">{omie.data.mensagem}</p>
         </div>
       ) : !vista ? (
-        <p role="status">
+        <MimoAviso>
           {fonte === "omie"
             ? "Consultando notas fiscais no Omie… pode levar alguns segundos."
             : "Calculando desempenho…"}
-        </p>
+        </MimoAviso>
       ) : (
         <>
           {fonte === "omie" && resultadoOmie && <ResumoOmie r={resultadoOmie} />}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              ["Faturamento", centavosParaReais(vista.total.faturamento)],
-              ["Comissões", centavosParaReais(vista.total.comissao)],
-              [rotuloQtd, vista.total.quantidade],
-              ["Clientes na carteira", vista.total.clientes],
-            ].map(([l, v]) => (
-              <div key={l} className="rounded-xl border bg-card p-4">
-                <p className="text-sm text-muted-foreground">{l}</p>
-                <strong className="mt-2 block text-xl">{v}</strong>
-              </div>
-            ))}
-          </div>
-          <div className="overflow-x-auto rounded-xl border">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <MimoIndicador
+              rotulo="Faturamento"
+              valor={centavosParaReais(vista.total.faturamento)}
+            />
+            <MimoIndicador rotulo="Comissões" valor={centavosParaReais(vista.total.comissao)} />
+            <MimoIndicador rotulo={rotuloQtd} valor={vista.total.quantidade} />
+            <MimoIndicador rotulo="Clientes na carteira" valor={vista.total.clientes} />
+          </dl>
+          <div className={TABELA}>
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   {[
                     "Representante",
@@ -350,10 +365,10 @@ function DesempenhoTab() {
               </thead>
               <tbody>
                 {vista.linhas.map((l) => (
-                  <tr key={l.representanteId} className="border-t">
+                  <tr key={l.representanteId} className="border-t border-border">
                     <td className="p-3">
                       <p className="font-medium">{l.nome}</p>
-                      {!l.ativo && <p className="text-xs text-muted-foreground">Inativo</p>}
+                      {!l.ativo && <MimoSelo className="mt-1">Inativo</MimoSelo>}
                     </td>
                     <td className="p-3">
                       {l.ufsPrincipais.join(", ") || "—"}
@@ -373,40 +388,43 @@ function DesempenhoTab() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3">{l.clientesFaturados}</td>
-                    <td className="p-3">{l.pedidos}</td>
-                    <td className="p-3">{centavosParaReais(l.faturamento)}</td>
-                    <td className="p-3">{centavosParaReais(l.comissao)}</td>
+                    <td className="p-3 tabular-nums">{l.clientesFaturados}</td>
+                    <td className="p-3 tabular-nums">{l.pedidos}</td>
+                    <td className="whitespace-nowrap p-3 tabular-nums">
+                      {centavosParaReais(l.faturamento)}
+                    </td>
+                    <td className="whitespace-nowrap p-3 tabular-nums">
+                      {centavosParaReais(l.comissao)}
+                    </td>
                   </tr>
                 ))}
-                <tr className="border-t bg-muted/30">
+                <tr className="border-t border-border bg-muted/30">
                   <td className="p-3 font-medium">Sem representante</td>
                   <td className="p-3">—</td>
                   <td className="p-3">—</td>
-                  <td className="p-3">{vista.sem.clientes}</td>
-                  <td className="p-3">{vista.sem.clientesFaturados}</td>
-                  <td className="p-3">{vista.sem.quantidade}</td>
-                  <td className="p-3">{centavosParaReais(vista.sem.faturamento)}</td>
+                  <td className="p-3 tabular-nums">{vista.sem.clientes}</td>
+                  <td className="p-3 tabular-nums">{vista.sem.clientesFaturados}</td>
+                  <td className="p-3 tabular-nums">{vista.sem.quantidade}</td>
+                  <td className="whitespace-nowrap p-3 tabular-nums">
+                    {centavosParaReais(vista.sem.faturamento)}
+                  </td>
                   <td className="p-3">—</td>
                 </tr>
               </tbody>
             </table>
             {!vista.linhas.length && (
-              <p className="p-6 text-center text-muted-foreground">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 Nenhum representante cadastrado. Use “Importar planilha” ou “Representantes”.
               </p>
             )}
           </div>
-          <details className="rounded-xl border bg-card p-4 text-sm">
-            <summary className="cursor-pointer font-medium">
-              Por que há “Sem representante”?
-            </summary>
-            <ul className="mt-3 space-y-1">
+          <MimoRecolhivel titulo="Por que há “Sem representante”?">
+            <ul className="space-y-1 text-muted-foreground">
               {vista.motivos.map((m) => (
                 <li key={m}>{m}</li>
               ))}
             </ul>
-          </details>
+          </MimoRecolhivel>
         </>
       )}
     </section>
@@ -418,10 +436,7 @@ function ResumoOmie({ r }: { r: ResultadoFaturamentoOmie }) {
   return (
     <div className="space-y-2">
       {r.avisos.length > 0 && (
-        <ul
-          role="alert"
-          className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
-        >
+        <ul role="alert" className={cn(AVISO_ATENCAO, "space-y-1 text-sm")}>
           {r.avisos.map((a) => (
             <li key={a}>{a}</li>
           ))}
@@ -481,65 +496,77 @@ function Cadastro({ base }: { base: Base }) {
       <div className="flex justify-end">
         <Button onClick={() => abrir()}>Novo representante</Button>
       </div>
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-muted/50">
-            <tr>
-              {[
-                "Nome",
-                "Situação",
-                "Comissão",
-                "UFs principais",
-                "UFs secundárias",
-                "Contato",
-                "",
-              ].map((l, i) => (
-                <th key={i} className="p-3 font-medium">
-                  {l}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {base.representantes.map((r) => {
-              const ts = base.territorios.filter((t) => t.representante_id === r.id);
-              return (
-                <tr key={r.id} className="border-t">
-                  <td className="p-3 font-medium">{r.nome}</td>
-                  <td className="p-3">{r.ativo ? "Ativo" : "Inativo"}</td>
-                  <td className="p-3">{formatarBps(r.comissao_bps)}</td>
-                  <td className="p-3">
-                    {ts
-                      .filter((t) => t.principal)
-                      .map((t) => t.uf)
-                      .join(", ") || "—"}
-                  </td>
-                  <td className="p-3">
-                    {ts
-                      .filter((t) => !t.principal)
-                      .map((t) => t.uf)
-                      .join(", ") || "—"}
-                  </td>
-                  <td className="p-3 text-xs">
-                    {[r.telefone, r.email].filter(Boolean).join(" · ")}
-                  </td>
-                  <td className="space-x-2 whitespace-nowrap p-3">
-                    <Button variant="outline" size="sm" onClick={() => abrir(r)}>
-                      Editar
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setHistorico(r)}>
-                      Histórico
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {!base.representantes.length && (
-          <p className="p-6 text-center text-muted-foreground">Nenhum representante cadastrado.</p>
-        )}
-      </div>
+      {base.representantes.length ? (
+        <div className={TABELA}>
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                {[
+                  "Nome",
+                  "Situação",
+                  "Comissão",
+                  "UFs principais",
+                  "UFs secundárias",
+                  "Contato",
+                  "",
+                ].map((l, i) => (
+                  <th key={i} className="whitespace-nowrap p-3 font-medium">
+                    {l}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {base.representantes.map((r) => {
+                const ts = base.territorios.filter((t) => t.representante_id === r.id);
+                return (
+                  <tr key={r.id} className="border-t border-border">
+                    <td className="p-3 font-medium">{r.nome}</td>
+                    <td className="p-3">
+                      <MimoSelo tom={r.ativo ? "ativo" : "neutro"}>
+                        {r.ativo ? "Ativo" : "Inativo"}
+                      </MimoSelo>
+                    </td>
+                    <td className="p-3 tabular-nums">{formatarBps(r.comissao_bps)}</td>
+                    <td className="p-3">
+                      {ts
+                        .filter((t) => t.principal)
+                        .map((t) => t.uf)
+                        .join(", ") || "—"}
+                    </td>
+                    <td className="p-3">
+                      {ts
+                        .filter((t) => !t.principal)
+                        .map((t) => t.uf)
+                        .join(", ") || "—"}
+                    </td>
+                    <td className="p-3 text-xs">
+                      {[r.telefone, r.email].filter(Boolean).join(" · ")}
+                    </td>
+                    <td className="space-x-2 whitespace-nowrap p-3">
+                      <Button variant="outline" size="sm" onClick={() => abrir(r)}>
+                        Editar
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setHistorico(r)}>
+                        Histórico
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className={VAZIO}>
+          <div className="max-w-md">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+              <BadgePercent aria-hidden="true" className="size-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">Nenhum representante cadastrado.</p>
+          </div>
+        </div>
+      )}
       {form && <FormRepresentante inicial={form} fechar={() => setForm(null)} />}
       {historico && (
         <Historico
@@ -655,7 +682,7 @@ function FormRepresentante({ inicial, fechar }: { inicial: Form; fechar: () => v
                   {uf}
                   <select
                     aria-label={`Território ${uf}`}
-                    className="block w-full rounded-md border bg-background p-1"
+                    className={cn(mimoCampo, "mt-1 px-1.5 text-xs")}
                     value={f.ufs[uf] ?? ""}
                     onChange={(e) =>
                       setF({ ...f, ufs: { ...f.ufs, [uf]: e.target.value as Form["ufs"][string] } })
@@ -712,20 +739,26 @@ function Historico(props: {
           <DialogDescription>Registro permanente das alterações.</DialogDescription>
         </DialogHeader>
         {q.isPending ? (
-          <p role="status">Carregando…</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando…
+          </p>
         ) : q.isError ? (
-          <p role="alert">{q.error.message}</p>
+          <MimoAviso tom="erro" role="alert">
+            {q.error.message}
+          </MimoAviso>
         ) : (
           <ul className="space-y-2 text-sm">
             {q.data.map((h) => (
-              <li key={h.id} className="rounded-md border p-2">
+              <li key={h.id} className="rounded-xl bg-muted/60 px-3 py-2">
                 <p className="font-medium">{h.acao.replace(/_/g, " ")}</p>
                 <p className="text-xs text-muted-foreground">
                   {new Date(h.created_at).toLocaleString("pt-BR")}
                 </p>
               </li>
             ))}
-            {!q.data.length && <li>Sem alterações registradas.</li>}
+            {!q.data.length && (
+              <li className="text-muted-foreground">Sem alterações registradas.</li>
+            )}
           </ul>
         )}
       </DialogContent>
@@ -761,7 +794,7 @@ function Clientes({ base }: { base: Base }) {
   const atual = Math.min(pagina, paginas);
   return (
     <section aria-label="Clientes por representante" className="space-y-4">
-      <div className="flex flex-wrap gap-3 rounded-xl border bg-card p-4">
+      <div className={cn(mimoCartao, "flex flex-wrap gap-3")}>
         <Input
           className="max-w-sm"
           aria-label="Buscar clientes"
@@ -774,7 +807,7 @@ function Clientes({ base }: { base: Base }) {
         />
         <select
           aria-label="Filtro de atribuição"
-          className="h-10 rounded-md border bg-background px-3 text-sm"
+          className={cn(mimoCampo, "w-auto max-w-full")}
           value={filtro}
           onChange={(e) => {
             setFiltro(e.target.value as typeof filtro);
@@ -785,56 +818,71 @@ function Clientes({ base }: { base: Base }) {
           <option value="sem">Sem representante</option>
           <option value="manual">Atribuição manual</option>
         </select>
-        <p className="self-center text-sm text-muted-foreground">{filtradas.length} clientes</p>
+        <p className="self-center text-sm tabular-nums text-muted-foreground">
+          {filtradas.length} clientes
+        </p>
       </div>
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-muted/50">
-            <tr>
-              {["Unidade", "Cidade / UF", "Representante", ""].map((l, i) => (
-                <th key={i} className="p-3 font-medium">
-                  {l}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {filtradas.slice((atual - 1) * 25, atual * 25).map(({ u, a }) => (
-              <tr key={u.id} className="border-t">
-                <td className="p-3 font-medium">{u.nome}</td>
-                <td className="p-3">{[u.cidade, u.uf].filter(Boolean).join(" / ") || "—"}</td>
-                <td className="p-3">
-                  {a.representanteId === null ? (
-                    <span className="text-muted-foreground">
-                      Sem representante · {ROTULO_MOTIVO[a.motivo]}
-                    </span>
-                  ) : (
-                    <>
-                      {nomes.get(a.representanteId)?.nome ?? "—"}
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        ({a.origem === "manual" ? "manual" : "pela UF"})
-                      </span>
-                    </>
-                  )}
-                </td>
-                <td className="p-3">
-                  <Button variant="outline" size="sm" onClick={() => setEditar(u)}>
-                    Alterar
-                  </Button>
-                </td>
+      {filtradas.length ? (
+        <div className={TABELA}>
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                {["Unidade", "Cidade / UF", "Representante", ""].map((l, i) => (
+                  <th key={i} className="whitespace-nowrap p-3 font-medium">
+                    {l}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {!filtradas.length && (
-          <p className="p-6 text-center text-muted-foreground">Nenhum cliente encontrado.</p>
-        )}
-      </div>
-      <div className="flex items-center justify-end gap-3 text-sm">
+            </thead>
+            <tbody>
+              {filtradas.slice((atual - 1) * 25, atual * 25).map(({ u, a }) => (
+                <tr key={u.id} className="border-t border-border">
+                  <td className="p-3 font-medium">{u.nome}</td>
+                  <td className="p-3">{[u.cidade, u.uf].filter(Boolean).join(" / ") || "—"}</td>
+                  <td className="p-3">
+                    {a.representanteId === null ? (
+                      <>
+                        <MimoSelo tom="atencao" className="whitespace-nowrap">
+                          Sem representante
+                        </MimoSelo>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {ROTULO_MOTIVO[a.motivo]}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {nomes.get(a.representanteId)?.nome ?? "—"}
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          ({a.origem === "manual" ? "manual" : "pela UF"})
+                        </span>
+                      </>
+                    )}
+                  </td>
+                  <td className="p-3">
+                    <Button variant="outline" size="sm" onClick={() => setEditar(u)}>
+                      Alterar
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className={VAZIO}>
+          <div className="max-w-md">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+              <Users aria-hidden="true" className="size-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">Nenhum cliente encontrado.</p>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
         <Button variant="outline" disabled={atual <= 1} onClick={() => setPagina(atual - 1)}>
           Anterior
         </Button>
-        <span>
+        <span className="tabular-nums">
           Página {atual} de {paginas}
         </span>
         <Button variant="outline" disabled={atual >= paginas} onClick={() => setPagina(atual + 1)}>
@@ -900,7 +948,7 @@ function AtribuirCliente(props: {
           <label className="block text-sm">
             Representante
             <select
-              className="mt-1 block h-10 w-full rounded-md border bg-background px-3"
+              className={cn(mimoCampo, "mt-1")}
               value={rep}
               onChange={(e) => setRep(e.target.value)}
             >
@@ -984,7 +1032,7 @@ function Importar() {
   });
   return (
     <section aria-label="Importar planilha de representantes" className="space-y-4">
-      <div className="rounded-xl border bg-card p-4 text-sm">
+      <div className={cn(mimoCartao, "text-sm")}>
         <p>
           Colunas esperadas:{" "}
           <strong>REGIÃO | ESTADO | UF | REPRESENTANTE(S) | COMISSÕES % | CONTAR UF</strong>. Uma
@@ -1038,7 +1086,7 @@ function Importar() {
           {previa.erros.length > 0 && (
             <div
               role="alert"
-              className="rounded-xl border border-destructive p-4 text-sm text-destructive"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
               <p className="font-medium">Corrija antes de importar:</p>
               <ul className="mt-2 list-disc pl-5">
@@ -1052,15 +1100,15 @@ function Importar() {
             </div>
           )}
           {previa.avisos.length > 0 && (
-            <ul className="list-disc rounded-xl border p-4 pl-8 text-sm text-muted-foreground">
+            <ul className={cn(AVISO_ATENCAO, "list-disc pl-8 text-sm")}>
               {previa.avisos.map((a, i) => (
                 <li key={i}>{a}</li>
               ))}
             </ul>
           )}
-          <div className="overflow-x-auto rounded-xl border">
+          <div className={TABELA}>
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   {["Linha", "Região", "UF", "Representante", "Comissão", "Papel na UF"].map(
                     (l) => (
@@ -1073,7 +1121,7 @@ function Importar() {
               </thead>
               <tbody>
                 {previa.linhas.map((l) => (
-                  <tr key={l.linha} className="border-t">
+                  <tr key={l.linha} className="border-t border-border">
                     <td className="p-2">{l.linha}</td>
                     <td className="p-2">{l.regiao}</td>
                     <td className="p-2">{l.uf}</td>

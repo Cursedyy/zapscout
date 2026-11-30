@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,6 +11,8 @@ import {
   statusOmieMimo,
 } from "@/lib/mimo-omie.functions";
 import { codigoOmieSchema, mudancasCfopSchema, type PreviaCfop } from "@/lib/mimo-omie";
+import { cn } from "@/lib/utils";
+import { MimoCabecalho, MimoAviso, mimoCartao } from "./mimo-ui";
 
 type Consulta = Awaited<ReturnType<typeof consultarOmieMimo>>;
 export function MimoOmiePage() {
@@ -43,22 +46,24 @@ export function MimoOmiePage() {
     }
   }
   return (
-    <section className="space-y-5 p-4 sm:p-6" aria-labelledby="omie-titulo">
-      <header>
-        <h1 id="omie-titulo" className="text-2xl font-semibold">
-          OMIE · Prévia de CFOP
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Confira a troca de CFOP dos itens de um pedido. Informe somente códigos validados pela
-          contabilidade.
-        </p>
-      </header>
-      <p role="status" className="rounded-lg border bg-card p-4 text-sm">
-        {status.isPending ? "Verificando configuração…" : status.data?.mensagem}
-      </p>
+    <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8" aria-labelledby="omie-titulo">
+      <MimoCabecalho
+        id="omie-titulo"
+        faixa="Pedidos e entregas"
+        titulo="OMIE · Prévia de CFOP"
+        icon={Receipt}
+        descricao="Confira a troca de CFOP dos itens de um pedido. Informe somente códigos validados pela contabilidade."
+      />
+      {!status.isError && (
+        <MimoAviso
+          tom={status.isPending ? "neutro" : status.data?.disponivel ? "ativo" : "atencao"}
+        >
+          {status.isPending ? "Verificando configuração…" : status.data?.mensagem}
+        </MimoAviso>
+      )}
       {status.isError && (
-        <div role="alert">
-          <p>Não foi possível verificar o acesso à integração.</p>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">Não foi possível verificar o acesso à integração.</p>
           <Button variant="outline" onClick={() => void status.refetch()}>
             Tentar novamente
           </Button>
@@ -66,74 +71,83 @@ export function MimoOmiePage() {
       )}
       {status.data?.disponivel && (
         <>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPedido(null);
-              setPrevia(null);
-              setCfops({});
-              setAceite(false);
-              void executar(async () => {
-                const id = codigoOmieSchema.safeParse(Number(codigo));
-                if (!id.success) throw Error("Informe o código interno numérico do pedido OMIE.");
-                setPedido(await consultar({ data: { pedidoId: id.data } }));
-              });
-            }}
-          >
-            <label className="grid gap-1 text-sm">
-              Código interno do pedido OMIE
-              <Input
-                value={codigo}
-                inputMode="numeric"
-                disabled={ocupado}
-                onChange={(e) => {
-                  setCodigo(e.target.value);
-                  setPedido(null);
-                  setPrevia(null);
-                  setAceite(false);
-                  setSucesso("");
-                }}
-              />
-            </label>
-            <Button disabled={ocupado || !codigo.trim()}>Consultar pedido</Button>
-          </form>
-          <p className="text-xs text-muted-foreground">
-            Use o identificador interno da API OMIE, que pode ser diferente do número exibido no
-            pedido.
-          </p>
+          <div className={cn(mimoCartao, "space-y-3")}>
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPedido(null);
+                setPrevia(null);
+                setCfops({});
+                setAceite(false);
+                void executar(async () => {
+                  const id = codigoOmieSchema.safeParse(Number(codigo));
+                  if (!id.success) throw Error("Informe o código interno numérico do pedido OMIE.");
+                  setPedido(await consultar({ data: { pedidoId: id.data } }));
+                });
+              }}
+            >
+              <label className="grid min-w-0 flex-1 gap-1 text-sm sm:max-w-xs">
+                Código interno do pedido OMIE
+                <Input
+                  value={codigo}
+                  inputMode="numeric"
+                  disabled={ocupado}
+                  onChange={(e) => {
+                    setCodigo(e.target.value);
+                    setPedido(null);
+                    setPrevia(null);
+                    setAceite(false);
+                    setSucesso("");
+                  }}
+                />
+              </label>
+              <Button disabled={ocupado || !codigo.trim()}>Consultar pedido</Button>
+            </form>
+            <p className="text-xs text-muted-foreground">
+              Use o identificador interno da API OMIE, que pode ser diferente do número exibido no
+              pedido.
+            </p>
+          </div>
           {pedido && (
-            <div className="space-y-4 rounded-lg border p-4">
-              <h2 className="font-semibold">Pedido {pedido.numero || pedido.pedidoId}</h2>
+            <div className={cn(mimoCartao, "space-y-4")}>
+              <h2 className="text-lg">Pedido {pedido.numero || pedido.pedidoId}</h2>
               {!pedido.editavel && (
-                <p role="alert">
+                <MimoAviso tom="atencao" role="alert">
                   Este pedido já foi faturado ou cancelado. A simulação está indisponível.
-                </p>
+                </MimoAviso>
               )}
-              <p className="text-sm">
+              <p className="text-sm text-muted-foreground">
                 Preencha apenas os itens que deseja alterar. Os demais dados permanecem na cópia
                 consultada.
               </p>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-left text-sm">
-                  <thead>
+                  <thead className="bg-muted/50 text-xs text-muted-foreground">
                     <tr>
-                      <th scope="col">Item</th>
-                      <th scope="col">CFOP atual</th>
-                      <th scope="col">Novo CFOP</th>
+                      <th scope="col" className="p-2 font-medium">
+                        Item
+                      </th>
+                      <th scope="col" className="whitespace-nowrap p-2 font-medium">
+                        CFOP atual
+                      </th>
+                      <th scope="col" className="whitespace-nowrap p-2 font-medium">
+                        Novo CFOP
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {pedido.itens.map((item) => (
-                      <tr key={item.itemId} className="border-t">
+                      <tr key={item.itemId} className="border-t border-border">
                         <td className="p-2">
                           {item.descricao} · {item.itemId}
                         </td>
-                        <td className="p-2">{item.cfop}</td>
+                        <td className="p-2 tabular-nums">{item.cfop}</td>
                         <td className="p-2">
                           <Input
                             aria-label={`Novo CFOP do item ${item.itemId}`}
                             placeholder="Ex.: 5.102"
+                            className="min-w-24"
                             value={cfops[item.itemId] ?? ""}
                             disabled={ocupado || !pedido.editavel}
                             onChange={(e) => {
@@ -149,7 +163,9 @@ export function MimoOmiePage() {
                   </tbody>
                 </table>
               </div>
-              {!pedido.itens.length && <p>Nenhum item disponível.</p>}
+              {!pedido.itens.length && (
+                <p className="text-sm text-muted-foreground">Nenhum item disponível.</p>
+              )}
               <Button
                 variant="outline"
                 disabled={
@@ -183,12 +199,9 @@ export function MimoOmiePage() {
             </div>
           )}
           {previa && (
-            <section
-              aria-label="Prévia da alteração"
-              className="space-y-3 rounded-lg border bg-card p-4"
-            >
-              <h2 className="font-semibold">Confira antes de confirmar</h2>
-              <ul>
+            <section aria-label="Prévia da alteração" className={cn(mimoCartao, "space-y-3")}>
+              <h2 className="text-lg">Confira antes de confirmar</h2>
+              <ul className="space-y-1 rounded-xl bg-muted/60 px-4 py-3 text-sm tabular-nums">
                 {previa.mudancas.map((i) => (
                   <li key={i.itemId}>
                     Item {i.itemId}: {i.anterior} → {i.novo}
@@ -205,6 +218,7 @@ export function MimoOmiePage() {
               <label className="flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"
+                  className="mt-0.5 accent-primary"
                   checked={aceite}
                   disabled={ocupado}
                   onChange={(e) => setAceite(e.target.checked)}
@@ -232,15 +246,11 @@ export function MimoOmiePage() {
         </>
       )}
       {erro && (
-        <p role="alert" className="text-sm text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {erro}
-        </p>
+        </MimoAviso>
       )}
-      {sucesso && (
-        <p role="status" className="text-sm">
-          {sucesso}
-        </p>
-      )}
+      {sucesso && <MimoAviso tom="ativo">{sucesso}</MimoAviso>}
     </section>
   );
 }

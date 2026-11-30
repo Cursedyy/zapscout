@@ -2,17 +2,25 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertCircle, Box, PackageCheck, Search, Truck } from "lucide-react";
+import { Search, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
 import { MimoRastreamentoFrenet } from "@/components/mimo-rastreamento-frenet";
+import {
+  MimoAviso,
+  MimoCabecalho,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+  type MimoTom,
+} from "@/components/mimo-ui";
 import { listarRastreamentoMimo } from "@/lib/mimo-rastreamento.functions";
 import {
   statusEntrega,
   type FiltroRastreamento,
   type StatusEntrega,
 } from "@/lib/mimo-rastreamento";
+import { cn } from "@/lib/utils";
 
 const inicial: FiltroRastreamento = {
   busca: "",
@@ -28,15 +36,11 @@ const dataHora = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 
-function EtiquetaStatus({ status }: { status: StatusEntrega }) {
-  const Icone = status === "entregue" ? PackageCheck : status === "enviado" ? Truck : Box;
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium">
-      <Icone className="h-3.5 w-3.5" aria-hidden="true" />
-      {statusEntrega(status)}
-    </span>
-  );
-}
+const TOM_ENTREGA: Record<StatusEntrega, MimoTom> = {
+  faturado: "neutro",
+  enviado: "atencao",
+  entregue: "ativo",
+};
 
 export function MimoRastreamentoPage() {
   const listar = useServerFn(listarRastreamentoMimo);
@@ -62,31 +66,24 @@ export function MimoRastreamentoPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
-      <header>
-        <p className="text-sm font-semibold uppercase tracking-wider text-primary">Logística</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-          Rastreamento de entregas
-        </h1>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground sm:text-base">
-          Acompanhe os pedidos da MiMo e consulte as movimentações das etiquetas vinculadas à
-          Frenet.
-        </p>
-      </header>
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Pedidos e entregas"
+        titulo="Rastreamento de entregas"
+        icon={Truck}
+        descricao="Acompanhe os pedidos da MiMo e consulte as movimentações das etiquetas vinculadas à Frenet."
+      />
 
       {consulta.data?.disponivel && !consulta.data.frenet && (
-        <div className="mt-5 flex gap-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-          <p>
-            <strong>Rastreio externo indisponível.</strong> A conexão com a Frenet precisa estar
-            configurada no servidor.
-          </p>
-        </div>
+        <MimoAviso tom="atencao">
+          <strong>Rastreio externo indisponível.</strong> A conexão com a Frenet precisa estar
+          configurada no servidor.
+        </MimoAviso>
       )}
 
       <form
         onSubmit={aplicar}
-        className="mt-6 grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
+        className={cn(mimoCartao, "grid gap-4 sm:grid-cols-2 lg:grid-cols-4")}
       >
         <label className="grid gap-1 text-sm sm:col-span-2 lg:col-span-1">
           Pedido, cliente ou código do serviço
@@ -106,7 +103,7 @@ export function MimoRastreamentoPage() {
         <label className="grid gap-1 text-sm">
           Status
           <select
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            className={mimoCampo}
             value={edicao.status ?? ""}
             onChange={(e) =>
               setEdicao({ ...edicao, status: (e.target.value || null) as StatusEntrega | null })
@@ -157,120 +154,129 @@ export function MimoRastreamentoPage() {
           </Button>
         </div>
         {erroFiltro && (
-          <p role="alert" className="text-sm text-destructive sm:col-span-2 lg:col-span-4">
+          <MimoAviso tom="erro" role="alert" className="sm:col-span-2 lg:col-span-4">
             {erroFiltro}
-          </p>
+          </MimoAviso>
         )}
       </form>
 
-      <section aria-labelledby="entregas-encontradas" className="mt-6">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id="entregas-encontradas" className="text-lg font-semibold">
+      <section aria-labelledby="entregas-encontradas" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="entregas-encontradas" className="text-lg">
             Entregas encontradas
           </h2>
           {consulta.data?.disponivel && (
-            <span className="text-sm text-muted-foreground">{consulta.data.total} no total</span>
+            <span className="text-sm tabular-nums text-muted-foreground">
+              {consulta.data.total} no total
+            </span>
           )}
         </div>
         {consulta.isPending ? (
           <div role="status" className="grid gap-3">
-            <div className="h-40 animate-pulse rounded-2xl bg-muted" />
+            <div
+              aria-hidden="true"
+              className="h-40 rounded-2xl bg-muted motion-safe:animate-pulse"
+            />
             <span className="sr-only">Carregando entregas…</span>
           </div>
         ) : consulta.isError ? (
-          <Card>
-            <CardContent className="flex flex-col items-start gap-3 p-6">
-              <p role="alert">Não foi possível carregar as entregas.</p>
-              <Button variant="outline" onClick={() => void consulta.refetch()}>
-                Tentar novamente
-              </Button>
-            </CardContent>
-          </Card>
+          <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+            <p className="text-destructive">Não foi possível carregar as entregas.</p>
+            <Button variant="outline" onClick={() => void consulta.refetch()}>
+              Tentar novamente
+            </Button>
+          </div>
         ) : !consulta.data.disponivel ? (
-          <Card>
-            <CardContent className="p-6 text-sm text-muted-foreground">
-              O cadastro canônico de pedidos está indisponível no momento.
-            </CardContent>
-          </Card>
+          <MimoAviso tom="atencao">
+            O cadastro canônico de pedidos está indisponível no momento.
+          </MimoAviso>
         ) : resumo.length === 0 ? (
-          <Card>
-            <CardContent className="grid place-items-center gap-2 p-10 text-center">
-              <Truck className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+          <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+            <div className="max-w-md">
+              <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                <Truck aria-hidden="true" className="size-6" />
+              </div>
               <p className="font-medium">Nenhuma entrega encontrada</p>
-              <p className="text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Ajuste a busca ou os filtros para tentar novamente.
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         ) : (
           <div className="grid gap-3">
             {resumo.map((entrega) => (
-              <Card key={entrega.id}>
-                <CardContent className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] lg:items-center">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button asChild variant="link" className="h-auto p-0 text-base font-semibold">
-                        <Link
-                          to="/mimo/tira-pedido"
-                          search={{ busca: String(entrega.numero) }}
-                          aria-label={`Abrir pedido ${entrega.numero}`}
-                        >
-                          Pedido #{entrega.numero}
-                        </Link>
-                      </Button>
-                      <EtiquetaStatus status={entrega.status} />
-                    </div>
-                    <p className="mt-1 truncate font-medium" title={entrega.cliente}>
-                      {entrega.cliente}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Atualizado em{" "}
-                      <time dateTime={entrega.atualizadoEm}>
-                        {dataHora.format(new Date(entrega.atualizadoEm))}
-                      </time>
-                    </p>
+              <article
+                key={entrega.id}
+                className={cn(
+                  mimoCartao,
+                  "grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] lg:items-center",
+                )}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button asChild variant="link" className="h-auto p-0 text-base font-semibold">
+                      <Link
+                        to="/mimo/tira-pedido"
+                        search={{ busca: String(entrega.numero) }}
+                        aria-label={`Abrir pedido ${entrega.numero}`}
+                      >
+                        Pedido #{entrega.numero}
+                      </Link>
+                    </Button>
+                    <MimoSelo tom={TOM_ENTREGA[entrega.status]}>
+                      {statusEntrega(entrega.status)}
+                    </MimoSelo>
                   </div>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Transportadora</dt>
-                      <dd className="font-medium">{entrega.transportadora ?? "Não informada"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Código do serviço</dt>
-                      <dd className="font-mono text-xs">
-                        {entrega.codigoServico ?? "Não informado"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Modalidade</dt>
-                      <dd>{entrega.modalidade ?? "Não informada"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Prazo cotado</dt>
-                      <dd>{entrega.prazo ?? "Não informado"}</dd>
-                    </div>
-                  </dl>
-                  <Button asChild variant="outline">
-                    <Link to="/mimo/tira-pedido" search={{ busca: String(entrega.numero) }}>
-                      Ver pedido
-                    </Link>
-                  </Button>
-                  {consulta.data.frenet && (
-                    <MimoRastreamentoFrenet
-                      pedidoId={entrega.id}
-                      codigoServico={entrega.codigoServicoFrenet}
-                      podeVincular={consulta.data.frenet.podeVincular}
-                    />
-                  )}
-                </CardContent>
-              </Card>
+                  <p className="mt-1 truncate font-medium" title={entrega.cliente}>
+                    {entrega.cliente}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Atualizado em{" "}
+                    <time dateTime={entrega.atualizadoEm}>
+                      {dataHora.format(new Date(entrega.atualizadoEm))}
+                    </time>
+                  </p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Transportadora</dt>
+                    <dd className="font-medium">{entrega.transportadora ?? "Não informada"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Código do serviço</dt>
+                    <dd className="break-all font-mono text-xs">
+                      {entrega.codigoServico ?? "Não informado"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Modalidade</dt>
+                    <dd>{entrega.modalidade ?? "Não informada"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Prazo cotado</dt>
+                    <dd>{entrega.prazo ?? "Não informado"}</dd>
+                  </div>
+                </dl>
+                <Button asChild variant="outline">
+                  <Link to="/mimo/tira-pedido" search={{ busca: String(entrega.numero) }}>
+                    Ver pedido
+                  </Link>
+                </Button>
+                {consulta.data.frenet && (
+                  <MimoRastreamentoFrenet
+                    pedidoId={entrega.id}
+                    codigoServico={entrega.codigoServicoFrenet}
+                    podeVincular={consulta.data.frenet.podeVincular}
+                  />
+                )}
+              </article>
             ))}
           </div>
         )}
         {consulta.data?.disponivel && consulta.data.total > 0 && (
           <nav
             aria-label="Paginação das entregas"
-            className="mt-4 flex flex-wrap items-center gap-3"
+            className="flex flex-wrap items-center gap-3 pt-1"
           >
             <Button
               variant="outline"

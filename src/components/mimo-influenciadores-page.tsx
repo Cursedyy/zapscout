@@ -1,8 +1,20 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Instagram } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { MimoCarregando } from "@/components/mimo-carregando";
+import {
+  MimoCabecalho,
+  MimoIndicador,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+  type MimoTom,
+} from "@/components/mimo-ui";
 import {
   Dialog,
   DialogContent,
@@ -28,6 +40,15 @@ import {
   historicoInfluenciadorMimo,
   listarInfluenciadoresMimo,
 } from "@/lib/mimo-influenciadores.functions";
+
+const TOM_ETAPA: Partial<Record<Influenciador["etapa"], MimoTom>> = {
+  "Em análise": "atencao",
+  "Pré-selecionado": "atencao",
+  Contatado: "atencao",
+  Aprovado: "ativo",
+  Confirmado: "ativo",
+  Desistiu: "erro",
+};
 
 export function MimoInfluenciadoresPage() {
   const consulta = useQuery({
@@ -101,48 +122,44 @@ export function MimoInfluenciadoresPage() {
     URL.revokeObjectURL(url);
   }
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Influenciadores MiMo</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Seleção para os lançamentos de novembro de 2026 · Meta: 400 confirmações.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(`${window.location.origin}/influenciadores`);
-                toast.success("Link do formulário copiado.");
-              } catch {
-                toast.error("Não foi possível copiar. Abra o formulário e copie o endereço.");
-              }
-            }}
-          >
-            Copiar link do formulário
-          </Button>
-          <Button variant="outline" asChild>
-            <a href="/influenciadores" target="_blank" rel="noreferrer">
-              Abrir formulário
-            </a>
-          </Button>
-        </div>
-      </header>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ["Inscritos", todos.length],
-          ["Pré-selecionados", todos.filter((i) => i.etapa === "Pré-selecionado").length],
-          ["Aprovados", todos.filter((i) => i.etapa === "Aprovado").length],
-          ["Confirmados", `${confirmados.length} / 400`],
-        ].map(([label, valor]) => (
-          <div key={label} className="rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="mt-2 text-2xl font-semibold">{valor}</p>
-          </div>
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Marketing"
+        titulo="Influenciadores MiMo"
+        icon={Instagram}
+        descricao="Seleção para os lançamentos de novembro de 2026 · Meta: 400 confirmações."
+      >
+        <Button
+          variant="outline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(`${window.location.origin}/influenciadores`);
+              toast.success("Link do formulário copiado.");
+            } catch {
+              toast.error("Não foi possível copiar. Abra o formulário e copie o endereço.");
+            }
+          }}
+        >
+          Copiar link do formulário
+        </Button>
+        <Button variant="outline" asChild>
+          <a href="/influenciadores" target="_blank" rel="noreferrer">
+            Abrir formulário
+          </a>
+        </Button>
+      </MimoCabecalho>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(
+          [
+            ["Inscritos", todos.length],
+            ["Pré-selecionados", todos.filter((i) => i.etapa === "Pré-selecionado").length],
+            ["Aprovados", todos.filter((i) => i.etapa === "Aprovado").length],
+            ["Confirmados", `${confirmados.length} / 400`],
+          ] as const
+        ).map(([label, valor]) => (
+          <MimoIndicador key={label} rotulo={label} valor={valor} />
         ))}
-      </div>
+      </dl>
       <section
         aria-label="Inscrições por categoria"
         className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
@@ -152,10 +169,10 @@ export function MimoInfluenciadoresPage() {
             (i) => categoriaInfluenciador(i.seguidores) === m.categoria,
           ).length;
           return (
-            <div key={m.categoria} className="rounded-xl border bg-card p-4">
-              <div className="flex justify-between text-sm">
+            <div key={m.categoria} className={mimoCartao}>
+              <div className="flex justify-between gap-2 text-sm">
                 <span>{m.categoria}</span>
-                <strong>
+                <strong className="tabular-nums">
                   {n} / {m.meta}
                 </strong>
               </div>
@@ -176,14 +193,12 @@ export function MimoInfluenciadoresPage() {
             </div>
           );
         })}
-        <div
-          role="group"
-          aria-label="Inscritos acima de 100 mil"
-          className="rounded-xl border bg-card p-4"
-        >
-          <div className="flex justify-between text-sm">
+        <div role="group" aria-label="Inscritos acima de 100 mil" className={mimoCartao}>
+          <div className="flex justify-between gap-2 text-sm">
             <span>Acima de 100 mil</span>
-            <strong>{todos.filter((i) => i.seguidores > 100000).length}</strong>
+            <strong className="tabular-nums">
+              {todos.filter((i) => i.seguidores > 100000).length}
+            </strong>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Acima de 100 mil seguidores · inscritos
@@ -199,7 +214,7 @@ export function MimoInfluenciadoresPage() {
       </p>
       <section
         aria-label="Filtros"
-        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4"
+        className={cn(mimoCartao, "grid gap-3 sm:grid-cols-2 xl:grid-cols-4")}
       >
         <Input
           aria-label="Buscar influenciadores"
@@ -248,13 +263,9 @@ export function MimoInfluenciadoresPage() {
           mudar={setViews}
           opcoes={VIEWS_INFLUENCIADORES}
         />
-        <label className="text-sm">
+        <label className="flex items-center gap-2 whitespace-nowrap text-sm">
           Ordenar por
-          <select
-            className="ml-2 rounded-md border bg-background p-2"
-            value={ordem}
-            onChange={(e) => setOrdem(e.target.value)}
-          >
+          <select className={mimoCampo} value={ordem} onChange={(e) => setOrdem(e.target.value)}>
             <option value="recentes">Mais recentes</option>
             <option value="nome">Nome</option>
             <option value="seguidores">Mais seguidores</option>
@@ -282,7 +293,7 @@ export function MimoInfluenciadoresPage() {
         <p className="text-sm text-muted-foreground">
           {filtrados.length} inscrições encontradas · atualização a cada 30 segundos
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={consulta.isFetching}
@@ -300,19 +311,32 @@ export function MimoInfluenciadoresPage() {
         </div>
       </div>
       {consulta.isPending ? (
-        <p role="status">Carregando inscrições…</p>
+        <MimoCarregando />
       ) : consulta.isError ? (
-        <div role="alert" className="rounded-xl border p-5 text-destructive">
-          <p>{consulta.error.message}</p>
-          <Button variant="outline" className="mt-3" onClick={() => consulta.refetch()}>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">{consulta.error.message}</p>
+          <Button variant="outline" onClick={() => consulta.refetch()}>
             Tentar novamente
           </Button>
         </div>
+      ) : !filtrados.length ? (
+        <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+          <div className="max-w-md">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+              <Instagram aria-hidden="true" className="size-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {todos.length
+                ? "Nenhuma inscrição corresponde aos filtros."
+                : "As inscrições aparecerão aqui assim que o formulário receber cadastros."}
+            </p>
+          </div>
+        </div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   {[
                     "Nome e perfil",
@@ -322,7 +346,7 @@ export function MimoInfluenciadoresPage() {
                     "Etapa",
                     "",
                   ].map((t, n) => (
-                    <th key={n} className="whitespace-nowrap p-4 font-medium">
+                    <th key={n} className="whitespace-nowrap px-4 py-3 font-medium">
                       {t}
                     </th>
                   ))}
@@ -330,11 +354,11 @@ export function MimoInfluenciadoresPage() {
               </thead>
               <tbody>
                 {filtrados.slice((pagina - 1) * 25, pagina * 25).map((i) => (
-                  <tr key={i.id} className="border-t">
+                  <tr key={i.id} className="border-t border-border">
                     <td className="p-4">
                       <p className="font-medium">{i.nome}</p>
                       <a
-                        className="text-primary underline"
+                        className="rounded-sm text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         href={urlPerfilInfluenciador(i)}
                         target="_blank"
                         rel="noreferrer"
@@ -358,9 +382,11 @@ export function MimoInfluenciadoresPage() {
                       <p>{i.nicho}</p>
                       <p className="text-xs text-muted-foreground">{i.parceria}</p>
                     </td>
-                    <td className="p-4">{i.etapa}</td>
+                    <td className="whitespace-nowrap p-4">
+                      <MimoSelo tom={TOM_ETAPA[i.etapa] ?? "neutro"}>{i.etapa}</MimoSelo>
+                    </td>
                     <td className="p-4">
-                      <Button variant="outline" onClick={() => setSelecionado(i)}>
+                      <Button variant="outline" size="sm" onClick={() => setSelecionado(i)}>
                         Avaliar
                       </Button>
                     </td>
@@ -368,19 +394,12 @@ export function MimoInfluenciadoresPage() {
                 ))}
               </tbody>
             </table>
-            {!filtrados.length && (
-              <p className="p-8 text-center text-muted-foreground">
-                {todos.length
-                  ? "Nenhuma inscrição corresponde aos filtros."
-                  : "As inscrições aparecerão aqui assim que o formulário receber cadastros."}
-              </p>
-            )}
           </div>
-          <div className="flex items-center justify-end gap-3 text-sm">
+          <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
             <Button variant="outline" disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
               Anterior
             </Button>
-            <span>
+            <span className="tabular-nums">
               Página {pagina} de {paginas}
             </span>
             <Button
@@ -413,7 +432,7 @@ function Filtro({
   return (
     <select
       aria-label={label}
-      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+      className={mimoCampo}
       value={valor}
       onChange={(e) => mudar(e.target.value)}
     >
@@ -500,7 +519,7 @@ function Ficha({ pessoa, fechar }: { pessoa: Influenciador; fechar: () => void }
         <label className="space-y-2 text-sm">
           Etapa
           <select
-            className="mt-2 h-10 w-full rounded-md border bg-background px-3"
+            className={cn(mimoCampo, "mt-2")}
             value={etapa}
             onChange={(e) => setEtapa(e.target.value as typeof etapa)}
           >
@@ -511,8 +530,8 @@ function Ficha({ pessoa, fechar }: { pessoa: Influenciador; fechar: () => void }
         </label>
         <label className="space-y-2 text-sm">
           Anotações internas
-          <textarea
-            className="mt-2 min-h-28 w-full rounded-md border bg-background p-3"
+          <Textarea
+            className="mt-2 min-h-28"
             value={notas}
             onChange={(e) => setNotas(e.target.value)}
             maxLength={5000}
@@ -525,13 +544,13 @@ function Ficha({ pessoa, fechar }: { pessoa: Influenciador; fechar: () => void }
           <div
             role="group"
             aria-label="Confirmar exclusão"
-            className="space-y-3 rounded-lg border border-destructive/40 p-4"
+            className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4"
           >
             <p className="text-sm">
               Excluir este influenciador da lista e dos indicadores? O WhatsApp e o perfil
               continuarão bloqueados para inscrições repetidas.
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="destructive"
                 disabled={excluir.isPending || salvar.isPending}
@@ -559,15 +578,19 @@ function Ficha({ pessoa, fechar }: { pessoa: Influenciador; fechar: () => void }
           </Button>
         )}
         <section className="space-y-2">
-          <h3 className="text-sm font-medium">Histórico de avaliação</h3>
-          {historico.isPending && <p className="text-xs">Carregando histórico…</p>}
+          <h3 className="text-sm">Histórico de avaliação</h3>
+          {historico.isPending && (
+            <p role="status" className="text-xs text-muted-foreground">
+              Carregando histórico…
+            </p>
+          )}
           {historico.isError && (
             <p role="alert" className="text-xs text-destructive">
               {historico.error.message}
             </p>
           )}
           {historico.data?.map((h) => (
-            <div key={h.id} className="rounded-lg border p-3 text-xs">
+            <div key={h.id} className="rounded-xl bg-muted/60 p-3 text-xs">
               <p>
                 {new Date(h.created_at).toLocaleString("pt-BR")} ·{" "}
                 {h.acao === "excluido" ? "Excluído da lista" : h.etapa}

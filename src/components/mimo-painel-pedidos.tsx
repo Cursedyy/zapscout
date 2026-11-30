@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardList, ReceiptText } from "lucide-react";
+import { ClipboardList, Package, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +21,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { dinheiro, responsavelDoPedido, STATUS, type PedidoSalvo } from "@/lib/mimo-pedido";
+import {
+  dinheiro,
+  responsavelDoPedido,
+  STATUS,
+  type PedidoSalvo,
+  type StatusPedido,
+} from "@/lib/mimo-pedido";
 import { alterarStatusPedidoMimo, listarPedidosMimo } from "@/lib/mimo-pedido.functions";
 import { tiraOptions } from "@/lib/mimo-tira.queries";
 import {
@@ -33,6 +39,27 @@ import {
 import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
+import { cn } from "@/lib/utils";
+import {
+  MimoAviso,
+  MimoCabecalho,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+  type MimoTom,
+} from "@/components/mimo-ui";
+
+const DESCRICAO =
+  "Pedidos registrados no Tira-pedido MiMo, conforme seu acesso. O período considera a data de criação. Esta lista não sincroniza pedidos externos do OMIE.";
+const TOM_STATUS: Record<StatusPedido, MimoTom> = {
+  rascunho: "neutro",
+  aguardando_pagamento: "atencao",
+  confirmado: "atencao",
+  faturado: "ativo",
+  enviado: "ativo",
+  entregue: "ativo",
+  cancelado: "erro",
+};
 
 const filtroInicial = filtroPedidosSchema.parse({
   pagina: 1,
@@ -73,8 +100,14 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
   const [ocupado, setOcupado] = useState(false);
   const tituloLista = useRef<HTMLHeadingElement>(null);
   const botaoOrigem = useRef<HTMLButtonElement>(null);
-  const TituloPainel = integrado ? "h2" : "h1";
   const TituloLista = integrado ? "h3" : "h2";
+  const abrirTira = (
+    <Button asChild>
+      <Link to="/mimo/tira-pedido" search={{}}>
+        <ClipboardList aria-hidden="true" /> Abrir Tira-pedido
+      </Link>
+    </Button>
+  );
   const atual = pedidos.data?.itens.find((pedido) => pedido.id === selecionado?.id);
   const validacao = !selecionado
     ? null
@@ -123,25 +156,31 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <TituloPainel className={integrado ? "text-2xl" : "text-3xl"}>
-          Painel de pedidos
-        </TituloPainel>
-        <Button asChild>
-          <Link to="/mimo/tira-pedido" search={{}}>
-            <ClipboardList /> Abrir Tira-pedido
-          </Link>
-        </Button>
-      </header>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Pedidos registrados no Tira-pedido MiMo, conforme seu acesso. O período considera a data de
-        criação. Esta lista não sincroniza pedidos externos do OMIE.
-      </p>
-      {!!tira && (PAPEIS_VENDAS_VENDEDOR as readonly string[]).includes(tira.papel) && <MimoVendasVendedor />}
+      {integrado ? (
+        <>
+          <header className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-2xl">Painel de pedidos</h2>
+            {abrirTira}
+          </header>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{DESCRICAO}</p>
+        </>
+      ) : (
+        <MimoCabecalho
+          faixa="Pedidos e entregas"
+          titulo="Painel de pedidos"
+          icon={Package}
+          descricao={DESCRICAO}
+        >
+          {abrirTira}
+        </MimoCabecalho>
+      )}
+      {!!tira && (PAPEIS_VENDAS_VENDEDOR as readonly string[]).includes(tira.papel) && (
+        <MimoVendasVendedor />
+      )}
 
       <form
         aria-label="Filtros dos pedidos"
-        className="mt-5 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
+        className={cn(mimoCartao, "mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4")}
         onSubmit={(event) => {
           event.preventDefault();
           const resultado = filtroPedidosSchema.safeParse({ ...rascunhoFiltro, pagina: 1 });
@@ -164,7 +203,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
         <label className="grid gap-1 text-sm">
           Status
           <select
-            className="h-10 rounded-md border bg-background px-3"
+            className={mimoCampo}
             value={rascunhoFiltro.status ?? ""}
             onChange={(e) =>
               setRascunhoFiltro({
@@ -222,9 +261,9 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           </Button>
         </div>
         {erroFiltro && (
-          <p role="alert" className="text-sm text-destructive sm:col-span-2 lg:col-span-4">
+          <MimoAviso tom="erro" role="alert" className="sm:col-span-2 lg:col-span-4">
             {erroFiltro}
-          </p>
+          </MimoAviso>
         )}
       </form>
 
@@ -233,7 +272,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           ref={tituloLista}
           tabIndex={-1}
           id="mimo-pedidos-recentes"
-          className="mb-3 text-lg font-semibold"
+          className="mb-3 text-lg"
         >
           Pedidos encontrados
         </TituloLista>
@@ -243,122 +282,139 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           </p>
         )}
         {sucesso && (
-          <p role="status" className="mb-3 text-sm">
+          <MimoAviso tom="ativo" className="mb-3">
             {sucesso}
-          </p>
+          </MimoAviso>
         )}
         {contexto.isError ? (
-          <div role="alert" className="text-sm">
-            Não foi possível carregar o painel.{" "}
-            <Button variant="link" onClick={() => void contexto.refetch()}>
+          <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+            <p className="text-destructive">Não foi possível carregar o painel.</p>
+            <Button variant="outline" onClick={() => void contexto.refetch()}>
               Tentar novamente
             </Button>
           </div>
         ) : pedidos.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Carregando pedidos…
-          </p>
+          <div role="status" className="grid gap-3">
+            <div
+              aria-hidden="true"
+              className="h-40 rounded-2xl bg-muted motion-safe:animate-pulse"
+            />
+            <span className="sr-only">Carregando pedidos…</span>
+          </div>
         ) : pedidos.isError ? (
-          <div role="alert" className="text-sm">
-            Não foi possível carregar os pedidos.{" "}
-            <Button variant="link" onClick={() => void pedidos.refetch()}>
+          <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+            <p className="text-destructive">Não foi possível carregar os pedidos.</p>
+            <Button variant="outline" onClick={() => void pedidos.refetch()}>
               Tentar novamente
             </Button>
           </div>
         ) : !pedidos.data.disponivel ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            A listagem de pedidos está indisponível no momento.
-          </p>
+          <MimoAviso tom="atencao">A listagem de pedidos está indisponível no momento.</MimoAviso>
         ) : pedidos.data.itens.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum pedido encontrado.</p>
+          <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+            <div className="max-w-md">
+              <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                <Package aria-hidden="true" className="size-6" />
+              </div>
+              <p className="text-sm text-muted-foreground">Nenhum pedido encontrado.</p>
+            </div>
+          </div>
         ) : (
-          <Table aria-labelledby="mimo-pedidos-recentes">
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Número</TableHead>
-                <TableHead scope="col">Cliente</TableHead>
-                <TableHead scope="col">Status</TableHead>
-                <TableHead scope="col" className="text-right">
-                  Total
-                </TableHead>
-                <TableHead scope="col">Criado em</TableHead>
-                <TableHead scope="col">Atualizado em</TableHead>
-                <TableHead scope="col">Origem do lead</TableHead>
-                <TableHead scope="col">Responsável do pedido</TableHead>
-                {podeFaturar && (
-                  <TableHead scope="col" className="sticky right-0 bg-background">
-                    Ação
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
+            <Table aria-labelledby="mimo-pedidos-recentes">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Número</TableHead>
+                  <TableHead scope="col">Cliente</TableHead>
+                  <TableHead scope="col">Status</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Total
                   </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pedidos.data.itens.map((pedido) => (
-                <TableRow key={pedido.id}>
-                  <TableCell>
-                    <Button asChild variant="link" className="h-auto p-0">
-                      <Link
-                        to="/mimo/tira-pedido"
-                        search={{ busca: String(pedido.numero) }}
-                        aria-label={`Abrir pedido ${pedido.numero}`}
-                      >
-                        #{pedido.numero}
-                      </Link>
-                    </Button>
-                  </TableCell>
-                  <TableCell className="min-w-32 wrap-anywhere">
-                    {pedido.documento.cliente}
-                  </TableCell>
-                  <TableCell>{STATUS[pedido.status]}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {dinheiro(pedido.total)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    <time dateTime={pedido.created_at}>
-                      {dataAtualizacao.format(new Date(pedido.created_at))}
-                    </time>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    <time dateTime={pedido.updated_at}>
-                      {dataAtualizacao.format(new Date(pedido.updated_at))}
-                    </time>
-                  </TableCell>
-                  <TableCell>
-                    {ORIGENS[
-                      pedidos.data.contextoPedidos?.[pedido.id]?.origemLead as keyof typeof ORIGENS
-                    ] ?? "Não informada"}
-                  </TableCell>
-                  <TableCell>
-                    {pedidos.data.contextoPedidos?.[pedido.id]?.responsavelNome ??
-                      (responsavelDoPedido(pedido.documento) === tira?.usuarioId
-                        ? "Você"
-                        : responsavelDoPedido(pedido.documento)
-                          ? "Responsável não disponível"
-                          : "Sem responsável")}
-                  </TableCell>
+                  <TableHead scope="col">Criado em</TableHead>
+                  <TableHead scope="col">Atualizado em</TableHead>
+                  <TableHead scope="col">Origem do lead</TableHead>
+                  <TableHead scope="col">Responsável do pedido</TableHead>
                   {podeFaturar && (
-                    <TableCell className="sticky right-0 bg-background">
-                      {pedido.status === "confirmado" && pedido.empresa_id === tira?.empresaId && (
-                        <Button
-                          aria-label={`Faturar pedido ${pedido.numero}`}
-                          aria-haspopup="dialog"
-                          onClick={(event) => {
-                            botaoOrigem.current = event.currentTarget;
-                            setData(dataFaturamento.format(new Date()));
-                            setErro("");
-                            setSucesso("");
-                            setSelecionado(pedido);
-                          }}
-                        >
-                          <ReceiptText aria-hidden="true" /> Faturar
-                        </Button>
-                      )}
-                    </TableCell>
+                    <TableHead scope="col" className="sticky right-0 bg-card">
+                      Ação
+                    </TableHead>
                   )}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {pedidos.data.itens.map((pedido) => (
+                  <TableRow key={pedido.id}>
+                    <TableCell>
+                      <Button asChild variant="link" className="h-auto p-0">
+                        <Link
+                          to="/mimo/tira-pedido"
+                          search={{ busca: String(pedido.numero) }}
+                          aria-label={`Abrir pedido ${pedido.numero}`}
+                        >
+                          #{pedido.numero}
+                        </Link>
+                      </Button>
+                    </TableCell>
+                    <TableCell className="min-w-32 wrap-anywhere">
+                      {pedido.documento.cliente}
+                    </TableCell>
+                    <TableCell>
+                      <MimoSelo tom={TOM_STATUS[pedido.status]} className="whitespace-nowrap">
+                        {STATUS[pedido.status]}
+                      </MimoSelo>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {dinheiro(pedido.total)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      <time dateTime={pedido.created_at}>
+                        {dataAtualizacao.format(new Date(pedido.created_at))}
+                      </time>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      <time dateTime={pedido.updated_at}>
+                        {dataAtualizacao.format(new Date(pedido.updated_at))}
+                      </time>
+                    </TableCell>
+                    <TableCell>
+                      {ORIGENS[
+                        pedidos.data.contextoPedidos?.[pedido.id]
+                          ?.origemLead as keyof typeof ORIGENS
+                      ] ?? "Não informada"}
+                    </TableCell>
+                    <TableCell>
+                      {pedidos.data.contextoPedidos?.[pedido.id]?.responsavelNome ??
+                        (responsavelDoPedido(pedido.documento) === tira?.usuarioId
+                          ? "Você"
+                          : responsavelDoPedido(pedido.documento)
+                            ? "Responsável não disponível"
+                            : "Sem responsável")}
+                    </TableCell>
+                    {podeFaturar && (
+                      <TableCell className="sticky right-0 bg-card">
+                        {pedido.status === "confirmado" &&
+                          pedido.empresa_id === tira?.empresaId && (
+                            <Button
+                              aria-label={`Faturar pedido ${pedido.numero}`}
+                              aria-haspopup="dialog"
+                              onClick={(event) => {
+                                botaoOrigem.current = event.currentTarget;
+                                setData(dataFaturamento.format(new Date()));
+                                setErro("");
+                                setSucesso("");
+                                setSelecionado(pedido);
+                              }}
+                            >
+                              <ReceiptText aria-hidden="true" /> Faturar
+                            </Button>
+                          )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
         {pedidos.data?.disponivel && !pedidos.isError && (
           <nav
@@ -425,9 +481,9 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
               />
             </label>
             {(erro || validacao) && (
-              <p role="alert" className="text-sm text-destructive">
+              <MimoAviso tom="erro" role="alert">
                 {erro || validacao}
-              </p>
+              </MimoAviso>
             )}
             <DialogFooter>
               <Button

@@ -4,6 +4,9 @@ import { CANAIS, politicaSchema, linhaSchema, type Politica, type Linha } from "
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { toast } from "sonner";
+import { MimoRecolhivel, mimoCampo } from "./mimo-ui";
+
+const rotulo = "grid content-start gap-1.5 text-sm";
 
 export function ClientePricing({
   value,
@@ -17,7 +20,7 @@ export function ClientePricing({
     [busy, setBusy] = useState(false);
   return (
     <div className="space-y-2">
-      <label>
+      <label className={rotulo}>
         Buscar cliente/unidade da Carteira
         <Input
           value={busca}
@@ -28,6 +31,7 @@ export function ClientePricing({
       <Button
         type="button"
         variant="outline"
+        size="sm"
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -44,7 +48,7 @@ export function ClientePricing({
       </Button>
       <select
         aria-label="Cliente vinculado"
-        className="w-full rounded border bg-card p-2"
+        className={mimoCampo}
         value={value ?? ""}
         onChange={(e) => {
           const c = clientes.find((c) => c.id === e.target.value);
@@ -83,17 +87,16 @@ export function PoliticasPricing({
 }) {
   const [p, setP] = useState<Politica>(politicaVazia);
   return (
-    <details className="rounded-xl border p-4">
-      <summary>Políticas por canal, UF e cliente</summary>
-      <p className="my-3 text-sm">
+    <MimoRecolhivel titulo="Políticas por canal, UF e cliente">
+      <p className="text-sm text-muted-foreground">
         Precedência: padrão do canal, exceção por UF, cliente/canal/UF. Campo vazio herda; zero
         explícito substitui. Alíquotas são parâmetros informados pela gestão.
       </p>
-      <div className="grid gap-3 md:grid-cols-3">
-        <label>
+      <div className="grid gap-4 md:grid-cols-3">
+        <label className={rotulo}>
           Canal
           <select
-            className="block rounded border bg-card p-2"
+            className={mimoCampo}
             value={p.canal}
             onChange={(e) => setP({ ...p, canal: e.target.value as Politica["canal"] })}
           >
@@ -102,7 +105,7 @@ export function PoliticasPricing({
             ))}
           </select>
         </label>
-        <label>
+        <label className={rotulo}>
           UF (vazio = padrão)
           <Input
             maxLength={2}
@@ -115,7 +118,7 @@ export function PoliticasPricing({
           onChange={(cliente, uf) => setP({ ...p, cliente, uf: uf ?? p.uf })}
         />
         {(["impostos", "fixas", "meta"] as const).map((k) => (
-          <label key={k}>
+          <label key={k} className={rotulo}>
             {
               {
                 impostos: "Impostos (fração)",
@@ -131,10 +134,10 @@ export function PoliticasPricing({
           </label>
         ))}
         {(["distribuidor", "varejista"] as const).map((k) => (
-          <label key={k}>
+          <label key={k} className={rotulo + " capitalize"}>
             {k}
             <select
-              className="block rounded border bg-card p-2"
+              className={mimoCampo}
               value={p[k]?.modo ?? ""}
               onChange={(e) =>
                 setP({
@@ -158,7 +161,6 @@ export function PoliticasPricing({
         ))}
       </div>
       <Button
-        className="my-3"
         onClick={() => {
           const r = politicaSchema.safeParse(p);
           if (!r.success) {
@@ -174,7 +176,10 @@ export function PoliticasPricing({
         Aplicar política ao estudo
       </Button>
       {value.map((a, i) => (
-        <div key={i} className="flex flex-wrap items-center justify-between gap-3 border-t py-3">
+        <div
+          key={i}
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm"
+        >
           <span>
             {a.canal} · {a.uf || "Todas as UFs"} ·{" "}
             {a.cliente ? "Cliente específico" : "Padrão do canal"} · impostos{" "}
@@ -188,7 +193,7 @@ export function PoliticasPricing({
           </Button>
         </div>
       ))}
-    </details>
+    </MimoRecolhivel>
   );
 }
 export function NovoSkuPricing({
@@ -202,21 +207,20 @@ export function NovoSkuPricing({
     [produto, setProduto] = useState(""),
     [canal, setCanal] = useState<Linha["canal"]>("Venda Direta");
   return (
-    <details className="rounded-xl border p-4">
-      <summary>Cadastrar SKU/canal</summary>
-      <div className="my-3 grid gap-3 md:grid-cols-3">
-        <label>
+    <MimoRecolhivel titulo="Cadastrar SKU/canal">
+      <div className="grid gap-4 md:grid-cols-3">
+        <label className={rotulo}>
           Código
           <Input value={codigo} onChange={(e) => setCodigo(e.target.value)} />
         </label>
-        <label>
+        <label className={rotulo}>
           Produto
           <Input value={produto} onChange={(e) => setProduto(e.target.value)} />
         </label>
-        <label>
+        <label className={rotulo}>
           Canal
           <select
-            className="block rounded border bg-card p-2"
+            className={mimoCampo}
             value={canal}
             onChange={(e) => setCanal(e.target.value as Linha["canal"])}
           >
@@ -226,7 +230,7 @@ export function NovoSkuPricing({
           </select>
         </label>
       </div>
-      <p className="my-2 text-sm">
+      <p className="text-sm text-muted-foreground">
         Custos e preços ficarão pendentes. Políticas serão herdadas do canal quando cadastradas.
       </p>
       <Button
@@ -260,6 +264,6 @@ export function NovoSkuPricing({
       >
         Adicionar ao estudo
       </Button>
-    </details>
+    </MimoRecolhivel>
   );
 }

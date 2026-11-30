@@ -19,6 +19,8 @@ import {
   resultadosImportacaoCarteiraMimo,
 } from "@/lib/mimo-carteira.functions";
 import type { UnidadeInput } from "@/lib/mimo-carteira";
+import { cn } from "@/lib/utils";
+import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCampo, mimoCartao } from "./mimo-ui";
 
 export function ImportarCarteira({
   usuario,
@@ -154,7 +156,7 @@ export function ImportarCarteira({
           Contatos e pedidos históricos de outras abas não serão importados.
         </p>
       </div>
-      <label className="grid gap-2 text-sm">
+      <label className={cn(mimoCartao, "grid gap-2 text-sm")}>
         Arquivo Excel ou CSV
         <Input
           type="file"
@@ -163,27 +165,25 @@ export function ImportarCarteira({
           onChange={(e) => void ler(e.target.files?.[0])}
         />
       </label>
-      {lendo && <p role="status">Lendo o arquivo e preparando a prévia…</p>}
-      {(erro || previa.erro) && (
-        <p role="alert" className="text-sm text-destructive">
-          {erro || previa.erro}
+      {lendo && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Lendo o arquivo e preparando a prévia…
         </p>
+      )}
+      {(erro || previa.erro) && (
+        <MimoAviso tom="erro" role="alert">
+          {erro || previa.erro}
+        </MimoAviso>
       )}
       {arquivo && map && (
         <>
-          <details className="rounded-lg border p-4">
-            <summary className="cursor-pointer text-sm font-medium">
-              Conferir colunas do arquivo
-            </summary>
-            <fieldset
-              disabled={bloqueado}
-              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-            >
+          <MimoRecolhivel titulo="Conferir colunas do arquivo">
+            <fieldset disabled={bloqueado} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {(Object.keys(CAMPOS_IMPORTACAO) as (keyof Mapeamento)[]).map((k) => (
-                <label className="grid gap-1 text-xs" key={k}>
+                <label className="grid gap-1.5 text-xs" key={k}>
                   {CAMPOS_IMPORTACAO[k]}
                   <select
-                    className="rounded border bg-background p-2"
+                    className={mimoCampo}
                     value={map[k]}
                     onChange={(e) => {
                       setMap({ ...map, [k]: e.target.value });
@@ -201,7 +201,7 @@ export function ImportarCarteira({
                 </label>
               ))}
             </fieldset>
-          </details>
+          </MimoRecolhivel>
           {map.rede && (
             <p className="text-sm text-muted-foreground">
               Rede lida da coluna “{map.rede}”.
@@ -226,9 +226,9 @@ export function ImportarCarteira({
             {linhas.length} unidades · {validas.length} selecionadas ·{" "}
             {linhas.filter((l) => l.problemas.length).length} precisam de revisão
           </p>
-          <div className="max-w-full overflow-x-auto rounded-lg border">
+          <div className={cn(mimoCartao, "max-w-full overflow-x-auto p-0")}>
             <table className="w-full text-left text-sm">
-              <thead>
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
                 <tr>
                   {["Importar", "Linha / unidade", "CNPJ", "Rede", "Revisão"].map((t) => (
                     <th className="p-3" key={t}>
@@ -294,9 +294,15 @@ export function ImportarCarteira({
                       />
                     </td>
                     <td className="min-w-48 p-3 text-xs">
-                      {l.problemas.join(" ") || "Pronta para importar"}
+                      {l.problemas.length ? (
+                        <span className="text-destructive">{l.problemas.join(" ")}</span>
+                      ) : (
+                        <MimoSelo tom="ativo">Pronta para importar</MimoSelo>
+                      )}
                       <details className="mt-1">
-                        <summary className="cursor-pointer">Dados originais</summary>
+                        <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          Dados originais
+                        </summary>
                         {Object.entries(l.originais).map(([k, v]) => (
                           <p key={k}>
                             {k}: {v || "—"}
@@ -363,12 +369,12 @@ export function ImportarCarteira({
             )}
           </div>
           {!disponivel && (
-            <p className="text-sm text-muted-foreground">
+            <MimoAviso tom="atencao">
               A prévia está disponível. A gravação aguarda a liberação do banco.
-            </p>
+            </MimoAviso>
           )}
           {progresso && (
-            <div role="status" className="rounded-lg border p-4">
+            <div role="status" className={cn(mimoCartao, "space-y-2 p-4")}>
               <progress
                 className="w-full accent-primary"
                 value={progresso.processados}
@@ -383,12 +389,16 @@ export function ImportarCarteira({
           )}
         </>
       )}
-      <div className="border-t pt-4">
-        <h3 className="font-medium">Importações recentes</h3>
+      <div className="space-y-2 border-t border-border pt-4">
+        <h3 className="text-base">Importações recentes</h3>
         {jobs.isPending ? (
-          <p role="status">Carregando importações…</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando importações…
+          </p>
         ) : jobs.isError ? (
-          <p role="alert">Não foi possível carregar as importações.</p>
+          <MimoAviso tom="erro" role="alert">
+            Não foi possível carregar as importações.
+          </MimoAviso>
         ) : (
           jobs.data?.map((j) => (
             <div key={j.id}>
@@ -418,11 +428,21 @@ function ResultadoImportacao({ id, usuario }: { id: string; usuario: string }) {
   return (
     <details
       onToggle={(e) => setAberto(e.currentTarget.open)}
-      className="mb-3 rounded border p-3 text-sm"
+      className="mb-3 rounded-xl border border-border bg-card px-4 py-3 text-sm"
     >
-      <summary className="cursor-pointer">Conferir linhas processadas e conflitos</summary>
-      {q.isFetching && <p role="status">Carregando resultado…</p>}
-      {q.isError && <p role="alert">Não foi possível carregar o resultado.</p>}
+      <summary className="cursor-pointer rounded font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        Conferir linhas processadas e conflitos
+      </summary>
+      {q.isFetching && (
+        <p role="status" className="mt-2 text-muted-foreground">
+          Carregando resultado…
+        </p>
+      )}
+      {q.isError && (
+        <MimoAviso tom="erro" role="alert" className="mt-2">
+          Não foi possível carregar o resultado.
+        </MimoAviso>
+      )}
       {q.data?.linhas.map((l) => (
         <p key={l.linha} className="mt-2">
           Linha {l.linha} · {l.nome} ·{" "}

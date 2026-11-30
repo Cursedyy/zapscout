@@ -5,6 +5,8 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { conexaoMetaAdsMimo, sincronizarMetaAdsMimo } from "@/lib/mimo-meta-ads.functions";
 import { atualizarConsultasMimo } from "@/lib/mimo-cache";
+import { cn } from "@/lib/utils";
+import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
 
 export function MimoMetaConexao() {
   const client = useQueryClient();
@@ -24,38 +26,49 @@ export function MimoMetaConexao() {
 
   if (!data) return null;
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-      <p role="status">
-        {!data.configurada
-          ? "Conexão com o Meta Ads ainda não configurada."
-          : data.ultima
-            ? `Meta Ads atualizado em ${new Date(data.ultima).toLocaleString("pt-BR")}.`
-            : "Meta Ads conectado, ainda sem dados."}
-      </p>
-      {data.configurada && data.podeAtualizar && (
-        <Button variant="outline" size="sm" onClick={() => mut.mutate()} disabled={mut.isPending}>
-          {mut.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          {mut.isPending ? "Atualizando" : "Atualizar Meta Ads"}
-        </Button>
-      )}
+    <div className={cn(mimoCartao, "space-y-3 text-sm")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <MimoSelo tom={data.configurada ? "ativo" : "atencao"}>
+            {data.configurada ? "Meta Ads conectado" : "Meta Ads não conectado"}
+          </MimoSelo>
+          <p role="status" className="text-muted-foreground">
+            {!data.configurada
+              ? "Conexão com o Meta Ads ainda não configurada."
+              : data.ultima
+                ? `Meta Ads atualizado em ${new Date(data.ultima).toLocaleString("pt-BR")}.`
+                : "Meta Ads conectado, ainda sem dados."}
+          </p>
+        </div>
+        {data.configurada && data.podeAtualizar && (
+          <Button variant="outline" size="sm" onClick={() => mut.mutate()} disabled={mut.isPending}>
+            {mut.isPending ? (
+              <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
+            ) : (
+              <RefreshCw aria-hidden="true" />
+            )}
+            {mut.isPending ? "Atualizando" : "Atualizar Meta Ads"}
+          </Button>
+        )}
+      </div>
       {mut.error && (
-        <p role="alert" className="text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {mut.error.message}
-        </p>
+        </MimoAviso>
       )}
       {mut.data && !mut.data.novas && !mut.data.atualizadas && !mut.data.sobrepostas && (
-        <p>O Meta não informou anúncios nos últimos 30 dias.</p>
+        <p className="text-muted-foreground">O Meta não informou anúncios nos últimos 30 dias.</p>
       )}
       {!!mut.data?.sobrepostas && (
-        <p role="alert" className="text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {mut.data.sobrepostas} registros não foram gravados: esses dias já têm planilha em outro
           formato e o valor somaria em dobro.
-        </p>
+        </MimoAviso>
       )}
       {mut.data?.semCodigos && (
-        <p role="alert" className="text-destructive">
+        <MimoAviso tom="erro" role="alert">
           Os valores foram salvos sem os códigos dos anúncios. Falta aplicar a atualização do banco.
-        </p>
+        </MimoAviso>
       )}
     </div>
   );

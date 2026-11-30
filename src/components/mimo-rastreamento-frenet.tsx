@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MimoAviso } from "@/components/mimo-ui";
 import {
   consultarRemessaFrenetMimo,
   listarRemessasFrenetMimo,
@@ -75,16 +76,16 @@ function Remessas({
 
   if (lista.isPending)
     return (
-      <p className="mt-3 text-sm" role="status">
+      <p className="mt-3 text-sm text-muted-foreground" role="status">
         Carregando rastreios…
       </p>
     );
   if (lista.isError)
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <p className="text-sm text-destructive" role="alert">
+        <MimoAviso tom="erro" role="alert">
           {lista.error.message}
-        </p>
+        </MimoAviso>
         <Button type="button" size="sm" variant="outline" onClick={() => void lista.refetch()}>
           Tentar novamente
         </Button>
@@ -99,10 +100,10 @@ function Remessas({
         </p>
       )}
       {lista.data.map((remessa) => (
-        <div key={remessa.codigo} className="rounded-lg border border-border p-3">
+        <div key={remessa.codigo} className="rounded-xl bg-muted/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-sm font-medium">{remessa.codigo}</p>
+            <div className="min-w-0">
+              <p className="break-all font-mono text-sm font-medium">{remessa.codigo}</p>
               <p className="text-xs text-muted-foreground">Serviço {remessa.servico}</p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -134,9 +135,9 @@ function Remessas({
             </div>
           </div>
           {eventos.variables === remessa.codigo && eventos.isError && (
-            <p className="mt-2 text-sm text-destructive" role="alert">
+            <MimoAviso tom="erro" role="alert" className="mt-3">
               {eventos.error.message}
-            </p>
+            </MimoAviso>
           )}
           {eventos.variables === remessa.codigo && eventos.isSuccess && (
             <div className="mt-3 border-t border-border pt-3">
@@ -164,7 +165,7 @@ function Remessas({
       {podeVincular &&
         (formulario ? (
           <form
-            className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3"
+            className="grid gap-3 rounded-xl border border-border bg-muted/50 p-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (!salvar.isPending) salvar.mutate(formulario);
@@ -202,7 +203,7 @@ function Remessas({
                 />
               </label>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" size="sm" disabled={salvar.isPending || eventos.isPending}>
                 {salvar.isPending ? "Salvando…" : "Salvar rastreio"}
               </Button>
@@ -217,9 +218,9 @@ function Remessas({
               </Button>
             </div>
             {salvar.isError && (
-              <p className="text-sm text-destructive" role="alert">
+              <MimoAviso tom="erro" role="alert">
                 {salvar.error.message}
-              </p>
+              </MimoAviso>
             )}
           </form>
         ) : (
