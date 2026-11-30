@@ -26,6 +26,9 @@ const rotuloMes = (competencia: string) =>
     .replace(" de ", "/")
     .replace(".", "");
 
+const mesVazio = (m: ResumoMes) =>
+  m.leads === 0 && m.clientes === 0 && !m.receita && !m.investimento && m.vendas === null;
+
 /**
  * Miniaturas dos meses fechados. Clicar em uma abre o dashboard naquele mês;
  * "Mês atual" volta para o mês corrente, que é o padrão e vira sozinho no dia 1º.
@@ -50,7 +53,9 @@ export function MimoMesesAnteriores({
       </MimoAviso>
     );
   if (!q.data?.permitido) return null;
-  const meses = q.data.meses;
+  // Meses sem nenhum dado (antes de o painel ser usado) não viram miniatura.
+  const meses = q.data.meses.filter((m) => !mesVazio(m));
+  if (!meses.length) return null;
   const ativo = (m: ResumoMes) => {
     const l = limitesMes(m.competencia);
     return l.inicio === selecionado.inicio && l.fim === selecionado.fim;
