@@ -3,7 +3,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { pedidoSchema, type PedidoSalvo, type Recebimento } from "./mimo-pedido";
 import { tiraClient } from "./mimo-pedido-db";
-import { filtrarEntregas, filtroRastreamentoSchema, STATUS_ENTREGA } from "./mimo-rastreamento";
+import {
+  filtrarEntregas,
+  filtroRastreamentoSchema,
+  pedidosAindaNaoFaturados,
+  STATUS_ANTES_DA_ENTREGA,
+  STATUS_ENTREGA,
+} from "./mimo-rastreamento";
 import type { Json } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -48,7 +54,8 @@ export const listarRastreamentoMimo = createServerFn({ method: "POST" })
     if (acesso.papel === "marketing" || acesso.papel === "lider_marketing")
       throw new Error("Acesso negado.");
     const { tiraPersistenciaAtiva } = await import("./mimo-tira.server");
-    if (!tiraPersistenciaAtiva()) return { disponivel: false, itens: [], total: 0, frenet: null };
+    if (!tiraPersistenciaAtiva())
+      return { disponivel: false, itens: [], total: 0, frenet: null, naoFaturados: [] };
 
     const db = tiraClient(context.supabase);
     const pedidos: PedidoSalvo[] = [];
@@ -74,6 +81,27 @@ export const listarRastreamentoMimo = createServerFn({ method: "POST" })
     }
 
     const encontradas = filtrarEntregas(pedidos, data.busca);
+    // Com busca preenchida, também procura pedidos que ainda não foram faturados para avisar.
+    let naoFaturados: ReturnType<typeof pedidosAindaNaoFaturados> = [];
+    if (data.busca.trim()) {
+      const pendentes = await db
+        .from("mimo_tira_pedidos_seguros")
+        .select("*")
+        .eq("empresa_id", acesso.empresaId)
+        .in("status", [...STATUS_ANTES_DA_ENTREGA])
+        .order("updated_at", { ascending: false })
+        .limit(TAMANHO_LOTE);
+      if (!pendentes.error) {
+        const lidos = ((pendentes.data ?? []) as LinhaPedido[]).flatMap((l) => {
+          try {
+            return [mapear(l)];
+          } catch {
+            return [];
+          }
+        });
+        naoFaturados = pedidosAindaNaoFaturados(lidos, data.busca);
+      }
+    }
     const de = (data.pagina - 1) * data.porPagina;
     const { tokenRastreamentoFrenet } = await import("./mimo-frenet-rastreamento.server");
     return {
@@ -81,6 +109,7 @@ export const listarRastreamentoMimo = createServerFn({ method: "POST" })
       itens: encontradas.slice(de, de + data.porPagina),
       total: encontradas.length,
       frenet: tokenRastreamentoFrenet() ? { podeVincular: podeVincular(acesso.papel) } : null,
+      naoFaturados,
     };
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOGO, itemDeProduto, novoPedido, type PedidoSalvo } from "./mimo-pedido";
 import {
   correspondeBuscaEntrega,
+  pedidosAindaNaoFaturados,
   entregaDoPedido,
   filtroRastreamentoSchema,
   statusEntrega,
@@ -101,5 +102,45 @@ describe("domínio do rastreamento MiMo", () => {
       filtroRastreamentoSchema.safeParse({ inicio: "2026-11-24", fim: "2026-11-01" }).success,
     ).toBe(false);
     expect(filtroRastreamentoSchema.safeParse({ busca: "x".repeat(101) }).success).toBe(false);
+  });
+});
+
+describe("aviso de pedido ainda não faturado", () => {
+  const comStatus = (status: "confirmado" | "aguardando_pagamento" | "enviado", numero: number) => {
+    const base = pedido();
+    return {
+      ...base,
+      id: `p${numero}`,
+      numero,
+      status,
+      documento: {
+        ...base.documento,
+        status,
+        cliente: "Pousada e Restaurante Lima",
+        faturamento: {
+          ...base.documento.faturamento,
+          cnpj: "69325569000123",
+          razaoSocial: "Izabela Maria de Lima",
+        },
+      },
+    } as PedidoSalvo;
+  };
+
+  it("avisa pedidos confirmados ou aguardando pagamento que batem com a busca", () => {
+    const pedidos = [
+      comStatus("confirmado", 23),
+      comStatus("aguardando_pagamento", 24),
+      comStatus("enviado", 25),
+    ];
+    expect(pedidosAindaNaoFaturados(pedidos, "69.325.569/0001-23")).toEqual([
+      { numero: 24, cliente: "Pousada e Restaurante Lima", status: "aguardando_pagamento" },
+      { numero: 23, cliente: "Pousada e Restaurante Lima", status: "confirmado" },
+    ]);
+    expect(pedidosAindaNaoFaturados(pedidos, "izabela")).toHaveLength(2);
+  });
+
+  it("não avisa sem busca nem quando nada bate", () => {
+    expect(pedidosAindaNaoFaturados([comStatus("confirmado", 23)], "")).toEqual([]);
+    expect(pedidosAindaNaoFaturados([comStatus("confirmado", 23)], "11111111000111")).toEqual([]);
   });
 });
