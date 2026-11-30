@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { ArrowRight, RefreshCw, ShoppingCart, Store } from "lucide-react";
 import { listarCarrinhosMimo, sincronizarCarrinhosMimo } from "@/lib/mimo-carrinhos.functions";
 import { conectarNuvemshopMimo } from "@/lib/mimo-nuvemshop-oauth.functions";
 import { preverLembreteMimo } from "@/lib/mimo-carrinhos-recuperacao";
+import { cn } from "@/lib/utils";
 import { MimoCarrinhosMensagens } from "./mimo-carrinhos-mensagens";
 import { MimoRecuperacaoResumo } from "./mimo-carrinhos-recuperacao-resumo";
 import { MimoCarrinhoEnvioManual } from "./mimo-carrinhos-envio-manual";
 import { MimoEmailResumo, MimoEmailEnvioManual } from "./mimo-carrinhos-email";
 import { Button } from "./ui/button";
 import { MimoCarregando } from "./mimo-carregando";
+import { MimoAviso, MimoCabecalho, MimoRecolhivel, MimoSelo, mimoCartao } from "./mimo-ui";
+const POR_PAGINA = 30;
+const COMO_FUNCIONA = [
+  "O cliente deixa produtos no carrinho da loja",
+  "Duas horas depois, enviamos um lembrete com cupom",
+  "Se a compra acontecer, ela aparece aqui",
+];
 const moeda = (v: number, currency: string) =>
   (v / 100).toLocaleString("pt-BR", { style: "currency", currency });
 const falhasConexao: Record<string, string> = {
@@ -74,131 +83,156 @@ export function MimoCarrinhosPage() {
     },
   });
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Recuperação de carrinhos</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Acompanhe os carrinhos da Nuvemshop e as compras identificadas.
-        </p>
-      </header>
-      <MimoRecuperacaoResumo />
-      <MimoEmailResumo checkoutTeste={q.data?.carrinhos.find((c) => c.url)?.id} />
-      <details className="rounded-xl border bg-card p-4 text-sm">
-        <summary className="cursor-pointer font-medium">Regras do primeiro lembrete</summary>
-        <div className="mt-3 space-y-2 text-muted-foreground">
-          <p>
-            Envios permitidos 24 horas por dia. Um único lembrete por WhatsApp, com 10% de desconto
-            pelo cupom MIMOCONSULTOR.
-          </p>
-          <p>
-            A prévia conta duas horas da última atualização conhecida do carrinho. A Nuvemshop pode
-            disponibilizar o abandono com atraso de até seis horas.
-          </p>
-          <p>
-            Somente carrinhos criados após a ativação entram na fila. O histórico anterior fica fora
-            da automação e pode receber um lembrete manual pela equipe, quando elegível.
-          </p>
-          <p>
-            Antes de cada envio, a automação consulta novamente os pedidos da loja. Uma resposta do
-            cliente interrompe os lembretes e deixa o atendimento com a equipe.
-          </p>
-        </div>
-      </details>
-      <MimoCarrinhosMensagens />
+    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
+      <MimoCabecalho
+        faixa="Marketing · Automações"
+        titulo="Recuperação de carrinhos"
+        icon={ShoppingCart}
+        descricao="Acompanhe os carrinhos da Nuvemshop e as compras identificadas."
+      />
+      <ol aria-label="Como funciona" className="grid gap-2 sm:grid-cols-3">
+        {COMO_FUNCIONA.map((texto, i) => (
+          <li
+            key={texto}
+            className="flex items-center gap-3 rounded-xl bg-secondary/70 px-4 py-3 text-sm"
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-card font-display text-sm"
+            >
+              {i + 1}
+            </span>
+            <span className="flex-1">{texto}</span>
+            {i < COMO_FUNCIONA.length - 1 && (
+              <ArrowRight
+                aria-hidden="true"
+                className="hidden size-4 text-muted-foreground sm:block"
+              />
+            )}
+          </li>
+        ))}
+      </ol>
       {resultadoConexao === "sucesso" && (
-        <p role="status" className="text-sm">
-          Loja conectada. Sincronize para atualizar os carrinhos.
-        </p>
+        <MimoAviso tom="ativo">Loja conectada. Sincronize para atualizar os carrinhos.</MimoAviso>
       )}
       {resultadoConexao === "falha" && (
-        <p role="alert" className="text-sm text-destructive">
+        <MimoAviso tom="erro" role="alert">
           {(Object.hasOwn(falhasConexao, motivoConexao ?? "")
             ? falhasConexao[motivoConexao!]
             : undefined) ??
             "Não foi possível concluir a autorização. Inicie a conexão novamente nesta tela."}
-        </p>
+        </MimoAviso>
       )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <MimoRecuperacaoResumo />
+        <MimoEmailResumo checkoutTeste={q.data?.carrinhos.find((c) => c.url)?.id} />
+      </div>
       {q.isPending ? (
         <MimoCarregando />
       ) : q.isError ? (
-        <div role="alert">
-          <p>{q.error.message}</p>
+        <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
+          <p className="text-destructive">{q.error.message}</p>
           <Button variant="outline" onClick={() => void q.refetch()}>
             Tentar novamente
           </Button>
         </div>
       ) : (
         <>
-          {!q.data.disponivel || !q.data.configurada ? (
-            <p role="status" className="rounded-xl border p-4 text-sm">
-              {!q.data.disponivel
-                ? "A recuperação de carrinhos está em preparação."
-                : "A conexão da Nuvemshop ainda não foi configurada."}
+          <section className={cn(mimoCartao, "space-y-4 text-sm")}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Store aria-hidden="true" className="size-5 text-primary" />
+                <h2 className="text-lg">Loja Nuvemshop</h2>
+                <MimoSelo tom={q.data.configurada ? "ativo" : "atencao"}>
+                  {q.data.configurada ? "Conectada" : "Não conectada"}
+                </MimoSelo>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={
+                    !q.data.disponivel ||
+                    !q.data.podeConectar ||
+                    conexao.isPending ||
+                    sync.isPending
+                  }
+                  onClick={() => conexao.mutate()}
+                >
+                  {conexao.isPending
+                    ? "Abrindo autorização…"
+                    : q.data.configurada
+                      ? "Reautorizar Nuvemshop"
+                      : "Conectar Nuvemshop"}
+                </Button>
+                <Button
+                  disabled={
+                    !q.data.disponivel || !q.data.configurada || sync.isPending || q.isFetching
+                  }
+                  onClick={() => sync.mutate()}
+                >
+                  <RefreshCw className={sync.isPending ? "motion-safe:animate-spin" : ""} />
+                  {sync.isPending ? "Sincronizando…" : "Sincronizar loja"}
+                </Button>
+              </div>
+            </div>
+            <p className="text-muted-foreground">
+              {q.data.sincronizadoEm
+                ? "Última sincronização: " + new Date(q.data.sincronizadoEm).toLocaleString("pt-BR")
+                : "Nenhuma sincronização concluída."}
             </p>
-          ) : null}
-          <section className="space-y-2 rounded-xl border p-4 text-sm">
-            <p>
+            {!q.data.disponivel || !q.data.configurada ? (
+              <MimoAviso tom="atencao">
+                {!q.data.disponivel
+                  ? "A recuperação de carrinhos está em preparação."
+                  : "A conexão da Nuvemshop ainda não foi configurada."}
+              </MimoAviso>
+            ) : null}
+            <p className="text-muted-foreground">
               Quem administra a loja na Nuvemshop precisa autorizar a conexão no mesmo navegador.
               Use a conta do marketing nessa etapa.
             </p>
-            <Button
-              variant="outline"
-              disabled={
-                !q.data.disponivel || !q.data.podeConectar || conexao.isPending || sync.isPending
-              }
-              onClick={() => conexao.mutate()}
-            >
-              {conexao.isPending
-                ? "Abrindo autorização…"
-                : q.data.configurada
-                  ? "Reautorizar Nuvemshop"
-                  : "Conectar Nuvemshop"}
-            </Button>
             {!q.data.podeConectar && (
               <p className="text-muted-foreground">
                 O aplicativo da integração ainda precisa ser cadastrado e configurado.
               </p>
             )}
             {conexao.isError && (
-              <p role="alert" className="text-destructive">
+              <MimoAviso tom="erro" role="alert">
                 {conexao.error.message}
-              </p>
+              </MimoAviso>
+            )}
+            {sync.isError && (
+              <MimoAviso tom="erro" role="alert">
+                {sync.error.message}
+              </MimoAviso>
+            )}
+            {sync.isSuccess && (
+              <MimoAviso tom="ativo">
+                Sincronização concluída. Esta ação não dispara mensagens.
+              </MimoAviso>
             )}
           </section>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {q.data.sincronizadoEm
-                ? "Última sincronização: " + new Date(q.data.sincronizadoEm).toLocaleString("pt-BR")
-                : "Nenhuma sincronização concluída."}
-            </p>
-            <Button
-              disabled={!q.data.disponivel || !q.data.configurada || sync.isPending || q.isFetching}
-              onClick={() => sync.mutate()}
-            >
-              {sync.isPending ? "Sincronizando…" : "Sincronizar loja"}
-            </Button>
-          </div>
-          {sync.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {sync.error.message}
-            </p>
-          )}
-          {sync.isSuccess && (
-            <p role="status" className="text-sm">
-              Sincronização concluída. Esta ação não dispara mensagens.
-            </p>
-          )}
-          <p className="text-sm">
-            {q.data.total} carrinhos registrados. A Nuvemshop pode levar até seis horas para
-            disponibilizar um carrinho abandonado.
-          </p>
-          {!q.data.carrinhos.length && (
-            <div className="rounded-xl border p-6 text-sm text-muted-foreground">
-              Nenhum carrinho nesta página. Após conectar e sincronizar a loja, os dados disponíveis
-              aparecerão aqui.
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-lg">Carrinhos</h2>
+              <p className="text-sm text-muted-foreground">
+                {q.data.total} carrinhos registrados. A Nuvemshop pode levar até seis horas para
+                disponibilizar um carrinho abandonado.
+              </p>
             </div>
-          )}
-          <div className="space-y-3">
+            {!q.data.carrinhos.length && (
+              <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+                <div className="max-w-md">
+                  <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+                    <ShoppingCart aria-hidden="true" className="size-6" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Nenhum carrinho nesta página. Após conectar e sincronizar a loja, os dados
+                    disponíveis aparecerão aqui.
+                  </p>
+                </div>
+              </div>
+            )}
             {q.data.carrinhos.map((c) => {
               const previa = preverLembreteMimo({
                 atualizadoEm: c.atualizadoEm,
@@ -207,25 +241,30 @@ export function MimoCarrinhosPage() {
                 temPedido: !!c.pedido,
               });
               return (
-                <article key={c.id} className="space-y-2 rounded-xl border p-4">
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <h2 className="font-medium">
-                      {c.nome || "Cliente sem nome"} · Carrinho #{c.id}
-                    </h2>
-                    <p className="text-sm">{c.situacao}</p>
+                <article key={c.id} className={cn(mimoCartao, "space-y-3")}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-base">{c.nome || "Cliente sem nome"}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Carrinho #{c.id} · Contato disponível: {c.canais}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <MimoSelo tom={c.pedido ? "ativo" : "neutro"}>{c.situacao}</MimoSelo>
+                      <p className="font-display text-xl tabular-nums">{moeda(c.total, c.moeda)}</p>
+                    </div>
                   </div>
-                  <p className="text-sm">
-                    {moeda(c.total, c.moeda)} · Contato disponível: {c.canais}
-                  </p>
                   {c.pedido && (
-                    <p className="text-sm">
+                    <p className="rounded-xl bg-success/10 px-4 py-3 text-sm">
                       Pedido #{c.pedido.numero} · {moeda(c.pedido.total, c.pedido.moeda)}. Lembretes
                       de carrinho bloqueados.
                     </p>
                   )}
                   <details className="text-sm">
-                    <summary className="cursor-pointer">Ver detalhes</summary>
-                    <div className="mt-2 space-y-1">
+                    <summary className="cursor-pointer text-primary underline-offset-4 hover:underline">
+                      Ver detalhes
+                    </summary>
+                    <div className="mt-2 space-y-1 rounded-xl bg-muted/60 p-4">
                       <p className="font-medium">
                         Estimativa de horário · Não confirma agendamento
                       </p>
@@ -263,52 +302,80 @@ export function MimoCarrinhosPage() {
                       </a>
                     </Button>
                   )}
-                  <MimoCarrinhoEnvioManual
-                    key={c.id}
-                    id={c.id}
-                    nome={c.nome}
-                    telefone={c.telefone}
-                    url={c.url}
-                    diagnostico={c.recuperacao}
-                  />
-                  <MimoEmailEnvioManual
-                    id={c.id}
-                    nome={c.nome}
-                    email={c.email}
-                    url={c.url}
-                    diagnostico={c.emailRecuperacao}
-                  />
+                  <div className="grid gap-x-6 md:grid-cols-2">
+                    <MimoCarrinhoEnvioManual
+                      key={c.id}
+                      id={c.id}
+                      nome={c.nome}
+                      telefone={c.telefone}
+                      url={c.url}
+                      diagnostico={c.recuperacao}
+                    />
+                    <MimoEmailEnvioManual
+                      id={c.id}
+                      nome={c.nome}
+                      email={c.email}
+                      url={c.url}
+                      diagnostico={c.emailRecuperacao}
+                    />
+                  </div>
                 </article>
               );
             })}
-          </div>
-          {q.data.total > 30 && (
-            <nav aria-label="Páginas de carrinhos" className="flex items-center justify-end gap-3">
-              <Button
-                variant="outline"
-                disabled={!pagina || q.isFetching || sync.isPending}
-                onClick={() => setPagina((p) => p - 1)}
+            {q.data.total > POR_PAGINA && (
+              <nav
+                aria-label="Páginas de carrinhos"
+                className="flex items-center justify-end gap-3"
               >
-                Anterior
-              </Button>
-              <span className="text-sm">
-                {pagina + 1}/{Math.ceil(q.data.total / 30)}
-              </span>
-              <Button
-                variant="outline"
-                disabled={(pagina + 1) * 30 >= q.data.total || q.isFetching || sync.isPending}
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próxima
-              </Button>
-            </nav>
-          )}
+                <Button
+                  variant="outline"
+                  disabled={!pagina || q.isFetching || sync.isPending}
+                  onClick={() => setPagina((p) => p - 1)}
+                >
+                  Anterior
+                </Button>
+                <span className="text-sm tabular-nums">
+                  {pagina + 1}/{Math.ceil(q.data.total / POR_PAGINA)}
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={
+                    (pagina + 1) * POR_PAGINA >= q.data.total || q.isFetching || sync.isPending
+                  }
+                  onClick={() => setPagina((p) => p + 1)}
+                >
+                  Próxima
+                </Button>
+              </nav>
+            )}
+          </section>
           <p className="text-xs text-muted-foreground">
             Uma compra identificada não comprova recuperação pela automação. Não há receita
             atribuída nesta etapa.
           </p>
         </>
       )}
+      <MimoRecolhivel titulo="Regras do primeiro lembrete">
+        <div className="space-y-2 text-muted-foreground">
+          <p>
+            Envios permitidos 24 horas por dia. Um único lembrete por WhatsApp, com 10% de desconto
+            pelo cupom MIMOCONSULTOR.
+          </p>
+          <p>
+            A prévia conta duas horas da última atualização conhecida do carrinho. A Nuvemshop pode
+            disponibilizar o abandono com atraso de até seis horas.
+          </p>
+          <p>
+            Somente carrinhos criados após a ativação entram na fila. O histórico anterior fica fora
+            da automação e pode receber um lembrete manual pela equipe, quando elegível.
+          </p>
+          <p>
+            Antes de cada envio, a automação consulta novamente os pedidos da loja. Uma resposta do
+            cliente interrompe os lembretes e deixa o atendimento com a equipe.
+          </p>
+        </div>
+      </MimoRecolhivel>
+      <MimoCarrinhosMensagens />
     </div>
   );
 }

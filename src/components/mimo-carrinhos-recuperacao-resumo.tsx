@@ -6,7 +6,10 @@ import {
   obterRemetentesRecuperacaoMimo,
   configurarRecuperacaoMimo,
 } from "@/lib/mimo-carrinhos-recuperacao.functions";
+import { MessageCircle } from "lucide-react";
 import { Button } from "./ui/button";
+import { MimoIndicador, MimoSelo, mimoCampo, mimoCartao } from "./mimo-ui";
+import { cn } from "@/lib/utils";
 export function MimoRecuperacaoResumo() {
   const obter = useServerFn(obterIndicadoresRecuperacaoMimo),
     configurar = useServerFn(configurarRecuperacaoMimo);
@@ -36,14 +39,16 @@ export function MimoRecuperacaoResumo() {
     ? ((100 * d.compras) / d.enviadas).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
     : "—";
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+    <section aria-label="Recuperação por WhatsApp" className={cn(mimoCartao, "space-y-4 text-sm")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-medium">
-          WhatsApp · {d?.ativa ? "Recuperação ativa" : "Envios automáticos desativados"}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <MessageCircle aria-hidden="true" className="size-5 text-primary" />
+          <h2 className="text-lg">Lembretes por WhatsApp</h2>
+          <MimoSelo tom={d?.ativa ? "ativo" : "neutro"}>{d?.ativa ? "Ativo" : "Pausado"}</MimoSelo>
+        </div>
         {d && (
           <Button
-            variant="outline"
+            variant={d.ativa ? "outline" : "default"}
             size="sm"
             disabled={m.isPending || q.isFetching || (!d.ativa && !permitido)}
             onClick={() =>
@@ -54,13 +59,17 @@ export function MimoRecuperacaoResumo() {
           </Button>
         )}
       </div>
-      <div className="space-y-2 rounded-lg border p-3">
+      <p className="text-muted-foreground">
+        Um lembrete por WhatsApp após 2 horas, todos os dias, 24 horas por dia, com o cupom
+        MIMOCONSULTOR.
+      </p>
+      <div className="space-y-2 rounded-xl bg-muted/60 p-4">
         <label htmlFor="recuperacao-remetente" className="font-medium">
           Número para recuperação de carrinhos
         </label>
         <select
           id="recuperacao-remetente"
-          className="block w-full rounded-md border bg-background p-2"
+          className={mimoCampo}
           value={selecionado}
           disabled={m.isPending || remetentes.isFetching}
           onChange={(e) => setEscolhido(e.target.value)}
@@ -91,37 +100,34 @@ export function MimoRecuperacaoResumo() {
           </a>
         </div>
         {remetentes.isError && (
-          <p role="alert">Não foi possível carregar os números. Tente atualizar a página.</p>
+          <p role="alert" className="text-destructive">
+            Não foi possível carregar os números. Tente atualizar a página.
+          </p>
         )}
         {remetentes.isSuccess && !permitido && (
-          <p>Configure uma linha própria para liberar os lembretes por WhatsApp.</p>
+          <p className="font-medium text-[var(--warning)]">
+            Configure uma linha própria para liberar os lembretes por WhatsApp.
+          </p>
         )}
         {m.isSuccess && (
-          <p role="status">
+          <p role="status" className="text-success">
             Configuração salva. {d?.ativa ? "Lembretes ativos." : "Lembretes pausados."}
           </p>
         )}
       </div>
-      <p className="text-muted-foreground">
-        Um lembrete por WhatsApp após 2 horas, todos os dias, 24 horas por dia, com o cupom
-        MIMOCONSULTOR.
-      </p>
-      {q.isError && <p role="alert">Não foi possível atualizar os indicadores.</p>}
+      {q.isError && (
+        <p role="alert" className="text-destructive">
+          Não foi possível atualizar os indicadores.
+        </p>
+      )}
       {q.isSuccess && !d && <p className="text-muted-foreground">Processamento em preparação.</p>}
       {d && (
         <>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              ["Envios aceitos", d.enviadas],
-              ["Na fila", d.pendentes],
-              ["Compras após lembrete", d.compras],
-              ["Conversão após envio", taxa],
-            ].map(([nome, valor]) => (
-              <div key={nome} className="rounded-lg border p-3">
-                <dt className="text-xs text-muted-foreground">{nome}</dt>
-                <dd className="mt-1 text-xl font-semibold">{valor}</dd>
-              </div>
-            ))}
+          <dl className="grid grid-cols-2 gap-3">
+            <MimoIndicador rotulo="Envios aceitos" valor={d.enviadas} />
+            <MimoIndicador rotulo="Na fila" valor={d.pendentes} />
+            <MimoIndicador rotulo="Compras após lembrete" valor={d.compras} />
+            <MimoIndicador rotulo="Conversão após envio" valor={taxa} />
           </dl>
           <p>
             Valor vendido (BRL): R$ {(BigInt(d.valorCentavos) / 100n).toLocaleString("pt-BR")},

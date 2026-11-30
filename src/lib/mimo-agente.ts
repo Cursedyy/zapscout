@@ -55,6 +55,14 @@ export const camposAgente = [
   "revenda",
   "compras",
 ] as const;
+export const rotulosCamposAgente: Record<(typeof camposAgente)[number], string> = {
+  nome: "Nome do contato",
+  empresa: "Empresa",
+  estabelecimento: "Como vende ou pretende revender",
+  cidade_uf: "Cidade e UF",
+  revenda: "Interesse nos produtos / revenda",
+  compras: "Relação com as compras",
+};
 export const camposSondagemAgente = ["problema", "implicacao", "necessidade"] as const;
 const todosCamposAgente = [...camposAgente, ...camposSondagemAgente] as const;
 const APRESENTACAO_MATERIAL_AGENTE = "Segue a apresentação da MiMo.";

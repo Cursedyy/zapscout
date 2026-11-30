@@ -1,14 +1,16 @@
 import { PoliticaComercialAgente } from "./mimo-agente-politica";
 import { ConfigAudioAgente } from "./mimo-agente-audio-config";
-import {
-  MateriaisAgente,
-  RespostaManualAgente,
-  type MaterialPainelAgente,
-} from "./mimo-agente-operacao";
+import { MimoCarregando } from "./mimo-carregando";
+import { MateriaisAgente } from "./mimo-agente-operacao";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, PauseCircle, Send, FlaskConical } from "lucide-react";
+import { ConversasAgente, type Painel } from "./mimo-agente-conversas";
+import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
+import { cn } from "@/lib/utils";
+const caixa = cn(mimoCartao, "space-y-4");
+const MODOS: Record<string, MimoTom> = { ativo: "ativo", piloto: "atencao" };
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +20,7 @@ import {
   configAgenteSchema,
   configInicialAgente,
   camposAgente,
+  rotulosCamposAgente as rotulos,
   type ConfigAgente,
   type DadosAgente,
   type MensagemAgente,
@@ -28,94 +31,20 @@ import {
   painelAgenteMimo,
   simularAgenteMimo,
 } from "@/lib/mimo-agente.functions";
-type Conversa = {
-  id: string;
-  lead_id: string | null;
-  telefone: string;
-  nome_empresa: string | null;
-  responsavel_id: string | null;
-  estado: string;
-  motivo: string;
-  resumo: string;
-  dados: DadosAgente;
-  piloto: boolean;
-  revisao_humana: string;
-  qualificacao?: string | null;
-  mensagens?: {
-    direcao: string;
-    texto: string;
-    contato_em: string;
-    referencia_anuncio?: { id: string; url: string } | null;
-  }[];
-  fila: {
-    id: string;
-    estado: string;
-    motivo: string;
-    geracoes: number;
-    latencia_ms: number | null;
-  }[];
-};
-type Painel = {
-  indicadores?: {
-    filaHumana: number;
-    incompletas: number;
-    confirmadas: number;
-    rejeitadas: number;
-    pedidosHumano: number;
-  };
-  consumo?: {
-    geracoes: number;
-    geracoesPiloto: number;
-    falhas: number;
-    incertas: number;
-    primeiraRespostaMs: number | null;
-  };
-  gestor: boolean;
-  materiais: MaterialPainelAgente[];
-  config: {
-    revisao: number;
-    rascunho: unknown;
-    modo: string;
-    publicada: number | null;
-    testada: number | null;
-  } | null;
-  conversas: Conversa[];
-  versoes: { versao: number; ator_id: string; created_at: string; config: ConfigAgente }[];
-  historico: { id: string; acao: string; created_at: string; ator_id: string | null }[];
-};
-const rotulos: Record<(typeof camposAgente)[number], string> = {
-  nome: "Nome do contato",
-  empresa: "Empresa",
-  estabelecimento: "Como vende ou pretende revender",
-  cidade_uf: "Cidade e UF",
-  revenda: "Interesse nos produtos / revenda",
-  compras: "Relação com as compras",
-};
-const caixa = "rounded-xl border bg-card p-5 space-y-4";
-/** Handoffs where the lead's last message may have gone unanswered: the team must check and reply. */
-const MOTIVOS_SEM_RESPOSTA = new Set([
-  "envio_em_transito",
-  "processamento_interrompido",
-  "aceite_incerto",
-  "falha_processamento",
-]);
 export function MimoAgentePage() {
   const q = useQuery({
     queryKey: ["mimo-agente"],
     queryFn: () => painelAgenteMimo(),
     refetchInterval: 10000,
   });
-  if (q.isPending)
-    return (
-      <p className="p-6" role="status">
-        Carregando agente…
-      </p>
-    );
+  if (q.isPending) return <MimoCarregando />;
   if (q.error)
     return (
-      <div className="p-6 space-y-3">
-        <h1 className="text-2xl font-semibold">Agente de atendimento</h1>
-        <p role="alert">{q.error.message}</p>
+      <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-8">
+        <MimoCabecalho faixa="Atendimento" titulo="Agente de atendimento" icon={Bot} />
+        <MimoAviso tom="erro" role="alert">
+          {q.error.message}
+        </MimoAviso>
         <Button onClick={() => q.refetch()}>Tentar novamente</Button>
       </div>
     );
@@ -240,22 +169,24 @@ function EditorAgente({
   );
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Bot className="text-primary" />
-            <h1 className="text-2xl font-semibold">Agente de atendimento</h1>
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Revenda, consumo e suporte · revisão humana · atendimento automático 24h
-          </p>
-        </div>
-        <span className="rounded-full border px-3 py-1 text-sm">
+      <MimoCabecalho
+        faixa="Atendimento"
+        titulo="Agente de atendimento"
+        icon={Bot}
+        descricao="Revenda, consumo e suporte · revisão humana · atendimento automático 24h"
+      >
+        <MimoSelo tom={MODOS[p.config?.modo ?? ""] ?? "neutro"} className="text-sm">
           {p.config?.modo ?? "Operação"} · versão {p.config?.publicada ?? "não publicada"}
-        </span>
-      </header>
+        </MimoSelo>
+      </MimoCabecalho>
       {p.gestor && (
-        <div className="flex flex-wrap gap-2">
+        <div className={cn(mimoCartao, "flex flex-wrap items-center gap-2 py-4")}>
+          <p className="mr-auto max-w-md text-sm text-muted-foreground">
+            {rascunho ? (
+              <strong className="text-[var(--warning)]">Há alterações não salvas. </strong>
+            ) : null}
+            Salve o rascunho, teste no simulador e só então publique.
+          </p>
           <Button
             disabled={salvar.isPending}
             onClick={() => {
@@ -288,9 +219,9 @@ function EditorAgente({
           </Button>
         </div>
       )}
-      {p.gestor && <ConfigAudioAgente />}
-      <Tabs defaultValue={p.gestor ? "personalidade" : "operacao"}>
-        <TabsList className="flex h-auto flex-wrap justify-start">
+      <Tabs defaultValue="operacao">
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1 rounded-2xl p-1.5">
+          <TabsTrigger value="operacao">Conversas</TabsTrigger>
           {p.gestor && (
             <>
               <TabsTrigger value="personalidade">Personalidade</TabsTrigger>
@@ -298,7 +229,6 @@ function EditorAgente({
               <TabsTrigger value="comportamento">Comportamento</TabsTrigger>
             </>
           )}
-          <TabsTrigger value="operacao">Operação</TabsTrigger>
           {p.gestor && (
             <TabsTrigger value="simulador">
               <FlaskConical className="mr-1 h-4 w-4" />
@@ -316,7 +246,7 @@ function EditorAgente({
                 <label className="grid gap-2 text-sm">
                   Formalidade
                   <select
-                    className="rounded border bg-background p-2"
+                    className={mimoCampo}
                     value={cfg.formalidade}
                     onChange={(e) =>
                       editar("formalidade", e.target.value as ConfigAgente["formalidade"])
@@ -364,7 +294,8 @@ function EditorAgente({
                   <legend className="px-1 text-sm font-medium">Compra para consumo próprio</legend>
                   <p className="text-sm text-muted-foreground">
                     Enviado só a quem diz que quer comprar para si. Sem link revisado e cupom (ou
-                    desconto autoaplicado no link), a conversa segue para a equipe sem prometer desconto.
+                    desconto autoaplicado no link), a conversa segue para a equipe sem prometer
+                    desconto.
                   </p>
                   <Input
                     aria-label="Link do site de compra (https)"
@@ -372,7 +303,18 @@ function EditorAgente({
                     value={cfg.varejo?.url ?? ""}
                     onChange={(e) => {
                       const url = e.target.value.trim();
-                      editar("varejo", url ? { cupom: null, cupomAutoaplicado: false, revisado: false, ...cfg.varejo, url } : null);
+                      editar(
+                        "varejo",
+                        url
+                          ? {
+                              cupom: null,
+                              cupomAutoaplicado: false,
+                              revisado: false,
+                              ...cfg.varejo,
+                              url,
+                            }
+                          : null,
+                      );
                     }}
                   />
                   <Input
@@ -380,14 +322,20 @@ function EditorAgente({
                     placeholder="Cupom de desconto"
                     disabled={!cfg.varejo}
                     value={cfg.varejo?.cupom ?? ""}
-                    onChange={(e) => cfg.varejo && editar("varejo", { ...cfg.varejo, cupom: e.target.value.trim() || null })}
+                    onChange={(e) =>
+                      cfg.varejo &&
+                      editar("varejo", { ...cfg.varejo, cupom: e.target.value.trim() || null })
+                    }
                   />
                   <label className="flex gap-2 text-sm">
                     <input
                       type="checkbox"
                       disabled={!cfg.varejo}
                       checked={!!cfg.varejo?.cupomAutoaplicado}
-                      onChange={(e) => cfg.varejo && editar("varejo", { ...cfg.varejo, cupomAutoaplicado: e.target.checked })}
+                      onChange={(e) =>
+                        cfg.varejo &&
+                        editar("varejo", { ...cfg.varejo, cupomAutoaplicado: e.target.checked })
+                      }
                     />
                     O link já aplica o desconto automaticamente
                   </label>
@@ -396,7 +344,10 @@ function EditorAgente({
                       type="checkbox"
                       disabled={!cfg.varejo}
                       checked={!!cfg.varejo?.revisado}
-                      onChange={(e) => cfg.varejo && editar("varejo", { ...cfg.varejo, revisado: e.target.checked })}
+                      onChange={(e) =>
+                        cfg.varejo &&
+                        editar("varejo", { ...cfg.varejo, revisado: e.target.checked })
+                      }
                     />
                     A equipe aprovou este link e cupom
                   </label>
@@ -411,6 +362,9 @@ function EditorAgente({
                   são interpretados. Materiais devem ser aprovados e mantidos privados.
                 </p>
               </section>
+              <div className="mt-4">
+                <ConfigAudioAgente />
+              </div>
             </TabsContent>
             <TabsContent value="comportamento">
               <section className={caixa}>
@@ -460,7 +414,7 @@ function EditorAgente({
                     <div key={i} className="flex flex-wrap gap-2">
                       <select
                         aria-label="Dia"
-                        className="rounded border bg-background p-2"
+                        className={mimoCampo}
                         value={h.dia}
                         onChange={(e) =>
                           editar(
@@ -622,7 +576,7 @@ function EditorAgente({
                   <label className="grid gap-2 text-sm">
                     Número comercial confirmado
                     <select
-                      className="rounded border bg-background p-2"
+                      className={mimoCampo}
                       value={vinculo}
                       onChange={(e) => setVinculo(e.target.value)}
                     >
@@ -666,166 +620,7 @@ function EditorAgente({
           </>
         )}
         <TabsContent value="operacao">
-          <section className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {p.gestor
-                ? "Conversas da empresa. Sem responsável: fila de distribuição do gestor."
-                : "Somente conversas dos seus leads."}{" "}
-              A revisão abaixo não muda a qualificação oficial do CRM.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-4">
-              {[
-                ["Fila humana", p.indicadores?.filaHumana ?? 0],
-                ["Coletas incompletas", p.indicadores?.incompletas ?? 0],
-                ["Revisões confirmadas", p.indicadores?.confirmadas ?? 0],
-                ["Revisões rejeitadas", p.indicadores?.rejeitadas ?? 0],
-              ].map(([label, n]) => (
-                <div key={label} className="rounded-lg border p-4">
-                  <p className="text-sm text-muted-foreground">{label}</p>
-                  <p className="text-2xl font-semibold">{n}</p>
-                </div>
-              ))}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Produção: {p.consumo?.geracoes ?? 0} processamentos · Piloto:{" "}
-              {p.consumo?.geracoesPiloto ?? 0} · Pedidos de humano:{" "}
-              {p.indicadores?.pedidosHumano ?? 0} · Falhas: {p.consumo?.falhas ?? 0} · Envios
-              incertos: {p.consumo?.incertas ?? 0} · Primeira resposta média:{" "}
-              {p.consumo?.primeiraRespostaMs == null
-                ? "sem dados"
-                : `${(p.consumo.primeiraRespostaMs / 1000).toFixed(1)}s`}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Indicadores de produção excluem o piloto. Lista: até 100 conversas recentes.
-            </p>
-            {!p.conversas.length && (
-              <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-                Nenhuma conversa elegível. O agente começa desativado.
-              </p>
-            )}
-            {p.conversas.map((c) => (
-              <article key={c.id} className={caixa}>
-                {c.estado === "humano" && MOTIVOS_SEM_RESPOSTA.has(c.motivo) && (
-                  <p role="alert" className="mb-2 rounded-lg border border-amber-500/60 bg-amber-500/10 p-2 text-sm font-medium">
-                    Lead sem resposta automática: o envio do agente foi interrompido ou não foi confirmado.
-                    Confira no WhatsApp se a última mensagem chegou e responda manualmente.
-                  </p>
-                )}
-                <div className="flex flex-wrap justify-between gap-2">
-                  <h2 className="font-semibold">
-                    {c.nome_empresa || c.telefone}
-                    {c.piloto ? " · Piloto interno" : ""}
-                  </h2>
-                  <span className="text-sm">
-                    {c.estado} · {c.motivo === "sem_resposta_apos_followup"
-                      ? "Sem resposta há pelo menos 48 h após o follow-up"
-                      : c.motivo || "coletando"}
-                    {c.qualificacao === "qualificado" && (
-                      <span className="ml-2 rounded border px-2 py-0.5 font-medium">Qualificado</span>
-                    )}
-                    {c.qualificacao === "nao_qualificado" && (
-                      <span className="ml-2 rounded border px-2 py-0.5 font-medium">Desqualificado</span>
-                    )}
-                  </span>
-                </div>
-                <p className="text-sm">
-                  {c.responsavel_id
-                    ? "Vendedor responsável preservado"
-                    : "Fila de distribuição do gestor"}
-                </p>
-                <p className="text-sm">{c.resumo || "Coleta em andamento"}</p>
-                <p className="text-sm text-muted-foreground">
-                  Revisão da pré-qualificação: {c.revisao_humana}. A qualificação oficial é feita no
-                  CRM.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {Object.entries(c.dados).map(
-                    ([k, d]) =>
-                      d && (
-                        <div key={k} className="rounded border p-2 text-sm">
-                          <strong>{rotulos[k as keyof typeof rotulos]}:</strong> {d.valor}
-                          <p className="text-muted-foreground">“{d.evidencia}”</p>
-                        </div>
-                      ),
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={salvar.isPending}
-                    onClick={() => agir("assumir", { conversa: c.id })}
-                  >
-                    Assumir conversa
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={salvar.isPending}
-                    onClick={() => agir("pausar", { conversa: c.id })}
-                  >
-                    Pausar agente
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={salvar.isPending || c.estado === "bloqueada"}
-                    onClick={() => agir("devolver", { conversa: c.id })}
-                  >
-                    Devolver ao agente
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => agir("revisar", { conversa: c.id, revisaoHumana: "confirmada" })}
-                  >
-                    Confirmar pré-qualificação
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => agir("revisar", { conversa: c.id, revisaoHumana: "rejeitada" })}
-                  >
-                    Rejeitar pré-qualificação
-                  </Button>
-                </div>
-                <details className="text-sm">
-                  <summary>Mensagens</summary>
-                  <div className="max-h-80 space-y-2 overflow-auto">
-                    {c.mensagens?.map((m, i) => (
-                      <p key={i} className="rounded bg-muted p-2">
-                        <strong>{m.direcao === "recebida" ? "Lead" : "Atendimento"}:</strong>{" "}
-                        {m.texto}
-                        {m.referencia_anuncio && (
-                          <span className="block text-xs text-muted-foreground">
-                            Referência de anúncio recebida: {m.referencia_anuncio.id}
-                          </span>
-                        )}
-                      </p>
-                    ))}
-                  </div>
-                </details>
-                <RespostaManualAgente conversa={c.id} />
-                <details className="text-sm">
-                  <summary>Processamento e falhas</summary>
-                  {c.fila.map((f) => (
-                    <p key={f.id}>
-                      {f.estado} · {f.motivo} · {f.geracoes} processamento ·{" "}
-                      {f.latencia_ms === null
-                        ? "aguardando"
-                        : `${(f.latencia_ms / 1000).toFixed(1)}s`}
-                    </p>
-                  ))}
-                </details>
-              </article>
-            ))}
-            {p.gestor && (
-              <details className={caixa}>
-                <summary>Histórico de alterações</summary>
-                {p.historico.map((h) => (
-                  <p key={h.id} className="text-sm">
-                    {new Date(h.created_at).toLocaleString("pt-BR")} · {h.acao} ·{" "}
-                    {h.ator_id ?? "sistema"}
-                  </p>
-                ))}
-              </details>
-            )}
-          </section>
+          <ConversasAgente painel={p} ocupado={salvar.isPending} agir={agir} />
         </TabsContent>
       </Tabs>
     </div>
