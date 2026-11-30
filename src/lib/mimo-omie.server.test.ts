@@ -31,7 +31,7 @@ it("consulta somente a API fixa com timeout, sem seguir redirects", async () => 
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("https://app.omie.com.br/api/v1/produtos/pedido/");
-  expect(options.redirect).toBe("error");
+  expect(options.redirect).toBe("manual");
   expect(options.signal).toBeInstanceOf(AbortSignal);
   expect(JSON.parse(options.body as string)).toEqual({
     call: "ConsultarPedido",
@@ -87,4 +87,14 @@ it("gera idempotência estável para a mesma versão e diff normalizado", async 
   expect(await idempotenciaPreviaOmie("b".repeat(64), mudancas)).not.toBe(
     await idempotenciaPreviaOmie("a".repeat(64), mudancas),
   );
+});
+it("funciona no runtime que rejeita redirect=error e não segue redirecionamentos", async () => {
+  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.redirect === "error") throw new TypeError("Invalid redirect value");
+    return new Response(null, { status: 302, headers: { location: "https://exemplo.com" } });
+  });
+  await expect(consultarPedidoOmie(cfg, 123, fetcher)).rejects.toThrow(
+    "Não foi possível consultar este pedido no OMIE",
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

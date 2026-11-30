@@ -134,7 +134,7 @@ export async function cotarJadlog(
         headers: { "Content-Type": "application/json" },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: sinal,
-        redirect: "error",
+        redirect: "manual",
       });
     } catch {
       throw Error("Não foi possível consultar o Jadlog Entregas. Tente novamente.");

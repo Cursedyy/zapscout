@@ -88,7 +88,7 @@ describe("cotação pública Jadlog Entregas", () => {
     const [url, init] = f.mock.calls.find(([, x]) => x?.method === "POST")!;
     expect(url).toBe("https://apigwjadlogentregas.azure-api.net/api/Calculadora/CalcularFrete");
     expect(init!.headers).not.toHaveProperty("Authorization");
-    expect(init!.redirect).toBe("error");
+    expect(init!.redirect).toBe("manual");
     const body = JSON.parse(init!.body as string).CalcularObjeto;
     expect(body.ValorSegurado).toBe("100.00");
     expect(Number(body.Peso)).toBeGreaterThan(0);
@@ -195,5 +195,14 @@ describe("cotação pública Jadlog Entregas", () => {
     );
     expect(r[0].valor).toBe(2000);
     expect(r[1].prazo).toBe("Prazo a confirmar");
+  });
+  it("funciona no runtime que rejeita redirect=error e não segue redirecionamentos", async () => {
+    const p = pedido(),
+      f = enviar();
+    f.mockImplementation(async (_url, init) => {
+      if (init?.redirect === "error") throw new TypeError("Invalid redirect value");
+      return new Response(null, { status: 302, headers: { location: "https://exemplo.com" } });
+    });
+    await expect(cotarJadlog(p, cfg, "empresa", "ator", f, agora)).rejects.toThrow(/indisponível/);
   });
 });
