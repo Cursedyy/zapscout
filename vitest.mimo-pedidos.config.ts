@@ -10,6 +10,8 @@ export default defineConfig({
       "src/lib/mimo-pedidos*.test.ts",
       "src/components/mimo-painel-pedidos.test.tsx",
       "src/lib/mimo-tira-regras.test.ts",
+      "src/lib/mimo-faturar-omie*.test.ts",
+      "src/components/mimo-faturar-omie.test.tsx",
       "src/components/mimo-tira-interface.test.tsx",
     ],
     testTimeout: 15000,

@@ -12,6 +12,7 @@ const f = vi.hoisted(() => ({
   alterar: vi.fn(),
 }));
 vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => null }));
+vi.mock("@/components/mimo-faturar-omie", () => ({ MimoFaturarOmie: () => null }));
 vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({
   PAPEIS_VENDAS_VENDEDOR: ["administrador", "gestor", "administrativo"],
 }));
