@@ -37,7 +37,16 @@ import {
   preencherHistoricoCodigosMimo,
   salvarCodigoCampanhaMimo,
 } from "@/lib/mimo-campanhas-codigos.functions";
-import { codigosCampanhaOptions } from "@/lib/mimo-campanhas-codigos.queries";
+import {
+  codigosCampanhaOptions,
+  situacaoCampanhasMetaOptions,
+} from "@/lib/mimo-campanhas-codigos.queries";
+import {
+  SITUACOES_META,
+  ativasSemCodigo,
+  resumoCodigoMeta,
+  type CampanhaMetaStatus,
+} from "@/lib/mimo-meta-campanhas-status";
 import {
   analisarIdsMeta,
   codigoCampanhaSchema,
@@ -55,9 +64,62 @@ const brl = (c: number) =>
 const dia = (v: string) => v.split("-").reverse().join("/");
 const hoje = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
+function ResumoMeta({ ativas, total }: { ativas: number; total: number }) {
+  return (
+    <span className="mt-1 block text-xs text-muted-foreground">
+      {ativas === 0
+        ? "Nenhuma campanha ativa no Meta"
+        : `${ativas} de ${total} campanha${total === 1 ? "" : "s"} ativa${ativas === 1 ? "" : "s"} no Meta`}
+    </span>
+  );
+}
+
+function CampanhasDoCodigo({
+  ids,
+  campanhas,
+  carregando,
+  conferido,
+}: {
+  ids: string[];
+  campanhas: Map<string, CampanhaMetaStatus>;
+  carregando: boolean;
+  conferido: boolean;
+}) {
+  if (!ids.length) return <span className="text-muted-foreground">—</span>;
+  return (
+    <ul className="space-y-2" aria-label="Campanhas vinculadas">
+      {ids.map((id) => {
+        const c = campanhas.get(id);
+        const s = c ? SITUACOES_META[c.situacao] : conferido ? SITUACOES_META.nao_encontrada : null;
+        return (
+          <li key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {s ? (
+              <MimoSelo tom={s.tom}>{s.rotulo}</MimoSelo>
+            ) : (
+              carregando && <span className="text-xs text-muted-foreground">Conferindo…</span>
+            )}
+            <span className="min-w-0 break-words text-xs">
+              {c?.nome && <span className="block">{c.nome}</span>}
+              <span className="font-mono text-muted-foreground">{id}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Cadastro de códigos de campanha (centro de custo) e investimento manual por código. */
 export function MimoCodigosCampanha() {
   const q = useQuery(codigosCampanhaOptions);
+  const meta = useQuery({ ...situacaoCampanhasMetaOptions, enabled: !!q.data?.podeGerir });
+  const campanhasMeta = new Map<string, CampanhaMetaStatus>(
+    (meta.data?.campanhas ?? []).map((c) => [c.id, c]),
+  );
+  const semCodigo = ativasSemCodigo(
+    meta.data?.campanhas ?? [],
+    new Set((q.data?.codigos ?? []).flatMap((c) => c.campanhasMeta)),
+  );
   const [editando, setEditando] = useState<Codigo | "novo" | null>(null);
   const [anulando, setAnulando] = useState<string | null>(null);
   const client = useQueryClient();
@@ -142,14 +204,34 @@ export function MimoCodigosCampanha() {
               </p>
             </div>
           </MimoRecolhivel>
+          {meta.isError && (
+            <MimoAviso tom="atencao" role="alert">
+              Não foi possível conferir no Meta quais campanhas estão ativas.{" "}
+              {meta.error instanceof Error ? meta.error.message : ""}
+            </MimoAviso>
+          )}
+          {meta.data?.configurada === false && (
+            <MimoAviso tom="atencao">
+              Conecte o Meta Ads para ver quais campanhas estão ativas.
+            </MimoAviso>
+          )}
+          {semCodigo.length > 0 && (
+            <MimoAviso tom="atencao">
+              {semCodigo.length === 1
+                ? "1 campanha ativa no Meta não tem código"
+                : `${semCodigo.length} campanhas ativas no Meta não têm código`}
+              ; o investimento dela{semCodigo.length === 1 ? "" : "s"} aparece como não atribuído:{" "}
+              {semCodigo.map((c) => `${c.nome || "Sem nome"} (${c.id})`).join(", ")}.
+            </MimoAviso>
+          )}
           <div className="overflow-x-auto rounded-2xl border border-border bg-card">
             <Table aria-label="Códigos de campanha">
               <TableHeader>
                 <TableRow>
                   <TableHead>Código</TableHead>
                   <TableHead>Nome</TableHead>
-                  <TableHead>Situação</TableHead>
-                  <TableHead>Campanhas Meta (ID)</TableHead>
+                  <TableHead>Uso do código</TableHead>
+                  <TableHead>Campanhas no Meta</TableHead>
                   <TableHead>
                     <span className="sr-only">Ações</span>
                   </TableHead>
@@ -167,11 +249,19 @@ export function MimoCodigosCampanha() {
                     </TableCell>
                     <TableCell>
                       <MimoSelo tom={c.ativo ? "ativo" : "neutro"}>
-                        {c.ativo ? "Ativo" : "Arquivado"}
+                        {c.ativo ? "Em uso" : "Arquivado"}
                       </MimoSelo>
+                      {meta.data?.configurada && c.campanhasMeta.length > 0 && (
+                        <ResumoMeta {...resumoCodigoMeta(c.campanhasMeta, campanhasMeta)} />
+                      )}
                     </TableCell>
-                    <TableCell className="max-w-xs break-words font-mono text-xs">
-                      {c.campanhasMeta.join(", ") || "—"}
+                    <TableCell className="max-w-sm">
+                      <CampanhasDoCodigo
+                        ids={c.campanhasMeta}
+                        campanhas={campanhasMeta}
+                        carregando={meta.isPending && !!q.data?.podeGerir}
+                        conferido={!!meta.data?.configurada}
+                      />
                     </TableCell>
                     <TableCell>
                       <Button
