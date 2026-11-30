@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { resumirMeses, type LeadDash } from "@/lib/mimo-dashboard";
@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-dashboard.functions", () => ({ historicoMensalMimo: f.historico }));
 import { MimoMesesAnteriores } from "./mimo-meses-anteriores";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); f.historico.mockReset(); });
 const lead = (entrada: string, fechado?: string, valor = 1000): LeadDash => ({
   entrada_em: `${entrada}T15:00:00Z`, perfil: "loja", origem: "whatsapp", campanha_origem: "",
   qualificacao: fechado ? "qualificado" : "pendente", etapa: fechado ? "pedido_fechado" : "novo",
@@ -47,4 +47,23 @@ it("mostra as miniaturas e abre o mês escolhido no dashboard", async () => {
   expect(nov.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByText("Voltar ao mês atual"));
   expect(escolher).toHaveBeenLastCalledWith(null);
+});
+
+const vazio = (competencia: string) => ({ competencia, leads: 0, qualificados: 0, clientes: 0, receita: 0, taxaConversao: null, investimento: null, cacMidia: null, vendas: null });
+
+it("esconde os meses sem nenhum dado e some quando todos estão vazios", async () => {
+  f.historico.mockResolvedValueOnce({ permitido: true, escopo: "empresa", meses: [
+    { ...vazio("2026-11-01"), leads: 1 }, vazio("2026-10-01"), vazio("2026-09-01"),
+  ] });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><MimoMesesAnteriores selecionado={{ inicio: "2026-12-01", fim: "2026-12-01" }} escolher={vi.fn()} /></QueryClientProvider>);
+  await screen.findByRole("button", { name: /nov.*2026/i });
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  cleanup();
+  f.historico.mockResolvedValueOnce({ permitido: true, escopo: "empresa", meses: [vazio("2026-10-01"), vazio("2026-09-01")] });
+  const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={qc2}><MimoMesesAnteriores selecionado={{ inicio: "2026-12-01", fim: "2026-12-01" }} escolher={vi.fn()} /></QueryClientProvider>);
+  await waitFor(() => expect(f.historico).toHaveBeenCalledTimes(2));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(container.textContent).toBe("");
 });
