@@ -484,6 +484,13 @@
       "when": 1796220000007,
       "tag": "0068_mimo_agente_envio_em_transito",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796220000008,
+      "tag": "0069_mimo_arvore_tiktok_shop",
+      "breakpoints": true
     }
   ]
 }
