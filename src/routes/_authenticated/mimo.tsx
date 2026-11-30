@@ -209,6 +209,7 @@ function MimoLayout() {
     };
   }, []);
   const caminho = pathname.replace(/\/+$/, "") || "/mimo";
+  useEffect(() => setGrupoAbertoManual(null), [caminho]);
   const permitido = !mimoAcesso.autorizado || podeAbrirPagina(mimoAcesso.papel, caminho);
   useEffect(() => {
     if (mimoAcesso.autorizado && !permitido)

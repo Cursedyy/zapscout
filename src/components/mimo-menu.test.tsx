@@ -112,6 +112,32 @@ it("abre somente um grupo por vez", () => {
   expect(menu.getByRole("link", { name: "Campanhas" })).toBeTruthy();
 });
 
+it("descarta a escolha manual ao navegar e voltar para a pagina anterior", () => {
+  estado.papel = "administrador";
+  estado.caminho = "/mimo/leads";
+  const Layout = Route.options.component!;
+  const queryClient = new QueryClient();
+  const conteudo = () => (
+    <QueryClientProvider client={queryClient}>
+      <Layout />
+    </QueryClientProvider>
+  );
+  const tela = render(conteudo());
+  const menu = () => within(screen.getByRole("navigation"));
+
+  fireEvent.click(grupo(menu(), "Marketing"));
+  expect(grupo(menu(), "Marketing").getAttribute("aria-expanded")).toBe("true");
+
+  estado.caminho = "/mimo/campanhas";
+  tela.rerender(conteudo());
+  expect(grupo(menu(), "Marketing").getAttribute("aria-expanded")).toBe("true");
+
+  estado.caminho = "/mimo/leads";
+  tela.rerender(conteudo());
+  expect(grupo(menu(), "Comercial").getAttribute("aria-expanded")).toBe("true");
+  expect(grupo(menu(), "Marketing").getAttribute("aria-expanded")).toBe("false");
+});
+
 it("expande o grupo no link direto para a Liderança de marketing", () => {
   const menu = renderMenu("lider_marketing", "/mimo/campanha-desenhos");
   expect(grupo(menu, "Marketing").getAttribute("aria-expanded")).toBe("true");
