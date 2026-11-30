@@ -96,6 +96,34 @@ export function correspondeBuscaEntrega(
   return numeros.length >= 5 && digitos(faturamento.cnpj ?? "").includes(numeros);
 }
 
+/** Status que ainda vão chegar ao rastreamento depois de faturados. */
+export const STATUS_ANTES_DA_ENTREGA = ["aguardando_pagamento", "confirmado"] as const;
+const MAX_AVISOS = 5;
+
+/**
+ * Pedidos que batem com a busca mas ainda não foram faturados: a tela avisa em vez de
+ * só dizer "nenhuma entrega". Devolve apenas número, cliente e status.
+ */
+export function pedidosAindaNaoFaturados(pedidos: PedidoSalvo[], busca: string) {
+  if (!buscaSegura(busca)) return [];
+  return pedidos
+    .filter((p) => (STATUS_ANTES_DA_ENTREGA as readonly string[]).includes(p.status))
+    .filter((p) =>
+      correspondeBuscaEntrega(
+        { numero: p.numero, cliente: p.documento.cliente, codigoServico: null } as EntregaMimo,
+        busca,
+        p.documento.faturamento,
+      ),
+    )
+    .sort((a, b) => b.numero - a.numero)
+    .slice(0, MAX_AVISOS)
+    .map((p) => ({
+      numero: p.numero,
+      cliente: p.documento.cliente,
+      status: p.status as (typeof STATUS_ANTES_DA_ENTREGA)[number],
+    }));
+}
+
 export function filtrarEntregas(pedidos: PedidoSalvo[], busca: string) {
   return pedidos.flatMap((pedido) => {
     const entrega = entregaDoPedido(pedido);

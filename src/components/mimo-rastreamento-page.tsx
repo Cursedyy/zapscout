@@ -171,6 +171,17 @@ export function MimoRastreamentoPage() {
             </span>
           )}
         </div>
+        {consulta.data?.naoFaturados?.length ? (
+          <MimoAviso tom="atencao" role="status">
+            {consulta.data.naoFaturados.map((p) => (
+              <p key={p.numero}>
+                Pedido #{p.numero} ({p.cliente}) encontrado, mas ainda está{" "}
+                {p.status === "confirmado" ? "confirmado" : "aguardando pagamento"}. Ele aparece
+                aqui depois de faturado.
+              </p>
+            ))}
+          </MimoAviso>
+        ) : null}
         {consulta.isPending ? (
           <div role="status" className="grid gap-3">
             <div
