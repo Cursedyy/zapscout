@@ -53,7 +53,11 @@ export function lerNumero(texto: string, tipo: Tipo): string | null | undefined 
 export function mostrarNumero(v: string | null, tipo: Tipo) {
   if (v === null) return "";
   const n = tipo === "moeda" ? Number(v) : Number(v) * 100;
-  return n.toLocaleString("pt-BR", { maximumFractionDigits: tipo === "moeda" ? 4 : 3 });
+  // Dinheiro sempre com centavos ("14,20"); até 4 casas para custos como 3,9124.
+  return n.toLocaleString("pt-BR", {
+    minimumFractionDigits: tipo === "moeda" ? 2 : 0,
+    maximumFractionDigits: tipo === "moeda" ? 4 : 3,
+  });
 }
 
 /**
