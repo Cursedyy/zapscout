@@ -57,8 +57,7 @@ const MSG_CONVITE: Record<string, string> = {
   adicionado: "Membro adicionado.",
   reativado: "Membro reativado.",
   ja_membro: "Essa pessoa já é membro ativo.",
-  conta_inexistente:
-    "Não há conta no ZapScout com esse e-mail. Peça para a pessoa se cadastrar primeiro.",
+  conta_inexistente: "Não há conta com esse e-mail. Peça para a pessoa se cadastrar primeiro.",
 };
 const pagina = "mx-auto max-w-6xl space-y-6 p-4 md:p-8";
 
@@ -144,8 +143,8 @@ export function MimoEquipePage() {
             <Input
               type="email"
               required
-              placeholder="E-mail da conta no ZapScout"
-              aria-label="E-mail da conta no ZapScout"
+              placeholder="E-mail da conta da pessoa"
+              aria-label="E-mail da conta da pessoa"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="min-w-0 flex-1 basis-56 sm:max-w-xs"

@@ -16,10 +16,10 @@ export const Route = createFileRoute("/_authenticated/mimo/leads")({
     await context.queryClient.ensureQueryData(leadsMimoOptions(acesso.usuarioId,filtrosIniciais));
   },
   head: () => ({ meta: [
-    { title: "Leads MiMo — ZapScout" },
-    { name: "description", content: "Leads privados da MiMo no ZapScout." },
-    { property: "og:title", content: "Leads MiMo — ZapScout" },
-    { property: "og:description", content: "Leads privados da MiMo no ZapScout." },
+    { title: "Leads — MiMo" },
+    { name: "description", content: "Leads privados da MiMo." },
+    { property: "og:title", content: "Leads — MiMo" },
+    { property: "og:description", content: "Leads privados da MiMo." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
