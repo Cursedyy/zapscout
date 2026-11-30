@@ -80,14 +80,19 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "ZapScout" },
       { name: "twitter:card", content: "summary_large_image" },
-      { title: "ZapScouter prospecção automatizada" },
+      // Enquanto o MiMo carrega, as páginas dele ainda não definiram título.
+      {
+        title: matches.some((m) => m.pathname.startsWith("/mimo"))
+          ? "MiMo Esse Pode"
+          : "ZapScouter prospecção automatizada",
+      },
       { property: "og:title", content: "ZapScouter prospecção automatizada" },
       { name: "twitter:title", content: "ZapScouter prospecção automatizada" },
       { name: "description", content: "ZapScout automatiza a prospecção de clientes via WhatsApp, integrando Google Maps e IA." },
