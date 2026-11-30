@@ -185,6 +185,16 @@ describe("consulta ao Omie (somente leitura)", () => {
       json({ faultstring: "Erro interno", faultcode: "SOAP-ENV:Server" }, 500),
       /recusou a consulta \(ListarContasReceber, HTTP 500\)/,
     ],
+    [
+      json(
+        {
+          faultstring: "Tag [CDETALHESPEDIDO] não faz parte da estrutura",
+          faultcode: "SOAP-ENV:Client-8",
+        },
+        500,
+      ),
+      /HTTP 500\): Tag \[CDETALHESPEDIDO\] não faz parte da estrutura\./,
+    ],
     [new Response("<html>", { status: 200 }), /recusou a consulta/],
     [json({ conta_receber_cadastro: "x", total_de_paginas: "1" }), /formato inesperado/],
     [
