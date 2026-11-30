@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ConfigOmie } from "./mimo-omie.server";
 import { chamarOmie, fetchOmie, pausar, SemRegistros } from "./mimo-inadimplencia.server";
-import { consolidarItensSeparacao, indicadorSkuClientes, normalizarNotasRelatorios, type PeriodoOmie, type SkuCatalogo } from "./mimo-relatorios-omie";
+import { catalogoVendidoNoPeriodo, consolidarItensSeparacao, indicadorSkuClientes, normalizarNotasRelatorios, type PeriodoOmie, type SkuCatalogo } from "./mimo-relatorios-omie";
 
 const paginaPedidos = z.object({ total_de_paginas: z.number().int().nonnegative(), pedido_venda_produto: z.array(z.unknown()).nullish() });
 const paginaNotas = z.object({ total_de_paginas: z.number().int().nonnegative(), nfCadastro: z.array(z.unknown()).nullish() });
@@ -70,7 +70,9 @@ export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOm
   await c.esperar(LIMITES_RELATORIOS_OMIE.pausaMs);
   const vendedoresRaw=await paginar(c,"geral/vendedores/","ListarVendedores","cadastro",{apenas_importado_api:"N"},paginaVendedores);
   const {notasSku,notasParciais,compras,invalidas}=normalizarNotasRelatorios(brutas,periodo);
-  const catalogo:SkuCatalogo[]=(produtosRaw as NonNullable<z.infer<typeof paginaProdutos>["produto_servico_resumido"]>).filter((p)=>p.inativo!=="S" && p.codigo).map((p)=>({sku:p.codigo,produto:p.descricao}));
+  const cadastro:SkuCatalogo[]=(produtosRaw as NonNullable<z.infer<typeof paginaProdutos>["produto_servico_resumido"]>).filter((p)=>p.codigo).map((p)=>({sku:p.codigo,produto:p.descricao}));
+  // O catálogo é o que a empresa toda vendeu no período, mesmo com filtro de vendedor.
+  const catalogo=catalogoVendidoNoPeriodo(normalizarNotasRelatorios(brutas,{inicio:periodo.inicio,fim:periodo.fim}).compras,cadastro);
   const vendedores=(vendedoresRaw as NonNullable<z.infer<typeof paginaVendedores>["cadastro"]>).filter((v)=>v.inativo!=="S").map(({codigo,nome})=>({codigo,nome}));
   const parciaisSemDetalhe=notasParciais.filter((n)=>!notasSku.some((s)=>s.id===n.id)).length;
   return {linhas:indicadorSkuClientes(notasSku,compras,catalogo),catalogo:catalogo.length,vendedores,invalidas,parciaisSemDetalhe};
