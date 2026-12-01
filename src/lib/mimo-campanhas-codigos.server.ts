@@ -115,8 +115,8 @@ export async function salvarCodigoCampanha(
   const acesso = await exigirGestor(db, userId);
   const { data, error } = await codigosDb(db).rpc("mimo_codigo_campanha_salvar", {
     _empresa: acesso.empresaId,
-    _id: input.id,
-    _versao: input.versao,
+    _id: input.id as string,
+    _versao: input.versao as number,
     _codigo: input.codigo,
     _nome: input.nome,
     _descricao: input.descricao,

@@ -137,7 +137,7 @@ export async function executarProspeccaoMimo(): Promise<ResultadoProspeccao> {
         _id: t.id,
         _reserva: t.reserva,
         _estado: estado,
-        _message_id: extra.messageId ?? null,
+        _message_id: (extra.messageId ?? null) as unknown as string,
         _motivo: extra.motivo ?? "",
         _texto: extra.texto ?? "",
       });

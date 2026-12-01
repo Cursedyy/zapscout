@@ -15,5 +15,5 @@ export const consultarMercadoMimo = createServerFn({ method: "GET" })
       import("./mimo-mercado"),
       import("./mimo-mercado-dados.json"),
     ]);
-    return calcularMercado(dados as Parameters<typeof calcularMercado>[0], data);
+    return calcularMercado(dados as unknown as Parameters<typeof calcularMercado>[0], data);
   });

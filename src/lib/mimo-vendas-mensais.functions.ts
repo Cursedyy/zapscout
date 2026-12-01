@@ -43,7 +43,7 @@ export async function abrirMesCorrente(empresaId: string, registros: Registro[],
   const db = supabaseAdmin as unknown as SupabaseClient<BancoVendas>;
   const { error } = await db.from("mimo_vendas_mensais").upsert({
     empresa_id: empresaId, competencia, ajustes: {},
-    demonstrativo: montarDemonstrativoMes(competencia, metaDoRegistro(anterior)) as unknown as Json,
+    demonstrativo: montarDemonstrativoMes(competencia, metaDoRegistro(anterior)) as unknown as NonNullable<Json>,
   }, { onConflict: "empresa_id,competencia", ignoreDuplicates: true });
   if (error) throw Error("Não foi possível abrir o mês de vendas.");
   return true;

@@ -27,7 +27,7 @@ it("só permite configuração server-side vinculada e modo simulação", () => 
 });
 it("consulta somente a API fixa com timeout, sem seguir redirects", async () => {
   const fetcher = vi.fn(async () => Response.json({ pedido_venda_produto: pedido }));
-  expect(await consultarPedidoOmie(cfg, 123, fetcher)).toEqual(pedido);
+  expect(await consultarPedidoOmie(cfg, 123, fetcher as unknown as typeof fetch)).toEqual(pedido);
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("https://app.omie.com.br/api/v1/produtos/pedido/");
@@ -93,7 +93,7 @@ it("funciona no runtime que rejeita redirect=error e não segue redirecionamento
     if (init?.redirect === "error") throw new TypeError("Invalid redirect value");
     return new Response(null, { status: 302, headers: { location: "https://exemplo.com" } });
   });
-  await expect(consultarPedidoOmie(cfg, 123, fetcher)).rejects.toThrow(
+  await expect(consultarPedidoOmie(cfg, 123, fetcher as unknown as typeof fetch)).rejects.toThrow(
     "Não foi possível consultar este pedido no OMIE",
   );
   expect(fetcher).toHaveBeenCalledTimes(1);

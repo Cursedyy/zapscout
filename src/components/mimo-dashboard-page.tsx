@@ -258,7 +258,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
         </div>
       </div>
 
-      {papel !== "administrativo" && (
+      {(papel as string | undefined) !== "administrativo" && (
         <MimoMesesAnteriores
           selecionado={filtro}
           escolher={(periodo) => {
