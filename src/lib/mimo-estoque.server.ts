@@ -16,11 +16,17 @@ export const LIMITES_ESTOQUE_OMIE = {
 };
 
 const pagina = z.object({
+  nPagina: z.number().int().positive(),
   nTotPaginas: z.number().int().nonnegative(),
-  produtos: z.array(z.unknown()).nullish(),
+  nTotRegistros: z.number().int().nonnegative(),
+  produtos: z.array(z.unknown()),
 });
 
-type Deps = { fetcher?: typeof fetch; esperar?: (ms: number) => Promise<void>; relogio?: () => number };
+type Deps = {
+  fetcher?: typeof fetch;
+  esperar?: (ms: number) => Promise<void>;
+  relogio?: () => number;
+};
 
 export async function consultarEstoqueOmie(
   cfg: ConfigOmie,
@@ -34,9 +40,13 @@ export async function consultarEstoqueOmie(
   const inicio = relogio();
   const registros: unknown[] = [];
   let total = 1;
+  let totalRegistros = 0;
+  let mensagemSemRegistros: string | null = null;
   for (let n = 1; n <= total; n++) {
     if (relogio() - inicio > LIMITES_ESTOQUE_OMIE.orcamentoMs)
-      throw Error("O Omie demorou demais para responder a posição de estoque. Tente novamente em instantes.");
+      throw Error(
+        "O Omie demorou demais para responder a posição de estoque. Tente novamente em instantes.",
+      );
     if (n > 1) await esperar(LIMITES_ESTOQUE_OMIE.pausaMs);
     let bruto: unknown;
     try {
@@ -55,17 +65,52 @@ export async function consultarEstoqueOmie(
         fetcher,
       );
     } catch (erro) {
-      if (erro instanceof SemRegistros && n === 1) break;
+      if (erro instanceof SemRegistros && n === 1) {
+        mensagemSemRegistros = erro.message;
+        total = 0;
+        break;
+      }
       throw erro;
     }
-    const r = pagina.parse(bruto);
+    const validacao = pagina.safeParse(bruto);
+    if (!validacao.success)
+      throw Error(
+        "O Omie respondeu num formato inesperado na posição de estoque. Nenhum valor foi calculado.",
+      );
+    const r = validacao.data;
+    if (r.nPagina !== n)
+      throw Error(
+        "O Omie respondeu uma página de estoque diferente da solicitada. Consulte novamente.",
+      );
     total = r.nTotPaginas;
+    if (n === 1) totalRegistros = r.nTotRegistros;
+    else if (r.nTotRegistros !== totalRegistros)
+      throw Error("A posição de estoque mudou durante a leitura. Consulte novamente.");
     if (total > LIMITES_ESTOQUE_OMIE.maxPaginas)
-      throw Error("A posição de estoque do Omie tem produtos demais para esta consulta. Nenhum valor foi calculado.");
-    registros.push(...(r.produtos ?? []));
+      throw Error(
+        "A posição de estoque do Omie tem produtos demais para esta consulta. Nenhum valor foi calculado.",
+      );
+    registros.push(...r.produtos);
   }
   const estoque = montarEstoque(registros, referencia);
   if (registros.length && estoque.invalidos === registros.length)
-    throw Error("O Omie retornou a posição de estoque sem os campos necessários. Nenhum valor foi calculado.");
-  return { ...estoque, data: dataIso, lidos: registros.length, tabela: referencia.length };
+    throw Error(
+      "O Omie retornou a posição de estoque sem os campos necessários. Nenhum valor foi calculado.",
+    );
+  return {
+    ...estoque,
+    data: dataIso,
+    lidos: registros.length,
+    tabela: referencia.length,
+    omie: {
+      situacao: mensagemSemRegistros
+        ? ("sem_registros" as const)
+        : registros.length === 0
+          ? ("lista_vazia" as const)
+          : ("com_registros" as const),
+      mensagem: mensagemSemRegistros,
+      totalRegistros: mensagemSemRegistros ? null : totalRegistros,
+      totalPaginas: mensagemSemRegistros ? null : total,
+    },
+  };
 }
