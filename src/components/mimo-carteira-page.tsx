@@ -8,7 +8,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BriefcaseBusiness, Plus, Search, Users, Upload, CalendarClock } from "lucide-react";
+import { BriefcaseBusiness, Plus, Search, Users, Upload, CalendarClock, Send } from "lucide-react";
 import { contextoMimoOptions } from "@/lib/mimo-contexto";
 import { cn } from "@/lib/utils";
 import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
@@ -32,6 +32,9 @@ const Ficha = lazy(() =>
 );
 const Importar = lazy(() =>
   import("./mimo-carteira-importar").then((m) => ({ default: m.ImportarCarteira })),
+);
+const Prospeccao = lazy(() =>
+  import("./mimo-prospeccao-aba").then((m) => ({ default: m.MimoProspeccaoAba })),
 );
 const dataCurta = (s: string | null) =>
   s
@@ -113,9 +116,22 @@ export function MimoCarteiraPage() {
             <Upload aria-hidden="true" />
             Importar base
           </Button>
+          <Button
+            role="tab"
+            aria-selected={aba === "prospeccao"}
+            variant={aba === "prospeccao" ? "default" : "outline"}
+            onClick={() => setAba("prospeccao")}
+          >
+            <Send aria-hidden="true" />
+            Prospecção em massa
+          </Button>
         </div>
       )}
-      {aba === "importar" ? (
+      {aba === "prospeccao" && gestao ? (
+        <Suspense fallback={<MimoCarregando />}>
+          <Prospeccao />
+        </Suspense>
+      ) : aba === "importar" ? (
         <Suspense fallback={<MimoCarregando />}>
           <Importar usuario={contexto.usuarioId} disponivel={ativo} />
         </Suspense>

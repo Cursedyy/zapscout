@@ -9,14 +9,19 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
         try {
           const { executarRecuperacaoMimo } = await import("@/lib/mimo-recuperacao-worker.server");
           const { executarEmailMimo } = await import("@/lib/mimo-email-worker.server");
-          const [whatsapp, email] = await Promise.allSettled([
+          const { executarProspeccaoMimo } = await import("@/lib/mimo-prospeccao-worker.server");
+          const [whatsapp, email, prospeccao] = await Promise.allSettled([
             executarRecuperacaoMimo(),
             executarEmailMimo(),
+            executarProspeccaoMimo(),
           ]);
+          if (prospeccao.status === "rejected") console.error("[mimo-prospeccao] processamento_falhou");
           return Response.json(
             {
               resultado: whatsapp.status === "fulfilled" ? whatsapp.value : "erro",
               email: email.status === "fulfilled" ? email.value : "erro",
+              // A prospecção não altera o status do cron da recuperação.
+              prospeccao: prospeccao.status === "fulfilled" ? prospeccao.value : "erro",
             },
             {
               status: whatsapp.status === "rejected" || email.status === "rejected" ? 503 : 200,

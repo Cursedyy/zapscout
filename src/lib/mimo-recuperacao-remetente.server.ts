@@ -65,6 +65,14 @@ export async function tokenRemetenteRecuperacao(
   id: string,
 ) {
   await validarRemetenteRecuperacao(db, empresa, id);
+  return tokenVinculoComercial(db, empresa, id);
+}
+/** Credencial de um número comercial conectado, com a identidade conferida. Não valida a finalidade. */
+export async function tokenVinculoComercial(
+  db: SupabaseClient<Database>,
+  empresa: string,
+  id: string,
+) {
   const r = await db
     .from("mimo_whatsapp_vinculos")
     .select("*")
