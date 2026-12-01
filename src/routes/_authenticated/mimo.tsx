@@ -5,6 +5,7 @@ import { MimoCarregando } from "@/components/mimo-carregando";
 import { MimoTelaCarregando } from "@/components/mimo-tela-carregando";
 import { NotificationBell } from "@/components/notification-bell";
 import { MimoFeedbackButton } from "@/components/mimo-feedback-button";
+import { MimusChat } from "@/components/mimus-chat";
 import { MimoLeadsEspera } from "@/components/mimo-leads-espera";
 import { useMimoPreload } from "@/lib/use-mimo-preload";
 import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
@@ -391,6 +392,7 @@ function MimoLayout() {
       </main>
       {podeAbrirPagina(papel, "/mimo/leads") && <MimoLeadsEspera />}
       <MimoFeedbackButton />
+      <MimusChat rota={caminho} />
     </div>
   );
 }
