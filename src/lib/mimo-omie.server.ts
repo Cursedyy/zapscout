@@ -86,3 +86,62 @@ export async function consultarPedidoOmie(cfg: ConfigOmie, pedidoId: number, fet
     );
   }
 }
+
+export type RespostaAlteracaoOmie =
+  | { tipo: "ok" }
+  | { tipo: "recusada"; mensagem: string }
+  | { tipo: "incerta" };
+
+/**
+ * Única escrita desta integração: AlterarPedidoVenda. Uma tentativa, sem repetição automática.
+ * "recusada" só quando o OMIE devolve uma falha de validação do cliente (nada foi gravado);
+ * qualquer resposta ambígua (rede, tempo, erro do servidor, corpo inesperado) é "incerta".
+ */
+export async function alterarPedidoOmie(
+  cfg: ConfigOmie,
+  pedidoId: number,
+  payload: Record<string, unknown>,
+  fetcher = fetchOmie,
+): Promise<RespostaAlteracaoOmie> {
+  codigoOmieSchema.parse(pedidoId);
+  const cabecalho = payload.cabecalho as { codigo_pedido?: unknown } | undefined;
+  if (cabecalho?.codigo_pedido !== pedidoId) throw Error("Pedido divergente; nada foi enviado.");
+  try {
+    const resposta = await fetcher("https://app.omie.com.br/api/v1/produtos/pedido/", {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(30000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        call: "AlterarPedidoVenda",
+        app_key: cfg.appKey,
+        app_secret: cfg.secret,
+        param: [payload],
+      }),
+    });
+    const bruto = await resposta.json().catch(() => undefined);
+    const falha = String(bruto?.faultcode ?? "");
+    if (falha.startsWith("SOAP-ENV:Client")) {
+      // Mensagem de validação do OMIE, sem credenciais e limitada.
+      const mensagem = String(bruto?.faultstring ?? "")
+        .split(cfg.appKey)
+        .join("***")
+        .split(cfg.secret)
+        .join("***")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 300);
+      return { tipo: "recusada", mensagem: mensagem || "Alteração recusada pelo OMIE." };
+    }
+    if (
+      resposta.ok &&
+      !falha &&
+      bruto?.codigo_pedido === pedidoId &&
+      String(bruto?.codigo_status) === "0"
+    )
+      return { tipo: "ok" };
+    return { tipo: "incerta" };
+  } catch {
+    return { tipo: "incerta" };
+  }
+}
