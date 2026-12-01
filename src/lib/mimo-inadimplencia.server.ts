@@ -95,6 +95,12 @@ export async function chamarOmie(
     .object({ faultstring: z.string().optional(), faultcode: z.string().optional() })
     .safeParse(bruto);
   const texto = falha.success ? (falha.data.faultstring ?? "") : "";
+  const motivoSeguro = [cfg.appKey, cfg.secret]
+    .filter((valor) => valor.length >= 8)
+    .reduce((t, valor) => t.split(valor).join("[oculto]"), texto)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
   const temFalha = falha.success && Boolean(falha.data.faultcode || falha.data.faultstring);
   // Limite de consumo antes de credenciais: a mensagem de bloqueio por consumo cita "bloqueado".
   if (
@@ -113,17 +119,12 @@ export async function chamarOmie(
     )
   )
     throw new AcessoOmieError(MENSAGEM_CREDENCIAIS_OMIE);
-  if (/n[aã]o existem registros|nenhum registro encontrado/i.test(texto)) throw new SemRegistros();
+  if (/n[aã]o existem registros|nenhum registro encontrado/i.test(texto))
+    throw new SemRegistros(motivoSeguro || "Não existem registros.");
   if (!resposta.ok || temFalha || bruto === undefined) {
     console.error("[omie-leitura] Consulta recusada", { call, status: resposta.status });
-    const motivo = [cfg.appKey, cfg.secret]
-      .filter((valor) => valor.length >= 8)
-      .reduce((t, valor) => t.split(valor).join("[oculto]"), texto)
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 200);
     throw Error(
-      `O Omie recusou a consulta (${call}, HTTP ${resposta.status})${motivo ? `: ${motivo}` : ""}.`,
+      `O Omie recusou a consulta (${call}, HTTP ${resposta.status})${motivoSeguro ? `: ${motivoSeguro}` : ""}.`,
     );
   }
   return bruto;
