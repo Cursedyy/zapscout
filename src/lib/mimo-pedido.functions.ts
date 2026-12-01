@@ -12,7 +12,7 @@ export const carregarTiraMimo=createServerFn({method:'GET'}).middleware([require
   const config=await db.from('mimo_tira_config_segura').select('*').eq('empresa_id',acesso.empresaId).maybeSingle();
   const ausente=config.error?.code==='PGRST205'||config.error?.code==='42P01';
   if(config.error&&!ausente)throw new Error('Não foi possível carregar as configurações comerciais.');
-  const {data:leads,error:erroLeads}=await context.supabase.from('mimo_leads').select('id,nome_empresa,nome_contato,telefone,responsavel_id').eq('empresa_id',acesso.empresaId).order('nome_empresa').limit(50);
+  const {data:leads,error:erroLeads}=await context.supabase.from('mimo_leads').select('id,nome_empresa,nome_contato,telefone,telefone_normalizado,responsavel_id,estado,ramo').eq('empresa_id',acesso.empresaId).order('updated_at',{ascending:false}).limit(50);
   if(erroLeads)throw new Error('Não foi possível carregar os clientes autorizados.');
   const {tiraPersistenciaAtiva}=await import('@/lib/mimo-tira.server');const pedidos:PedidoSalvo[]=[];
   const {configJadlog}=await import('./mimo-jadlog.server');
@@ -114,5 +114,10 @@ export const arquivoPropostaMimo=createServerFn({method:'POST'}).middleware([req
 function semMarketing<T extends {papel:string}>(a:T):T{if(a.papel==='marketing'||a.papel==='lider_marketing')throw new Error('Acesso negado.');return a;}
 
 export const buscarClientesTiraMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>z.object({busca:z.string().trim().max(200)}).parse(v)).handler(async({data,context})=>{
- const {exigirMimo}=await import('./mimo-leads.server');const a=semMarketing(await exigirMimo(context.supabase,context.userId));const busca=buscaSegura(data.busca);let q=context.supabase.from('mimo_leads').select('id,nome_empresa,nome_contato,telefone,responsavel_id').eq('empresa_id',a.empresaId);if(busca)q=q.ilike('nome_empresa',`%${busca}%`);const r=await q.order('nome_empresa').order('id').limit(50);if(r.error)throw Error('Não foi possível buscar clientes.');return r.data;
+ const {exigirMimo}=await import('./mimo-leads.server');const a=semMarketing(await exigirMimo(context.supabase,context.userId));const {COLUNAS_CLIENTE_TIRA,filtrarClientesTira,filtroOrCliente,tokensBuscaCliente}=await import('./mimo-tira-clientes');const tokens=tokensBuscaCliente(data.busca);
+ // Cada palavra precisa aparecer em algum campo (empresa, contato, telefone, estado ou ramo). O banco filtra de forma
+ // tolerante a acentos e a conferência exata, sem acento, é feita por filtrarClientesTira.
+ let q=context.supabase.from('mimo_leads').select(COLUNAS_CLIENTE_TIRA).eq('empresa_id',a.empresaId);for(const t of tokens)q=q.or(filtroOrCliente(t));
+ const r=await q.order('updated_at',{ascending:false}).order('id').limit(tokens.length?400:50);if(r.error)throw Error('Não foi possível buscar clientes.');
+ return filtrarClientesTira((r.data??[]) as unknown as import('./mimo-tira-clientes').ClienteTira[],data.busca).slice(0,50);
 });
