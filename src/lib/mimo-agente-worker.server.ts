@@ -15,6 +15,7 @@ import {
   parceriaInfluenciaAgente,
   representacaoAgente,
   representacaoJaOrientadaAgente,
+  ofertaDeTerceirosOrientadaAgente,
   pendenciaComercialAgente,
   motivoObrigatorioAgente,
   objetivoConsumoAgente,
@@ -148,6 +149,8 @@ export async function executarAgenteMimo() {
       // Own-consumption buyers never receive resale reminders from that conversation alone.
       if (t.followup && objetivoConsumoAgente(t.mensagens)) return null;
       if (t.followup && representacaoJaOrientadaAgente(t.mensagens)) return null;
+      // Another company's advertising got its one reply: no resale reminders afterwards.
+      if (t.followup && ofertaDeTerceirosOrientadaAgente(t.mensagens)) return null;
       // Rows scheduled under the old 40-minute rule (or retried) never send before 1h/3h of silence.
       if (t.followup) {
         const envio = await db.from("mimo_agente_followup_envios").select("etapa,silencio_em")
