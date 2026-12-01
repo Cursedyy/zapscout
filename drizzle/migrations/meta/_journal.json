@@ -498,6 +498,13 @@
       "when": 1796220000009,
       "tag": "0070_mimo_agente_followup_2_dias",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796220000010,
+      "tag": "0071_mimo_leads_ficha_agente",
+      "breakpoints": true
     }
   ]
 }

@@ -41,6 +41,9 @@ export async function salvarLeadMimo(db: SupabaseClient<Database>, userId: strin
   // codigosDb só amplia os tipos com campanha_codigo_id (migração preparada); sem o campo nada muda.
   const leads = codigosDb(db).from('mimo_leads');
   if (campos.campanha_codigo_id === undefined) delete campos.campanha_codigo_id;
+  // Estado/ramo só existem após a migração 0071; omitidos, o banco antigo segue aceitando o salvamento.
+  if (campos.estado === undefined) delete campos.estado;
+  if (campos.ramo === undefined) delete campos.ramo;
   if (!id) {
     // Cadastro sem RETURNING: a política de leitura (pode_ver_mimo_lead, migração 0041) procura o lead pelo id,
     // e o Postgres avalia essa política antes de a linha existir; com .select() todo cadastro falhava por RLS.

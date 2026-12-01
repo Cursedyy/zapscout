@@ -34,7 +34,7 @@ export function dataLocal(iso:string) {
   const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 export function dataExibida(iso:string) { return new Date(iso).toLocaleString('pt-BR'); }
-const titulos:Record<string,string> = {nome_empresa:'Empresa',nome_contato:'Contato',telefone:'Telefone',perfil:'Perfil',origem:'Origem',campanha_origem:'Campanha',anuncio_origem:'Anúncio',entrada_em:'Entrada',etapa:'Etapa',qualificacao:'Qualificação',responsavel_id:'Responsável',valor_pedido:'Valor do pedido',conversao_em:'Conversão',motivo_perda:'Observação da perda',motivo_perda_codigo:'Motivo da perda',email:'E-mail',orcamento_estimado:'Orçamento estimado',prioridade_revisada:'Prioridade revisada',observacoes:'Observações',campanha_codigo_id:'Código de campanha',campanha_codigo_origem:'Origem do código'};
+const titulos:Record<string,string> = {nome_empresa:'Empresa',nome_contato:'Contato',telefone:'Telefone',perfil:'Perfil',origem:'Origem',campanha_origem:'Campanha',anuncio_origem:'Anúncio',entrada_em:'Entrada',etapa:'Etapa',qualificacao:'Qualificação',responsavel_id:'Responsável',valor_pedido:'Valor do pedido',conversao_em:'Conversão',motivo_perda:'Observação da perda',motivo_perda_codigo:'Motivo da perda',email:'E-mail',orcamento_estimado:'Orçamento estimado',prioridade_revisada:'Prioridade revisada',observacoes:'Observações',campanha_codigo_id:'Código de campanha',estado:'Estado',ramo:'Ramo de atuação',campanha_codigo_origem:'Origem do código'};
 function objeto(v:Json|null):Record<string,Json|undefined> {return v && typeof v==='object' && !Array.isArray(v)?v:{};}
 function valorHistorico(key:string,v:Json|undefined,membros:Record<string,string>,codigos:Record<string,string>={}) {
   if(v===null || v===undefined || v==='')return 'Não informado';
@@ -54,6 +54,8 @@ export function MimoLeadEditor({lead,abaInicial,podeEditar,usuarioId,vendedor,me
     email:lead.email,motivo_perda_codigo:(lead.motivo_perda_codigo as MotivoPerda|null),orcamento_estimado:lead.orcamento_estimado,prioridade_revisada:(lead.prioridade_revisada as Prioridade|null),
     // Ausente antes da migração de códigos: undefined não é enviado ao servidor.
     campanha_codigo_id:(lead as LeadComCodigo).campanha_codigo_id,
+    // Ausentes antes da migração 0071: undefined não é enviado e os campos ficam ocultos.
+    estado:(lead as Partial<MimoLead>).estado,ramo:(lead as Partial<MimoLead>).ramo,
   }:{nome_empresa:'',nome_contato:'',telefone:'',perfil:'outro',origem:'outra',campanha_origem:'',anuncio_origem:'',entrada_em:new Date().toISOString(),etapa:'novo',qualificacao:'pendente',responsavel_id:vendedor?usuarioId:null,valor_pedido:null,conversao_em:null,motivo_perda:'',observacoes:'',email:'',motivo_perda_codigo:null,orcamento_estimado:null,prioridade_revisada:null});
   const [erro,setErro]=useState('');
   const [aba,setAba]=useState(lead?(abaInicial??'contexto'):'cadastro');
@@ -107,6 +109,8 @@ export function MimoLeadEditor({lead,abaInicial,podeEditar,usuarioId,vendedor,me
     <TabsContent value="cadastro"><form className="mt-4 space-y-5" onSubmit={e=>{e.preventDefault();setErro('');const valid=leadMimoSchema.safeParse(form);if(!valid.success){setErro(valid.error.issues[0]?.message??'Confira os campos.');return;}void enviar(valid.data);}}>
       <fieldset disabled={!podeEditar||ocupado} className="grid gap-4 sm:grid-cols-2">
         {campo('nome_empresa','Empresa *',true)}{campo('nome_contato','Nome do contato')}{campo('telefone','Telefone / WhatsApp')}
+        {form.estado!==undefined&&<div className="grid gap-1.5"><Label htmlFor="estado">Estado</Label><Input id="estado" value={form.estado} maxLength={100} onChange={e=>mudar('estado',e.target.value)}/></div>}
+        {form.ramo!==undefined&&<div className="grid gap-1.5"><Label htmlFor="ramo">Ramo de atuação</Label><Input id="ramo" value={form.ramo} maxLength={200} onChange={e=>mudar('ramo',e.target.value)}/></div>}
         <div className="grid gap-1.5"><Label htmlFor="email">E-mail</Label><Input id="email" type="email" maxLength={254} value={form.email} onChange={e=>mudar('email',e.target.value)}/></div>
         <Escolha label="Perfil" value={form.perfil} opcoes={PERFIS} onChange={v=>mudar('perfil',v as LeadMimoInput['perfil'])}/>
         <Escolha label="Origem" value={form.origem} opcoes={ORIGENS} onChange={v=>mudar('origem',v as LeadMimoInput['origem'])}/>

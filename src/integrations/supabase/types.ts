@@ -3276,6 +3276,7 @@ export type Database = {
           email_normalizado: string | null
           empresa_id: string
           entrada_em: string
+          estado: string
           etapa: string
           id: string
           motivo_perda: string
@@ -3291,6 +3292,7 @@ export type Database = {
           prioridade_revisada_em: string | null
           prioridade_revisada_por: string | null
           qualificacao: string
+          ramo: string
           responsavel_id: string | null
           telefone: string
           telefone_normalizado: string | null
@@ -3308,6 +3310,7 @@ export type Database = {
           email_normalizado?: string | null
           empresa_id: string
           entrada_em?: string
+          estado?: string
           etapa?: string
           id?: string
           motivo_perda?: string
@@ -3323,6 +3326,7 @@ export type Database = {
           prioridade_revisada_em?: string | null
           prioridade_revisada_por?: string | null
           qualificacao?: string
+          ramo?: string
           responsavel_id?: string | null
           telefone?: string
           telefone_normalizado?: string | null
@@ -3340,6 +3344,7 @@ export type Database = {
           email_normalizado?: string | null
           empresa_id?: string
           entrada_em?: string
+          estado?: string
           etapa?: string
           id?: string
           motivo_perda?: string
@@ -3355,6 +3360,7 @@ export type Database = {
           prioridade_revisada_em?: string | null
           prioridade_revisada_por?: string | null
           qualificacao?: string
+          ramo?: string
           responsavel_id?: string | null
           telefone?: string
           telefone_normalizado?: string | null

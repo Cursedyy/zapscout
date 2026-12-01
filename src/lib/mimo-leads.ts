@@ -37,6 +37,9 @@ export const leadMimoSchema = z.object({
   prioridade_revisada: z.enum(['alta','media','baixa']).nullable().default(null),
   // Código de campanha (centro de custo). Omitido = não alterar; o banco valida empresa e código ativo.
   campanha_codigo_id: z.string().uuid().nullable().optional(),
+  // Estado e ramo (migração 0071). Omitidos = não alterar; o agente preenche quando a equipe não digitou.
+  estado: z.string().trim().max(100).optional(),
+  ramo: z.string().trim().max(200).optional(),
 }).superRefine((v, ctx) => {
   const erro = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
   if (v.etapa === 'pedido_fechado' && (v.valor_pedido === null || !v.conversao_em)) erro('valor_pedido', 'Informe valor e data do pedido.');
