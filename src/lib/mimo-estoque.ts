@@ -176,7 +176,8 @@ export function montarEstoque(registros: unknown[], referencia: ReferenciaVendaD
 
 export function totaisEstoque(linhas: LinhaEstoque[]) {
   const t = {
-    itens: linhas.length,
+    /** Produtos com posição diferente de zero; o cadastro sem saldo não infla o indicador. */
+    itens: linhas.filter((l) => l.saldo !== 0).length,
     comSaldo: 0,
     abaixoMinimo: 0,
     valorCustoOmie: 0,

@@ -50,6 +50,8 @@ describe("posição de estoque", () => {
     item({ nCodProd: 13, cCodigo: "UN015", cDescricao: "MISTURA MILHO 300G - UNIDADE", nSaldo: 10, nCMC: 0 }),
     item({ nCodProd: 14, cCodigo: "PRD00007", cDescricao: "FUBÁ DE MILHO 20kg", nSaldo: 3, nCMC: 55.555 }),
     item({ nCodProd: 15, cCodigo: "UN004", cDescricao: "MISTURA CHOCOLATE - UNIDADE", nSaldo: -2, nCMC: 3 }),
+    // cExibeTodos="S" também devolve o cadastro sem saldo; ele não entra no contador principal.
+    item({ nCodProd: 16, cCodigo: "UN001", cDescricao: "BARRA SEM SALDO - UNIDADE", nSaldo: 0, nCMC: 1.1 }),
     // Mesmo produto em outro local de estoque: soma.
     item({ nCodProd: 14, cCodigo: "PRD00007", cDescricao: "FUBÁ DE MILHO 20kg", nSaldo: 1, nCMC: 55.555, codigo_local_estoque: 2 }),
     { cCodigo: "sem id" },
@@ -117,12 +119,31 @@ describe("consulta ao Omie (somente leitura)", () => {
     const corpos = fetcher.mock.calls.map((c) => JSON.parse(c[1].body));
     expect(corpos.map((c) => c.call)).toEqual(["ListarPosEstoque", "ListarPosEstoque"]);
     expect(corpos.map((c) => c.param[0])).toEqual([
-      { nPagina: 1, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
-      { nPagina: 2, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
+      { nPagina: 1, nRegPorPagina: 500, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
+      { nPagina: 2, nRegPorPagina: 500, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
     ]);
     expect(fetcher.mock.calls[0][0]).toBe("https://app.omie.com.br/api/v1/estoque/consulta/");
     expect(esperar).toHaveBeenCalledTimes(1);
     expect(CHAMADAS_PERMITIDAS["estoque/consulta/"]).toEqual(["ListarPosEstoque"]);
+  });
+
+  it("suporta mais de 2.000 produtos sem estourar o limite de páginas anterior", async () => {
+    const esperar = vi.fn(async () => {});
+    const fetcher = vi.fn(async (_url: URL | RequestInfo, init?: RequestInit) => {
+      const corpo = JSON.parse(String(init?.body));
+      const nPagina = corpo.param[0].nPagina;
+      return resposta({
+        nPagina,
+        nTotPaginas: 5,
+        produtos: [item({ nCodProd: nPagina, cCodigo: `UN00${nPagina}`, nSaldo: 1 })],
+      });
+    });
+
+    await expect(
+      consultarEstoqueOmie(cfg, "2026-12-01", TABELA, { fetcher, esperar }),
+    ).resolves.toMatchObject({ lidos: 5 });
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(esperar).toHaveBeenCalledTimes(4);
   });
 
   it("recusa resposta sem os campos necessários em vez de mostrar zero", async () => {
