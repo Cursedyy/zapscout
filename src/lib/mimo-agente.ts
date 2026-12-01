@@ -947,6 +947,33 @@ export function contextoCriativoAgente(assunto: AssuntoCriativoAgente | null) {
 const ANEXO_INDISPONIVEL_AGENTE = "[anexo indisponivel]";
 const SAUDACAO_ABERTURA_AGENTE = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem)[!,?.\s]*)+$/;
 const PEDIDO_INFORMACOES_AGENTE = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem)[!,?.\s]*)*(?:(?:(?:posso|poderia|quero|gostaria de) (?:ter|receber) )?mais informa(?:cao|coes)|(?:quero|gostaria de) saber mais)(?: sobre (?:isso|a mimo|a marca))?(?:[,\s]+por favor)?[!?.,\s]*$/;
+/** Reply to another company's advertising material: no triage, no handoff, door left open. */
+export const RESPOSTA_OFERTA_TERCEIROS_AGENTE =
+  "Olá! Este é o canal da MiMo para clientes e revendedores, e não recebemos propostas comerciais por aqui. Se você quer conhecer ou revender os produtos MiMo, é só me contar.";
+const MARCADOR_MIDIA_AGENTE = /\[(?:anexo indisponivel|imagem|video|documento|mensagem)\]/g;
+const LINK_AGENTE = /(?:https?:\/\/|www\.)[^\s]+/g;
+const LINK_PROPRIO_OU_SOCIAL_AGENTE = /mimo|instagram\.|facebook\.|fb\.|tiktok\.|youtube\.|youtu\.be|wa\.me|whatsapp\.|linktr\.ee/;
+const INTERESSE_MIMO_AGENTE =
+  /\b(?:mimo|revend\w*|revenda|distribu\w*|representa\w*|atacado|catalogo|comprar?|pedido|precos?|consumo|influenc\w*|parceria|patrocin\w*|curriculo|vaga|suporte|produtos? de voces)\b/;
+/**
+ * Opening block made of another company's advertising: two or more files/photos plus a link to
+ * an external site, with no question and nothing about MiMo. A store sending its own social
+ * profile, or any text showing interest in MiMo, is never treated as an offer.
+ */
+export function ofertaDeTerceirosAgente(mensagens: MensagemAgente[]) {
+  if (mensagens.some((m) => m.role === "assistant")) return false;
+  const bloco = normal(ultimoBlocoAgente(mensagens));
+  const links = bloco.match(LINK_AGENTE) ?? [];
+  if (!links.some((link) => !LINK_PROPRIO_OU_SOCIAL_AGENTE.test(link))) return false;
+  if ((bloco.match(MARCADOR_MIDIA_AGENTE) ?? []).length < 2) return false;
+  const resto = bloco.replace(LINK_AGENTE, " ").replace(MARCADOR_MIDIA_AGENTE, " ");
+  return !resto.includes("?") && !INTERESSE_MIMO_AGENTE.test(resto) && !motivoObrigatorioAgente(resto);
+}
+/** True while the reply to an advertising block is the last word: resale reminders make no sense. */
+export function ofertaDeTerceirosOrientadaAgente(mensagens: MensagemAgente[]) {
+  const indice = mensagens.map((m) => m.role === "assistant" && m.content.trim() === RESPOSTA_OFERTA_TERCEIROS_AGENTE).lastIndexOf(true);
+  return indice >= 0 && !mensagens.slice(indice + 1).some((m) => m.role === "user");
+}
 export function respostaDeterministicaAgente(
   c: ConfigAgente,
   mensagens: MensagemAgente[],
@@ -965,6 +992,13 @@ export function respostaDeterministicaAgente(
   // Takes priority over the source creative: ask the subject instead of disqualifying.
   const esclarecimento = esclarecimentoMarketingAgente(mensagens, dados);
   if (esclarecimento) return esclarecimento;
+  // Advertising from another company is not a lead: answer once, without triage or handoff.
+  if (RESPOSTA_OFERTA_TERCEIROS_AGENTE.length <= c.tamanho && ofertaDeTerceirosAgente(mensagens)) {
+    return {
+      resposta: RESPOSTA_OFERTA_TERCEIROS_AGENTE, dados: {}, estado: "agente", encaminhar: false, motivo: "",
+      resumo: "Contato enviou material de divulgação de outra empresa; sem interesse declarado na MiMo.",
+    };
+  }
   // A sticker or file without text opening the conversation (alone or with a greeting) is
   // not a request for the team: start the normal triage instead of a handoff.
   if (!mensagens.some((m) => m.role === "assistant") &&
