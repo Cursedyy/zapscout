@@ -224,6 +224,30 @@ function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
 function escolheuOutroRamoAgente(texto: string) {
   return /^outros?(?: ramos?)?[.!]*$/.test(normal(texto).trim());
 }
+/** "Passa a tabela de preços", "lista de valores"...: a request for the whole price list. */
+export function pedidoTabelaPrecosAgente(texto: string) {
+  return /\b(?:tabela|lista)s? (?:de |com (?:os )?)?(?:precos?|valores?)\b/.test(normal(texto));
+}
+const perguntaRamoTabelaAgente = (texto: string) =>
+  texto.trim().endsWith(PERGUNTA_RAMO_AGENTE) || texto.trim().endsWith(PERGUNTA_EXEMPLO_RAMO);
+/**
+ * Price list flow: the team only needs the branch (buttons), then takes over. Returns how many
+ * branch questions the agent already asked since the request (0 = the request is the current
+ * block), or null when the conversation is not in this flow.
+ */
+function tabelaPrecosNaVezAgente(mensagens: MensagemAgente[]): number | null {
+  let perguntas = 0;
+  for (let i = mensagens.length - 1; i >= 0; i--) {
+    const m = mensagens[i];
+    if (m.role === "user") {
+      if (pedidoTabelaPrecosAgente(m.content)) return perguntas;
+      continue;
+    }
+    if (!perguntaRamoTabelaAgente(m.content)) return null;
+    perguntas++;
+  }
+  return null;
+}
 
 function perguntaDoClienteAgente(texto: string) {
   return texto.includes("?") || /^(?:(?:de|em|para) que|por que)\b/.test(normal(texto).trim());
@@ -1063,6 +1087,13 @@ export function respostaDeterministicaAgente(
       resumo: "Aguardando a descrição do negócio após o lead escolher Outro no ramo de atuação.",
     };
   }
+  // Branch answered after a price list request: the finalizer hands the lead to the team.
+  if (!temImagem && !fluxo.motivo && !fluxo.pergunta && !fluxo.politica && !fluxo.formulario && !fluxo.material &&
+      (tabelaPrecosNaVezAgente(mensagens) ?? 0) > 0) {
+    return finalizarResultadoAgente(c, mensagens, dados, {
+      resposta: "Obrigada pelas informações!", dados: cadastro, encaminhar: false, motivo: "",
+    }, new Date(), catalogoApresentado, rascunhoModelo);
+  }
   const escolheuRevenda = !!fluxo.revenda && (
     querDistribuirAgente(texto) || /^revenda[!. ]*$/.test(texto) ||
     /^(?:(?:oi|ola|bom dia|boa tarde|boa noite)[!,?.\s]*)?(?:quero|gostaria de|tenho interesse em) (?:saber mais (?:sobre )?(?:como )?(?:ser um )?|ser (?:um |uma )?)?(?:revender|revenda|revendedor[ae]?)(?: (?:a |da |sua |nossa )?(?:marca|mimo|produtos))*[!.\s]*$/.test(texto) ||
@@ -1210,6 +1241,19 @@ export function exigirDadosEncaminhamentoAgente(
   // Sponsorship is not a resale lead: state and branch would be meaningless questions.
   if (resultado.motivo === "patrocinio") return resultado;
   const { nome, cidade_uf, estabelecimento } = resultado.dados;
+  // Price list: only the branch is asked (buttons, then once in free text), never name or state.
+  const tabela = resultado.motivo === "condicao_comercial" ? tabelaPrecosNaVezAgente(mensagens) : null;
+  if (tabela !== null) {
+    if (ramoInformadoAgente(estabelecimento) || tabela >= 2 ||
+      motivoObrigatorioAgente(ultimoBlocoAgente(mensagens)) === "recusa_dados") return resultado;
+    return {
+      ...resultado,
+      estado: "agente",
+      encaminhar: false,
+      resposta: tabela === 0 ? PERGUNTA_RAMO_AGENTE : PERGUNTA_EXEMPLO_RAMO,
+      resumo: "Pediu a tabela de preços; aguardando o ramo de atuação para encaminhar à equipe.",
+    };
+  }
   const faltantes = [
     !nome && "seu nome",
     !localInformadoAgente(cidade_uf) && "seu estado",
@@ -1289,7 +1333,10 @@ export function finalizarResultadoAgente(
   // An explicit commercial question is answered by approved policy or handed off; a generic
   // triage question (name, state, segment) must never replace that answer.
   const coletarAntesDeComercial = false;
+  const tabelaPendente = !fluxo.pergunta && !fluxo.formulario && !fluxo.politica && !fluxo.material &&
+    (tabelaPrecosNaVezAgente(mensagens) ?? 0) > 0;
   const obrigatorio = fluxo.motivo ??
+    (tabelaPendente ? "condicao_comercial" : null) ??
     (!fluxo.formulario && coletaEncaminhamentoPendenteAgente(mensagens) ? "atendimento_humano" : null);
   const promessa =
     prometeEncaminhar(r.resposta) ||
