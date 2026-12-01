@@ -22,11 +22,7 @@ import { cn } from "@/lib/utils";
 const dinheiro = (c: number | null) =>
   c === null ? "—" : (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const quantidade = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-const semAcento = (t: string) =>
-  t
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const tabela = "overflow-x-auto rounded-2xl border border-border bg-card";
 const vazio =
   "rounded-2xl border border-dashed border-border bg-card/60 p-6 text-center text-sm text-muted-foreground";
@@ -172,7 +168,8 @@ export function MimoEstoqueAba() {
               {q.data.tabela === 0
                 ? "A Árvore Comercial ainda não tem a tabela Venda Direta: o valor a preço de venda não pôde ser calculado. "
                 : ""}
-              {semCusto > 0 && `${semCusto} item(ns) com saldo ficaram fora do valor a custo por não terem custo nesta base. `}
+              {semCusto > 0 &&
+                `${semCusto} item(ns) com saldo ficaram fora do valor a custo por não terem custo nesta base. `}
               {t.semPrecoVenda > 0 &&
                 `${t.semPrecoVenda} produto(s) de venda com saldo ficaram fora do valor a preço de venda. `}
               O motivo aparece em cada linha.
@@ -204,7 +201,11 @@ export function MimoEstoqueAba() {
                       <TableCell>
                         <p className="font-medium">{l.produto}</p>
                         <p className="text-xs text-muted-foreground">
-                          {[l.codigo, rotuloEmbalagem(l), l.grupo === "outros" ? "Insumo/outros" : ""]
+                          {[
+                            l.codigo,
+                            rotuloEmbalagem(l),
+                            l.grupo === "outros" ? "Insumo/outros" : "",
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </p>
@@ -258,7 +259,16 @@ export function MimoEstoqueAba() {
             <p className={vazio}>
               {q.data.linhas.length
                 ? "Nenhum item neste filtro."
-                : "O Omie não retornou produtos para esta posição de estoque."}
+                : q.data.omie.situacao === "sem_registros"
+                  ? `O Omie respondeu que não há registros de estoque nessa data: ${q.data.omie.mensagem}`
+                  : `O Omie retornou uma lista de estoque vazia (${q.data.omie.totalRegistros} registros em ${q.data.omie.totalPaginas} página(s)).`}
+            </p>
+          )}
+          {q.data.omie.totalRegistros !== null && (
+            <p className="text-xs text-muted-foreground">
+              O Omie informou {q.data.omie.totalRegistros.toLocaleString("pt-BR")} registro(s) em{" "}
+              {q.data.omie.totalPaginas?.toLocaleString("pt-BR")} página(s); o painel leu{" "}
+              {q.data.lidos.toLocaleString("pt-BR")}.
             </p>
           )}
           <MimoRecolhivel titulo="Como os valores são calculados">
