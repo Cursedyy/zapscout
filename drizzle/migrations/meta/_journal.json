@@ -505,6 +505,13 @@
       "when": 1796220000010,
       "tag": "0071_mimo_leads_ficha_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796220000011,
+      "tag": "0072_mimo_lead_empresa_sem_letras",
+      "breakpoints": true
     }
   ]
 }

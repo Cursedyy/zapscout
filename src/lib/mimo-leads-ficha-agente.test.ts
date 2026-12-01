@@ -22,6 +22,7 @@ beforeAll(async () => {
     CREATE TABLE mimo_agente_conversas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,lead_id uuid,vinculo_id uuid,
       telefone text,piloto boolean NOT NULL DEFAULT false,dados jsonb NOT NULL DEFAULT '{}',motivo text NOT NULL DEFAULT '');`);
   await db.exec(readFileSync("drizzle/migrations/0071_mimo_leads_ficha_agente.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0072_mimo_lead_empresa_sem_letras.sql", "utf8"));
 });
 
 const uf = async (texto: string) =>
@@ -88,6 +89,15 @@ describe("ficha do lead preenchida pelo agente (0071)", () => {
       "SELECT alterado_por, atual->>'ramo' ramo FROM mimo_lead_historico WHERE lead_id=$1 ORDER BY id", [l])).rows;
     expect(autores.filter((x) => x.alterado_por === membro)).toHaveLength(1);
     await comoMembro(null);
+  });
+
+  it("empresa só com emojis vira o nome informado; com letras, fica (0072)", async () => {
+    const a = await novoLead("5521999990007", "🤍🤍");
+    await conversar(a.c, { nome: dado("Raiane") });
+    expect(await lead(a.l)).toMatchObject({ nome_empresa: "Raiane", nome_contato: "Raiane" });
+    const b = await novoLead("5521999990008", "#vidalinda😍");
+    await conversar(b.c, { nome: dado("Jeane") });
+    expect((await lead(b.l)).nome_empresa).toBe("#vidalinda😍");
   });
 
   it("ignora o botão Outro e conversas de piloto", async () => {
