@@ -53,7 +53,7 @@ export function MimoFeedbackButton() {
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>
-        <Button className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 h-11 rounded-full px-4 shadow-lg sm:right-6">
+        <Button className="fixed right-4 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.75rem))] z-40 h-11 rounded-full px-4 shadow-lg sm:right-6">
           <MessageSquarePlus aria-hidden="true" className="size-4" />
           Dar feedback
         </Button>
