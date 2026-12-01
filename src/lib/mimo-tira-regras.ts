@@ -39,6 +39,8 @@ export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedid
     if (pedido.pagamento.forma === 'pix' && !pix) return 'Confirme o recebimento PIX antes de faturar ou enviar.';
     if (!pedido.pagamento.faturadoEm) return 'Registre a data de faturamento.';
   }
+  // Pedido já faturado/enviado não é editável: a remessa foi validada ao faturar e não pode ser recotada.
+  if (!EDITAVEIS.includes(de)) return null;
   const pend = pendenciasPedido({ ...pedido, status: para }, pix);
   return pend[0] ?? null;
 }

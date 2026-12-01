@@ -18,3 +18,12 @@ describe('Tira-pedido regras definitivas',()=>{
   it('indicadores não duplicam edições e excluem cancelados',()=>{const p={id:'1',versao:1,status:'confirmado',total:100,frete:0,recebimentos:[],documento:base} as unknown as PedidoSalvo;const r=indicadoresTira([p,{...p,versao:2,total:150},{...p,id:'2',status:'cancelado'}]);expect(r).toMatchObject({confirmados:1,valorConfirmado:150,cancelados:1});});
   it('comparação de versões aponta mudanças',()=>expect(compararVersoes(base,{...base,fretePagador:'cliente'}).map(d=>d.campo)).toContain('Frete pago por'));
 });
+
+import { describe as d2, it as i2, expect as e2 } from 'vitest';
+import { erroTransicao as et } from './mimo-tira-regras';
+d2('pedido faturado legado', () => {
+  i2('não exige cotação atual para enviar', () => {
+    const p = { pagamento: { forma: 'boleto', faturadoEm: '2026-11-01' }, itens: [], cotacoes: [], volumes: [] } as never;
+    e2(et('gestor', 'faturado', 'enviado', p, null)).toBeNull();
+  });
+});
