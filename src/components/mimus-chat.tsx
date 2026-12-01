@@ -25,10 +25,13 @@ export function MimusChat({ rota }: { rota: string }) {
   useEffect(() => {
     if (aberto) requestAnimationFrame(() => input.current?.focus());
   }, [aberto]);
-  useEffect(
-    () => fim.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
-    [mensagens, carregando],
-  );
+  useEffect(() => {
+    const reduzirMovimento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    fim.current?.scrollIntoView({
+      behavior: reduzirMovimento ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [mensagens, carregando]);
 
   async function enviar(evento?: FormEvent) {
     evento?.preventDefault();

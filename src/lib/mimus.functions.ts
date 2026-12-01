@@ -43,7 +43,7 @@ export const perguntarMimus = createServerFn({ method: "POST" })
     const email = typeof context.claims.email === "string" ? context.claims.email : "";
     const acesso = await consultarAcessoMimo(context.supabase, context.userId, email);
     if (!acesso.autorizado) throw new Error("mimus_acesso_negado");
-    consumirLimiteMimus(context.userId);
+    await consumirLimiteMimus(context.userId);
     try {
       const conhecimento = await conhecimentoAprovadoMimo(context.supabase);
       return { resposta: await responderMimus(data, conhecimento) };

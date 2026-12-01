@@ -1,5 +1,6 @@
 import { chamarGemini, type MensagemGemini } from "@/lib/gemini.server";
 import { conhecimentoPainelMimus, telaMimusPorRota } from "@/lib/mimus-conhecimento";
+import { checkRateLimit } from "@/lib/rate-limit.server";
 
 export const MIMUS_PERGUNTA_MAX = 1200;
 export const MIMUS_HISTORICO_MAX = 10;
@@ -7,7 +8,6 @@ export const MIMUS_MENSAGEM_MAX = 2000;
 export const MIMUS_LIMITE_HORA = 30;
 
 type EntradaMimus = { rota: string; pergunta: string; historico: MensagemGemini[] };
-const usos = new Map<string, number[]>();
 
 export function validarEntradaMimus(entrada: EntradaMimus) {
   if (!entrada.pergunta.trim() || entrada.pergunta.length > MIMUS_PERGUNTA_MAX)
@@ -20,16 +20,12 @@ export function validarEntradaMimus(entrada: EntradaMimus) {
   return { ...entrada, rota: telaMimusPorRota(entrada.rota).rota };
 }
 
-export function consumirLimiteMimus(usuario: string, agora = Date.now()) {
-  const inicio = agora - 60 * 60 * 1000;
-  const recentes = (usos.get(usuario) ?? []).filter((instante) => instante > inicio);
-  if (recentes.length >= MIMUS_LIMITE_HORA) throw new Error("mimus_limite_atingido");
-  recentes.push(agora);
-  usos.set(usuario, recentes);
-}
-
-export function limparLimitesMimusParaTeste() {
-  usos.clear();
+export async function consumirLimiteMimus(usuario: string) {
+  const permitido = await checkRateLimit(`mimus:${usuario}`, MIMUS_LIMITE_HORA, 60 * 60, {
+    eventType: "rate_limit_hit",
+    identifier: `mimus:${usuario}`,
+  });
+  if (!permitido) throw new Error("mimus_limite_atingido");
 }
 
 export async function responderMimus(entrada: EntradaMimus, conhecimentoMimo = "") {
