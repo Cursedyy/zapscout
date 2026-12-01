@@ -22,6 +22,7 @@ export const CHAMADAS_PERMITIDAS = {
   "produtos/pedido/": ["ListarPedidos"],
   "produtos/etapafat/": ["ListarEtapasFaturamento"],
   "produtos/nfconsultar/": ["ListarNF"],
+  "estoque/consulta/": ["ListarPosEstoque"],
 } as const;
 export type EndpointOmie = keyof typeof CHAMADAS_PERMITIDAS;
 export type ChamadaOmie = (typeof CHAMADAS_PERMITIDAS)[EndpointOmie][number];

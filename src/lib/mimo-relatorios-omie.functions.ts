@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { dataEstoqueSchema } from "./mimo-estoque";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { periodoOmieSchema, periodoOmieSemVendedorSchema } from "./mimo-relatorios-omie";
 
@@ -18,6 +19,17 @@ async function contexto(context:{supabase:any;userId:string}) {
   if(!cfg||cfg.empresaId!==acesso.empresaId) throw Error("Integração Omie indisponível para esta empresa.");
   return cfg;
 }
+/** Linhas Venda Direta da Árvore Comercial (custo e preço por unidade). Sem base válida, lista vazia. */
+async function referenciaVendaDireta(context:{supabase:any;userId:string}){
+  const { exigirMimo }=await import("./mimo-leads.server"); const acesso=await exigirMimo(context.supabase,context.userId);
+  const r=await context.supabase.from("mimo_pricing_documentos").select("dados").eq("empresa_id",acesso.empresaId).eq("tipo","base").maybeSingle();
+  if(r.error) throw Error("Não foi possível carregar a Árvore Comercial.");
+  const {arvoreSchema,ehArvore}=await import("./mimo-arvore"); const base=r.data&&ehArvore(r.data.dados)?arvoreSchema.safeParse(r.data.dados):null;
+  return base?.success?base.data.linhas.filter((l)=>l.canal==="Venda Direta").map(({codigo,produto,custo,preco})=>({codigo,produto,custo,preco})):[];
+}
+export const relatorioEstoqueOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(dataEstoqueSchema).handler(async({context,data})=>{
+  const cfg=await contexto(context); const referencia=await referenciaVendaDireta(context); const {consultarEstoqueOmie}=await import("./mimo-estoque.server"); return consultar(()=>consultarEstoqueOmie(cfg,data.data,referencia));
+});
 export const relatorioSeparacaoOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const cfg=await contexto(context); const {consultarSeparacaoOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarSeparacaoOmie(cfg));
 });
