@@ -43,7 +43,7 @@ const tarefaSchema = z.object({
   parceriaInfluencia: z.literal(true).optional(),
   representacao: z.literal(true).optional(),
   followup: z.boolean().default(false),
-  followupEtapa: z.number().int().min(1).max(2).nullish(),
+  followupEtapa: z.number().int().min(1).max(3).nullish(),
   catalogoApresentado: z.boolean().default(false),
   resumo: z.string().default(""),
   id: z.string().uuid(),
@@ -151,7 +151,7 @@ export async function executarAgenteMimo() {
       if (t.followup && representacaoJaOrientadaAgente(t.mensagens)) return null;
       // Another company's advertising got its one reply: no resale reminders afterwards.
       if (t.followup && ofertaDeTerceirosOrientadaAgente(t.mensagens)) return null;
-      // Rows scheduled under the old 40-minute rule (or retried) never send before 1h/3h of silence.
+      // Rows scheduled under the old 40-minute rule (or retried) never send before 1h/3h/48h of silence.
       if (t.followup) {
         const envio = await db.from("mimo_agente_followup_envios").select("etapa,silencio_em")
           .eq("empresa_id", t.empresa).eq("fila_id", t.id).maybeSingle();
@@ -167,7 +167,12 @@ export async function executarAgenteMimo() {
           .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
           .lastIndexOf(true);
         const menuSemResposta = menu >= 0 && !t.mensagens.slice(menu + 1).some((m) => m.role === "user");
-        const lembrete = menuSemResposta
+        // Third and last reminder, after 2 days of silence: different wording, door left open.
+        const lembrete = t.followupEtapa === 3
+          ? menuSemResposta || !memoria.revenda
+            ? "Passando para saber se posso te ajudar com algo da MiMo. Quando quiser, é só responder por aqui."
+            : "Passando para saber se você ainda pensa na revenda MiMo. Quando quiser, é só responder que seguimos de onde paramos."
+          : menuSemResposta
           ? t.followupEtapa === 2
             ? "Se quiser continuar nossa conversa, estou por aqui para ajudar."
             : "Ficou alguma dúvida? É só responder por aqui que eu te ajudo."
