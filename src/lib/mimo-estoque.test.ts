@@ -325,10 +325,14 @@ describe("consulta ao Omie (somente leitura)", () => {
   it("recusa envelope sem a lista produtos em vez de convertê-lo em vazio", async () => {
     const fetcher = vi
       .fn()
-      .mockResolvedValue(resposta({ nPagina: 1, nTotPaginas: 1, nTotRegistros: 3 }));
-    await expect(consultarEstoqueOmie(cfg, "2026-12-01", TABELA, { fetcher })).rejects.toThrow(
-      "formato inesperado",
+      .mockResolvedValue(
+        resposta({ nPagina: 1, nTotPaginas: "uma", nTotRegistros: 3, chaveExtra: "valor secreto" }),
+      );
+    const consulta = consultarEstoqueOmie(cfg, "2026-12-01", TABELA, { fetcher });
+    await expect(consulta).rejects.toThrow(
+      /formato inesperado.*Campos ausentes ou inválidos: nTotPaginas, produtos.*Chaves recebidas: nPagina, nTotPaginas, nTotRegistros, chaveExtra.*Nenhum valor foi calculado/,
     );
+    await expect(consulta).rejects.not.toThrow(/valor secreto/);
   });
 
   it("preserva o motivo do Omie quando ele responde que não há registros", async () => {

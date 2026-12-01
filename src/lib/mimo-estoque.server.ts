@@ -22,6 +22,17 @@ const pagina = z.object({
   produtos: z.array(z.unknown()),
 });
 
+function diagnosticoEnvelope(bruto: unknown, erro: z.ZodError) {
+  const campos = [...new Set(erro.issues.map((issue) => issue.path.join(".") || "envelope"))]
+    .slice(0, 8)
+    .join(", ");
+  const chaves =
+    bruto !== null && typeof bruto === "object" && !Array.isArray(bruto)
+      ? Object.keys(bruto).slice(0, 12).join(", ") || "nenhuma"
+      : "não é um objeto";
+  return `Campos ausentes ou inválidos: ${campos}. Chaves recebidas: ${chaves}.`.slice(0, 300);
+}
+
 type Deps = {
   fetcher?: typeof fetch;
   esperar?: (ms: number) => Promise<void>;
@@ -75,7 +86,7 @@ export async function consultarEstoqueOmie(
     const validacao = pagina.safeParse(bruto);
     if (!validacao.success)
       throw Error(
-        "O Omie respondeu num formato inesperado na posição de estoque. Nenhum valor foi calculado.",
+        `O Omie respondeu num formato inesperado na posição de estoque. ${diagnosticoEnvelope(bruto, validacao.error)} Nenhum valor foi calculado.`,
       );
     const r = validacao.data;
     if (r.nPagina !== n)
