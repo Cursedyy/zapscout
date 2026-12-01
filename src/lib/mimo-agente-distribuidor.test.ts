@@ -90,3 +90,18 @@ it("lembrete sem registro de agendamento não envia", async () => {
   f.processar.mockImplementation(async (d) => { expect(await d.gerar()).toBeNull(); });
   await executarAgenteMimo();
 });
+
+it("3º lembrete, após 2 dias, tem texto próprio e não sai antes de 48h", async () => {
+  const elegivel = [...base.slice(0, 3), { role: "assistant" as const, content: "Posso ajudar com a revenda MiMo." }];
+  const tarefa = { id, reserva: id, empresa: id, conversa: id, telefone: "5511900000000", vinculo: id, config: c, dados: revenda, mensagens: elegivel, followup: true, followupEtapa: 3 };
+  f.envio = { etapa: 3, silencio_em: new Date(Date.now() - 47 * 3_600_000).toISOString() };
+  f.fila.mockResolvedValue(tarefa);
+  f.processar.mockImplementation(async (d) => { expect(await d.gerar()).toBeNull(); });
+  await executarAgenteMimo();
+  f.envio = { etapa: 3, silencio_em: new Date(Date.now() - 49 * 3_600_000).toISOString() };
+  f.fila.mockResolvedValue(tarefa);
+  const textos: string[] = [];
+  f.processar.mockImplementation(async (d) => { textos.push((await d.gerar()).resposta); });
+  await executarAgenteMimo();
+  expect(textos[0]).toMatch(/^Olá! Passando para saber se você ainda pensa na revenda MiMo\./);
+});

@@ -1440,11 +1440,11 @@ export function respostaSeguraAgente(
   };
 }
 
-/** Follow-up silence thresholds, both measured from the same last inbound customer message. */
-export const PRAZOS_FOLLOWUP_AGENTE_MS = { 1: 60 * 60 * 1000, 2: 3 * 60 * 60 * 1000 } as const;
+/** Follow-up silence thresholds (1h, 3h, 2 days), all measured from the same last inbound customer message. */
+export const PRAZOS_FOLLOWUP_AGENTE_MS = { 1: 60 * 60 * 1000, 2: 3 * 60 * 60 * 1000, 3: 48 * 60 * 60 * 1000 } as const;
 /** True only when the reminder's own anchor has been silent long enough (guards legacy/retried rows). */
 export function followupNoPrazoAgente(etapa: unknown, silencioEm: unknown, agora = new Date()) {
-  if (etapa !== 1 && etapa !== 2) return false;
+  if (etapa !== 1 && etapa !== 2 && etapa !== 3) return false;
   if (typeof silencioEm !== "string") return false;
   const ancora = Date.parse(silencioEm);
   if (!Number.isFinite(ancora) || ancora > agora.getTime()) return false;

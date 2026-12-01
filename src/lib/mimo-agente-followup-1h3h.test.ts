@@ -19,7 +19,7 @@ describe("prazos dos lembretes 1h/3h com relógio controlado", () => {
     expect(followupNoPrazoAgente(2, ancora, em(240 * min))).toBe(true);
   });
   it("sem âncora válida não envia", () => {
-    for (const [e, s] of [[1, null], [3, ancora], [1, "x"], [1, em(60 * min).toISOString()]] as const)
+    for (const [e, s] of [[1, null], [4, ancora], [1, "x"], [1, em(60 * min).toISOString()]] as const)
       expect(followupNoPrazoAgente(e, s, em(0))).toBe(false);
   });
   it("migração preparada só troca 40 minutos por 1 hora e mantém 3h", () => {
