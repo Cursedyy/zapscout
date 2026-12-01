@@ -151,11 +151,18 @@ function montar() {
 
 it("usa o Omie como fonte padrão: notas, comissão, exclusões e avisos", async () => {
   montar();
-  const tabela = await screen.findByRole("table");
+  const tabela = await screen.findByRole("table", { name: "Desempenho por representante" });
   const linha = within(tabela).getByText("Rep Sintético Um").closest("tr")!;
   expect(linha.textContent).toMatch(/2\.000,00/);
   expect(linha.textContent).toMatch(/100,00/); // 2.000,00 × 5%
-  expect(screen.getByRole("columnheader", { name: "Notas" })).toBeTruthy();
+  expect(within(tabela).getByRole("columnheader", { name: "Notas" })).toBeTruthy();
+  // Faturamento x Cliente: o cliente da nota aparece amarrado ao representante da UF.
+  const clientes = screen.getByRole("table", { name: "Faturamento por cliente" });
+  const cliente = within(clientes).getByText("Cliente 77").closest("tr")!;
+  expect(cliente.textContent).toMatch(/Rep Sintético Um/);
+  expect(cliente.textContent).toMatch(/Representante principal da UF/);
+  expect(cliente.textContent).toMatch(/2\.000,00/);
+  expect(screen.getByRole("button", { name: "Exportar clientes (CSV)" })).toBeTruthy();
   expect(screen.getByText(/Canceladas 1/)).toBeTruthy();
   expect(screen.getByText("Aviso sintético do Omie.")).toBeTruthy();
   expect(
@@ -186,7 +193,7 @@ it("mostra o erro do Omie (ex.: limite de notas) sem tabela", async () => {
 it("consulta o Omie de novo só ao clicar em Consultar", async () => {
   const user = userEvent.setup();
   montar();
-  await screen.findByRole("table");
+  await screen.findByRole("table", { name: "Desempenho por representante" });
   const de = screen.getByLabelText("Data inicial");
   await user.clear(de);
   await user.type(de, "2026-10-01");
@@ -202,10 +209,10 @@ it("consulta o Omie de novo só ao clicar em Consultar", async () => {
 it("alterna para os pedidos do painel: faturamento, comissão e Sem representante", async () => {
   const user = userEvent.setup();
   montar();
-  await screen.findByRole("table");
+  await screen.findByRole("table", { name: "Desempenho por representante" });
   await user.click(screen.getByRole("button", { name: "Pedidos do painel" }));
   await screen.findByRole("columnheader", { name: "Pedidos" });
-  const tabela = await screen.findByRole("table");
+  const tabela = await screen.findByRole("table", { name: "Desempenho por representante" });
   const linha = within(tabela).getByText("Rep Sintético Um").closest("tr")!;
   expect(linha.textContent).toContain("5%");
   expect(linha.textContent).toMatch(/1\.234,56/);

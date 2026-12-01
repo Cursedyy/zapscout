@@ -72,7 +72,7 @@ export const notaOmieSchema = z.object({
     dInut: textoOpcional,
     cDeneg: textoOpcional,
   }),
-  nfDestInt: z.object({ nCodCli: codigoSchema, cnpj_cpf: textoOpcional }),
+  nfDestInt: z.object({ nCodCli: codigoSchema, cnpj_cpf: textoOpcional, cRazao: textoOpcional }),
   total: z.object({ ICMSTot: z.object({ vNF: z.union([z.number(), z.string()]) }) }),
 });
 
@@ -83,6 +83,8 @@ export type NotaOmie = {
   cliente: number;
   documento: string;
   valor: number;
+  /** Razão social do destinatário na nota; vazia quando o Omie não informa. */
+  razao?: string;
 };
 
 export const MOTIVOS_EXCLUSAO = [
@@ -162,6 +164,7 @@ export function normalizarNotasOmie(registros: unknown[], periodo: PeriodoRepres
       cliente: n.nfDestInt.nCodCli,
       documento: documentoNormalizado(n.nfDestInt.cnpj_cpf),
       valor,
+      razao: n.nfDestInt.cRazao,
     });
   }
   return { notas: [...notas.values()], excluidas, invalidas, duplicadas };
@@ -266,8 +269,37 @@ export type SemRepresentanteOmie = {
 };
 /** Linha por representante; `pedidos` aqui é a quantidade de notas fiscais. */
 export type LinhaDesempenhoOmie = LinhaDesempenho;
+/**
+ * Faturamento de um cliente do Omie no período, já amarrado ao representante. Serve para
+ * conferir nota a nota: `regra` diz por que o cliente caiu naquele representante.
+ */
+export type ClienteFaturadoOmie = {
+  representanteId: string | null;
+  representante: string;
+  cliente: number;
+  razao: string;
+  documento: string;
+  uf: string | null;
+  regra: "manual" | "uf" | MotivoNotaSemRep;
+  notas: number;
+  /** Números das notas (série-número), em ordem de emissão. */
+  numeros: string[];
+  faturamento: number;
+  comissaoBps: number | null;
+  comissao: number;
+};
+export const ROTULO_REGRA_CLIENTE: Record<ClienteFaturadoOmie["regra"], string> = {
+  manual: "Atribuição manual (CNPJ/CPF da carteira)",
+  uf: "Representante principal da UF",
+  cliente_nao_consultado: "UF não consultada no Omie",
+  cliente_sem_uf: "Cliente sem UF válida no Omie",
+  uf_sem_principal: "UF sem representante principal ativo",
+  atribuicoes_divergentes: "CNPJ/CPF com atribuições manuais diferentes",
+};
 export type DesempenhoOmie = {
   linhas: LinhaDesempenhoOmie[];
+  /** Uma linha por cliente e representante; a soma fecha com `linhas` + Sem representante. */
+  clientes: ClienteFaturadoOmie[];
   semRepresentante: SemRepresentanteOmie;
   total: { clientes: number; notas: number; faturamento: number; comissao: number };
 };
@@ -303,8 +335,9 @@ export function calcularDesempenhoOmie(input: {
     },
   };
   const faturados = new Map<string | null, Set<number>>();
+  const porCliente = new Map<string, ClienteFaturadoOmie>();
   const vistas = new Set<number>();
-  for (const n of input.notas) {
+  for (const n of [...input.notas].sort((a, b) => a.emissao.localeCompare(b.emissao) || a.id - b.id)) {
     if (vistas.has(n.id)) continue;
     if (!Number.isSafeInteger(n.valor) || n.valor < 0) throw Error("Valor de nota inválido.");
     vistas.add(n.id);
@@ -333,7 +366,46 @@ export function calcularDesempenhoOmie(input: {
     const s = faturados.get(chave) ?? new Set<number>();
     s.add(n.cliente);
     faturados.set(chave, s);
+    const regra: ClienteFaturadoOmie["regra"] = destino
+      ? a.origem!
+      : a.representanteId === null
+        ? a.motivo
+        : "uf_sem_principal";
+    const id = `${chave ?? ""}|${n.cliente}|${regra}`;
+    const c = porCliente.get(id) ?? {
+      representanteId: chave,
+      representante: destino?.nome ?? "Sem representante",
+      cliente: n.cliente,
+      razao: "",
+      documento: "",
+      uf: input.clientesOmie.get(n.cliente)?.uf ?? null,
+      regra,
+      notas: 0,
+      numeros: [],
+      faturamento: 0,
+      comissaoBps: destino?.comissaoBps ?? null,
+      comissao: 0,
+    };
+    c.razao ||= n.razao ?? "";
+    c.documento ||= n.documento || (input.clientesOmie.get(n.cliente)?.documento ?? "");
+    c.notas++;
+    if (n.numero) c.numeros.push(n.numero);
+    c.faturamento = somaSegura(c.faturamento, n.valor);
+    porCliente.set(id, c);
   }
+  const clientes = [...porCliente.values()];
+  for (const c of clientes)
+    c.comissao = c.comissaoBps === null ? 0 : calcularComissaoCentavos(c.faturamento, c.comissaoBps);
+  const ordem = new Map([...linhas.values()].map((l, i) => [l.representanteId, i]));
+  const posicao = (c: ClienteFaturadoOmie) =>
+    c.representanteId === null ? Number.MAX_SAFE_INTEGER : (ordem.get(c.representanteId) ?? 0);
+  clientes.sort(
+    (x, y) =>
+      posicao(x) - posicao(y) ||
+      y.faturamento - x.faturamento ||
+      x.razao.localeCompare(y.razao, "pt-BR") ||
+      x.cliente - y.cliente,
+  );
   const total = {
     clientes: sem.clientes,
     notas: sem.notas,
@@ -350,7 +422,7 @@ export function calcularDesempenhoOmie(input: {
     total.comissao = somaSegura(total.comissao, l.comissao);
   }
   sem.clientesFaturados = faturados.get(null)?.size ?? 0;
-  return { linhas: [...linhas.values()], semRepresentante: sem, total };
+  return { linhas: [...linhas.values()], clientes, semRepresentante: sem, total };
 }
 
 export type ResultadoFaturamentoOmie = DesempenhoOmie & {
@@ -446,6 +518,48 @@ export function csvDesempenhoOmie(r: ResultadoFaturamentoOmie) {
     r.total.notas,
     decimal(r.total.faturamento),
     decimal(r.total.comissao),
+  ]);
+  return "﻿" + [cab, ...linhas].map((row) => row.map(celula).join(";")).join("\r\n");
+}
+
+const documentoFormatado = (d: string) =>
+  d.length === 14
+    ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
+    : d.length === 11
+      ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")
+      : d;
+export { documentoFormatado as formatarDocumentoOmie };
+
+/** CSV "Faturamento x Cliente": uma linha por cliente, com o representante e as notas. */
+export function csvClientesOmie(r: ResultadoFaturamentoOmie) {
+  const cab = [
+    "Período",
+    "Representante",
+    "Cliente (razão social)",
+    "CNPJ/CPF",
+    "UF",
+    "Código do cliente no Omie",
+    "Por que este representante",
+    "Notas fiscais",
+    "Números das notas",
+    "Faturamento (R$)",
+    "Comissão %",
+    "Comissão (R$)",
+  ];
+  const per = `${r.periodo.de} a ${r.periodo.ate}`;
+  const linhas = r.clientes.map((c) => [
+    per,
+    c.representante,
+    c.razao || `Cliente ${c.cliente}`,
+    documentoFormatado(c.documento),
+    c.uf ?? "",
+    c.cliente,
+    ROTULO_REGRA_CLIENTE[c.regra],
+    c.notas,
+    c.numeros.join(", "),
+    decimal(c.faturamento),
+    c.comissaoBps === null ? "" : formatarBps(c.comissaoBps),
+    c.comissaoBps === null ? "" : decimal(c.comissao),
   ]);
   return "﻿" + [cab, ...linhas].map((row) => row.map(celula).join(";")).join("\r\n");
 }
