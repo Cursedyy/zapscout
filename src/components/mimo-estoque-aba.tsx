@@ -258,7 +258,7 @@ export function MimoEstoqueAba() {
             <p className={vazio}>
               {q.data.linhas.length
                 ? "Nenhum item neste filtro."
-                : "O Omie não retornou produtos com movimento de estoque nesta data."}
+                : "O Omie não retornou produtos para esta posição de estoque."}
             </p>
           )}
           <MimoRecolhivel titulo="Como os valores são calculados">
