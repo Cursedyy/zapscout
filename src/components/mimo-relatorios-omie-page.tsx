@@ -29,6 +29,7 @@ import {
 import { csvNotasLiquidas, csvSeparacao, csvSkuClientes } from "@/lib/mimo-relatorios-omie";
 import { periodoInicialMimo } from "@/lib/mimo-periodo";
 import { MimoAviso, MimoCabecalho } from "./mimo-ui";
+import { MimoEstoqueAba } from "./mimo-estoque-aba";
 
 const dinheiro = (c: number) =>
   (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -140,7 +141,11 @@ export function MimoRelatoriosOmiePage() {
           <TabsTrigger value="separacao">Separar estoque</TabsTrigger>
           <TabsTrigger value="notas">Líquido por NF</TabsTrigger>
           <TabsTrigger value="sku">SKU por cliente</TabsTrigger>
+          <TabsTrigger value="estoque">Gestão de estoque</TabsTrigger>
         </TabsList>
+        <TabsContent value="estoque" className="mt-4">
+          <MimoEstoqueAba />
+        </TabsContent>
         <TabsContent value="separacao" className="mt-4 space-y-4">
           <Estado q={sep} />
           {sep.data && (
