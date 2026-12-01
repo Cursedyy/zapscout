@@ -137,10 +137,29 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     expect(await screen.findByRole('button',{name:/Salvar pedido/})).toBeTruthy();
     expect(s.chamadas.filter(c=>c.fn==='abrir-lead-compartilhado').map(c=>c.data)).toEqual([{id:LEAD}]);
   });
+  it('busca o cliente em um campo só, mostra contato na lista e permite trocar', async () => {
+    const user = userEvent.setup(); await montar('vendedor');
+    await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
+    const campo = screen.getByRole('combobox', { name: 'Cliente / lead *' }) as HTMLInputElement;
+    expect(screen.queryByLabelText('Pesquisar cliente pelo nome')).toBeNull();
+    await user.click(campo);
+    expect(screen.getByText(/Leads mais recentes/)).toBeTruthy();
+    await user.type(campo, 'teste');
+    const opcao = await screen.findByRole('option', { name: /Cliente Sintético/ });
+    expect(opcao.textContent).toMatch(/Teste/);
+    await user.keyboard('{Enter}');
+    expect(campo.value).toBe('Cliente Sintético');
+    expect(screen.queryByRole('option', { name: /Cliente Sintético/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Limpar cliente escolhido' }));
+    expect(campo.value).toBe('');
+    await user.click(campo);
+    await user.type(campo, 'zzz não existe');
+    expect(await screen.findByText(/Nenhum lead encontrado/)).toBeTruthy();
+  });
   it('vendedor cria pedido com PDV Inicial (R$ 899,65), salva e reabre na lista', async () => {
     const user = userEvent.setup(); await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     await escolher(user, 'Modelo de PDV', /PDV Inicial/);
     expect(screen.queryByRole('button', { name: 'Carregar modelo' })).toBeNull();
     expect(screen.getAllByText(/899,65/).length).toBeGreaterThan(0);
@@ -175,7 +194,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     const user = userEvent.setup();
     await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     const tabela = screen.getByRole('table', { name: 'Itens do pedido' });
     for (const coluna of ['Código', 'Valor unit.', 'Produto', 'Cx P', 'Cx G', 'Preço', 'Preço sugerido', 'Qtd. pedido', 'Total fábrica']) {
       expect(within(tabela).getByRole('columnheader', { name: coluna })).toBeTruthy();
@@ -342,7 +361,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
   it('boleto aceita atalhos, prazo digitado e remoção de vencimentos', async () => {
     const user = userEvent.setup(); await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     await escolher(user, 'Modelo de PDV', /PDV Inicial/);
     await user.click(screen.getByRole('tab', { name: 'Pagamento' }));
     await escolher(user, 'Forma de pagamento', 'Boleto');
@@ -379,7 +398,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
   it('dados para faturamento chegam à proposta e à gravação e voltam ao reabrir', async () => {
     const user = userEvent.setup(); await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     await escolher(user, 'Modelo de PDV', /PDV Inicial/);
     await user.click(screen.getByRole('tab', { name: 'Pagamento' }));
 
@@ -409,7 +428,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
   it('gestor passa o pedido para outro responsável e a gravação leva a escolha', async () => {
     const user = userEvent.setup(); await montar('gestor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     await escolher(user, 'Modelo de PDV', /PDV Inicial/);
     expect(screen.getByRole('combobox', { name: 'Responsável pelo pedido' }).textContent).toContain('Mesmo do cliente (Vendedora Sintética)');
     await escolher(user, 'Responsável pelo pedido', 'Admin Sintético');
@@ -421,7 +440,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
   it('vendedor vê o responsável do pedido, mas não troca', async () => {
     const user = userEvent.setup(); await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
-    await escolher(user, 'Cliente / lead *', 'Cliente Sintético');
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     expect((screen.getByRole('combobox', { name: 'Responsável pelo pedido' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

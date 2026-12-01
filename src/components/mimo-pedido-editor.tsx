@@ -1,5 +1,7 @@
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useMimoDebounce } from "@/lib/use-mimo-debounce";
+import { MimoClientePicker } from "@/components/mimo-cliente-picker";
+import { filtrarClientesTira, type ClienteTira } from "@/lib/mimo-tira-clientes";
 import { useState, useEffect, useRef } from "react";
 import { atualizarPedidoAutomatico } from "@/lib/mimo-pedido-automatico";
 import { ultimaEntregaClienteMimo } from "@/lib/mimo-frete.functions";
@@ -164,7 +166,17 @@ export function EditorPedido({
     enabled: !atual && buscaClienteDebounced.trim().length >= 2,
     placeholderData: keepPreviousData,
   });
-  const clientesDisponiveis = [...contexto.leads, ...(clientesQuery.data ?? [])];
+  // O lead escolhido fica guardado: ele pode sair da lista quando a busca muda.
+  const [clienteEscolhido, setClienteEscolhido] = useState<ClienteTira | null>(null);
+  const clientesDisponiveis: ClienteTira[] = [
+    ...(clienteEscolhido ? [clienteEscolhido] : []),
+    ...contexto.leads,
+    ...(clientesQuery.data ?? []),
+  ];
+  const opcoesCliente =
+    buscaCliente.trim().length >= 2
+      ? filtrarClientesTira([...(clientesQuery.data ?? []), ...contexto.leads], buscaCliente).slice(0, 50)
+      : contexto.leads;
   const [valorRecebido, setValorRecebido] = useState<number | null>(atual?.total ?? null);
   const salvar = useServerFn(salvarPedidoMimo),
     receber = useServerFn(receberPedidoMimo);
@@ -402,34 +414,20 @@ export function EditorPedido({
             </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {!atual && (
-              <label className="grid gap-1 text-xs">
-                Pesquisar cliente
-                <Input
-                  aria-label="Pesquisar cliente pelo nome"
-                  placeholder="Digite ao menos 2 letras"
-                  value={buscaCliente}
-                  onChange={(e) => setBuscaCliente(e.target.value)}
-                />
-                {clientesQuery.isFetching && <span role="status">Buscando clientes…</span>}
-                {clientesQuery.isError && (
-                  <span role="alert">Não foi possível buscar clientes.</span>
-                )}
-              </label>
-            )}
-            <Escolha
+            <MimoClientePicker
               label="Cliente / lead *"
-              value={p.leadId ?? ""}
+              selecionado={cliente ?? null}
+              rotuloSelecionado={p.cliente}
+              opcoes={opcoesCliente}
+              busca={buscaCliente}
+              onBusca={setBuscaCliente}
+              buscando={clientesQuery.isFetching}
+              erro={clientesQuery.isError}
               disabled={!!atual}
-              opcoes={{
-                "": "Selecionar cliente",
-                ...Object.fromEntries(clientesDisponiveis.map((l) => [l.id, l.nome_empresa])),
-                ...(p.leadId ? { [p.leadId]: p.cliente } : {}),
-              }}
-              onChange={(v) => {
-                const l = clientesDisponiveis.find((l) => l.id === v);
+              onEscolher={(l) => {
+                setClienteEscolhido(l);
                 alterar({
-                  leadId: v || null,
+                  leadId: l?.id ?? null,
                   cliente: l?.nome_empresa ?? "",
                   responsavelId: l?.responsavel_id ?? null,
                   destinoCep: "",
