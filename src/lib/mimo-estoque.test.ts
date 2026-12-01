@@ -105,7 +105,7 @@ describe("consulta ao Omie (somente leitura)", () => {
   const resposta = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-  it("pagina o ListarPosEstoque na data pedida e não chama mais nada", async () => {
+  it("pagina o ListarPosEstoque incluindo produtos sem movimento na data e não chama mais nada", async () => {
     const esperar = vi.fn(async () => {});
     const fetcher = vi
       .fn()
@@ -117,8 +117,8 @@ describe("consulta ao Omie (somente leitura)", () => {
     const corpos = fetcher.mock.calls.map((c) => JSON.parse(c[1].body));
     expect(corpos.map((c) => c.call)).toEqual(["ListarPosEstoque", "ListarPosEstoque"]);
     expect(corpos.map((c) => c.param[0])).toEqual([
-      { nPagina: 1, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "N", codigo_local_estoque: 0 },
-      { nPagina: 2, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "N", codigo_local_estoque: 0 },
+      { nPagina: 1, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
+      { nPagina: 2, nRegPorPagina: 50, dDataPosicao: "01/12/2026", cExibeTodos: "S", codigo_local_estoque: 0 },
     ]);
     expect(fetcher.mock.calls[0][0]).toBe("https://app.omie.com.br/api/v1/estoque/consulta/");
     expect(esperar).toHaveBeenCalledTimes(1);

@@ -9,7 +9,7 @@ import { montarEstoque, type ReferenciaVendaDireta } from "./mimo-estoque";
  */
 export const LIMITES_ESTOQUE_OMIE = {
   registrosPorPagina: 50,
-  /** 40 páginas × 50 = até 2.000 produtos com movimento. */
+  /** 40 páginas × 50 = até 2.000 produtos cadastrados. */
   maxPaginas: 40,
   pausaMs: 400,
   orcamentoMs: 45_000,
@@ -48,7 +48,8 @@ export async function consultarEstoqueOmie(
           nPagina: n,
           nRegPorPagina: LIMITES_ESTOQUE_OMIE.registrosPorPagina,
           dDataPosicao: dataIso.split("-").reverse().join("/"),
-          cExibeTodos: "N",
+          // A posição precisa incluir produtos sem movimento na data: eles ainda podem ter saldo.
+          cExibeTodos: "S",
           codigo_local_estoque: 0,
         },
         fetcher,
