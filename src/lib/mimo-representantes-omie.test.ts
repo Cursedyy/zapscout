@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   atribuirClienteOmie,
   calcularDesempenhoOmie,
+  csvClientesOmie,
   csvDesempenhoOmie,
   documentoNormalizado,
   manuaisPorDocumento,
@@ -249,6 +250,59 @@ describe("desempenho pelo Omie", () => {
     });
     // Inativo continua listado, sem faturamento automático.
     expect(d.linhas.find((l) => l.representanteId === R_INATIVO)?.faturamento).toBe(0);
+  });
+
+  it("detalha o faturamento por cliente, com o representante e o motivo, fechando com os totais", () => {
+    const d = calcular();
+    expect(d.clientes.map((c) => [c.cliente, c.representanteId, c.regra, c.notas, c.faturamento])).toEqual(
+      expect.arrayContaining([
+        [10, R_SUL, "uf", 2, 123457],
+        [20, R_SEC, "manual", 1, 10],
+        [30, R_SP, "uf", 1, 9999],
+        [40, null, "uf_sem_principal", 1, 5000],
+        [50, null, "cliente_nao_consultado", 1, 700],
+      ]),
+    );
+    expect(d.clientes).toHaveLength(5);
+    const c10 = d.clientes.find((c) => c.cliente === 10)!;
+    expect(c10).toMatchObject({
+      representante: d.linhas.find((l) => l.representanteId === R_SUL)!.nome,
+      documento: "99999999000199",
+      uf: "PR",
+      numeros: ["1-1001", "1-1002"],
+      comissao: 6173,
+    });
+    // A soma por cliente fecha com o total por representante e com o geral.
+    for (const l of d.linhas)
+      expect(
+        d.clientes
+          .filter((c) => c.representanteId === l.representanteId)
+          .reduce((t, c) => t + c.faturamento, 0),
+      ).toBe(l.faturamento);
+    expect(d.clientes.reduce((t, c) => t + c.faturamento, 0)).toBe(d.total.faturamento);
+    expect(d.clientes.reduce((t, c) => t + c.notas, 0)).toBe(d.total.notas);
+    // Sem representante fica por último.
+    expect(d.clientes.slice(-2).every((c) => c.representanteId === null)).toBe(true);
+  });
+
+  it("exporta o CSV Faturamento x Cliente com CNPJ formatado e números das notas", () => {
+    const d = calcular();
+    const csv = csvClientesOmie({
+      ...d,
+      periodo: PERIODO_OMIE,
+      geradoEm: "2026-11-27T12:00:00.000Z",
+      notasLidas: 7,
+      notasConsideradas: 6,
+      invalidas: 0,
+      duplicadas: 0,
+      excluidas: normalizarNotasOmie([], PERIODO_OMIE).excluidas,
+      clientesOmie: { consultados: 4, naoConsultados: 1 },
+      avisos: [],
+    });
+    expect(csv).toContain('"99.999.999/0001-99";"PR";"10";"Representante principal da UF";"2";"1-1001, 1-1002";"1234,57"');
+    expect(csv).toContain('"Sem representante"');
+    expect(csv).toContain('"UF não consultada no Omie"');
+    expect(csv.split("\r\n")).toHaveLength(6);
   });
 
   it("exporta CSV com fonte, Sem representante, total e proteção contra fórmulas", () => {

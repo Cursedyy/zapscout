@@ -52,7 +52,10 @@ import {
   MOTIVOS_EXCLUSAO,
   ROTULO_EXCLUSAO,
   ROTULO_MOTIVO_NOTA,
+  ROTULO_REGRA_CLIENTE,
+  csvClientesOmie,
   csvDesempenhoOmie,
+  formatarDocumentoOmie,
   type ResultadoFaturamentoOmie,
 } from "@/lib/mimo-representantes-omie";
 import {
@@ -344,7 +347,7 @@ function DesempenhoTab() {
             <MimoIndicador rotulo="Clientes na carteira" valor={vista.total.clientes} />
           </dl>
           <div className={TABELA}>
-            <table className="w-full text-left text-sm">
+            <table aria-label="Desempenho por representante" className="w-full text-left text-sm">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
                   {[
@@ -418,6 +421,7 @@ function DesempenhoTab() {
               </p>
             )}
           </div>
+          {fonte === "omie" && resultadoOmie && <ClientesFaturados r={resultadoOmie} />}
           <MimoRecolhivel titulo="Por que há “Sem representante”?">
             <ul className="space-y-1 text-muted-foreground">
               {vista.motivos.map((m) => (
@@ -454,6 +458,158 @@ function ResumoOmie({ r }: { r: ResultadoFaturamentoOmie }) {
         . Consultado em {new Date(r.geradoEm).toLocaleString("pt-BR")}.
       </p>
     </div>
+  );
+}
+
+const SEM_REP = "__sem__";
+
+/** Faturamento x Cliente: cada cliente faturado no Omie com o representante a que ficou amarrado. */
+function ClientesFaturados({ r }: { r: ResultadoFaturamentoOmie }) {
+  const [rep, setRep] = useState("");
+  const [busca, setBusca] = useState("");
+  const [limite, setLimite] = useState(50);
+  const opcoes = useMemo(() => {
+    const vistos = new Map<string, string>();
+    for (const c of r.clientes) vistos.set(c.representanteId ?? SEM_REP, c.representante);
+    return [...vistos];
+  }, [r.clientes]);
+  const filtrados = useMemo(() => {
+    const termo = norm(busca.trim());
+    const digitos = busca.replace(/\D/g, "");
+    return r.clientes.filter(
+      (c) =>
+        (!rep || (c.representanteId ?? SEM_REP) === rep) &&
+        (!termo ||
+          norm(c.razao).includes(termo) ||
+          (digitos.length > 0 && c.documento.includes(digitos)) ||
+          c.numeros.some((n) => n.includes(busca.trim()))),
+    );
+  }, [r.clientes, rep, busca]);
+  const total = filtrados.reduce(
+    (t, c) => ({
+      notas: t.notas + c.notas,
+      faturamento: t.faturamento + c.faturamento,
+      comissao: t.comissao + c.comissao,
+    }),
+    { notas: 0, faturamento: 0, comissao: 0 },
+  );
+  if (!r.clientes.length) return null;
+  return (
+    <section aria-label="Faturamento por cliente" className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="mr-auto">
+          <h3 className="font-display text-lg font-semibold">Faturamento x Cliente</h3>
+          <p className="text-sm text-muted-foreground">
+            Cada cliente faturado no período e o representante a que ele está amarrado. Use para
+            conferir com a equipe antes de fechar a comissão.
+          </p>
+        </div>
+        <label className="text-sm">
+          Representante
+          <select
+            aria-label="Filtrar por representante"
+            className={cn(mimoCampo, "block")}
+            value={rep}
+            onChange={(e) => {
+              setRep(e.target.value);
+              setLimite(50);
+            }}
+          >
+            <option value="">Todos</option>
+            {opcoes.map(([id, nome]) => (
+              <option key={id} value={id}>
+                {nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          Buscar
+          <Input
+            aria-label="Buscar cliente, CNPJ ou nota"
+            placeholder="Cliente, CNPJ ou nº da nota"
+            value={busca}
+            onChange={(e) => {
+              setBusca(e.target.value);
+              setLimite(50);
+            }}
+          />
+        </label>
+        <Button
+          variant="outline"
+          onClick={() =>
+            baixarCsv(
+              csvClientesOmie({ ...r, clientes: filtrados }),
+              `faturamento-por-cliente-${r.periodo.de}-${r.periodo.ate}.csv`,
+            )
+          }
+        >
+          Exportar clientes (CSV)
+        </Button>
+      </div>
+      <div className={TABELA}>
+        <table aria-label="Faturamento por cliente" className="w-full text-left text-sm">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr>
+              {["Cliente", "UF", "Representante", "Notas", "Faturamento", "Comissão"].map((l) => (
+                <th key={l} className="whitespace-nowrap p-3 font-medium">
+                  {l}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtrados.slice(0, limite).map((c) => (
+              <tr
+                key={`${c.representanteId}|${c.cliente}|${c.regra}`}
+                className="border-t border-border align-top"
+              >
+                <td className="p-3">
+                  <p className="font-medium">{c.razao || `Cliente ${c.cliente}`}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatarDocumentoOmie(c.documento) || "Sem CNPJ/CPF na nota"}
+                  </p>
+                </td>
+                <td className="p-3">{c.uf ?? "—"}</td>
+                <td className="p-3">
+                  <p className={c.representanteId ? "" : "text-muted-foreground"}>
+                    {c.representante}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{ROTULO_REGRA_CLIENTE[c.regra]}</p>
+                </td>
+                <td className="p-3">
+                  <p className="tabular-nums">{c.notas}</p>
+                  <p className="max-w-56 text-xs text-muted-foreground">{c.numeros.join(", ")}</p>
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  {centavosParaReais(c.faturamento)}
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  {c.comissaoBps === null ? "—" : centavosParaReais(c.comissao)}
+                </td>
+              </tr>
+            ))}
+            <tr className="border-t border-border bg-muted/30 font-medium">
+              <td className="p-3" colSpan={3}>
+                {filtrados.length} cliente(s){rep || busca ? " no filtro" : ""}
+              </td>
+              <td className="p-3 tabular-nums">{total.notas}</td>
+              <td className="whitespace-nowrap p-3 tabular-nums">
+                {centavosParaReais(total.faturamento)}
+              </td>
+              <td className="whitespace-nowrap p-3 tabular-nums">
+                {centavosParaReais(total.comissao)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {filtrados.length > limite && (
+        <Button variant="outline" onClick={() => setLimite((n) => n + 100)}>
+          Mostrar mais ({filtrados.length - limite} restantes)
+        </Button>
+      )}
+    </section>
   );
 }
 
