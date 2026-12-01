@@ -5,21 +5,56 @@ import { Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  aplicarCfopTesteMimo,
+  autorizarTesteCfopMimo,
   confirmarCfopMimo,
   consultarOmieMimo,
   prepararCfopMimo,
   statusOmieMimo,
 } from "@/lib/mimo-omie.functions";
 import { codigoOmieSchema, mudancasCfopSchema, type PreviaCfop } from "@/lib/mimo-omie";
+import type { DiferencaOmie } from "@/lib/mimo-omie-escrita";
 import { cn } from "@/lib/utils";
 import { MimoCabecalho, MimoAviso, mimoCartao } from "./mimo-ui";
 
 type Consulta = Awaited<ReturnType<typeof consultarOmieMimo>>;
+function Diferencas({ itens }: { itens: DiferencaOmie[] }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table className="w-full text-left text-sm" aria-label="Campos alterados além do CFOP">
+        <thead className="bg-muted/50 text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="p-2 font-medium">
+              Campo
+            </th>
+            <th scope="col" className="p-2 font-medium">
+              Antes
+            </th>
+            <th scope="col" className="p-2 font-medium">
+              Depois
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {itens.map((d) => (
+            <tr key={d.caminho} className="border-t border-border">
+              <td className="p-2">{d.caminho}</td>
+              <td className="p-2 tabular-nums">{d.antes}</td>
+              <td className="p-2 tabular-nums">{d.depois}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 export function MimoOmiePage() {
   const statusFn = useServerFn(statusOmieMimo),
     consultar = useServerFn(consultarOmieMimo);
   const preparar = useServerFn(prepararCfopMimo),
     confirmar = useServerFn(confirmarCfopMimo);
+  const autorizar = useServerFn(autorizarTesteCfopMimo),
+    aplicar = useServerFn(aplicarCfopTesteMimo);
   const status = useQuery({
     queryKey: ["mimo-omie-status"],
     queryFn: () => statusFn(),
@@ -30,6 +65,9 @@ export function MimoOmiePage() {
   const [cfops, setCfops] = useState<Record<number, string>>({});
   const [previa, setPrevia] = useState<PreviaCfop | null>(null);
   const [aceite, setAceite] = useState(false);
+  const [aceiteReal, setAceiteReal] = useState(false);
+  const [codigoTeste, setCodigoTeste] = useState("");
+  const [palavra, setPalavra] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
@@ -45,6 +83,14 @@ export function MimoOmiePage() {
       setOcupado(false);
     }
   }
+  const teste = status.data?.teste ?? null;
+  // Enquanto nada chegou ao OMIE, a administração pode indicar (ou trocar) o pedido de teste.
+  const podeAutorizar = !teste || ["autorizado", "expirado", "recusada"].includes(teste.estado);
+  const liberado =
+    !!previa &&
+    !!teste &&
+    teste.pedidoId === previa.pedidoId &&
+    ["autorizado", "recusada"].includes(teste.estado);
   return (
     <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8" aria-labelledby="omie-titulo">
       <MimoCabecalho
@@ -71,6 +117,76 @@ export function MimoOmiePage() {
       )}
       {status.data?.disponivel && (
         <>
+          <section
+            aria-label="Teste de alteração real"
+            className={cn(mimoCartao, "space-y-3 text-sm")}
+          >
+            <h2 className="text-lg">Alteração real · um pedido de teste</h2>
+            <p className="text-muted-foreground">
+              A troca de CFOP só é enviada ao OMIE para um único pedido de teste, indicado pela
+              administração. Depois do envio, o painel lê o pedido de novo e mostra tudo o que mudou
+              além do CFOP, para a contabilidade conferir antes de liberar os demais pedidos.
+            </p>
+            {teste ? (
+              <MimoAviso
+                tom={
+                  teste.estado === "aplicada" || teste.estado === "autorizado"
+                    ? "ativo"
+                    : teste.estado === "recusada" || teste.estado === "expirado"
+                      ? "atencao"
+                      : "erro"
+                }
+              >
+                Pedido de teste {teste.pedidoId}: {teste.mensagem}
+              </MimoAviso>
+            ) : (
+              <MimoAviso tom="neutro">Nenhum pedido de teste autorizado.</MimoAviso>
+            )}
+            {teste && teste.detalhe.length > 0 && <Diferencas itens={teste.detalhe} />}
+            {status.data.administrador && podeAutorizar && (
+              <form
+                className="flex flex-wrap items-end gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void executar(async () => {
+                    const id = codigoOmieSchema.safeParse(Number(codigoTeste));
+                    if (!id.success)
+                      throw Error("Informe o código interno numérico do pedido de teste.");
+                    if (palavra.trim().toUpperCase() !== "AUTORIZO")
+                      throw Error("Digite AUTORIZO para confirmar o pedido de teste.");
+                    await autorizar({ data: { pedidoId: id.data, confirmacao: "AUTORIZO" } });
+                    setCodigoTeste("");
+                    setPalavra("");
+                    await status.refetch();
+                    setSucesso(
+                      `Pedido ${id.data} autorizado para o teste. Consulte o pedido, gere a prévia e aplique.`,
+                    );
+                  });
+                }}
+              >
+                <label className="grid gap-1">
+                  Código interno do pedido de teste
+                  <Input
+                    value={codigoTeste}
+                    inputMode="numeric"
+                    disabled={ocupado}
+                    onChange={(e) => setCodigoTeste(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1">
+                  Digite AUTORIZO para confirmar
+                  <Input
+                    value={palavra}
+                    disabled={ocupado}
+                    onChange={(e) => setPalavra(e.target.value)}
+                  />
+                </label>
+                <Button variant="outline" disabled={ocupado || !codigoTeste.trim()}>
+                  Autorizar pedido de teste
+                </Button>
+              </form>
+            )}
+          </section>
           <div className={cn(mimoCartao, "space-y-3")}>
             <form
               className="flex flex-wrap items-end gap-3"
@@ -241,6 +357,44 @@ export function MimoOmiePage() {
               >
                 Confirmar simulação
               </Button>
+              {liberado && (
+                <div className="space-y-3 rounded-xl border border-destructive/40 p-4">
+                  <h3 className="font-medium">Aplicar de verdade no OMIE (pedido de teste)</h3>
+                  <p className="text-sm">
+                    Este é o pedido de teste autorizado. A alteração será gravada no OMIE uma única
+                    vez, com os impostos de cada item enviados exatamente como estão hoje. Em seguida
+                    o painel confere o pedido e lista qualquer outro campo que tenha mudado.
+                  </p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 accent-primary"
+                      checked={aceiteReal}
+                      disabled={ocupado}
+                      onChange={(e) => setAceiteReal(e.target.checked)}
+                    />
+                    Conferi os códigos com a contabilidade e quero alterar este pedido no OMIE agora.
+                  </label>
+                  <Button
+                    variant="destructive"
+                    disabled={ocupado || !aceiteReal}
+                    onClick={() =>
+                      void executar(async () => {
+                        const r = await aplicar({ data: { previaId: previa.id, confirmar: true } });
+                        setPrevia(null);
+                        setPedido(null);
+                        setAceite(false);
+                        setAceiteReal(false);
+                        await status.refetch();
+                        if (r.resultado === "aplicada") setSucesso(r.mensagem);
+                        else setErro(r.mensagem);
+                      })
+                    }
+                  >
+                    Aplicar no OMIE
+                  </Button>
+                </div>
+              )}
             </section>
           )}
         </>
