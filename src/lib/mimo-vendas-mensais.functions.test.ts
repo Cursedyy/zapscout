@@ -11,7 +11,10 @@ vi.mock("./mimo-leads.server", () => ({ exigirMimo: f.acesso }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ upsert: f.upsert }) } }));
 const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
   order: vi.fn().mockReturnThis(), limit: vi.fn() };
-const from = vi.fn(() => query);
+const pedidosQuery = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), not: vi.fn().mockReturnThis(),
+  gte: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+  range: vi.fn(async () => ({ data: [] as unknown[], error: null })) };
+const from = vi.fn((tabela: string) => (tabela === "mimo_tira_pedidos_seguros" ? pedidosQuery : query));
 const ler = (data?: unknown) => (consultarVendasMensais as unknown as (args: unknown) => Promise<unknown>)(
   { context: { supabase: { from }, userId: "usuario" }, data });
 const mes = (competencia: string, meta = 5_000_000) =>
@@ -73,4 +76,19 @@ it("recusa o salvamento a perfis sem acesso e informa conflitos de edição", as
   f.acesso.mockResolvedValue({ papel: "administrador", empresaId: "empresa" });
   rpc.mockResolvedValue({ error: { code: "40001" } });
   await expect(editar()).rejects.toThrow("Outra pessoa");
+});
+
+it("soma no realizado os pedidos do mês pela data de Brasília, fora rascunhos e cancelados", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-02T15:00:00Z"));
+  f.acesso.mockResolvedValue({ papel: "gestor", empresaId: "empresa" });
+  query.limit.mockResolvedValue({ data: [mes("2026-12-01", 4_000_000)], error: null });
+  pedidosQuery.range.mockResolvedValueOnce({ data: [
+    { total: 30359, status: "confirmado", created_at: "2026-12-02T13:00:00Z" },
+    { total: 1506282, status: "confirmado", created_at: "2026-12-03T01:30:00Z" }, // 22h30 de 02/12 em Brasília
+  ], error: null });
+  const r = await ler() as { semanas: { dias: { data: string; pedidos: number; realizado: number }[] }[] };
+  expect(r.semanas[0].dias.find((d) => d.data === "2026-12-02")).toMatchObject({ pedidos: 1536641, realizado: 1536641 });
+  expect(pedidosQuery.not).toHaveBeenCalledWith("status", "in", "(rascunho,cancelado)");
+  expect(pedidosQuery.gte).toHaveBeenCalledWith("created_at", "2026-12-01T00:00:00-03:00");
+  expect(pedidosQuery.lte).toHaveBeenCalledWith("created_at", "2026-12-31T23:59:59.999-03:00");
 });

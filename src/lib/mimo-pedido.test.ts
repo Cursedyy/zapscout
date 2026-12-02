@@ -40,6 +40,11 @@ describe('descontos, brindes e pagamentos', () => {
   it('calcula vencimentos do boleto pelo faturamento', () => expect(vencimentosBoleto(1000, ['14', '42'], '2026-01-01')).toEqual([{ dias: 14, valor: 500, vencimento: '2026-01-15' }, { dias: 42, valor: 500, vencimento: '2026-02-12' }]));
   it('bloqueia faturar PIX sem confirmação', () => { const p = { ...pronto(pedidoModelo(0)), status: 'faturado' as const, pagamento: { ...novoPedido().pagamento, faturadoEm: '2026-01-01' } }; expect(pendenciasPedido(p)).toContain('Confirme o recebimento PIX antes de faturar ou enviar.'); expect(pendenciasPedido(p, { confirmadoEm: 'x', usuarioId: 'u', valor: 1 })).toEqual([]); });
   it('converte reais para centavos sem ponto flutuante', () => { expect(centavos('10,39')).toBe(1039); expect(() => centavos('1,999')).toThrow(); });
+  it('aceita ponto de milhar no valor digitado', () => {
+    expect(centavos('1.191')).toBe(119100); expect(centavos('1.191,50')).toBe(119150); expect(centavos('R$ 1.191,00')).toBe(119100);
+    expect(centavos('123.456')).toBe(12345600); expect(centavos('1191.5')).toBe(119150); expect(centavos('1.19')).toBe(119);
+    expect(() => centavos('1.1910')).toThrow(); expect(() => centavos('11.91.1')).toThrow(); expect(() => centavos('1.191.5')).toThrow();
+  });
 });
 describe('caixas e frete', () => {
   it('usa a mistura P comprovada 2+6', () => { const v = sugerirCaixas([{ ...itemDeProduto(at(ativos,0), 2) }, { ...itemDeProduto(at(ativos,4), 6) }]); expect(v).toHaveLength(1); expect(at(v,0).caixa).toBe('P');  });

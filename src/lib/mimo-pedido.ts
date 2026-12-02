@@ -123,7 +123,13 @@ export type Recebimento={confirmadoEm:string;usuarioId:string;valor:number}|null
 export type PedidoSalvo={id:string;numero:number;versao:number;empresa_id:string;lead_id:string;documento:Pedido;pix:Recebimento;recebimentos:Recebimento[];created_at:string;updated_at:string;total:number;produtos:number;frete:number;status:StatusPedido};
 export function novoPedido():Pedido{return {leadId:null,cliente:'',responsavelId:null,itens:[],descontoGeral:{...SEM_DESCONTO},volumes:[],origemCep:'96085440',destinoCep:'',endereco:'',declarado:0,declaradoProvisorio:true,cotacoes:[],cotacaoId:null,fretePagador:null,pagamento:{forma:'pix',parcelas:1,taxaBps:313,diasBoleto:['14'],faturadoEm:null},faturamento:novoFaturamento(),observacoes:'',status:'rascunho'};}
 export function dinheiro(v:number){return (v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
-export function centavos(v:string){if(!/^\d+(?:[.,]\d{0,2})?$/.test(v))throw new Error('Informe um valor com até duas casas decimais.');const [a,b='']=v.replace(',','.').split('.');const n=Number(a)*100+Number(b.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n>100_000_000)throw new Error('Valor inválido.');return n;}
+/** Reais digitados → centavos. Aceita "1191", "1191,5", "1.191", "1.191,50", "1191.50" e "R$ 1.191,00":
+ * com vírgula, os pontos são de milhar; sem vírgula, ponto seguido de exatamente 3 dígitos em grupos ("1.191") é milhar. */
+export function centavos(v:string){const s=v.trim().replace(/^R\$\s*/i,'').replace(/\s/g,'');let inteiro:string,fracao='';
+  if(/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{0,2}$/.test(s)||/^\d{1,3}(?:\.\d{3})+$/.test(s))[inteiro,fracao='']=s.replace(/\./g,'').split(',');
+  else if(/^\d+(?:[.,]\d{0,2})?$/.test(s))[inteiro,fracao='']=s.replace(',','.').split('.');
+  else throw new Error('Informe um valor como 1.191 ou 1.191,50 (até duas casas decimais).');
+  const n=Number(inteiro)*100+Number(fracao.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n>100_000_000)throw new Error('Valor inválido.');return n;}
 export function descontar(valor:number,d:Desconto){const desconto=d.modo==='fixo'?d.valor:Math.round(valor*d.valor/10000);if(desconto>valor)throw new Error('Desconto excede o valor do produto.');return valor-desconto;}
 export function taxaCartao(parcelas:number){if(!Number.isInteger(parcelas)||parcelas<1||parcelas>12)throw new Error('Cartão permite 1 a 12 parcelas.');return parcelas===1?313:parcelas<=6?368:589;}
 export function dividirParcelas(total:number,n:number){if(!Number.isSafeInteger(total)||total<0||!Number.isInteger(n)||n<1||n>12)throw new Error('Parcelamento inválido.');const base=Math.floor(total/n),resto=total%n;return Array.from({length:n},(_,i)=>base+(i<resto?1:0));}

@@ -81,7 +81,8 @@ export function TabelaVendasMensais({
     }
   }
 
-  function controle(dia: string | null, atual: number, rotulo: string) {
+  // `atual` é o valor editável (manual); `pedidos` só aparece somado no botão e como dica no formulário.
+  function controle(dia: string | null, atual: number, rotulo: string, pedidos = 0) {
     if (edicao && edicao.dia === dia)
       return (
         <form onSubmit={confirmar} className="inline-flex flex-wrap items-center justify-end gap-2">
@@ -129,6 +130,11 @@ export function TabelaVendasMensais({
           >
             Cancelar
           </button>
+          {pedidos > 0 && (
+            <span className="basis-full text-right text-xs text-muted-foreground">
+              Valor fora dos pedidos; somado a R$ {dinheiro(pedidos)} em pedidos do dia.
+            </span>
+          )}
           {aviso && (
             <span role="alert" className="basis-full text-sm text-destructive">
               {aviso}
@@ -140,6 +146,11 @@ export function TabelaVendasMensais({
       <button
         type="button"
         aria-label={"Editar " + rotulo}
+        title={
+          pedidos > 0
+            ? `Pedidos: R$ ${dinheiro(pedidos)} · manual: R$ ${dinheiro(atual)}`
+            : undefined
+        }
         disabled={!!edicao}
         className={
           "inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 font-medium text-primary transition-colors hover:bg-primary/10 motion-reduce:transition-none " +
@@ -151,7 +162,7 @@ export function TabelaVendasMensais({
         }}
       >
         {dia === null && "R$ "}
-        {dinheiro(atual)} <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+        {dinheiro(atual + pedidos)} <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     );
   }
@@ -182,7 +193,8 @@ export function TabelaVendasMensais({
           {dados.diasUteis > 0
             ? `Meta distribuída entre ${dados.diasUteis} dias úteis.`
             : "Sem dias úteis cadastrados para distribuir a meta."}{" "}
-          Clique no realizado do dia para editar.
+          O realizado soma sozinho os pedidos do dia (menos rascunhos e cancelados); clique nele
+          para lançar vendas fora do sistema.
         </p>
       </div>
       <div
@@ -219,7 +231,12 @@ export function TabelaVendasMensais({
                     </td>
                     <Valores
                       linha={linha}
-                      realizado={controle(linha.data, linha.realizado, "realizado de " + rotulo)}
+                      realizado={controle(
+                        linha.data,
+                        linha.manual,
+                        "realizado de " + rotulo,
+                        linha.pedidos,
+                      )}
                     />
                   </tr>
                 );
@@ -265,7 +282,10 @@ export function MimoVendasMensais() {
     await qc.cancelQueries({ queryKey });
     try {
       const nova = await alterar({ data: edicao });
-      qc.setQueryData(queryKey, { ...nova, competencias: q.data?.competencias ?? [nova.competencia] });
+      qc.setQueryData(queryKey, {
+        ...nova,
+        competencias: q.data?.competencias ?? [nova.competencia],
+      });
     } finally {
       void qc.invalidateQueries({ queryKey });
     }
@@ -286,7 +306,9 @@ export function MimoVendasMensais() {
             id="vendas-mes"
             className={`rounded-md border bg-background px-2 py-1 capitalize ${foco}`}
             value={competencia || competencias[0]}
-            onChange={(e) => setCompetencia(e.target.value === competencias[0] ? "" : e.target.value)}
+            onChange={(e) =>
+              setCompetencia(e.target.value === competencias[0] ? "" : e.target.value)
+            }
           >
             {competencias.map((c, i) => (
               <option key={c} value={c}>

@@ -100,12 +100,20 @@ export const historicoMensalMimo = createServerFn({ method: 'GET' })
     const periodo = { inicio: competencias[competencias.length - 1], fim: limitesMes(competencias[0]).fim };
     const [leads, metricas] = await carregarDados(context, a, periodo);
     let vendas: unknown[] = [];
+    let pedidos: Record<string, number> = {};
     if (a.acesso.papel === 'administrador' || a.acesso.papel === 'gestor') {
       // Vendas diárias são só da gestão; a leitura passa pela RLS de quem consulta.
       const r = await (context.supabase as unknown as SupabaseClient).from('mimo_vendas_mensais')
         .select('competencia,demonstrativo,ajustes').eq('empresa_id', a.acesso.empresaId)
         .gte('competencia', periodo.inicio).lte('competencia', competencias[0]);
-      if (!r.error) vendas = r.data ?? [];
+      if (!r.error) {
+        vendas = r.data ?? [];
+        // Sem os pedidos o mês sairia menor que na tabela; nesse caso fica sem vendas.
+        try {
+          const { pedidosPorDataMimo } = await import('./mimo-vendas-mensais.functions');
+          pedidos = await pedidosPorDataMimo(context.supabase, a.acesso.empresaId, periodo.inicio, periodo.fim);
+        } catch { vendas = []; }
+      }
     }
-    return { permitido: true as const, escopo: a.pessoal ? 'pessoal' as const : 'empresa' as const, meses: resumirMeses(competencias, leads, metricas, vendas) };
+    return { permitido: true as const, escopo: a.pessoal ? 'pessoal' as const : 'empresa' as const, meses: resumirMeses(competencias, leads, metricas, vendas, pedidos) };
   });
