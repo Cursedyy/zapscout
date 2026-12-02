@@ -157,6 +157,13 @@ describe("consulta de crédito (Omie simulado)", () => {
     expect(await consultarCreditoOmie(cfg, DOC, { fetcher, esperar })).toEqual({ encontrado: false });
   });
 
+  it("trata a recusa do Omie por documento sem cadastro como não encontrado", async () => {
+    const recusa = () =>
+      json({ faultstring: "ERROR: Nenhum Cliente cadastrado para o CPF/CNPJ [11.222.333/0001-81] ! - tag: [filtrar_por_cpf_cnpj].", faultcode: "SOAP-ENV:Client-102" }, 500);
+    const { fetcher } = omie(semRegistros, recusa);
+    expect(await consultarCreditoOmie(cfg, DOC, { fetcher, esperar })).toEqual({ encontrado: false });
+  });
+
   it("devolve não encontrado quando nem cadastro nem títulos existem", async () => {
     const { fetcher, chamadas } = omie(semRegistros, semRegistros);
     expect(await consultarCreditoOmie(cfg, DOC, { fetcher, esperar })).toEqual({ encontrado: false });

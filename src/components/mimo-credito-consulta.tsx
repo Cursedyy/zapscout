@@ -175,8 +175,8 @@ export function MimoCreditoConsulta() {
         <MimoAviso tom="atencao">{d.mensagem}</MimoAviso>
       ) : d && !d.encontrado ? (
         <MimoAviso tom="atencao">
-          O Omie não devolveu cadastro nem títulos em aberto para este documento. Confira o número ou
-          veja se o cliente está cadastrado no Omie com este CNPJ/CPF.
+          Este CNPJ/CPF não tem cadastro de cliente no Omie da MiMo, então não há limite nem títulos
+          para mostrar. A consulta só vale para quem já é cliente no Omie.
         </MimoAviso>
       ) : d ? (
         <Resultado r={d.resultado} />
