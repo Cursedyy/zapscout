@@ -6,7 +6,8 @@ import {
   caminhoDesenho,
   instagramDesenho,
   LIMITE_DESENHO,
-  mimeDesenho,
+  ERRO_FORMATO_DESENHO,
+  podeEnviarDesenho,
   type MimeDesenho,
 } from "./mimo-campanha-desenhos";
 import type { DesenhosDB } from "./mimo-campanha-desenhos-db";
@@ -81,9 +82,8 @@ export async function receberDesenhoMimo(
   });
   if (!dados.success) return resposta(400, "Informe um @ do Instagram válido.");
   const mime = request.headers.get("content-type") ?? "";
-  if (!mimeDesenho(mime))
-    return resposta(415, "Use uma foto JPG, PNG ou WebP, ou um vídeo MP4 ou MOV.");
-  if (!request.body) return resposta(400, "Selecione uma foto ou um vídeo.");
+  if (!podeEnviarDesenho(mime)) return resposta(415, ERRO_FORMATO_DESENHO);
+  if (!request.body) return resposta(400, "Selecione a imagem do desenho.");
   if (Number(request.headers.get("content-length")) > LIMITE_DESENHO)
     return resposta(413, "O arquivo precisa ter até 25 MB.");
 

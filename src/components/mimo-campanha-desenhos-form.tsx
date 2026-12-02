@@ -3,7 +3,12 @@ import { CheckCircle2, ImageUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { instagramDesenho, LIMITE_DESENHO, tipoArquivoDesenho } from "@/lib/mimo-campanha-desenhos";
+import {
+  ERRO_FORMATO_DESENHO,
+  instagramDesenho,
+  LIMITE_DESENHO,
+  tipoArquivoDesenho,
+} from "@/lib/mimo-campanha-desenhos";
 
 export function MimoCampanhaDesenhosForm() {
   const tentativa = useRef("");
@@ -27,12 +32,12 @@ export function MimoCampanhaDesenhosForm() {
     }
     const arquivo = formulario.get("desenho");
     if (!(arquivo instanceof File) || !arquivo.size) {
-      setErro("Selecione uma foto ou um vídeo do seu desenho.");
+      setErro("Selecione a imagem do seu desenho.");
       return;
     }
     const mime = tipoArquivoDesenho(arquivo);
     if (!mime) {
-      setErro("Use uma foto JPG, PNG ou WebP, ou um vídeo MP4 ou MOV.");
+      setErro(ERRO_FORMATO_DESENHO);
       return;
     }
     if (arquivo.size > LIMITE_DESENHO) {
@@ -81,7 +86,7 @@ export function MimoCampanhaDesenhosForm() {
             Envie seu desenho para a MiMo
           </h1>
           <p className="mt-4 max-w-xs text-base leading-relaxed">
-            Compartilhe uma foto ou um vídeo do seu desenho e deixe seu @ do Instagram para a equipe
+            Compartilhe uma imagem do seu desenho e deixe seu @ do Instagram para a equipe
             identificar o envio.
           </p>
         </header>
@@ -119,12 +124,12 @@ export function MimoCampanhaDesenhosForm() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="desenho-arquivo">Foto ou vídeo do desenho</Label>
+                <Label htmlFor="desenho-arquivo">Imagem do desenho (PNG, JPG ou JPEG)</Label>
                 <Input
                   id="desenho-arquivo"
                   name="desenho"
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp,.mp4,.mov"
+                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                   className="h-auto py-2.5"
                   aria-describedby="desenho-formatos"
                   required
@@ -132,7 +137,7 @@ export function MimoCampanhaDesenhosForm() {
                   onChange={novoEnvio}
                 />
                 <p id="desenho-formatos" className="text-xs leading-relaxed text-muted-foreground">
-                  JPG, PNG, WebP, MP4 ou MOV. Até 25 MB.
+                  PNG, JPG ou JPEG. Até 25 MB.
                 </p>
               </div>
               <p className="text-sm text-muted-foreground">

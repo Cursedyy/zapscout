@@ -23,8 +23,23 @@ function request(body: BodyInit, headers: Record<string, string> = {}) {
 }
 
 it.each([
+  ["video/mp4", mp4],
+  ["video/quicktime", mp4],
+  ["image/webp", png],
+] as const)("recusa %s antes de reservar ou gravar", async (mime, corpo) => {
+  const rpc = vi.fn();
+  const upload = vi.fn();
+  const db = { rpc, storage: { from: () => ({ upload }) } };
+  const r = await receberDesenhoMimo(request(corpo, { "content-type": mime }), db as never);
+  expect(r.status).toBe(415);
+  expect(await r.json()).toEqual({ mensagem: "Envie o desenho em PNG, JPG ou JPEG." });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it.each([
   [png, "image/png", "png"],
-  [mp4, "video/mp4", "mp4"],
+  [new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(12).fill(0)]), "image/jpeg", "jpg"],
 ] as const)("persiste o arquivo %s antes de confirmar o envio", async (corpo, mime, extensao) => {
   const rpc = vi.fn().mockResolvedValue({ data: { empresa, estado: "reservado" } });
   const upload = vi.fn().mockResolvedValue({ error: null });

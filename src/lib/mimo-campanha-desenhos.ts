@@ -10,6 +10,13 @@ export const TIPOS_DESENHO = {
   "video/quicktime": "mov",
 } as const;
 export type MimeDesenho = keyof typeof TIPOS_DESENHO;
+/** Formatos aceitos em novos envios (pedido do marketing em 02/12/2026). WebP, MP4 e MOV
+ * continuam em TIPOS_DESENHO só para baixar os envios antigos. */
+export const TIPOS_ENVIO_DESENHO = ["image/png", "image/jpeg"] as const;
+export const ERRO_FORMATO_DESENHO = "Envie o desenho em PNG, JPG ou JPEG.";
+export function podeEnviarDesenho(tipo: string): tipo is (typeof TIPOS_ENVIO_DESENHO)[number] {
+  return (TIPOS_ENVIO_DESENHO as readonly string[]).includes(tipo);
+}
 
 export const instagramDesenho = z
   .string()
@@ -32,9 +39,9 @@ export function caminhoDesenho(empresa: string, id: string, hash: string, mime: 
 }
 
 export function tipoArquivoDesenho(arquivo: File): string {
-  if (mimeDesenho(arquivo.type)) return arquivo.type;
+  if (podeEnviarDesenho(arquivo.type)) return arquivo.type;
   if (arquivo.type && arquivo.type !== "application/octet-stream") return "";
   const extensao = arquivo.name.toLowerCase().split(".").at(-1);
-  if (extensao === "jpeg") return "image/jpeg";
-  return Object.entries(TIPOS_DESENHO).find(([, sufixo]) => sufixo === extensao)?.[0] ?? "";
+  if (extensao === "jpeg" || extensao === "jpg") return "image/jpeg";
+  return extensao === "png" ? "image/png" : "";
 }
