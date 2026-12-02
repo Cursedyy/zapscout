@@ -218,8 +218,8 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
         src="/mimo/mimus-mascote-v1.png"
         alt=""
         draggable={false}
-        width={1199}
-        height={1312}
+        width={192}
+        height={210}
         className="relative h-[64px] w-auto object-contain drop-shadow-md"
       />
       <span className="sr-only">Mimus</span>

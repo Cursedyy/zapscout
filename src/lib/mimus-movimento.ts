@@ -26,13 +26,12 @@ export function encaixarMimusNaBorda(ponto: PontoMimus, limites: LimitesMimus): 
   const limitado = limitarPontoMimus(ponto, limites);
   const distancias = [
     { valor: Math.abs(limites.direita - limitado.x), ponto: { ...limitado, x: limites.direita } },
-    { valor: Math.abs(limitado.y - limites.topo), ponto: { ...limitado, y: limites.topo } },
     { valor: Math.abs(limites.base - limitado.y), ponto: { ...limitado, y: limites.base } },
   ];
-  if (limites.esquerda < 0) {
+  if (limites.esquerda >= 0) {
     distancias.push({
-      valor: Math.abs(limitado.x - limites.esquerda),
-      ponto: { ...limitado, x: limites.esquerda },
+      valor: Math.abs(limitado.y - limites.topo),
+      ponto: { ...limitado, y: limites.topo },
     });
   }
   return distancias.sort((a, b) => a.valor - b.valor)[0].ponto;
@@ -46,7 +45,30 @@ export function posicoesPasseioMimus(limites: LimitesMimus): PontoMimus[] {
     { x: limites.direita, y: limites.topo },
     { x: meioX, y: limites.base },
   ];
-  return comuns;
+  // No shell móvel, o topo direito pertence à toolbar e pode conter o sino.
+  // O passeio usa as laterais abaixo dela e a base; drag manual continua livre.
+  return limites.esquerda < 0
+    ? [
+        {
+          x: limites.direita,
+          y: Math.max(96, limites.topo + (limites.base - limites.topo) * 0.35),
+        },
+        { x: limites.direita, y: Math.max(96, limites.topo + (limites.base - limites.topo) * 0.7) },
+        { x: meioX, y: limites.base },
+      ]
+    : comuns;
+}
+
+export function pontoInterageComRetangulo(
+  ponto: PontoMimus,
+  retangulo: { esquerda: number; direita: number; topo: number; base: number },
+) {
+  return !(
+    ponto.x + TAMANHO_MIMUS <= retangulo.esquerda ||
+    ponto.x >= retangulo.direita ||
+    ponto.y + TAMANHO_MIMUS <= retangulo.topo ||
+    ponto.y >= retangulo.base
+  );
 }
 
 export function pontoEstaNoPerimetro(ponto: PontoMimus, limites: LimitesMimus) {
@@ -72,16 +94,5 @@ export function pontoInterageComConteudoCentral(
         base: altura - 120,
       }
     : { esquerda: 256, direita: largura - 64, topo: 64, base: altura - 96 };
-  const mascote = {
-    esquerda: ponto.x,
-    direita: ponto.x + TAMANHO_MIMUS,
-    topo: ponto.y,
-    base: ponto.y + TAMANHO_MIMUS,
-  };
-  return !(
-    mascote.direita <= conteudo.esquerda ||
-    mascote.esquerda >= conteudo.direita ||
-    mascote.base <= conteudo.topo ||
-    mascote.topo >= conteudo.base
-  );
+  return pontoInterageComRetangulo(ponto, conteudo);
 }

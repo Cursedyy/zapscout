@@ -4,6 +4,7 @@ import {
   limitesMimus,
   limitarPontoMimus,
   pontoInterageComConteudoCentral,
+  pontoInterageComRetangulo,
   pontoEstaNoPerimetro,
   posicoesPasseioMimus,
 } from "./mimus-movimento";
@@ -26,6 +27,16 @@ describe("movimento do mascote Mimus", () => {
     const mobile = posicoesPasseioMimus(limitesMimus(390, 844));
     expect(mobile).toHaveLength(3);
     expect(mobile.every((ponto) => !pontoInterageComConteudoCentral(ponto, 390, 844))).toBe(true);
+  });
+
+  it("não cruza a toolbar nem o sino do shell móvel real", () => {
+    const posicoes = posicoesPasseioMimus(limitesMimus(390, 844));
+    const toolbarReal = { esquerda: 0, direita: 390, topo: 0, base: 76 };
+    const sinoReal = { esquerda: 326, direita: 390, topo: 0, base: 76 };
+
+    expect(posicoes.every((ponto) => !pontoInterageComRetangulo(ponto, toolbarReal))).toBe(true);
+    expect(posicoes.every((ponto) => !pontoInterageComRetangulo(ponto, sinoReal))).toBe(true);
+    expect(posicoes.some((ponto) => ponto.y === -16)).toBe(false);
   });
 
   it("limita o drag e encaixa na borda segura mais próxima", () => {
