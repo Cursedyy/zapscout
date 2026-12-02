@@ -32,6 +32,42 @@ describe("prévia da carteira", () => {
     expect(linha.unidade.cidade).toBe("Criciúma");
     expect(linha.problemas).toEqual([]);
   });
+  it("importa observações e o contato geral da loja como papel Outro", () => {
+    const rows = [
+      [
+        "Franquia",
+        "CNPJ",
+        "Contato da loja",
+        "Telefone — Loja",
+        "WhatsApp — Loja",
+        "E-mail — Loja",
+        "Observações",
+      ],
+      [
+        "Loja Teste Centro",
+        "11222333000181",
+        "Loja Teste Centro",
+        "(11) 3000-0000",
+        "(11) 90000-0000",
+        "loja@exemplo.com",
+        "Endereço: Rua Exemplo, 1",
+      ],
+    ];
+    const map = mapeamentoInicial(rows[0]);
+    const [linha] = prepararBaseCarteira(rows, map);
+    expect(map.observacoes).toBe("Observações");
+    expect(linha.unidade.observacoes).toBe("Endereço: Rua Exemplo, 1");
+    expect(linha.contatos).toEqual([
+      {
+        nome: "Loja Teste Centro",
+        telefone: "(11) 3000-0000",
+        whatsapp: "(11) 90000-0000",
+        email: "loja@exemplo.com",
+        papel: "Outro",
+      },
+    ]);
+    expect(linha.problemas).toEqual([]);
+  });
   it("preserva Base Potencial quando há mais de uma aba de unidades", async () => {
     const visitadas: string[] = [];
     const rows = await lerAbaCarteira(["Unidades", "Base Potencial"], async (aba) => {
