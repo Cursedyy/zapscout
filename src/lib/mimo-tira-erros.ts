@@ -18,6 +18,12 @@ const MAPA: [RegExp, string][] = [
   [/^cliente de outra empresa$|^documento inconsistente$|^identidade imutável$/, 'Os dados do cliente do pedido não conferem. Reabra o pedido e selecione o cliente de novo.'],
   [/^total inferior aos recebimentos$|^recebimento inválido$/, 'O total ficou menor que os valores já recebidos. Revise os itens ou os recebimentos.'],
 ];
+/** Banco ou gateway demorou demais (ou a conexão caiu): a gravação pode ou não ter acontecido. */
+export function ehTempoEsgotado(erro: ErroBanco) {
+  const msg = (erro?.message ?? '').toLowerCase();
+  return erro?.code === '57014' || erro?.code === 'PGRST003' || /timeout|timed out|canceling statement|fetch failed|econnreset|socket hang up|bad gateway|gateway time/.test(msg);
+}
+export const MENSAGEM_TEMPO_ESGOTADO = 'O servidor demorou para responder e o pedido não foi salvo. Seu rascunho foi mantido: clique em Salvar de novo em alguns segundos.';
 export function referenciaErro() { return crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase(); }
 /**
  * Devolve a mensagem para o usuário. Recusas de pedido incompleto listam as pendências verificáveis.
@@ -27,6 +33,7 @@ export function mensagemErroTira(erro: ErroBanco, acao: 'salvar' | 'alterar o es
   const msg = (erro?.message ?? '').trim();
   if (/cotação desatualizada|^frete incompleto$/.test(msg) && pendencias.length) return `Não foi possível ${acao}. Pendências: ${pendencias.join(' • ')}`;
   if (erro?.code === '40001') return MAPA[0]![1];
+  if (ehTempoEsgotado(erro)) { registrar({ ref: referenciaErro(), acao, code: String(erro?.code ?? ''), mensagem: msg.slice(0, 200) }); return acao === 'salvar' ? MENSAGEM_TEMPO_ESGOTADO : 'O servidor demorou para responder. Reabra o pedido para conferir o estado antes de tentar de novo.'; }
   for (const [re, texto] of MAPA) if (re.test(msg)) return texto;
   const ref = referenciaErro();
   registrar({ ref, acao, code: String(erro?.code ?? ''), mensagem: msg.slice(0, 200) });
