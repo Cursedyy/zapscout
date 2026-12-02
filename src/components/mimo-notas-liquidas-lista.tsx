@@ -63,6 +63,12 @@ function Deducao({ c, forte }: { c: number; forte?: boolean }) {
   return <span className={cn(forte ? "text-destructive" : "text-foreground")}>−{dinheiro(c)}</span>;
 }
 
+/** Desconto fiscal: já está dentro do total da NF, então só informa (sem sinal de menos). */
+function Informativo({ c }: { c: number }) {
+  if (c === 0) return <span className="text-muted-foreground/60">—</span>;
+  return <span className="text-muted-foreground">{dinheiro(c)}</span>;
+}
+
 const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
 const cab = "px-3 py-2.5 text-xs font-medium text-muted-foreground";
 
@@ -88,7 +94,7 @@ export function MimoNotasLiquidasLista({
   const filtrando = visiveis.length !== linhas.length;
   const rodape = filtrando ? somarNotas(visiveis) : totais;
   const clientes = new Set(linhas.map((n) => n.clienteId)).size;
-  const deducoes = totais.freteCentavos + totais.descontoCentavos + totais.devolvidoCentavos;
+  const deducoes = totais.freteCentavos + totais.devolvidoCentavos;
   const ticket = linhas.length ? Math.round(totais.liquidoCentavos / linhas.length) : 0;
 
   return (
@@ -99,7 +105,7 @@ export function MimoNotasLiquidasLista({
           valor={<span className="text-primary">{dinheiro(totais.liquidoCentavos)}</span>}
         />
         <MimoIndicador rotulo="Total das notas (bruto)" valor={dinheiro(totais.totalCentavos)} />
-        <MimoIndicador rotulo="Frete, descontos e devoluções" valor={dinheiro(deducoes)} />
+        <MimoIndicador rotulo="Frete e devoluções descontados" valor={dinheiro(deducoes)} />
         <MimoIndicador
           rotulo={`${linhas.length} ${linhas.length === 1 ? "nota" : "notas"} · ${clientes} ${clientes === 1 ? "cliente" : "clientes"}`}
           valor={
@@ -167,7 +173,12 @@ export function MimoNotasLiquidasLista({
                     Frete
                   </th>
                   <th scope="col" className={cn(cab, "text-right")}>
-                    Desconto
+                    <abbr
+                      title="Desconto da NF (vDesc): já vem abatido do total, por isso não é descontado de novo no líquido."
+                      className="no-underline"
+                    >
+                      Desconto na NF*
+                    </abbr>
                   </th>
                   <th scope="col" className={cn(cab, "text-right")}>
                     Devolvido
@@ -194,7 +205,7 @@ export function MimoNotasLiquidasLista({
                       <Deducao c={n.freteCentavos} />
                     </td>
                     <td className={num}>
-                      <Deducao c={n.descontoCentavos} />
+                      <Informativo c={n.descontoCentavos} />
                     </td>
                     <td className={num}>
                       <Deducao c={n.devolvidoCentavos} forte />
@@ -213,7 +224,7 @@ export function MimoNotasLiquidasLista({
                     <Deducao c={rodape.freteCentavos} />
                   </td>
                   <td className={num}>
-                    <Deducao c={rodape.descontoCentavos} />
+                    <Informativo c={rodape.descontoCentavos} />
                   </td>
                   <td className={num}>
                     <Deducao c={rodape.devolvidoCentavos} forte />

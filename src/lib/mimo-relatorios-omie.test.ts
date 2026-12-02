@@ -11,7 +11,7 @@ describe("relatórios Omie",()=>{
  });
  it("calcula em centavos sem estimar campo ausente e filtra vendedor",()=>{
   const r=normalizarNotasRelatorios([nota(),nota({compl:{nIdNF:2},pedido:{nIdVendedor:8,cDevolvido:"N",cDevParcial:"N"}})],{...periodo,vendedor:7});
-  expect(r.notas).toHaveLength(1); expect(r.notas[0]).toMatchObject({totalCentavos:12000,freteCentavos:1000,descontoCentavos:500,liquidoCentavos:10500});
+  expect(r.notas).toHaveLength(1); expect(r.notas[0]).toMatchObject({totalCentavos:12000,freteCentavos:1000,descontoCentavos:500,liquidoCentavos:11000});
   expect(r.compras.get(9)).toEqual(new Set(["SKU-A"]));
  });
  it("exclui devolução total do líquido e dos SKUs",()=>{
@@ -20,11 +20,11 @@ describe("relatórios Omie",()=>{
  });
  it("abate devolução parcial detalhada e remove SKU devolvido por inteiro",()=>{
   const r=normalizarNotasRelatorios([nota({pedido:{nIdVendedor:7,cDevolvido:"S",cDevParcial:"S"},det:[{prod:{cProd:"SKU-A",xProd:"A",qCom:2,vUnCom:50,vProd:100},itemPedido:{cItemDevolvido:"S",nItemQtdDevolvida:2}}]})],periodo);
-  expect(r.notas[0]).toMatchObject({devolvidoCentavos:10000,liquidoCentavos:500,devolucaoParcial:true}); expect(r.notasParciais).toEqual([]); expect(r.compras.get(9)).toEqual(new Set());
+  expect(r.notas[0]).toMatchObject({devolvidoCentavos:10000,liquidoCentavos:1000,devolucaoParcial:true}); expect(r.notasParciais).toEqual([]); expect(r.compras.get(9)).toEqual(new Set());
  });
  it("mantém SKU quando só parte da quantidade voltou",()=>{
   const r=normalizarNotasRelatorios([nota({pedido:{nIdVendedor:7,cDevolvido:"S",cDevParcial:"S"},det:[{prod:{cProd:"SKU-A",xProd:"A",qCom:2,vUnCom:50,vProd:100},itemPedido:{cItemDevolvido:"S",nItemQtdDevolvida:1}}]})],periodo);
-  expect(r.notas[0]).toMatchObject({devolvidoCentavos:5000,liquidoCentavos:5500}); expect(r.notasSku).toHaveLength(1); expect(r.compras.get(9)).toEqual(new Set(["SKU-A"]));
+  expect(r.notas[0]).toMatchObject({devolvidoCentavos:5000,liquidoCentavos:6000}); expect(r.notasSku).toHaveLength(1); expect(r.compras.get(9)).toEqual(new Set(["SKU-A"]));
  });
  it("separa parcial sem detalhe e não presume SKUs",()=>{
   const r=normalizarNotasRelatorios([nota({pedido:{nIdVendedor:7,cDevolvido:"S",cDevParcial:"S"},det:[{prod:{cProd:"SKU-A",xProd:"A",qCom:2}}]})],periodo);
@@ -37,7 +37,7 @@ describe("relatórios Omie",()=>{
  it("exporta os três CSVs com proteção de fórmula",()=>{
   expect(csvSeparacao([{produto:"=X",sku:"A",quantidade:1,pedidos:1}])).toContain("'=X;A;1;1");
   const r=normalizarNotasRelatorios([nota()],periodo);
-  expect(csvNotasLiquidas(r.notas)).toContain("1-42;15/11/2026;Mercado São José;120;10;5;0;105");
+  expect(csvNotasLiquidas(r.notas)).toContain("1-42;15/11/2026;Mercado São José;120;10;5;0;110");
   expect(csvSkuClientes(indicadorSkuClientes(r.notas,r.compras,[{sku:"SKU-B",produto:"B"}]))).toContain("SKU-B — B");
  });
 });
