@@ -59,7 +59,7 @@ async function listarNotas(c: Ctx, periodo: PeriodoOmie) {
 export async function consultarNotasLiquidasOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
   const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(await listarNotas(ctx(cfg,deps),periodo),periodo);
   const totais=notas.reduce((a,n)=>({totalCentavos:a.totalCentavos+n.totalCentavos,freteCentavos:a.freteCentavos+n.freteCentavos,descontoCentavos:a.descontoCentavos+n.descontoCentavos,devolvidoCentavos:a.devolvidoCentavos+n.devolvidoCentavos,liquidoCentavos:a.liquidoCentavos+n.liquidoCentavos}),{totalCentavos:0,freteCentavos:0,descontoCentavos:0,devolvidoCentavos:0,liquidoCentavos:0});
-  return {linhas:notas,parciais:notasParciais,totais,invalidas,limite:"O Omie expõe desconto fiscal (vDesc), mas não um campo separado de abatimento financeiro; nenhum abatimento é estimado."};
+  return {linhas:notas,parciais:notasParciais,totais,invalidas,limite:"Líquido = total da NF (vNF) − frete − devoluções. O desconto fiscal (vDesc) já vem abatido do total da NF e aparece só como informação; o Omie não expõe abatimento financeiro separado e nenhum é estimado."};
 }
 export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
   const c=ctx(cfg,deps);

@@ -31,6 +31,7 @@ import { periodoInicialMimo } from "@/lib/mimo-periodo";
 import { MimoAviso, MimoCabecalho } from "./mimo-ui";
 import { MimoEstoqueAba } from "./mimo-estoque-aba";
 import { MimoSkuClientesLista } from "./mimo-sku-clientes-lista";
+import { MimoNotasLiquidasLista } from "./mimo-notas-liquidas-lista";
 
 const dinheiro = (c: number) =>
   (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -204,92 +205,18 @@ export function MimoRelatoriosOmiePage() {
           )}
           <Estado q={notas} />
           {notas.data && (
-            <>
-              <div className="flex justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    baixar(
-                      csvNotasLiquidas(notas.data.linhas),
-                      `mimo-notas-${periodo.inicio}-${periodo.fim}.csv`,
-                    )
-                  }
-                >
-                  <Download />
-                  CSV
-                </Button>
-              </div>
-              <div className={tabela}>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {[
-                        "NF",
-                        "Data",
-                        "Cliente",
-                        "Total",
-                        "Frete",
-                        "Desconto",
-                        "Devolvido",
-                        "Líquido",
-                      ].map((h) => (
-                        <TableHead key={h}>{h}</TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {notas.data.linhas.map((n) => (
-                      <TableRow key={n.id}>
-                        <TableCell>{n.nf}</TableCell>
-                        <TableCell>{n.data.split("-").reverse().join("/")}</TableCell>
-                        <TableCell>{n.cliente}</TableCell>
-                        <TableCell className="tabular-nums">{dinheiro(n.totalCentavos)}</TableCell>
-                        <TableCell className="tabular-nums">{dinheiro(n.freteCentavos)}</TableCell>
-                        <TableCell className="tabular-nums">
-                          {dinheiro(n.descontoCentavos)}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {dinheiro(n.devolvidoCentavos)}
-                        </TableCell>
-                        <TableCell className="font-medium tabular-nums">
-                          {dinheiro(n.liquidoCentavos)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    <TableRow className="bg-muted/50 font-semibold tabular-nums">
-                      <TableCell colSpan={3}>Totais</TableCell>
-                      <TableCell>{dinheiro(notas.data.totais.totalCentavos)}</TableCell>
-                      <TableCell>{dinheiro(notas.data.totais.freteCentavos)}</TableCell>
-                      <TableCell>{dinheiro(notas.data.totais.descontoCentavos)}</TableCell>
-                      <TableCell>{dinheiro(notas.data.totais.devolvidoCentavos)}</TableCell>
-                      <TableCell>{dinheiro(notas.data.totais.liquidoCentavos)}</TableCell>
-                    </TableRow>
-                  </TableBody>
-                </Table>
-              </div>
-              {notas.data.parciais.length > 0 && (
-                <section
-                  aria-label="Devoluções parciais sem valor exato"
-                  className="rounded-xl border border-accent-foreground/20 bg-accent/60 p-4"
-                >
-                  <h3 className="text-base">Devoluções parciais fora do total</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    O Omie não informou o valor monetário exato devolvido. Os valores brutos abaixo
-                    são apenas referência e não entram no total principal.
-                  </p>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {notas.data.parciais.map((n) => (
-                      <li key={n.id}>
-                        {n.nf} · {n.cliente} · bruto {dinheiro(n.totalCentavos)} — devolução parcial
-                        sem detalhe de valor no Omie
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              <p className="text-sm text-muted-foreground">{notas.data.limite}</p>
-            </>
+            <MimoNotasLiquidasLista
+              linhas={notas.data.linhas}
+              totais={notas.data.totais}
+              parciais={notas.data.parciais}
+              limite={notas.data.limite}
+              onCsv={() =>
+                baixar(
+                  csvNotasLiquidas(notas.data.linhas),
+                  `mimo-notas-${periodo.inicio}-${periodo.fim}.csv`,
+                )
+              }
+            />
           )}
         </TabsContent>
         <TabsContent value="sku" className="mt-4 space-y-4">
