@@ -12,9 +12,11 @@ export function mensagemFalhaRelatorioOmie(erro:unknown){
 export type RespostaRelatorioOmie<T>={disponivel:false;mensagem:string}|{disponivel:true;resultado:T};
 async function consultar<T>(operacao:()=>Promise<T>):Promise<RespostaRelatorioOmie<T>>{try{return {disponivel:true,resultado:await operacao()};}catch(erro){const {AcessoOmieError,LimiteOmieError}=await import("./mimo-inadimplencia.server");if(erro instanceof AcessoOmieError||erro instanceof LimiteOmieError)return {disponivel:false,mensagem:erro.message};console.error("[mimo-relatorios-omie] Consulta recusada");return {disponivel:false,mensagem:mensagemFalhaRelatorioOmie(erro)};}}
 
-async function contexto(context:{supabase:any;userId:string}) {
+/** Faturamento e separação: gestão e Administrativo. Com custos (estoque valorizado): só gestão. */
+async function contexto(context:{supabase:any;userId:string},comCustos=false) {
   const { exigirMimo }=await import("./mimo-leads.server"); const acesso=await exigirMimo(context.supabase,context.userId);
-  if(acesso.papel!=="administrador"&&acesso.papel!=="gestor") throw Error("Acesso exclusivo à administração e gestão.");
+  const {veFinanceiroOmie}=await import("./mimo-acesso");
+  if(comCustos?acesso.papel!=="administrador"&&acesso.papel!=="gestor":!veFinanceiroOmie(acesso.papel)) throw Error(comCustos?"Acesso exclusivo à administração e gestão.":"Acesso exclusivo à administração, gestão e administrativo.");
   const {configOmie}=await import("./mimo-omie.server"); const cfg=configOmie();
   if(!cfg||cfg.empresaId!==acesso.empresaId) throw Error("Integração Omie indisponível para esta empresa.");
   return cfg;
@@ -28,7 +30,7 @@ async function referenciaVendaDireta(context:{supabase:any;userId:string}){
   return base?.success?base.data.linhas.filter((l)=>l.canal==="Venda Direta").map(({codigo,produto,custo,preco})=>({codigo,produto,custo,preco})):[];
 }
 export const relatorioEstoqueOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(dataEstoqueSchema).handler(async({context,data})=>{
-  const cfg=await contexto(context); const referencia=await referenciaVendaDireta(context); const {consultarEstoqueOmie}=await import("./mimo-estoque.server"); return consultar(()=>consultarEstoqueOmie(cfg,data.data,referencia));
+  const cfg=await contexto(context,true); const referencia=await referenciaVendaDireta(context); const {consultarEstoqueOmie}=await import("./mimo-estoque.server"); return consultar(()=>consultarEstoqueOmie(cfg,data.data,referencia));
 });
 export const relatorioSeparacaoOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const cfg=await contexto(context); const {consultarSeparacaoOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarSeparacaoOmie(cfg));

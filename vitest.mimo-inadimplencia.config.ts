@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     include: [
       "src/lib/mimo-inadimplencia*.test.ts",
+      "src/lib/mimo-credito*.test.ts",
       "src/components/mimo-inadimplencia-page.test.tsx",
     ],
   },

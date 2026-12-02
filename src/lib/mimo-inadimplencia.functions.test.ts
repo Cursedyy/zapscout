@@ -57,11 +57,11 @@ it("revalida vínculo ativo a cada chamada e consulta com a configuração do se
   expect(f.consultar).toHaveBeenCalledWith(expect.objectContaining({ empresaId }), PERIODO_FIXTURE);
 });
 
-it.each(["vendedor", "marketing", "lider_marketing", "administrativo"])(
+it.each(["vendedor", "marketing", "lider_marketing"])(
   "nega %s antes de qualquer consulta ao Omie",
   async (papel) => {
     f.acesso.mockResolvedValue({ empresaId, papel, usuarioId: context.userId });
-    await expect(chamar(PERIODO_FIXTURE)).rejects.toThrow(/administração e gestão/);
+    await expect(chamar(PERIODO_FIXTURE)).rejects.toThrow(/administração, gestão e administrativo/);
     expect(f.cfg).not.toHaveBeenCalled();
     expect(f.consultar).not.toHaveBeenCalled();
   },

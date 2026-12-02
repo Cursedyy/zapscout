@@ -10,7 +10,7 @@ export type RespostaInadimplencia =
 
 /**
  * Consulta somente leitura de "Contas a Receber" no Omie. Revalida empresa fixa,
- * vínculo ativo e papel administrador/gestor a cada chamada (dados financeiros).
+ * vínculo ativo e papel administrador/gestor/administrativo a cada chamada (dados financeiros).
  */
 export const consultarInadimplenciaMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -18,8 +18,9 @@ export const consultarInadimplenciaMimo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<RespostaInadimplencia> => {
     const { exigirMimo } = await import("./mimo-leads.server");
     const acesso = await exigirMimo(context.supabase, context.userId);
-    if (acesso.papel !== "administrador" && acesso.papel !== "gestor")
-      throw Error("Acesso exclusivo à administração e gestão.");
+    const { veFinanceiroOmie } = await import("./mimo-acesso");
+    if (!veFinanceiroOmie(acesso.papel))
+      throw Error("Acesso exclusivo à administração, gestão e administrativo.");
     const { configOmie } = await import("./mimo-omie.server");
     const cfg = configOmie();
     if (!cfg || cfg.empresaId !== acesso.empresaId)
