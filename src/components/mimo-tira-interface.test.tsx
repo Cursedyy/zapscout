@@ -446,7 +446,7 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     expect((screen.getByRole('combobox', { name: 'Responsável pelo pedido' }) as HTMLButtonElement).disabled).toBe(true);
   });
-  it('política de crédito: boleto sem aprovação não confirma; Financeiro aprova pelo pedido', async () => {
+  it('política de crédito: boleto sem aprovação só avisa ao confirmar; Financeiro aprova pelo pedido', async () => {
     s.primeiraCompra = true;
     const doc = inicial('rascunho');
     const p = semear('rascunho', { documento: { ...doc, pagamento: { ...doc.pagamento, forma: 'boleto', diasBoleto: ['28'] }, faturamento: { razaoSocial: 'Empresa Sintética Ltda', cnpj: '11.222.333/0001-81', inscricaoEstadual: 'ISENTO', email: 'fin@exemplo.invalid', telefone: '(00) 0000-0000' } } as Pedido });
@@ -459,7 +459,8 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     expect(within(secao).getByText('Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
     expect(within(secao).queryByRole('button', { name: /Registrar exceção/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-    expect(await screen.findByText('Política de crédito: Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
+    expect(await screen.findByText('Política de crédito (aviso): Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
+    expect((within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
     await user.click(await within(secao).findByRole('button', { name: 'Aprovar crédito (Financeiro)' }));
     await waitFor(() => expect(s.chamadas.find(c => c.fn === 'aprovar-credito')?.data).toMatchObject({ id: p.id, versao: 1, tipo: 'financeiro' }));

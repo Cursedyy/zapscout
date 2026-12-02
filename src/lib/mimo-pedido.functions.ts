@@ -77,8 +77,7 @@ export const alterarStatusPedidoMimo=createServerFn({method:'POST'}).middleware(
   const {exigirAtivacaoTira}=await import('@/lib/mimo-tira.server');exigirAtivacaoTira();const {exigirMimo}=await import('@/lib/mimo-leads.server');const a=semMarketing(await exigirMimo(context.supabase,context.userId));const {tiraClient}=await import('@/lib/mimo-pedido-db');
   const atual=await tiraClient(context.supabase).from('mimo_tira_pedidos_seguros').select('*').eq('empresa_id',a.empresaId).eq('id',data.id).single();if(atual.error||!atual.data||atual.data.versao!==data.versao)throw new Error('Pedido indisponível ou alterado. Reabra antes de continuar.');
   const p=mapear(atual.data);const doc={...p.documento,pagamento:{...p.documento.pagamento,faturadoEm:data.status==='faturado'?(data.faturadoEm??p.documento.pagamento.faturadoEm):p.documento.pagamento.faturadoEm}};
-  const credito=data.status==='confirmado'||data.status==='faturado'?await (await import('./mimo-politica-credito.server')).contextoCreditoMimo(a.empresaId,{id:p.id,leadId:p.lead_id,cnpj:doc.faturamento.cnpj,recebimentos:p.recebimentos}):undefined;
-  const erro=erroTransicao(a.papel,p.status,data.status,doc,p.pix,credito);if(erro)throw new Error(erro);
+  const erro=erroTransicao(a.papel,p.status,data.status,doc,p.pix);if(erro)throw new Error(erro);
   const motivo=data.status==='cancelado'?motivoCancelamentoSchema.parse(data.motivo??''):null;
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const r=await tiraClient(supabaseAdmin).rpc('mimo_tira_status',{_empresa:a.empresaId,_ator:context.userId,_id:data.id,_versao:data.versao,_status:data.status,_motivo:motivo as unknown as string,_faturado:doc.pagamento.faturadoEm as unknown as string});
   if(r.error){const {mensagemErroTira}=await import('@/lib/mimo-tira-erros');throw new Error(mensagemErroTira(r.error,'alterar o estado',pendenciasPedido(doc,p.pix)));};return {salvo:true};

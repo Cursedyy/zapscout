@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { erroPoliticaCredito, type ContextoCredito } from '@/lib/mimo-politica-credito';
 import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
 
 // Pure lifecycle, permission and snapshot rules shared by UI, server functions and tests.
@@ -30,8 +29,8 @@ function erroPermissaoStatus(papel: string, status: StatusPedido): string | null
     : `Somente administrador, gestor ou administrativo pode marcar ${STATUS[status]}.`;
 }
 
-/** `credito` aplica a Política de Crédito ao confirmar e faturar; o servidor sempre informa. */
-export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedido, pedido: Pedido, pix: Recebimento, credito?: ContextoCredito): string | null {
+/** A Política de Crédito nunca impede mudar o estado: só é informada (decisão do usuário, 02/12/2026). */
+export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedido, pedido: Pedido, pix: Recebimento): string | null {
   if (de === para) return 'O pedido já está neste estado.';
   if (!TRANSICOES[de].includes(para)) return `Não é permitido passar de ${STATUS[de]} para ${STATUS[para]}.`;
   const permissao = erroPermissaoStatus(papel, para);
@@ -44,7 +43,7 @@ export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedid
   // Pedido já faturado/enviado não é editável: a remessa foi validada ao faturar e não pode ser recotada.
   if (!EDITAVEIS.includes(de)) return null;
   const pend = pendenciasPedido({ ...pedido, status: para }, pix);
-  return pend[0] ?? (credito ? erroPoliticaCredito(para, pedido, credito) : null);
+  return pend[0] ?? null;
 }
 export function opcoesStatus(papel: string, atual: StatusPedido) {
   return TRANSICOES[atual].filter(s => s !== 'cancelado' && !erroPermissaoStatus(papel, s));

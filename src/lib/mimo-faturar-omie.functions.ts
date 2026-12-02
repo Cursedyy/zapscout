@@ -57,9 +57,6 @@ export const conferirFaturamentoOmieMimo = createServerFn({ method: "POST" })
       .limit(LIMITE_PEDIDOS);
     if (r.error) throw Error("Não foi possível carregar os pedidos.");
 
-    const { comprasAnterioresMimo } = await import("./mimo-politica-credito.server");
-    const { ehPrimeiraCompra, totalRecebido } = await import("./mimo-politica-credito");
-    const anteriores = await comprasAnterioresMimo(a.empresaId);
     const pedidos: PedidoParaFaturar[] = [];
     const faturados: PedidoJaFaturado[] = [];
     let pedidosIgnorados = 0;
@@ -89,10 +86,6 @@ export const conferirFaturamentoOmieMimo = createServerFn({ method: "POST" })
             "faturado",
             comData,
             linha.pix as Recebimento,
-            {
-              primeiraCompra: ehPrimeiraCompra(linha.id, linha.lead_id, documento, anteriores),
-              recebido: totalRecebido((linha.recebimentos as Recebimento[] | null) ?? []),
-            },
           ),
         });
       } else {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assinaturaFrete, calcularPedido, CATALOGO, itemDeProduto, novoPedido, sugerirCaixas, type Faturamento, type Pedido } from '@/lib/mimo-pedido';
 import {
-  assinaturaCredito, avaliarPoliticaCredito, cnpjValido, ehPrimeiraCompra, entradaMinima, erroAprovarCredito, erroPoliticaCredito,
+  assinaturaCredito, avaliarPoliticaCredito, cnpjValido, ehPrimeiraCompra, erroAprovarCredito, avisoPoliticaCredito,
   type ContextoCredito,
 } from '@/lib/mimo-politica-credito';
 import { compararVersoes, erroTransicao } from '@/lib/mimo-tira-regras';
@@ -50,7 +50,7 @@ describe('Política de crédito · cadastro', () => {
 describe('Política de crédito · primeira compra', () => {
   it('primeira compra não tem pedido mínimo (bloqueio retirado em 02/12/2026)', () => {
     expect(codigos(pedido(4), PRIMEIRA)).toEqual([]); // R$ 226,80
-    expect(erroPoliticaCredito('confirmado', pedido(4), PRIMEIRA)).toBeNull();
+    expect(avisoPoliticaCredito('confirmado', pedido(4), PRIMEIRA)).toBeNull();
   });
   it('cliente com compra anterior não tem mínimo', () => expect(codigos(pedido(5), RECORRENTE)).toEqual([]));
   it('boleto de R$ 1.500 a R$ 5.000 só precisa da aprovação do Financeiro', () => {
@@ -58,14 +58,10 @@ describe('Política de crédito · primeira compra', () => {
     expect(codigos(p, PRIMEIRA)).toEqual(['aprovacao']);
     expect(codigos(aprovado(p), PRIMEIRA)).toEqual([]);
   });
-  it('acima de R$ 5.000 exige 30% de entrada e saldo em 21 e 28 dias', () => {
+  it('acima de R$ 5.000 não exige entrada nem prazos fixos (trava retirada em 02/12/2026)', () => {
     const p = pedido(100, 'boleto'); // R$ 5.670,00
-    expect(codigos(p, PRIMEIRA)).toEqual(['entrada', 'prazos', 'aprovacao']);
-    const minima = entradaMinima(p);
-    expect(minima).toBe(Math.ceil(calcularPedido(p).total * 0.3));
-    const certo = aprovado({ ...p, pagamento: { ...p.pagamento, entrada: minima, diasBoleto: ['21', '28'] } });
-    expect(codigos(certo, PRIMEIRA)).toEqual([]);
-    expect(codigos(certo, RECORRENTE)).toEqual([]);
+    expect(codigos(p, PRIMEIRA)).toEqual(['aprovacao']);
+    expect(codigos(aprovado(p), PRIMEIRA)).toEqual([]);
     expect(codigos(p, RECORRENTE)).toEqual(['aprovacao']);
   });
 });
@@ -123,15 +119,16 @@ describe('Política de crédito · aprovações', () => {
 });
 
 describe('Política de crédito · estados do pedido', () => {
-  it('confirmar e faturar passam pela política quando o servidor informa o contexto', () => {
+  it('política nunca bloqueia confirmar nem faturar: só avisa', () => {
     const p = pedido(40, 'boleto');
-    expect(erroTransicao('gestor', 'rascunho', 'confirmado', p, null, RECORRENTE)).toBe('Política de crédito: Boleto exige aprovação de crédito do Financeiro.');
-    expect(erroTransicao('gestor', 'rascunho', 'confirmado', aprovado(p), null, RECORRENTE)).toBeNull();
-    expect(erroTransicao('gestor', 'confirmado', 'faturado', p, null, RECORRENTE)).toMatch(/Política de crédito/);
-    expect(erroTransicao('gestor', 'rascunho', 'aguardando_pagamento', p, null, RECORRENTE)).toBeNull();
-    expect(erroTransicao('gestor', 'confirmado', 'cancelado', p, null, RECORRENTE)).toBeNull();
+    expect(erroTransicao('gestor', 'rascunho', 'confirmado', p, null)).toBeNull();
+    expect(avisoPoliticaCredito('confirmado', p, RECORRENTE)).toBe('Política de crédito (aviso): Boleto exige aprovação de crédito do Financeiro.');
+    expect(avisoPoliticaCredito('confirmado', aprovado(p), RECORRENTE)).toBeNull();
+    expect(avisoPoliticaCredito('faturado', p, RECORRENTE)).toMatch(/Política de crédito/);
+    const cartao = { ...pedido(40), pagamento: { ...pedido(40).pagamento, forma: 'cartao' as const } };
+    expect(avisoPoliticaCredito('faturado', cartao, { ...RECORRENTE, recebido: 0 })).toMatch(/autorização/);
   });
-  it('enviar e entregar não reavaliam a política', () => expect(erroPoliticaCredito('enviado', pedido(1, 'boleto'), PRIMEIRA)).toBeNull());
+  it('enviar e entregar não reavaliam a política', () => expect(avisoPoliticaCredito('enviado', pedido(1, 'boleto'), PRIMEIRA)).toBeNull());
 });
 
 describe('Política de crédito · avisos', () => {
