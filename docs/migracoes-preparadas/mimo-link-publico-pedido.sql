@@ -1,0 +1,54 @@
+-- Preparada para aplicação após backup verificado. Não adicionar ao journal sem autorização.
+CREATE TABLE IF NOT EXISTS public.mimo_tira_links_pedido (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL, lead_id uuid NOT NULL,
+  token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'), expira_em timestamptz NOT NULL,
+  usado_em timestamptz, criado_por uuid NOT NULL, criado_em timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (empresa_id, lead_id) REFERENCES public.mimo_leads(empresa_id, id)
+);
+CREATE INDEX IF NOT EXISTS mimo_tira_links_validos ON public.mimo_tira_links_pedido(token_hash, expira_em) WHERE usado_em IS NULL;
+REVOKE ALL ON public.mimo_tira_links_pedido FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.mimo_tira_link_criar(_empresa uuid,_ator uuid,_lead uuid,_token_hash text,_expira_em timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+BEGIN
+ IF NOT public.tem_papel_empresa(_empresa,_ator,ARRAY['administrador','gestor','vendedor']::public.empresa_papel[]) THEN RAISE EXCEPTION 'acesso negado' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM mimo_leads WHERE empresa_id=_empresa AND id=_lead) THEN RAISE EXCEPTION 'lead indisponível'; END IF;
+ INSERT INTO mimo_tira_links_pedido(empresa_id,lead_id,token_hash,expira_em,criado_por) VALUES(_empresa,_lead,_token_hash,_expira_em,_ator);
+ RETURN jsonb_build_object('token_hash',_token_hash,'expira_em',_expira_em);
+END $$;
+REVOKE ALL ON FUNCTION public.mimo_tira_link_criar(uuid,uuid,uuid,text,timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.mimo_tira_link_criar(uuid,uuid,uuid,text,timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.mimo_tira_link_consultar(_token_hash text)
+RETURNS TABLE(empresa_id uuid,lead_id uuid,lead_nome text,catalogo jsonb,expira_em timestamptz,usado_em timestamptz)
+LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$
+ SELECT l.empresa_id,l.lead_id,coalesce(ml.nome_empresa,ml.nome_contato,''),c.catalogo,l.expira_em,l.usado_em
+ FROM mimo_tira_links_pedido l JOIN mimo_leads ml ON ml.empresa_id=l.empresa_id AND ml.id=l.lead_id
+ JOIN mimo_tira_config c ON c.empresa_id=l.empresa_id WHERE l.token_hash=_token_hash;
+$$;
+REVOKE ALL ON FUNCTION public.mimo_tira_link_consultar(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.mimo_tira_link_consultar(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.mimo_tira_link_enviar(_token_hash text,_quantidades jsonb,_minimo integer)
+RETURNS mimo_tira_pedidos LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE l record; c jsonb; p jsonb; itens jsonb:='[]'; total integer:=0; q integer; pedido mimo_tira_pedidos; doc jsonb;
+BEGIN
+ SELECT * INTO l FROM mimo_tira_links_pedido WHERE token_hash=_token_hash FOR UPDATE;
+ IF NOT FOUND OR l.usado_em IS NOT NULL OR l.expira_em<=now() THEN RAISE EXCEPTION 'link indisponível' USING ERRCODE='42501'; END IF;
+ SELECT catalogo INTO c FROM mimo_tira_config WHERE empresa_id=l.empresa_id;
+ FOR p IN SELECT * FROM jsonb_array_elements(c) LOOP
+   q:=greatest(0,least(1000,coalesce((_quantidades->>(p->>'codigo'))::integer,0)));
+   IF q>0 AND (p->>'ativo')::boolean AND (p->>'preco') IS NOT NULL THEN
+     total:=total+q*(p->>'preco')::integer;
+     itens:=itens||jsonb_build_object('id',p->>'codigo','codigo',p->>'codigo','nome',p->>'nome','unidade',p->>'unidade','tipo',p->>'tipo','quantidade',q,'precoOriginal',(p->>'preco')::integer,'precoNegociado',(p->>'preco')::integer,'desconto',jsonb_build_object('modo','percentual','valor',0),'brinde',false,'custoInterno',null,'pesoG',p->'pesoG');
+   END IF;
+ END LOOP;
+ IF total<_minimo THEN RAISE EXCEPTION 'pedido mínimo não atingido'; END IF;
+ doc:=jsonb_build_object('leadId',l.lead_id,'cliente',(SELECT coalesce(nome_empresa,nome_contato,'') FROM mimo_leads WHERE id=l.lead_id),'responsavelId',(SELECT responsavel_id FROM mimo_leads WHERE id=l.lead_id),'itens',itens,'descontoGeral',jsonb_build_object('modo','percentual','valor',0),'volumes','[]'::jsonb,'origemCep','96085440','destinoCep','','endereco','','declarado',total,'declaradoProvisorio',true,'cotacoes','[]'::jsonb,'cotacaoId',null,'fretePagador',null,'pagamento',jsonb_build_object('forma','pix','parcelas',1,'taxaBps',0,'diasBoleto',jsonb_build_array('14'),'faturadoEm',null),'faturamento',jsonb_build_object('razaoSocial','','cnpj','','inscricaoEstadual','','email','','telefone',''),'observacoes','Pedido enviado pelo link público.','status','rascunho');
+ INSERT INTO mimo_tira_pedidos(id,empresa_id,lead_id,documento,total,produtos,frete,status) VALUES(gen_random_uuid(),l.empresa_id,l.lead_id,doc,total,total,0,'rascunho') RETURNING * INTO pedido;
+ UPDATE mimo_tira_pedidos SET status='aguardando_pagamento',documento=jsonb_set(documento,'{status}','"aguardando_pagamento"') WHERE id=pedido.id RETURNING * INTO pedido;
+ UPDATE mimo_tira_links_pedido SET usado_em=now() WHERE id=l.id;
+ RETURN pedido;
+END $$;
+REVOKE ALL ON FUNCTION public.mimo_tira_link_enviar(text,jsonb,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.mimo_tira_link_enviar(text,jsonb,integer) TO service_role;

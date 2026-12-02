@@ -14,6 +14,9 @@ export type TiraDatabase=Omit<Database,'public'>&{public:Omit<Database['public']
     mimo_tira_status:{Args:{_empresa:string;_ator:string;_id:string;_versao:number;_status:string;_motivo:string|null;_faturado:string|null};Returns:RegistroPedido};
     mimo_tira_proposta:{Args:{_empresa:string;_ator:string;_id:string;_versao:number;_pedido:string;_arquivo:string;_hash:string;_documento:Json};Returns:{id:string;numero:string}};
     mimo_tira_receber:{Args:{_empresa:string;_ator:string;_id:string;_versao:number;_operacao:string;_valor:number};Returns:RegistroPedido};
+    mimo_tira_link_criar:{Args:{_empresa:string;_ator:string;_lead:string;_token_hash:string;_expira_em:string};Returns:{token_hash:string;expira_em:string}};
+    mimo_tira_link_consultar:{Args:{_token_hash:string};Returns:{empresa_id:string;lead_id:string;lead_nome:string;catalogo:Json;expira_em:string;usado_em:string|null}};
+    mimo_tira_link_enviar:{Args:{_token_hash:string;_quantidades:Json;_minimo:number};Returns:RegistroPedido};
   };
 }};
 // Temporary explicit schema contract until the reviewed additive migration is applied.

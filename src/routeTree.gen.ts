@@ -46,6 +46,7 @@ import { Route as AppSuporteRouteImport } from './routes/app.suporte'
 import { Route as AppTemplatesRouteImport } from './routes/app.templates'
 import { Route as AppWhatsappRouteImport } from './routes/app.whatsapp'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as MimoPedidoPublicoRouteImport } from './routes/mimo.pedido-publico'
 import { Route as ParaAdvocaciaRouteImport } from './routes/para.advocacia'
 import { Route as ParaAgenciasRouteImport } from './routes/para.agencias'
 import { Route as ParaContabilidadeRouteImport } from './routes/para.contabilidade'
@@ -282,6 +283,11 @@ const AppWhatsappRoute = AppWhatsappRouteImport.update({
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MimoPedidoPublicoRoute = MimoPedidoPublicoRouteImport.update({
+  id: '/mimo/pedido-publico',
+  path: '/mimo/pedido-publico',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ParaAdvocaciaRoute = ParaAdvocaciaRouteImport.update({
@@ -620,6 +626,7 @@ export interface FileRoutesByFullPath {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -709,6 +716,7 @@ export interface FileRoutesByTo {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -802,6 +810,7 @@ export interface FileRoutesById {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -895,6 +904,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -984,6 +994,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -1076,6 +1087,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -1150,6 +1162,7 @@ export interface RootRouteChildren {
   RevendaRoute: typeof RevendaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  MimoPedidoPublicoRoute: typeof MimoPedidoPublicoRoute
   ParaAdvocaciaRoute: typeof ParaAdvocaciaRoute
   ParaAgenciasRoute: typeof ParaAgenciasRoute
   ParaContabilidadeRoute: typeof ParaContabilidadeRoute
@@ -1436,6 +1449,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/callback'
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mimo/pedido-publico': {
+      id: '/mimo/pedido-publico'
+      path: '/mimo/pedido-publico'
+      fullPath: '/mimo/pedido-publico'
+      preLoaderRoute: typeof MimoPedidoPublicoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/para/advocacia': {
@@ -1974,6 +1994,7 @@ const rootRouteChildren: RootRouteChildren = {
   RevendaRoute: RevendaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  MimoPedidoPublicoRoute: MimoPedidoPublicoRoute,
   ParaAdvocaciaRoute: ParaAdvocaciaRoute,
   ParaAgenciasRoute: ParaAgenciasRoute,
   ParaContabilidadeRoute: ParaContabilidadeRoute,
