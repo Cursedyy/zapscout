@@ -38,6 +38,11 @@ export const CAMPOS_IMPORTACAO = {
   telefone_comprador: "Telefone do comprador",
   whatsapp_comprador: "WhatsApp do comprador",
   email_comprador: "E-mail do comprador",
+  loja: "Contato geral da loja",
+  telefone_loja: "Telefone da loja",
+  whatsapp_loja: "WhatsApp da loja",
+  email_loja: "E-mail da loja",
+  observacoes: "Observações",
 } as const;
 export type Mapeamento = Record<keyof typeof CAMPOS_IMPORTACAO, string>;
 const normalizar = (valor: string) =>
@@ -66,6 +71,11 @@ const PADRAO: Mapeamento = {
   telefone_comprador: "Telefone — Comprador",
   whatsapp_comprador: "WhatsApp — Comprador",
   email_comprador: "E-mail — Comprador",
+  loja: "Contato da loja",
+  telefone_loja: "Telefone — Loja",
+  whatsapp_loja: "WhatsApp — Loja",
+  email_loja: "E-mail — Loja",
+  observacoes: "Observações",
 };
 export function mapeamentoInicial(cabecalhos: string[]): Mapeamento {
   const alternativas: Partial<Record<keyof Mapeamento, string[]>> = {
@@ -91,6 +101,11 @@ export type ContatoImportacao = {
   email: string;
   papel: "Proprietário" | "Comprador" | "Outro";
 };
+const PAPEIS_IMPORTACAO = {
+  proprietario: "Proprietário",
+  comprador: "Comprador",
+  loja: "Outro",
+} as const;
 export type LinhaCarteira = {
   linha: number;
   unidade: UnidadeInput;
@@ -184,16 +199,17 @@ export function prepararBaseCarteira(rows: unknown[][], mapeamento?: Mapeamento)
       uf: valor("uf").toUpperCase(),
       instagram: valor("instagram"),
       classe: ["A", "B", "C"].includes(prioridade) ? prioridade : "",
+      observacoes: valor("observacoes"),
     });
     if (!parsed.success) problemas.push(parsed.error.issues.map((e) => e.message).join("; "));
     const contatos: ContatoImportacao[] = [];
-    for (const papel of ["proprietario", "comprador"] as const) {
+    for (const papel of Object.keys(PAPEIS_IMPORTACAO) as (keyof typeof PAPEIS_IMPORTACAO)[]) {
       const c = {
         nome: valor(papel),
         telefone: valor(`telefone_${papel}`),
         whatsapp: valor(`whatsapp_${papel}`),
         email: valor(`email_${papel}`),
-        papel: papel === "proprietario" ? ("Proprietário" as const) : ("Comprador" as const),
+        papel: PAPEIS_IMPORTACAO[papel],
       };
       if (c.nome || c.telefone || c.whatsapp || c.email) contatos.push(c);
     }
