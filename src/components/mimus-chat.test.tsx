@@ -14,6 +14,9 @@ describe("MimusChat", () => {
     perguntar.mockReset();
     Element.prototype.scrollIntoView = vi.fn();
     window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    Object.defineProperty(window, "innerWidth", { value: 1200, writable: true });
+    Object.defineProperty(window, "innerHeight", { value: 800, writable: true });
   });
 
   it("abre pelo teclado, move o foco, envia, mostra a resposta e fecha com Esc", async () => {
@@ -42,7 +45,9 @@ describe("MimusChat", () => {
     perguntar.mockResolvedValue({ resposta: "Resposta." });
     render(<MimusChat rota="/mimo" />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Abrir conversa com o Mimus" }));
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    await waitFor(() => expect(mascote.dataset.reducedMotion).toBe("true"));
+    await userEvent.click(mascote);
     await userEvent.type(screen.getByLabelText("Pergunte ao Mimus"), "Ajuda");
     await userEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
     await screen.findByText("Resposta.");
@@ -52,5 +57,70 @@ describe("MimusChat", () => {
       behavior: "auto",
       block: "nearest",
     });
+  });
+
+  it("arrasta, encaixa na borda e não abre o chat por acidente", () => {
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+
+    fireEvent.pointerDown(mascote, { pointerId: 1, button: 0, clientX: 1100, clientY: 350 });
+    fireEvent.pointerMove(mascote, { pointerId: 1, clientX: 720, clientY: 420 });
+    fireEvent.pointerUp(mascote, { pointerId: 1, clientX: 720, clientY: 420 });
+    fireEvent.click(mascote);
+
+    expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
+    expect(mascote.style.transform).toMatch(/translate3d\((280|1108)px,|, (16|612)px,/);
+  });
+
+  it("aceita arraste por toque sem confundir com toque curto", () => {
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+
+    fireEvent.pointerDown(mascote, {
+      pointerId: 2,
+      pointerType: "touch",
+      button: 0,
+      clientX: 1100,
+      clientY: 350,
+    });
+    fireEvent.pointerMove(mascote, {
+      pointerId: 2,
+      pointerType: "touch",
+      clientX: 900,
+      clientY: 160,
+    });
+    fireEvent.pointerUp(mascote, {
+      pointerId: 2,
+      pointerType: "touch",
+      clientX: 900,
+      clientY: 160,
+    });
+    fireEvent.click(mascote);
+
+    expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
+  });
+
+  it("pausa o passeio com hover, chat aberto e aba oculta", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    const inicial = mascote.style.transform;
+
+    fireEvent.pointerEnter(mascote);
+    vi.advanceTimersByTime(16_000);
+    expect(mascote.style.transform).toBe(inicial);
+    fireEvent.pointerLeave(mascote);
+    fireEvent.click(mascote);
+    vi.advanceTimersByTime(16_000);
+    expect(mascote.style.transform).toBe(inicial);
+    fireEvent.keyDown(document, { key: "Escape" });
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(16_000);
+    expect(mascote.style.transform).toBe(inicial);
+
+    unmount();
+    vi.useRealTimers();
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
   });
 });

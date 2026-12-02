@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot, Loader2, Send, Sparkles, UserRound } from "lucide-react";
+import { Bot, Loader2, Send, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { perguntarMimus } from "@/lib/mimus.functions";
 import { telaMimusPorRota } from "@/lib/mimus-conhecimento";
 import { cn } from "@/lib/utils";
+import { MimusMascote } from "@/components/mimus-mascote";
 
 type Mensagem = { role: "user" | "assistant"; content: string };
 
@@ -18,6 +19,7 @@ export function MimusChat({ rota }: { rota: string }) {
   const [erro, setErro] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const fim = useRef<HTMLDivElement>(null);
+  const mascote = useRef<HTMLButtonElement>(null);
   const tituloId = useId();
   const perguntar = useServerFn(perguntarMimus);
   const tela = telaMimusPorRota(rota);
@@ -60,25 +62,27 @@ export function MimusChat({ rota }: { rota: string }) {
   }
 
   return (
-    <Popover open={aberto} onOpenChange={setAberto}>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label="Abrir conversa com o Mimus"
-          className="group fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 h-12 rounded-full border border-primary/30 bg-gradient-to-r from-primary to-primary/80 px-4 text-primary-foreground shadow-xl transition-[transform,opacity] duration-200 hover:scale-[1.03] motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-6"
-        >
-          <span className="relative grid size-7 place-items-center rounded-full bg-primary-foreground/15">
-            <Sparkles aria-hidden="true" className="size-4" />
-          </span>
-          <span className="font-semibold">Mimus</span>
-        </Button>
-      </PopoverTrigger>
+    <Popover
+      open={aberto}
+      onOpenChange={(valor) => {
+        setAberto(valor);
+        if (!valor) requestAnimationFrame(() => mascote.current?.focus());
+      }}
+    >
+      <MimusMascote ref={mascote} chatAberto={aberto} onClick={() => setAberto(true)} />
+      <PopoverAnchor asChild>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] size-px"
+        />
+      </PopoverAnchor>
       <PopoverContent
         side="top"
         align="end"
         sideOffset={12}
         collisionPadding={12}
         aria-labelledby={tituloId}
-        className="flex h-[min(38rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border-primary/20 p-0 shadow-2xl motion-reduce:animate-none"
+        className="flex h-[min(38rem,calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border-primary/20 p-0 shadow-2xl motion-reduce:animate-none"
       >
         <header className="border-b border-border bg-gradient-to-r from-primary/15 via-primary/5 to-transparent p-4 pr-10">
           <div className="flex items-center gap-3">
