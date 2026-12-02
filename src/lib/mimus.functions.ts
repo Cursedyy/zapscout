@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { consultarAcessoMimo } from "@/lib/mimo-acesso.server";
 import { MIMO_SLUG } from "@/lib/mimo-acesso";
-import { consumirLimiteMimus, responderMimus } from "@/lib/mimus.server";
+import { classificarErroMimus, consumirLimiteMimus, responderMimus } from "@/lib/mimus.server";
 
 const entradaSchema = z
   .object({
@@ -49,10 +49,7 @@ export const perguntarMimus = createServerFn({ method: "POST" })
       return { resposta: await responderMimus(data, conhecimento) };
     } catch (erro) {
       if (erro instanceof Error && erro.message === "mimus_limite_atingido") throw erro;
-      console.error(
-        "[Mimus] Falha ao responder",
-        erro instanceof Error ? erro.message : "erro desconhecido",
-      );
+      console.error("[Mimus] resposta_falhou", { categoria: classificarErroMimus(erro) });
       throw new Error("mimus_indisponivel");
     }
   });

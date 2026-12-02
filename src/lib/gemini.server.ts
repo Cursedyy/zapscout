@@ -28,6 +28,7 @@ export async function chamarGemini(
   systemPrompt: string,
   mensagens: MensagemGemini[],
   model = "gemini-3.6-flash",
+  opcoes: { timeoutMs?: number } = {},
 ): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   const temImagem = mensagens.some((mensagem) => Array.isArray(mensagem.content));
@@ -49,7 +50,7 @@ export async function chamarGemini(
       ":generateContent",
     {
       method: "POST",
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(opcoes.timeoutMs ?? 45000),
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
