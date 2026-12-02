@@ -60,7 +60,8 @@ function Estado({ q }: { q: { isLoading: boolean; isError: boolean; error: unkno
   return null;
 }
 
-export function MimoRelatoriosOmiePage() {
+/** comCustos: a aba Gestão de estoque mostra custos e fica só com administrador e gestor. */
+export function MimoRelatoriosOmiePage({ comCustos = true }: { comCustos?: boolean }) {
   const sepFn = useServerFn(relatorioSeparacaoOmie),
     notasFn = useServerFn(relatorioNotasLiquidasOmie),
     skuFn = useServerFn(relatorioSkuClientesOmie);
@@ -130,11 +131,13 @@ export function MimoRelatoriosOmiePage() {
           <TabsTrigger value="separacao">Separar estoque</TabsTrigger>
           <TabsTrigger value="notas">Líquido por NF</TabsTrigger>
           <TabsTrigger value="sku">SKU por cliente</TabsTrigger>
-          <TabsTrigger value="estoque">Gestão de estoque</TabsTrigger>
+          {comCustos && <TabsTrigger value="estoque">Gestão de estoque</TabsTrigger>}
         </TabsList>
-        <TabsContent value="estoque" className="mt-4">
-          <MimoEstoqueAba />
-        </TabsContent>
+        {comCustos && (
+          <TabsContent value="estoque" className="mt-4">
+            <MimoEstoqueAba />
+          </TabsContent>
+        )}
         <TabsContent value="separacao" className="mt-4 space-y-4">
           <Estado q={sep} />
           {sep.data && (

@@ -191,7 +191,7 @@ describe("CSV", () => {
 describe("acesso", () => {
   it.each(PAPEIS_MIMO)("menu de inadimplência para %s", (papel) => {
     expect(podeAbrirPagina(papel, "/mimo/inadimplencia")).toBe(
-      ["administrador", "gestor"].includes(papel),
+      ["administrador", "gestor", "administrativo"].includes(papel),
     );
   });
 });

@@ -9,6 +9,7 @@ import { MimoSelo, mimoCartao } from "@/components/mimo-ui";
 import { cn } from "@/lib/utils";
 import { CampoNumero } from "@/components/mimo-pedido-logistica";
 import { configurarTiraMimo } from "@/lib/mimo-pedido.functions";
+import { ehGestao } from "@/lib/mimo-tira-regras";
 import { codigoVendaMimo, codigosPorEmbalagemMimo } from "@/lib/mimo-codigos-produto";
 import {
   dinheiro,
@@ -62,13 +63,14 @@ export function ConfigTira({
   const [brindes, setBrindes] = useState(() => structuredClone(contexto.brindes));
   const [caixas, setCaixas] = useState(() => structuredClone(contexto.caixas));
   const [edit, setEdit] = useState<Produto | null>(() =>
-    cadastroDireto && contexto.papel !== "vendedor" ? PRODUTO_NOVO(true) : null,
+    cadastroDireto && ehGestao(contexto.papel) ? PRODUTO_NOVO(true) : null,
   );
   const [mod, setMod] = useState<Modelo | null>(null);
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const gravar = useServerFn(configurarTiraMimo);
-  const permitido = contexto.papel !== "vendedor";
+  // O servidor só aceita administrador e gestor (configurarTiraMimo).
+  const permitido = ehGestao(contexto.papel);
   async function salvar(cat = catalogo) {
     setBusy(true);
     setErro("");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { podeAbrirPagina, resolverAcessoMimo } from "./mimo-acesso";
+import { PAGINAS_POR_PAPEL, podeAbrirPagina, resolverAcessoMimo, veFinanceiroOmie, vePainelGeral } from "./mimo-acesso";
 
 const mimo = { id: "1", nome: "MiMo", ativa: true };
 
@@ -44,5 +44,23 @@ describe("acesso MiMo", () => {
       expect(podeAbrirPagina(papel, "/mimo/rastreamento")).toBe(true);
     }
     expect(podeAbrirPagina("marketing", "/mimo/rastreamento")).toBe(false);
+  });
+  it("vendedor não recebe o menu de relatórios gerais, que o servidor nega", () => {
+    expect(podeAbrirPagina("vendedor", "/mimo/relatorios")).toBe(false);
+    expect(vePainelGeral("vendedor")).toBe(false);
+  });
+  it("administrativo consulta inadimplência e relatórios Omie; custos e CFOP seguem com a gestão", () => {
+    for (const pagina of ["/mimo/inadimplencia", "/mimo/relatorios-omie"]) {
+      expect(podeAbrirPagina("administrativo", pagina)).toBe(true);
+      for (const papel of ["vendedor", "marketing", "lider_marketing"] as const)
+        expect(podeAbrirPagina(papel, pagina)).toBe(false);
+    }
+    for (const pagina of ["/mimo/omie", "/mimo/arvore-comercial", "/mimo/produtos", "/mimo/representantes-comerciais"])
+      expect(podeAbrirPagina("administrativo", pagina)).toBe(false);
+    expect(veFinanceiroOmie("administrativo")).toBe(true);
+    expect(veFinanceiroOmie("vendedor")).toBe(false);
+  });
+  it("marketing e líder de marketing abrem exatamente as mesmas páginas", () => {
+    expect([...PAGINAS_POR_PAPEL.marketing].sort()).toEqual([...PAGINAS_POR_PAPEL.lider_marketing].sort());
   });
 });

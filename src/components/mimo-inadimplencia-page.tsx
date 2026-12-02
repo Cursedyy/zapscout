@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoCabecalho, MimoAviso, MimoRecolhivel, mimoCartao } from "@/components/mimo-ui";
+import { MimoCreditoConsulta } from "@/components/mimo-credito-consulta";
 import { consultarInadimplenciaMimo } from "@/lib/mimo-inadimplencia.functions";
 import {
   csvInadimplencia,
@@ -287,6 +288,7 @@ export function MimoInadimplenciaPage() {
         icon={Wallet}
         descricao="Índice de inadimplência do comercial interno a partir das contas a receber do Omie, pelo vencimento dos títulos."
       />
+      <MimoCreditoConsulta />
       <form
         className={cn(mimoCartao, "flex flex-wrap items-end gap-3")}
         onSubmit={(e) => {

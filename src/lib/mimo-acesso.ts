@@ -31,7 +31,7 @@ export const ROTULO_PAPEL: Record<PapelMimo, string> = {
 export const PAGINAS_POR_PAPEL: Record<PapelMimo, readonly string[]> = {
   administrador: ["/mimo", "/mimo/agente", "/mimo/arvore-comercial", "/mimo/automacoes", "/mimo/leads", "/mimo/carteira", "/mimo/tira-pedido", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/relatorios", "/mimo/relatorios-omie", "/mimo/perdas", "/mimo/equipe", "/mimo/whatsapp"],
   gestor: ["/mimo", "/mimo/agente", "/mimo/arvore-comercial", "/mimo/automacoes", "/mimo/leads", "/mimo/carteira", "/mimo/tira-pedido", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/relatorios", "/mimo/relatorios-omie", "/mimo/perdas", "/mimo/equipe"],
-  vendedor: ["/mimo", "/mimo/representantes", "/mimo/leads", "/mimo/carteira", "/mimo/tira-pedido", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/relatorios", "/mimo/perdas", "/mimo/whatsapp"],
+  vendedor: ["/mimo", "/mimo/representantes", "/mimo/leads", "/mimo/carteira", "/mimo/tira-pedido", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/perdas", "/mimo/whatsapp"],
   marketing: ["/mimo", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/relatorios"],
   lider_marketing: ["/mimo", "/mimo/campanhas", "/mimo/meta-ads", "/mimo/relatorios"],
   administrativo: ["/mimo", "/mimo/tira-pedido"],
@@ -52,6 +52,8 @@ for (const papel of ["administrador", "gestor"] as const) {
 for (const papel of ["administrador", "gestor", "vendedor", "administrativo"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/pedidos", "/mimo/rastreamento"];
 }
+// Financeiro: o Administrativo consulta contas a receber e os relatórios do Omie (sem custos nem margens).
+PAGINAS_POR_PAPEL.administrativo = [...PAGINAS_POR_PAPEL.administrativo, "/mimo/relatorios-omie", "/mimo/inadimplencia"];
 // Inteligência de mercado usa só dados públicos do IBGE; administrativo não precisa dela.
 for (const papel of ["administrador", "gestor", "vendedor", "marketing", "lider_marketing"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/mercado"];
@@ -60,3 +62,5 @@ export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_PO
 /** Dashboard e relatórios gerais (marketing recebe sem nomes de clientes). */
 export const vePainelGeral = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);
 export const podeImportarMeta = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);
+/** Contas a receber e relatórios de faturamento do Omie: gestão e Administrativo. Custos e margens seguem só com a gestão. */
+export const veFinanceiroOmie = (papel: string) => ["administrador", "gestor", "administrativo"].includes(papel);

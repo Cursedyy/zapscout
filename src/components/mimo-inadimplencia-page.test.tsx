@@ -21,6 +21,8 @@ vi.mock("@/lib/mimo-inadimplencia.functions", () => ({
   consultarInadimplenciaMimo: api.consultar,
 }));
 
+vi.mock("@/lib/mimo-credito.functions", () => ({ consultarCreditoMimo: vi.fn() }));
+
 function resultado(): ResultadoInadimplencia {
   const { titulos } = normalizarTitulos(titulosSinteticos());
   const r = calcularInadimplencia(titulos, PERIODO_FIXTURE, HOJE_FIXTURE);
