@@ -39,7 +39,23 @@ export const CATEGORIAS_MERCADO = [
     referenciaPof: "6.3.1 Biscoito doce (aproximação)",
     confianca: "baixa",
   },
+  {
+    id: "macarrao",
+    nome: "Macarrões",
+    codigoPof: "4104",
+    referenciaPof: "5.3 Massas (inclui lasanha, pastel e pizza)",
+    confianca: "media",
+  },
+  {
+    id: "snacks",
+    nome: "Snacks",
+    codigoPof: "104481",
+    referenciaPof: "16.1.8 Salgadinho (aproximação)",
+    confianca: "baixa",
+  },
 ] as const;
+/** Mercados muito maiores que a linha MiMo (aproximações amplas): ficam fora da seleção inicial. */
+export const CATEGORIAS_OPCIONAIS: readonly string[] = ["barrinhas", "macarrao", "snacks"];
 
 export type CategoriaMercado = (typeof CATEGORIAS_MERCADO)[number]["id"];
 const IDS_CATEGORIA = CATEGORIAS_MERCADO.map((c) => c.id) as [
@@ -190,3 +206,51 @@ export function calcularMercado(dados: DadosMercado, filtro: FiltroMercado) {
   };
 }
 export type ResultadoMercado = ReturnType<typeof calcularMercado>;
+
+// ---------------------------------------------------------------- produtos do catálogo
+/** A primeira regra que casa vence; a linha (categoria do cadastro) é lida antes do nome. */
+const REGRAS_PRODUTO: [RegExp, CategoriaMercado][] = [
+  [/geleia/, "geleias"],
+  [/temper/, "temperos"],
+  [/panqueca/, "mistura_panqueca"],
+  [/macarr|massa/, "macarrao"],
+  [/snack|salgadinho|chips/, "snacks"],
+  [/barrinha|barra/, "barrinhas"],
+  [/bol(o|inho)/, "mistura_bolo"],
+];
+/** Categoria de mercado de um produto pelo que está no cadastro; sem correspondência, null (nunca chutada). */
+export function categoriaMercadoDoProduto(p: { nome: string; categoria: string }) {
+  for (const texto of [p.categoria, p.nome].map(semAcento))
+    for (const [regra, id] of REGRAS_PRODUTO) if (regra.test(texto)) return id;
+  return null;
+}
+export type ProdutoMercado = {
+  codigo: string;
+  nome: string;
+  linha: string;
+  categoria: CategoriaMercado | null;
+  /** Preço de tabela em R$ por kg; null sem preço ou peso confirmados. */
+  precoKg: number | null;
+};
+/** Produtos ativos do catálogo com a categoria de mercado de cada um, na ordem do cadastro. */
+export function produtosMercado(
+  catalogo: {
+    codigo: string;
+    nome: string;
+    categoria: string;
+    ativo: boolean;
+    preco: number | null;
+    pesoG: number | null;
+  }[],
+): ProdutoMercado[] {
+  return catalogo
+    .filter((p) => p.ativo)
+    .map((p) => ({
+      codigo: p.codigo,
+      nome: p.nome,
+      linha: p.categoria.trim(),
+      categoria: categoriaMercadoDoProduto(p),
+      precoKg:
+        p.preco !== null && p.pesoG ? Math.round((p.preco / p.pesoG) * 1000) / 100 : null,
+    }));
+}

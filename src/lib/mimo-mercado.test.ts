@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATEGORIAS_MERCADO,
   calcularMercado,
+  categoriaMercadoDoProduto,
+  produtosMercado,
   filtroMercadoSchema,
   type DadosMercado,
   type FiltroMercado,
@@ -94,5 +97,37 @@ describe("acesso à página de mercado", () => {
       expect(podeAbrirPagina(papel, "/mimo/mercado")).toBe(true);
     }
     expect(podeAbrirPagina("administrativo", "/mimo/mercado")).toBe(false);
+  });
+});
+
+describe("produtos do catálogo no mercado", () => {
+  it("classifica pela linha e pelo nome, e não chuta o que não reconhece", () => {
+    const de = (nome: string, categoria = "") => categoriaMercadoDoProduto({ nome, categoria });
+    expect(de("Bolo Cenoura 300 g", "Bolos")).toBe("mistura_bolo");
+    expect(de("Panqueca Cacau 300 g", "Panquecas")).toBe("mistura_panqueca");
+    expect(de("Barrinha Banana e Cacau", "Barrinhas")).toBe("barrinhas");
+    expect(de("Geleia de uva com fibras 390 g")).toBe("geleias");
+    expect(de("Sabor ervas", "Temperinhos")).toBe("temperos");
+    expect(de("Letrinhas", "Macarrões")).toBe("macarrao");
+    expect(de("Palitinho de grão-de-bico", "Snacks")).toBe("snacks");
+    expect(de("Baunilha", "Meu Primeiro Bolinho")).toBe("mistura_bolo");
+    expect(de("Produto inédito", "Linha nova")).toBeNull();
+  });
+  it("traz só os ativos, com preço de tabela por kg quando há preço e peso", () => {
+    expect(
+      produtosMercado([
+        { codigo: "A", nome: "Geleia de uva", categoria: "Geleias", ativo: true, preco: 3900, pesoG: 390 },
+        { codigo: "B", nome: "Sem dados", categoria: "Snacks", ativo: true, preco: null, pesoG: null },
+        { codigo: "C", nome: "Bolo", categoria: "Bolos", ativo: false, preco: 900, pesoG: 300 },
+      ]),
+    ).toEqual([
+      { codigo: "A", nome: "Geleia de uva", linha: "Geleias", categoria: "geleias", precoKg: 100 },
+      { codigo: "B", nome: "Sem dados", linha: "Snacks", categoria: "snacks", precoKg: null },
+    ]);
+  });
+  it("toda categoria tem consumo do IBGE para as 27 UFs nos dados publicados", async () => {
+    const { default: publicados } = await import("./mimo-mercado-dados.json");
+    for (const c of CATEGORIAS_MERCADO)
+      expect(Object.keys((publicados.kgPerCapita as Record<string, object>)[c.codigoPof])).toHaveLength(27);
   });
 });
