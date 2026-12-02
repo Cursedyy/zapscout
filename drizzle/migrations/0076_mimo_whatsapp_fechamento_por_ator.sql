@@ -46,12 +46,19 @@ END $migration$;
 CREATE OR REPLACE FUNCTION public.mimo_bloquear_fechamento_entrada()
 RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.empresa_id::text||public.mimo_normalizar_telefone(NEW.numero_comercial),0));
   IF NEW.ativo AND NEW.finalidade='fechamento' AND EXISTS (
     SELECT 1 FROM public.mimo_whatsapp_vinculos e
     WHERE e.empresa_id=NEW.empresa_id AND e.ativo AND e.finalidade='entrada'
       AND public.mimo_normalizar_telefone(e.numero_comercial)=public.mimo_normalizar_telefone(NEW.numero_comercial)
       AND e.id IS DISTINCT FROM NEW.id
   ) THEN RAISE EXCEPTION 'Linha de fechamento não pode usar o número da entrada'; END IF;
+  IF NEW.ativo AND (NEW.finalidade IS NULL OR NEW.finalidade='entrada') AND EXISTS (
+    SELECT 1 FROM public.mimo_whatsapp_vinculos f
+    WHERE f.empresa_id=NEW.empresa_id AND f.ativo AND f.finalidade='fechamento'
+      AND public.mimo_normalizar_telefone(f.numero_comercial)=public.mimo_normalizar_telefone(NEW.numero_comercial)
+      AND f.id IS DISTINCT FROM NEW.id
+  ) THEN RAISE EXCEPTION 'Linha de entrada não pode usar o número do fechamento'; END IF;
   RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS mimo_bloquear_fechamento_entrada ON public.mimo_whatsapp_vinculos;
