@@ -8,11 +8,27 @@ BEGIN
   IF fn IS NULL OR fn NOT LIKE '%linha_pessoal_disponivel%' THEN
     RAISE EXCEPTION 'RPC mimo_conversa_comercial ausente ou incompatível; revise a migração';
   END IF;
+  IF position('ARRAY[''vendedor'']::public.empresa_papel[]' IN fn) = 0 OR position('IF papel_ator = ''vendedor'' THEN' IN fn) = 0 OR position('CASE WHEN papel_ator = ''vendedor'' THEN v.id' IN fn) = 0 THEN RAISE EXCEPTION 'RPC sem os três trechos esperados; revise manualmente'; END IF;
   fn := replace(fn, 'ARRAY[''vendedor'']::public.empresa_papel[]', 'ARRAY[''administrador'',''gestor'',''vendedor'']::public.empresa_papel[]');
   fn := replace(fn, 'IF papel_ator = ''vendedor'' THEN', 'IF papel_ator IN (''administrador'',''gestor'',''vendedor'') THEN');
   fn := replace(fn, 'CASE WHEN papel_ator = ''vendedor'' THEN v.id', 'CASE WHEN papel_ator IN (''administrador'',''gestor'',''vendedor'') THEN v.id');
+  IF position('IF papel_ator = ''vendedor'' THEN' IN fn) > 0 OR position('ARRAY[''vendedor'']::public.empresa_papel[]' IN fn) > 0 THEN RAISE EXCEPTION 'RPC não foi totalmente atualizada'; END IF;
+  fn := replace(fn, 'AND instancia_id IS NULL AND finalidade = ''fechamento''', 'AND finalidade = ''fechamento'' AND (instancia_id IS NULL OR instancia_id IN (SELECT id FROM public.uazapi_instancias WHERE user_id=_ator AND tipo=''secundaria''))');
   EXECUTE fn;
 END $migration$;
-UPDATE public.mimo_whatsapp_vinculos SET finalidade = 'fechamento'
-WHERE finalidade IS NULL AND instancia_id IS NULL AND confirmado_por = owner_id;
+DO $migration$
+DECLARE fn text; old text; new text;
+BEGIN
+ FOREACH old IN ARRAY ARRAY['public.mimo_receber_whatsapp(uuid,uuid,text,text,text,text,text,timestamptz,boolean,jsonb)','public.mimo_receber_whatsapp_comercial(uuid,uuid,text,text,text,text,text,timestamptz,boolean)'] LOOP
+  fn:=pg_get_functiondef(old::regprocedure); IF position('papel=''vendedor''' IN fn)=0 THEN RAISE EXCEPTION 'RPC % sem guarda',old; END IF;
+  new:=replace(fn,'papel=''vendedor''','papel IN (''administrador'',''gestor'',''vendedor'')'); IF new=fn THEN RAISE EXCEPTION 'RPC % não alterada',old; END IF; EXECUTE new;
+ END LOOP;
+END $migration$;
+CREATE OR REPLACE FUNCTION public.mimo_bloquear_fechamento_entrada() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+BEGIN
+ IF NEW.ativo AND NEW.finalidade='fechamento' AND EXISTS(SELECT 1 FROM public.mimo_whatsapp_vinculos e WHERE e.empresa_id=NEW.empresa_id AND e.ativo AND e.finalidade='entrada' AND public.mimo_normalizar_telefone(e.numero_comercial)=public.mimo_normalizar_telefone(NEW.numero_comercial) AND e.id IS DISTINCT FROM NEW.id) THEN RAISE EXCEPTION 'Linha de fechamento não pode usar o número da entrada'; END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS mimo_bloquear_fechamento_entrada ON public.mimo_whatsapp_vinculos;
+CREATE TRIGGER mimo_bloquear_fechamento_entrada BEFORE INSERT OR UPDATE ON public.mimo_whatsapp_vinculos FOR EACH ROW EXECUTE FUNCTION public.mimo_bloquear_fechamento_entrada();
 NOTIFY pgrst, 'reload schema';

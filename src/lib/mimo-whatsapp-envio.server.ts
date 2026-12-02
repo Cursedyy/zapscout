@@ -25,6 +25,7 @@ const resultado = z.discriminatedUnion("estado", [
 type ResultadoEnvio = {
   estado: Exclude<z.infer<typeof resultado>["estado"], "reservada"> | "catalogo_indisponivel";
   identidade?: { messageId: string; vinculoId: string };
+  numeroSaida?: string;
 };
 
 export async function enviarMensagemComercialMimo(
@@ -88,7 +89,7 @@ export async function enviarMensagemComercialMimo(
     }
     identidade = { messageId: idEnvioMimo(id, r.numeroComercial), vinculoId: r.vinculo };
     const registrada = await workerAgente("enviada", { ...tarefa, messageId: identidade.messageId });
-    return { estado: registrada === true ? "enviada" : "incerta", identidade };
+    return { estado: registrada === true ? "enviada" : "incerta", identidade, numeroSaida: r.numeroComercial };
   } catch {
     // A provider timeout can happen after acceptance. The reservation is never reused to send again.
     await workerAgente(tentouEnviar ? "incerta" : "falha", tarefa).catch(() => undefined);

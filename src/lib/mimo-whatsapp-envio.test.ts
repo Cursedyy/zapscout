@@ -34,7 +34,7 @@ beforeEach(() => {
 
 it("envia o PDF publicado pela linha do vendedor e registra o título no histórico", async () => {
   api.enviarPdf.mockResolvedValue({ id: "5511888880001:pdf-aceito" });
-  expect(await enviarCatalogo()).toEqual({ estado: "enviada", identidade: { messageId: "pdf-aceito", vinculoId: reserva.vinculo } });
+  expect(await enviarCatalogo()).toEqual({ estado: "enviada", identidade: { messageId: "pdf-aceito", vinculoId: reserva.vinculo }, numeroSaida: reserva.numeroComercial });
   expect(api.assinar).toHaveBeenCalledExactlyOnceWith("empresa/arquivo.pdf", 90, { download: "Catalogo-MiMo.pdf" });
   expect(api.operar.mock.calls[0]).toEqual(["empresa", "vendedor", "lead", "reservar", { texto: CATALOGO_CHAT_MIMO, solicitacao: "solicitacao" }]);
   expect(api.token).toHaveBeenCalledExactlyOnceWith("empresa", reserva.vinculo, "vendedor");
@@ -63,7 +63,7 @@ it("reconhece a legenda do PDF no eco da API sem interpretar anexos recebidos", 
 
 it("envia ao destinatário da reserva e grava o mesmo identificador usado pelo webhook", async () => {
   api.enviar.mockResolvedValueOnce({ id: "5511888880001:aceite-1" });
-  expect(await responder()).toEqual({ estado: "enviada", identidade: { messageId: "aceite-1", vinculoId: reserva.vinculo } });
+  expect(await responder()).toEqual({ estado: "enviada", identidade: { messageId: "aceite-1", vinculoId: reserva.vinculo }, numeroSaida: reserva.numeroComercial });
   expect(api.enviar).toHaveBeenCalledExactlyOnceWith("sintetico", reserva.telefone, "Olá!");
   expect(api.worker).toHaveBeenCalledExactlyOnceWith("enviada", { ...tarefa, messageId: "aceite-1" });
 });

@@ -15,7 +15,7 @@ export async function obterRemetenteAgente(
     .eq("id", t.vinculo)
     .eq("ativo", true);
   if (vendedor) consulta = consulta.eq("owner_id", vendedor).eq("confirmado_por", vendedor)
-    .eq("finalidade", "fechamento").is("instancia_id", null);
+    .eq("finalidade", "fechamento");
   const r = await consulta.maybeSingle();
   const v = r.data;
   if (r.error || !v) return null;

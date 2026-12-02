@@ -450,7 +450,7 @@ export async function ativarConexaoMimo(c: Contexto, numero: string, desafio: st
     token_sha256: hash,
     // Toda conexão feita por uma pessoa é sua linha de fechamento. A linha
     // de entrada continua sendo mantida separadamente para a IA.
-    finalidade: "fechamento",
+    ...(gestao ? {} : { finalidade: "fechamento" }),
     ativo: true,
     confirmado_por: c.userId,
     confirmado_em: new Date().toISOString(),
