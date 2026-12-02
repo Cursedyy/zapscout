@@ -12,6 +12,7 @@ import { compararVersoes, erroTransicao, motivoCancelamentoSchema, podeEditarCom
 import { dinheiro, calcularPedido, STATUS, type Pedido, type PedidoSalvo, type StatusPedido } from '@/lib/mimo-pedido';
 import { gerarPdfProposta, mensagemWhatsApp } from '@/lib/mimo-proposta';
 import type { ContextoTira } from '@/components/mimo-pedido-editor';
+import type { ContextoCredito } from '@/lib/mimo-politica-credito';
 
 export async function baixarProposta(d: Parameters<typeof gerarPdfProposta>[0], visualizar=false) {
   const blob=await gerarPdfProposta(d);const url=URL.createObjectURL(blob);
@@ -33,7 +34,7 @@ function rotuloAcao(s: StatusPedido, posicao: number) {
   return a.voltar && ETAPAS.indexOf(s) < posicao ? a.voltar : a.rotulo;
 }
 
-export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSaved}:{atual:PedidoSalvo|null;pedido:Pedido;contexto:ContextoTira;igual:boolean;ocupado:boolean;executar:(fn:()=>Promise<void>)=>Promise<void>;onSaved:()=>void}) {
+export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSaved,credito}:{atual:PedidoSalvo|null;pedido:Pedido;contexto:ContextoTira;igual:boolean;ocupado:boolean;executar:(fn:()=>Promise<void>)=>Promise<void>;onSaved:()=>void;credito?:ContextoCredito|null}) {
   const alterar = useServerFn(alterarStatusPedidoMimo);
   const [destino, setDestino] = useState<StatusPedido | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -42,7 +43,7 @@ export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSave
   const estado: StatusPedido = atual?.status ?? 'rascunho';
   const posicao = ETAPAS.indexOf(estado);
   const doc = { ...pedido, pagamento: { ...pedido.pagamento, faturadoEm: destino === 'faturado' ? data : pedido.pagamento.faturadoEm } };
-  const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null) : null;
+  const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null, credito ?? undefined) : null;
 
   // Só as ações possíveis na etapa atual; a que mais avança o pedido é a principal.
   const acoes = TRANSICOES[estado].map(s => ({ s, bloqueio: bloqueioAcao(contexto.papel, estado, s, contexto.disponivel, !!atual, igual) }));

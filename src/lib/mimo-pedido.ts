@@ -88,7 +88,9 @@ export const diasBoletoSchema=z.array(diaBoletoSchema).min(1,'Informe ao menos u
 export function lerDiaBoleto(texto:string){const t=texto.trim();const n=/^\d{1,3}$/.test(t)?Number(t):NaN;if(!Number.isInteger(n)||n<1||n>DIA_BOLETO_MAXIMO)throw new Error(MENSAGEM_DIA_BOLETO);return String(n);}
 export function adicionarDiaBoleto(dias:string[],texto:string){const dia=lerDiaBoleto(texto);if(dias.includes(dia))throw new Error(`O vencimento de ${dia} dias já está na lista.`);if(dias.length>=VENCIMENTOS_BOLETO_MAXIMO)throw new Error(`O boleto aceita até ${VENCIMENTOS_BOLETO_MAXIMO} vencimentos.`);return ordenarDiasBoleto([...dias,dia]);}
 export function removerDiaBoleto(dias:string[],dia:string){const resto=dias.filter(d=>d!==dia);if(!resto.length)throw new Error('Mantenha ao menos um vencimento do boleto.');return resto;}
-export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,faturadoEm:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T12:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;},'Data de faturamento inválida.').nullable()});
+export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,
+  // Entrada paga antes do faturamento (Pix ou cartão); só vale no boleto, e os boletos cobram o saldo.
+  entrada:inteiro.optional(),faturadoEm:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T12:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;},'Data de faturamento inválida.').nullable()});
 /** Dados do cliente para a nota fiscal; texto livre (CNPJ sem máscara ou CPF também cabem). */
 export const LIMITES_FATURAMENTO={razaoSocial:200,cnpj:30,inscricaoEstadual:40,email:254,telefone:40} as const;
 const textoFaturamento=(max:number)=>z.string().trim().max(max).default('');
@@ -97,6 +99,9 @@ export type Faturamento=z.infer<typeof faturamentoSchema>;
 export function novoFaturamento():Faturamento{return {razaoSocial:'',cnpj:'',inscricaoEstadual:'',email:'',telefone:''};}
 /** Ordem e rótulos únicos para editor, proposta e comparação de versões. */
 export const CAMPOS_FATURAMENTO:ReadonlyArray<{campo:keyof Faturamento;rotulo:string}>=[{campo:'razaoSocial',rotulo:'Razão social'},{campo:'cnpj',rotulo:'CNPJ ou CPF'},{campo:'inscricaoEstadual',rotulo:'Inscrição estadual'},{campo:'email',rotulo:'E-mail de faturamento'},{campo:'telefone',rotulo:'Telefone de faturamento'}];
+/** Aprovação de crédito gravada só pelo servidor; vale enquanto a assinatura das condições aprovadas não muda. */
+export const aprovacaoCreditoSchema=z.object({tipo:z.enum(['financeiro','excecao']),usuarioId:z.string().uuid(),em:z.string().datetime({offset:true}),motivo:z.string().trim().max(1000),assinatura:z.string().max(20000)});
+export type AprovacaoCredito=z.infer<typeof aprovacaoCreditoSchema>;
 export function camposFaturamentoPreenchidos(f:Faturamento){return CAMPOS_FATURAMENTO.map(({campo,rotulo})=>({campo,rotulo,valor:f[campo].trim()})).filter(c=>c.valor);}
 export const pedidoSchema=z.object({
   leadId:z.string().uuid().nullable(),cliente:z.string().max(200),responsavelId:z.string().uuid().nullable(),
@@ -107,7 +112,9 @@ export const pedidoSchema=z.object({
   declarado:inteiro,declaradoProvisorio:z.boolean(),cotacoes:z.array(cotacaoSchema).max(30),cotacaoId:z.string().nullable(),fretePagador:z.enum(['mimo','cliente']).nullable(),
   // Frete do cliente já recebido antes (PIX): segue no total do pedido, mas fica fora das parcelas de boleto ou cartão.
   fretePagoAntecipado:z.boolean().optional(),
-  pagamento:pagamentoSchema,faturamento:faturamentoSchema.default(novoFaturamento),observacoes:z.string().max(10000),status:z.enum(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado']),
+  pagamento:pagamentoSchema,faturamento:faturamentoSchema.default(novoFaturamento),
+  // Política de crédito: aprovação do Financeiro ou exceção da Diretoria (nunca vem do navegador).
+  credito:aprovacaoCreditoSchema.nullable().optional(),observacoes:z.string().max(10000),status:z.enum(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado']),
 }).superRefine((p,c)=>{if(new Set(p.itens.map(i=>i.id)).size!==p.itens.length)c.addIssue({code:'custom',message:'Itens repetidos.'});if(new Set(p.volumes.map(v=>v.id)).size!==p.volumes.length)c.addIssue({code:'custom',message:'Volumes repetidos.'});});
 export type Pedido=z.infer<typeof pedidoSchema>;
 /** Quem responde pelo pedido: o responsável próprio, se a gestão definiu, senão o do cliente. */
@@ -134,11 +141,13 @@ export function calcularPedido(p:Pedido){
   const total=brutoProdutos+freteCliente;
   // No PIX o pedido inteiro já é antecipado; a marcação só muda boleto e cartão.
   const freteAntecipado=p.fretePagoAntecipado&&p.pagamento.forma!=='pix'?freteCliente:0;
-  const aCobrar=total-freteAntecipado;const tarifa=cartao?Math.round(aCobrar*p.pagamento.taxaBps/10000):0;
+  const restante=total-freteAntecipado;const entradaInformada=p.pagamento.forma==='boleto'?p.pagamento.entrada??0:0;
+  if(entradaInformada>=restante&&entradaInformada>0)throw new Error('A entrada precisa ser menor que o valor a cobrar no boleto.');
+  const entrada=entradaInformada;const aCobrar=restante-entrada;const tarifa=cartao?Math.round(aCobrar*p.pagamento.taxaBps/10000):0;
   const absorvido=cartao?Math.max(0,produtos+freteCliente-(total-tarifa)):0;
   const parcelas=p.pagamento.forma==='boleto'?dividirParcelas(aCobrar,p.pagamento.diasBoleto.length):dividirParcelas(aCobrar,cartao?p.pagamento.parcelas:1);
   if(!Number.isSafeInteger(total)||total>100_000_000)throw new Error('Total fora do limite permitido.');
-  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,aCobrar,brutoProdutos,total,tarifa,absorvido,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
+  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
 }
 export function itemDeProduto(p:Produto,quantidade=1,brinde=false):ItemPedido{if(!p.ativo||p.preco===null||p.pesoG===null||!p.unidade)throw new Error('Produto sem dados comerciais confirmados.');return {id:crypto.randomUUID(),codigo:p.codigo,nome:p.nome,unidade:p.unidade,tipo:p.tipo,quantidade,precoOriginal:p.preco,precoNegociado:p.preco,desconto:{...SEM_DESCONTO},brinde,custoInterno:null,pesoG:p.pesoG};}
 export function carregarModelo(m:Modelo,catalogo:Produto[]){return m.itens.map(i=>{const p=catalogo.find(p=>p.codigo===i.codigo);if(!p)throw new Error(`Produto ${i.codigo} indisponível.`);return itemDeProduto(p,i.quantidade);});}
