@@ -77,11 +77,19 @@ it("cria a campanha pausada com o número separado, mostrando a prévia e o exem
   montar();
   const lista = await screen.findByLabelText("Prévia da campanha");
   expect(within(lista).getByText("90")).toBeTruthy();
-  // Só o número que não é do agente aparece.
-  const numero = screen.getByLabelText("Número de envio") as HTMLSelectElement;
-  expect([...numero.options].map((o) => o.textContent)).toEqual(["+5511911111111"]);
+  expect(lista.textContent).toMatch(/cerca de 3 dias úteis/);
+  expect(lista.textContent).toMatch(/20 sem celular cadastrado e 10 que já são/);
+  // O número do agente aparece bloqueado, com o motivo; o outro já vem escolhido.
+  const numeros = screen.getByRole("group", { name: "Número de envio" });
+  const radios = within(numeros).getAllByRole("radio") as HTMLInputElement[];
+  expect(radios.map((r) => [r.disabled, r.checked])).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  expect(within(numeros).getByText("+55 (11) 90000-0000")).toBeTruthy();
+  expect(within(numeros).getByText(/Atende os clientes com a IA/)).toBeTruthy();
+  expect(within(numeros).getByText("Pronto para enviar")).toBeTruthy();
   expect(screen.getByTestId("exemplo-mensagem").textContent).toMatch(/^Olá, Bia! .*Unidade Alfa/);
-  expect(screen.getByText(/cerca de 3 dias úteis/)).toBeTruthy();
 
   await user.selectOptions(screen.getByLabelText("Estado (UF)"), "SP");
   await user.type(screen.getByLabelText("Nome da campanha"), "Franquias SP");
@@ -96,13 +104,44 @@ it("cria a campanha pausada com o número separado, mostrando a prévia e o exem
   expect(api.previa.mock.calls.at(-1)![0].data.uf).toBe("SP");
 });
 
+it("sem nome digitado, usa um nome automático pelos filtros", async () => {
+  api.painel.mockResolvedValue(painel());
+  api.previa.mockResolvedValue(previa);
+  api.criar.mockResolvedValue({
+    id: "c1",
+    na_fila: 90,
+    ja_sao_leads: 0,
+    ja_abordados: 0,
+    invalidos: 0,
+  });
+  const user = userEvent.setup();
+  montar();
+  await screen.findByLabelText("Prévia da campanha");
+  await user.selectOptions(screen.getByLabelText("Estado (UF)"), "RJ");
+  await user.click(screen.getByRole("button", { name: /Criar campanha/ }));
+  await screen.findByText(/Campanha criada/);
+  expect(api.criar.mock.calls[0][0].data.nome).toMatch(/^RJ · \d{2}\/\d{2}$/);
+});
+
 it("sem segundo número, explica como conectar e não deixa criar", async () => {
   api.painel.mockResolvedValue(
-    painel({ remetentes: [{ id: "ia", numero: "5511900000000", permitido: false, motivo: "x" }] }),
+    painel({
+      remetentes: [
+        {
+          id: "ia",
+          numero: "5511900000000",
+          permitido: false,
+          motivo: "É o número do agente de atendimento.",
+        },
+      ],
+    }),
   );
   api.previa.mockResolvedValue(previa);
   montar();
-  expect(await screen.findByText(/Conecte um segundo número de WhatsApp/)).toBeTruthy();
+  expect(await screen.findByText(/Nenhum número pode enviar ainda/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Abrir WhatsApp" }).getAttribute("href")).toBe(
+    "/mimo/whatsapp",
+  );
   expect(
     (screen.getByRole("button", { name: /Criar campanha/ }) as HTMLButtonElement).disabled,
   ).toBe(true);
