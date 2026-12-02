@@ -113,7 +113,7 @@ it("ficha antiga + timeout no 1º contato: segue a sequência, sem encaminhar", 
 
 const meioSequencia: MensagemAgente[] = [
   { role: "user", content: "Quero revender" },
-  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
   { role: "assistant", content: PERGUNTA_NOME_AGENTE },
   { role: "user", content: "Ana" },
   { role: "assistant", content: "Em qual estado você pretende revender?" },

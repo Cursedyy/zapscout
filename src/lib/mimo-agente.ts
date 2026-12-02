@@ -8,7 +8,9 @@ import {
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_NOME_AGENTE,
   PERGUNTA_MINIMO_REFORMULADA_AGENTE,
+  PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE,
   PERGUNTA_MINIMO_REVENDA_AGENTE,
+  PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE,
   PERGUNTA_PARCERIA_AGENTE,
   PERGUNTA_RAMO_AGENTE,
   PERGUNTA_RAMO_DISTRIBUICAO_AGENTE,
@@ -151,11 +153,25 @@ export const dadosAgenteSchema = z
   .strict();
 export type DadosAgente = z.infer<typeof dadosAgenteSchema>;
 /** Only a reply to the actual minimum question counts; questions and conditional replies do not. */
-const MINIMO_ACEITO_AGENTE = "Aceitou o pedido mínimo de R$ 1.000,00";
-const MINIMO_RECUSADO_AGENTE = "Recusou o pedido mínimo de R$ 1.000,00";
-const MINIMO_SEM_CONFIRMACAO_AGENTE = "Não confirmou o pedido mínimo de R$ 1.000,00";
+export const MINIMO_ACEITO_AGENTE = "Aceitou o pedido mínimo de R$ 1.500,00";
+export const MINIMO_RECUSADO_AGENTE = "Recusou o pedido mínimo de R$ 1.500,00";
+export const MINIMO_SEM_CONFIRMACAO_AGENTE = "Não confirmou o pedido mínimo de R$ 1.500,00";
+/** Saved before Dec/2026 (R$ 1.000,00); stored conversation data may still hold them. */
+export const MINIMO_ACEITO_LEGADO_AGENTE = "Aceitou o pedido mínimo de R$ 1.000,00";
+export const MINIMO_RECUSADO_LEGADO_AGENTE = "Recusou o pedido mínimo de R$ 1.000,00";
+export const MINIMO_SEM_CONFIRMACAO_LEGADO_AGENTE = "Não confirmou o pedido mínimo de R$ 1.000,00";
+/** Amount the lead accepted in the conversation ("R$ 1.500,00", or "R$ 1.000,00" for a legacy answer). */
+export function valorMinimoAceitoAgente(valor?: string) {
+  return valor === MINIMO_ACEITO_AGENTE ? "R$ 1.500,00" : valor === MINIMO_ACEITO_LEGADO_AGENTE ? "R$ 1.000,00" : null;
+}
+const perguntaMinimoOriginalAgente = (texto: string) =>
+  texto.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) || texto.endsWith(PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE);
+const perguntaMinimoReformuladaAgente = (texto: string) =>
+  texto.endsWith(PERGUNTA_MINIMO_REFORMULADA_AGENTE) || texto.endsWith(PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE);
+const perguntaMinimoLegadoAgente = (texto: string) =>
+  texto.endsWith(PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE) || texto.endsWith(PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE);
 const perguntaMinimoAgente = (texto?: string) =>
-  !!texto && (texto.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE) || texto.endsWith(PERGUNTA_MINIMO_REFORMULADA_AGENTE));
+  !!texto && (perguntaMinimoOriginalAgente(texto) || perguntaMinimoReformuladaAgente(texto));
 const ACEITE_MINIMO_AGENTE = "(?:sim|(?:eu )?concordo|aceito|de acordo|pode ser|tudo bem|claro|com certeza)";
 const aceiteMinimoAgente = new RegExp(`^${ACEITE_MINIMO_AGENTE}(?:[,!.]* ${ACEITE_MINIMO_AGENTE})*[!. ]*$`);
 // "Não" alone or with a courtesy/plain refusal tail; any other tail ("não sei") stays unclear.
@@ -179,22 +195,24 @@ function respostaMinimoRevendaAgente(texto: string): boolean | null {
 }
 /** Latest decision on the minimum. An unclear reply to the rephrased question ends the asking (aceitou: null). */
 function minimoNaConversaAgente(mensagens: MensagemAgente[]) {
-  let resposta: { aceitou: boolean | null; evidencia: string } | undefined;
+  let resposta: { aceitou: boolean | null; evidencia: string; legado: boolean } | undefined;
   let pergunta = false;
   let reformulada = false;
+  let legado = false;
   let bloco: string[] = [];
   const registrar = () => {
     if (!pergunta || !bloco.length) return;
     const evidencia = bloco.join("\n");
     const aceitou = respostaMinimoRevendaAgente(evidencia);
-    if (aceitou !== null || (reformulada && !resposta)) resposta = { aceitou, evidencia };
+    if (aceitou !== null || (reformulada && !resposta)) resposta = { aceitou, evidencia, legado };
   };
   for (const m of mensagens) {
     if (m.role === "assistant") {
       registrar();
       bloco = [];
       pergunta = perguntaMinimoAgente(m.content);
-      reformulada = m.content.endsWith(PERGUNTA_MINIMO_REFORMULADA_AGENTE);
+      reformulada = perguntaMinimoReformuladaAgente(m.content);
+      legado = perguntaMinimoLegadoAgente(m.content);
     } else bloco.push(m.content);
   }
   registrar();
@@ -203,12 +221,13 @@ function minimoNaConversaAgente(mensagens: MensagemAgente[]) {
 function minimoRevendaPendenteAgente(dados: DadosAgente) {
   return !!dados.revenda && !querDistribuirAgente(dados.revenda.valor) &&
     dados.revenda.evidencia !== `[Formulário de revenda verificado] ${dados.revenda.valor}` &&
-    dados.minimo_revenda?.valor !== MINIMO_ACEITO_AGENTE && dados.minimo_revenda?.valor !== MINIMO_SEM_CONFIRMACAO_AGENTE;
+    !valorMinimoAceitoAgente(dados.minimo_revenda?.valor) &&
+    dados.minimo_revenda?.valor !== MINIMO_SEM_CONFIRMACAO_AGENTE && dados.minimo_revenda?.valor !== MINIMO_SEM_CONFIRMACAO_LEGADO_AGENTE;
 }
 /** The minimum question goes out once as is and once rephrased; after that it is marked unconfirmed. */
 function perguntaDaVezAgente<T extends string | null>(mensagens: MensagemAgente[], pergunta: T): T | string {
   return pergunta === PERGUNTA_MINIMO_REVENDA_AGENTE &&
-    mensagens.some(m => m.role === "assistant" && m.content.endsWith(PERGUNTA_MINIMO_REVENDA_AGENTE))
+    mensagens.some(m => m.role === "assistant" && perguntaMinimoOriginalAgente(m.content))
     ? PERGUNTA_MINIMO_REFORMULADA_AGENTE : pergunta;
 }
 /** Scope the observer exception to a declined minimum followed by the retail path. */
@@ -425,7 +444,10 @@ export function memoriaClienteAgente(mensagens: MensagemAgente[], salvos: DadosA
   const dados = { ...recuperados, ...salvos, ...dadosRespostaCadastroAgente(mensagens) };
   const minimo = minimoNaConversaAgente(mensagens);
   if (minimo) dados.minimo_revenda = {
-    valor: minimo.aceitou ? MINIMO_ACEITO_AGENTE : minimo.aceitou === false ? MINIMO_RECUSADO_AGENTE : MINIMO_SEM_CONFIRMACAO_AGENTE,
+    // Recorded with the amount the lead was actually asked about (legacy question → R$ 1.000,00).
+    valor: minimo.legado
+      ? minimo.aceitou ? MINIMO_ACEITO_LEGADO_AGENTE : minimo.aceitou === false ? MINIMO_RECUSADO_LEGADO_AGENTE : MINIMO_SEM_CONFIRMACAO_LEGADO_AGENTE
+      : minimo.aceitou ? MINIMO_ACEITO_AGENTE : minimo.aceitou === false ? MINIMO_RECUSADO_AGENTE : MINIMO_SEM_CONFIRMACAO_AGENTE,
     evidencia: minimo.evidencia,
   };
   if (objetivoConsumoAgente(mensagens)) delete dados.revenda;

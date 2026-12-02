@@ -16,7 +16,7 @@ const inicioRevenda = (nome: string) => [
   a("Como você se chama?"),
   u(nome),
   a("O que melhor descreve você?"),
-  u("Quero revender"), a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), u("Sim"),
+  u("Quero revender"), a("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?"), u("Sim"),
   a("Em qual estado você pretende revender?"),
 ];
 
@@ -82,7 +82,7 @@ describe("revenda junto com consumo próprio", () => {
     expect(assuntoAtendimentoAgente(monalisa)).toBe("revenda");
     const conversa = [u("Olá! Posso ter mais informações sobre isso?"), a("Como você se chama?"), u(monalisa)];
     const r = respostaDeterministicaAgente(config, conversa, {});
-    expect(r).toMatchObject({ estado: "agente", resposta: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" });
+    expect(r).toMatchObject({ estado: "agente", resposta: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" });
     expect(r?.dados.nome?.valor).toBe("Monalisa");
   });
 

@@ -30,9 +30,9 @@ it("expõe botões curtos com respostas reconhecidas", () => {
 });
 it.each(["Sim", "Sim, concordo", "Concordo", "Aceito"])("registra aceite literal e segue: %s", texto => {
   const r = responder(texto);
-  expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: texto });
+  expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: texto });
   expect(r.resposta).toContain("Em qual estado");
-  expect(r.resumo).toContain("Aceitou o pedido mínimo de R$ 1.000,00");
+  expect(r.resumo).toContain("Aceitou o pedido mínimo de R$ 1.500,00");
 });
 it.each(["Não", "Não concordo", "Não aceito", "Não quero revender"])("oferece consumo sem qualificação de revenda: %s", texto => {
   const msgs = [...inicio, a(pergunta), u(texto)];
@@ -48,7 +48,7 @@ it.each(["Dá pra parcelar?", "Sim, mas dá para parcelar?", "Não sei", "Sim\nD
 });
 it("não aceita dado de mínimo inventado pelo modelo nem sim sem pergunta", () => {
   const r = finalizarResultadoAgente(c, [...inicio, u("Sim")], nome, {
-    resposta: "Entendi", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" } }, encaminhar: true,
+    resposta: "Entendi", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: "Sim" } }, encaminhar: true,
   }, new Date(), false, true);
   expect(r.dados.minimo_revenda).toBeUndefined();
   expect(r.resposta).toBe(pergunta);
