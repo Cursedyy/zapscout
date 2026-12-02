@@ -46,7 +46,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { obterAcessoMimo } from "@/lib/mimo.functions";
 import {
-  ROTULO_PAPEL,
   PAGINAS_POR_PAPEL,
   podeAbrirPagina,
   type AcessoMimo,
@@ -217,7 +216,7 @@ function MimoLayout() {
       navigate({ to: PAGINAS_POR_PAPEL[mimoAcesso.papel][0] as "/mimo", replace: true });
   }, [mimoAcesso, permitido, navigate]);
   if (!mimoAcesso.autorizado) return <AcessoNegado />;
-  const { nome, papel, empresa } = mimoAcesso;
+  const { nome, papel, empresa, cargo } = mimoAcesso;
   const veFeedbacks = papel === "administrador" || papel === "gestor";
   const ehAtivo = (to: string) =>
     caminho === to || (to !== "/mimo" && caminho.startsWith(`${to}/`));
@@ -359,7 +358,7 @@ function MimoLayout() {
         <div className="hidden border-t border-sidebar-border p-3 md:block">
           <div className="rounded-lg border border-border bg-card/60 p-3">
             <p className="truncate text-sm font-medium">{nome}</p>
-            <p className="mt-1 text-xs text-primary-glow">{ROTULO_PAPEL[papel]}</p>
+            <p className="mt-1 text-xs text-primary-glow">{cargo}</p>
           </div>
           <Button variant="ghost" className="mt-2 w-full justify-start" onClick={sair}>
             <LogOut /> Sair
@@ -377,7 +376,7 @@ function MimoLayout() {
         <div data-mimo-toolbar className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{nome}</p>
-            <p className="text-xs text-primary-glow">{ROTULO_PAPEL[papel]}</p>
+            <p className="text-xs text-primary-glow">{cargo}</p>
           </div>
           <Button variant="ghost" size="icon" onClick={sair} aria-label="Sair">
             <LogOut />

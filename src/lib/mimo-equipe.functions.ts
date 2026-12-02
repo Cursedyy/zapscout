@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 
-// 'lider_marketing' só existe no banco após a migração preparada; até lá o banco recusa o valor.
+// 'lider_marketing' enviado ao banco vira 'gestor' com cargo_rotulo (migração 0075): acesso de Gestor.
 type PapelBanco = Database['public']['Enums']['empresa_papel'];
 const papel = z.enum(['administrador', 'gestor', 'vendedor', 'marketing', 'lider_marketing', 'administrativo']);
 

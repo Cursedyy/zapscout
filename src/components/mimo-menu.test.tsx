@@ -15,7 +15,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
     options,
     useRouteContext: () => ({
-      mimoAcesso: { autorizado: true, empresa: "MiMo", nome: "Teste", papel: estado.papel },
+      mimoAcesso: { autorizado: true, empresa: "MiMo", nome: "Teste", papel: estado.papel, cargo: "Teste" },
     }),
   }),
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
