@@ -23,31 +23,38 @@ const texto = z.union([z.string(), z.number()]).nullish().transform((v) => v == 
 const pedidoSchema = z.object({
   cabecalho: z.object({ codigo_pedido: codigo, numero_pedido: texto, etapa: texto }),
   infoCadastro: z.object({ cancelado: texto }).optional(),
-  det: z.array(z.object({ produto: z.object({ codigo_produto: texto, descricao: texto, quantidade: numero }) })),
+  det: z.array(z.object({ produto: z.object({ codigo_produto: texto, codigo: texto, descricao: texto, quantidade: numero }) })),
 });
 
+export type LinhaSeparacao = { sku: string; codigo: string; produto: string; quantidade: number; pedidos: number; porPedido: { pedido: string; quantidade: number }[] };
 export function consolidarItensSeparacao(registros: unknown[], codigoEtapa: string) {
-  const itens = new Map<string, { sku: string; produto: string; quantidade: number; pedidos: Set<number> }>();
+  const itens = new Map<string, { sku: string; codigo: string; produto: string; quantidade: number; porPedido: Map<number, { pedido: string; quantidade: number }> }>();
+  const pedidosEtapa = new Set<number>();
   let invalidos = 0;
   for (const bruto of registros) {
     const r = pedidoSchema.safeParse(bruto);
     if (!r.success) { invalidos++; continue; }
     if (r.data.cabecalho.etapa !== codigoEtapa || r.data.infoCadastro?.cancelado === "S") continue;
+    const { codigo_pedido, numero_pedido } = r.data.cabecalho;
     for (const { produto } of r.data.det) {
       const chave = produto.codigo_produto;
       if (!chave || !Number.isFinite(produto.quantidade) || produto.quantidade < 0) { invalidos++; continue; }
-      const atual = itens.get(chave) ?? { sku: chave, produto: produto.descricao, quantidade: 0, pedidos: new Set<number>() };
+      pedidosEtapa.add(codigo_pedido);
+      const atual = itens.get(chave) ?? { sku: chave, codigo: produto.codigo, produto: produto.descricao, quantidade: 0, porPedido: new Map() };
       atual.quantidade += produto.quantidade;
-      atual.pedidos.add(r.data.cabecalho.codigo_pedido);
+      if (!atual.codigo && produto.codigo) atual.codigo = produto.codigo;
+      const noPedido = atual.porPedido.get(codigo_pedido) ?? { pedido: numero_pedido || String(codigo_pedido), quantidade: 0 };
+      noPedido.quantidade += produto.quantidade;
+      atual.porPedido.set(codigo_pedido, noPedido);
       itens.set(chave, atual);
     }
   }
-  return {
-    linhas: [...itens.values()].map((i) => ({ sku: i.sku, produto: i.produto, quantidade: i.quantidade, pedidos: i.pedidos.size })).sort((a,b) => a.produto.localeCompare(b.produto, "pt-BR")),
-    invalidos,
-  };
+  const linhas: LinhaSeparacao[] = [...itens.values()].map((i) => ({
+    sku: i.sku, codigo: i.codigo, produto: i.produto, quantidade: i.quantidade, pedidos: i.porPedido.size,
+    porPedido: [...i.porPedido.values()].sort((a, b) => a.pedido.localeCompare(b.pedido, "pt-BR", { numeric: true })),
+  })).sort((a,b) => a.produto.localeCompare(b.produto, "pt-BR"));
+  return { linhas, pedidosNaEtapa: pedidosEtapa.size, invalidos };
 }
-
 const notaSchema = z.object({
   compl: z.object({ nIdNF: codigo }),
   pedido: z.object({ nIdVendedor: codigo.optional(), cDevolvido: texto, cDevParcial: texto }).optional(),
@@ -130,6 +137,6 @@ export function indicadorSkuClientes(notas: NotaLiquida[], compras: Map<number, 
 }
 
 const reais = (c: number) => c / 100;
-export const csvSeparacao = (linhas: ReturnType<typeof consolidarItensSeparacao>["linhas"]) => gerarCsv(["Produto","SKU/código","Quantidade","Nº de pedidos"], linhas.map((l) => [l.produto,l.sku,l.quantidade,l.pedidos]));
+export const csvSeparacao = (linhas: Pick<LinhaSeparacao, "produto" | "sku" | "codigo" | "quantidade" | "pedidos" | "porPedido">[]) => gerarCsv(["Produto","Código","Quantidade","Nº de pedidos","Pedidos (nº: qtd)"], linhas.map((l) => [l.produto,l.codigo || l.sku,l.quantidade,l.pedidos,l.porPedido.map((p) => `${p.pedido}: ${p.quantidade}`).join(" | ")]));
 export const csvNotasLiquidas = (linhas: NotaLiquida[]) => gerarCsv(["NF","Data","Cliente","Valor total (R$)","Frete (R$)","Desconto (R$)","Devolvido (R$)","Líquido (R$)"], linhas.map((n) => [n.nf,dataBr(n.data),n.cliente,reais(n.totalCentavos),reais(n.freteCentavos),reais(n.descontoCentavos),reais(n.devolvidoCentavos),reais(n.liquidoCentavos)]));
 export const csvSkuClientes = (linhas: ReturnType<typeof indicadorSkuClientes>) => gerarCsv(["Cliente","SKUs distintos comprados","Total do catálogo","SKUs que não compra"], linhas.map((l) => [l.cliente,l.comprados,l.totalCatalogo,l.naoCompra.map((p) => `${p.sku} — ${p.produto}`).join(" | ")]));

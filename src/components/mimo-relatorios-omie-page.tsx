@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, Loader2, Receipt } from "lucide-react";
+import { Loader2, Receipt } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,14 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   relatorioNotasLiquidasOmie,
   relatorioSeparacaoOmie,
@@ -32,12 +23,8 @@ import { MimoAviso, MimoCabecalho } from "./mimo-ui";
 import { MimoEstoqueAba } from "./mimo-estoque-aba";
 import { MimoSkuClientesLista } from "./mimo-sku-clientes-lista";
 import { MimoNotasLiquidasLista } from "./mimo-notas-liquidas-lista";
+import { MimoSeparacaoLista } from "./mimo-separacao-lista";
 
-const dinheiro = (c: number) =>
-  (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const tabela = "overflow-x-auto rounded-2xl border border-border bg-card";
-const vazio =
-  "rounded-2xl border border-dashed border-border bg-card/60 p-6 text-center text-sm text-muted-foreground";
 function baixar(c: string, n: string) {
   const u = URL.createObjectURL(new Blob([c], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
@@ -151,49 +138,12 @@ export function MimoRelatoriosOmiePage() {
         <TabsContent value="separacao" className="mt-4 space-y-4">
           <Estado q={sep} />
           {sep.data && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm">
-                  Etapa: <b>{sep.data.etapa}</b>
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => baixar(csvSeparacao(sep.data.linhas), "mimo-separar-estoque.csv")}
-                >
-                  <Download />
-                  CSV
-                </Button>
-              </div>
-              {sep.data.linhas.length ? (
-                <div className={tabela}>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Produto</TableHead>
-                        <TableHead>SKU/código</TableHead>
-                        <TableHead>Quantidade</TableHead>
-                        <TableHead>Pedidos</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sep.data.linhas.map((l) => (
-                        <TableRow key={l.sku}>
-                          <TableCell>{l.produto}</TableCell>
-                          <TableCell>{l.sku}</TableCell>
-                          <TableCell className="tabular-nums">
-                            {l.quantidade.toLocaleString("pt-BR")}
-                          </TableCell>
-                          <TableCell className="tabular-nums">{l.pedidos}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              ) : (
-                <p className={vazio}>Nenhum pedido nessa etapa.</p>
-              )}
-            </>
+            <MimoSeparacaoLista
+              etapa={sep.data.etapa}
+              linhas={sep.data.linhas}
+              pedidosNaEtapa={sep.data.pedidosNaEtapa}
+              onCsv={() => baixar(csvSeparacao(sep.data.linhas), "mimo-separar-estoque.csv")}
+            />
           )}
         </TabsContent>
         <TabsContent value="notas" className="mt-4 space-y-4">
