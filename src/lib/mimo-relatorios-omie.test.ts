@@ -7,7 +7,14 @@ const nota=(o:Record<string,unknown>={})=>({compl:{nIdNF:1},pedido:{nIdVendedor:
 describe("relatórios Omie",()=>{
  it("consolida quantidade e pedidos somente na etapa encontrada",()=>{
   const pedido=(id:number,q:number,etapa="30")=>({cabecalho:{codigo_pedido:id,numero_pedido:String(id),etapa},infoCadastro:{cancelado:"N"},det:[{produto:{codigo_produto:"SKU-A",descricao:"Produto A",quantidade:q}}]});
-  expect(consolidarItensSeparacao([pedido(1,2),pedido(2,3),pedido(3,9,"20")],"30").linhas).toEqual([{sku:"SKU-A",produto:"Produto A",quantidade:5,pedidos:2}]);
+  const r=consolidarItensSeparacao([pedido(1,2),pedido(2,3),pedido(3,9,"20")],"30");
+  expect(r.linhas).toEqual([{sku:"SKU-A",codigo:"",produto:"Produto A",quantidade:5,pedidos:2,porPedido:[{pedido:"1",quantidade:2},{pedido:"2",quantidade:3}]}]);
+  expect(r.pedidosNaEtapa).toBe(2);
+ });
+ it("guarda o código legível do Omie e soma o mesmo produto repetido no pedido",()=>{
+  const det=(q:number)=>({produto:{codigo_produto:"3997344065",codigo:"DP001",descricao:"BARRA - DISPLAY",quantidade:q}});
+  const r=consolidarItensSeparacao([{cabecalho:{codigo_pedido:7,numero_pedido:"1530",etapa:"30"},det:[det(2),det(3)]},{cabecalho:{codigo_pedido:8,numero_pedido:"1529",etapa:"30"},det:[det(1)]}],"30");
+  expect(r.linhas[0]).toMatchObject({codigo:"DP001",quantidade:6,pedidos:2,porPedido:[{pedido:"1529",quantidade:1},{pedido:"1530",quantidade:5}]});
  });
  it("calcula em centavos sem estimar campo ausente e filtra vendedor",()=>{
   const r=normalizarNotasRelatorios([nota(),nota({compl:{nIdNF:2},pedido:{nIdVendedor:8,cDevolvido:"N",cDevParcial:"N"}})],{...periodo,vendedor:7});
@@ -35,7 +42,7 @@ describe("relatórios Omie",()=>{
   expect(indicadorSkuClientes(r.notas,r.compras,[{sku:"SKU-A",produto:"A"},{sku:"SKU-B",produto:"B"}])[0]).toMatchObject({comprados:1,totalCatalogo:2,naoCompra:[{sku:"SKU-B",produto:"B"}]});
  });
  it("exporta os três CSVs com proteção de fórmula",()=>{
-  expect(csvSeparacao([{produto:"=X",sku:"A",quantidade:1,pedidos:1}])).toContain("'=X;A;1;1");
+  expect(csvSeparacao([{produto:"=X",sku:"A",codigo:"",quantidade:1,pedidos:1,porPedido:[{pedido:"10",quantidade:1}]}])).toContain("'=X;A;1;1;10: 1");
   const r=normalizarNotasRelatorios([nota()],periodo);
   expect(csvNotasLiquidas(r.notas)).toContain("1-42;15/11/2026;Mercado São José;120;10;5;0;110");
   expect(csvSkuClientes(indicadorSkuClientes(r.notas,r.compras,[{sku:"SKU-B",produto:"B"}]))).toContain("SKU-B — B");
