@@ -1,14 +1,11 @@
 import { calcularPedido, dinheiro, type AprovacaoCredito, type Pedido, type StatusPedido } from '@/lib/mimo-pedido';
 
 // Política de Liberação de Crédito e Condições Comerciais (dezembro/2026), aplicada ao Tira-pedido.
-// Regras puras: o servidor decide com elas e a tela só mostra o mesmo resultado.
+// Regras puras e só informativas: nenhuma impede salvar, confirmar ou faturar (decisão do usuário, 02/12/2026).
 
 // Sem pedido mínimo na primeira compra: o usuário retirou esse bloqueio em 02/12/2026.
-/** Acima deste valor em produtos, a primeira compra a prazo exige entrada. */
-export const LIMITE_SEM_ENTRADA = 500_000;
-export const ENTRADA_MINIMA_BPS = 3_000;
-/** Saldo da primeira compra com entrada: boletos de 21 e 28 dias. */
-export const PRAZOS_COM_ENTRADA = ['21', '28'] as const;
+// Sem entrada obrigatória de 30% (nem boletos fixos de 21/28 dias) na primeira compra acima de R$ 5.000,00:
+// o usuário retirou essa trava em 02/12/2026. A entrada segue opcional no boleto e, se informada, precisa ser recebida antes de faturar.
 /** Campanha de dezembro: 5% de desconto no Pix. */
 export const DESCONTO_PIX_BPS = 500;
 export const FIM_CAMPANHA_PIX = '2026-12-31';
@@ -23,10 +20,10 @@ export type ContextoCredito = {
   /** Soma dos recebimentos confirmados no pedido. */
   recebido: number;
 };
-export type CodigoRegra = 'cadastro' | 'entrada' | 'prazos' | 'aprovacao' | 'cartao' | 'recebimento_entrada';
+export type CodigoRegra = 'cadastro' | 'aprovacao' | 'cartao' | 'recebimento_entrada';
 export type Regra = { codigo: CodigoRegra; mensagem: string };
 export type AvaliacaoCredito = {
-  /** Regras descumpridas que ainda bloqueiam (já descontadas as aprovações válidas). */
+  /** Regras descumpridas ainda pendentes (já descontadas as aprovações válidas). Só informam, não bloqueiam. */
   bloqueios: Regra[];
   /** Regras descumpridas antes de considerar aprovações, para mostrar o que foi aprovado. */
   regras: Regra[];
@@ -34,7 +31,6 @@ export type AvaliacaoCredito = {
   aprovacao: AprovacaoCredito | null;
   aprovacaoValida: boolean;
   exigeFinanceiro: boolean;
-  entradaMinima: number;
 };
 
 export const digitos = (v: string) => v.replace(/\D/g, '');
@@ -62,11 +58,6 @@ export function assinaturaCredito(p: Pedido) {
   });
 }
 
-export function entradaMinima(p: Pedido) {
-  const r = calcularPedido(p);
-  return Math.ceil((r.total - r.freteAntecipado) * ENTRADA_MINIMA_BPS / 10_000);
-}
-
 export function campanhaPixAtiva(hoje: string) { return hoje <= FIM_CAMPANHA_PIX; }
 
 /**
@@ -78,8 +69,6 @@ export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: 
   const regras: Regra[] = [];
   const avisos: string[] = [];
   const boleto = p.pagamento.forma === 'boleto';
-  const comEntrada = ctx.primeiraCompra && boleto && r.produtos > LIMITE_SEM_ENTRADA;
-  const minimaEntrada = comEntrada ? entradaMinima(p) : 0;
 
   if (boleto) {
     const f = p.faturamento, faltam: string[] = [];
@@ -89,10 +78,6 @@ export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: 
     if (!f.email.trim()) faltam.push('e-mail');
     if (!f.telefone.trim()) faltam.push('telefone');
     if (faltam.length) regras.push({ codigo: 'cadastro', mensagem: `Boleto exige cadastro completo nos dados para faturamento: falta ${faltam.join(', ')}.` });
-    if (comEntrada) {
-      if (r.entrada < minimaEntrada) regras.push({ codigo: 'entrada', mensagem: `Primeira compra acima de ${dinheiro(LIMITE_SEM_ENTRADA)}: registre entrada mínima de ${dinheiro(minimaEntrada)} (30%) via Pix ou cartão.` });
-      if (p.pagamento.diasBoleto.join(',') !== PRAZOS_COM_ENTRADA.join(',')) regras.push({ codigo: 'prazos', mensagem: 'Primeira compra acima de R$ 5.000,00: saldo em boletos de 21 e 28 dias.' });
-    }
     regras.push({ codigo: 'aprovacao', mensagem: 'Boleto exige aprovação de crédito do Financeiro.' });
     if (p.fretePagador === 'cliente' && r.freteCliente > 0 && !p.fretePagoAntecipado)
       avisos.push('Frete do cliente não antecipado: a política pede frete antecipado, salvo condição aprovada pelo Financeiro.');
@@ -115,14 +100,14 @@ export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: 
     if (excecao) return false;
     return !(g.codigo === 'aprovacao' && aprovacaoValida);
   });
-  return { bloqueios, regras, avisos, aprovacao, aprovacaoValida, exigeFinanceiro: boleto, entradaMinima: minimaEntrada };
+  return { bloqueios, regras, avisos, aprovacao, aprovacaoValida, exigeFinanceiro: boleto };
 }
 
-/** Primeira regra que impede a mudança de estado, ou null. Só confirmar e faturar passam pela política. */
-export function erroPoliticaCredito(para: StatusPedido, p: Pedido, ctx: ContextoCredito) {
+/** Aviso da política ao confirmar ou faturar, ou null. Não bloqueia a mudança de estado. */
+export function avisoPoliticaCredito(para: StatusPedido, p: Pedido, ctx: ContextoCredito) {
   if (para !== 'confirmado' && para !== 'faturado') return null;
-  const b = avaliarPoliticaCredito(p, ctx, { faturar: para === 'faturado' }).bloqueios[0];
-  return b ? `Política de crédito: ${b.mensagem}` : null;
+  const b = avaliarPoliticaCredito(p, ctx, { faturar: para === 'faturado' }).bloqueios;
+  return b.length ? `Política de crédito (aviso): ${b.map(r => r.mensagem).join(' ')}` : null;
 }
 
 /** Erro que impede aprovar, ou null. O Financeiro só aprova com o cadastro completo. */

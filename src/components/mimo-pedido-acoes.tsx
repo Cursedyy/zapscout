@@ -12,7 +12,7 @@ import { compararVersoes, erroTransicao, motivoCancelamentoSchema, podeEditarCom
 import { dinheiro, calcularPedido, STATUS, type Pedido, type PedidoSalvo, type StatusPedido } from '@/lib/mimo-pedido';
 import { gerarPdfProposta, mensagemWhatsApp } from '@/lib/mimo-proposta';
 import type { ContextoTira } from '@/components/mimo-pedido-editor';
-import type { ContextoCredito } from '@/lib/mimo-politica-credito';
+import { avisoPoliticaCredito, type ContextoCredito } from '@/lib/mimo-politica-credito';
 
 export async function baixarProposta(d: Parameters<typeof gerarPdfProposta>[0], visualizar=false) {
   const blob=await gerarPdfProposta(d);const url=URL.createObjectURL(blob);
@@ -43,7 +43,8 @@ export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSave
   const estado: StatusPedido = atual?.status ?? 'rascunho';
   const posicao = ETAPAS.indexOf(estado);
   const doc = { ...pedido, pagamento: { ...pedido.pagamento, faturadoEm: destino === 'faturado' ? data : pedido.pagamento.faturadoEm } };
-  const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null, credito ?? undefined) : null;
+  const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null) : null;
+  const avisoCredito = destino && credito ? avisoPoliticaCredito(destino, doc, credito) : null;
 
   // Só as ações possíveis na etapa atual; a que mais avança o pedido é a principal.
   const acoes = TRANSICOES[estado].map(s => ({ s, bloqueio: bloqueioAcao(contexto.papel, estado, s, contexto.disponivel, !!atual, igual) }));
@@ -83,6 +84,7 @@ export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSave
         <DialogHeader><DialogTitle>{destino ? ACAO[destino].titulo : 'Ação do pedido'}</DialogTitle><DialogDescription>{destino && ACAO[destino].efeito} O histórico do pedido é preservado.</DialogDescription></DialogHeader>
         {destino === 'cancelado' && <label className="grid gap-2 text-sm">Motivo do cancelamento (obrigatório)<Textarea aria-label="Motivo do cancelamento" value={motivo} maxLength={1000} onChange={e => setMotivo(e.target.value)} /></label>}
         {destino === 'faturado' && <label className="grid gap-2 text-sm">Data de faturamento<Input aria-label="Faturar em" type="date" value={data} onChange={e => setData(e.target.value)} /></label>}
+        {avisoCredito && !erro && !validacao && <p className="text-sm text-amber-800 dark:text-amber-200">{avisoCredito}</p>}
         {(erro || validacao) && <p role="alert" className="text-sm text-destructive">{erro || validacao}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={ocupado} onClick={() => setDestino(null)}>Voltar</Button>

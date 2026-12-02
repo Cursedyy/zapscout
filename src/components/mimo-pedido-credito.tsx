@@ -99,6 +99,7 @@ export function PoliticaCreditoPedido({
           ? "Primeira compra do cliente: valem as condições de primeira compra."
           : "Cliente com compra anterior faturada no painel."}
       </p>
+      <p className="text-xs text-muted-foreground">As regras abaixo são só informativas: não impedem salvar, confirmar nem faturar.</p>
       {avaliacao.regras.length ? (
         <ul className="space-y-1 text-sm">
           {avaliacao.regras.map((r) => (
