@@ -17,3 +17,30 @@ export const consultarMercadoMimo = createServerFn({ method: "GET" })
     ]);
     return calcularMercado(dados as unknown as Parameters<typeof calcularMercado>[0], data);
   });
+
+/** Produtos ativos do catálogo MiMo com a categoria de mercado de cada um: produto novo entra sozinho. */
+export const produtosMercadoMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context: { supabase, userId } }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(supabase, userId);
+    if (!podeAbrirPagina(acesso.papel, "/mimo/mercado")) throw new Error("Acesso negado.");
+    const [{ produtosMercado }, { CATALOGO, produtoSchema }, { tiraClient }, { supabaseAdmin }, { z }] =
+      await Promise.all([
+        import("./mimo-mercado"),
+        import("./mimo-pedido"),
+        import("./mimo-pedido-db"),
+        import("@/integrations/supabase/client.server"),
+        import("zod"),
+      ]);
+    // Marketing não lê o Tira-pedido; aqui saem só nome, linha e preço de tabela (nunca custo).
+    const config = await tiraClient(supabaseAdmin)
+      .from("mimo_tira_config")
+      .select("catalogo")
+      .eq("empresa_id", acesso.empresaId)
+      .maybeSingle();
+    const ausente = config.error?.code === "PGRST205" || config.error?.code === "42P01";
+    if (config.error && !ausente) throw new Error("Não foi possível carregar o catálogo de produtos.");
+    const catalogo = config.data ? z.array(produtoSchema).parse(config.data.catalogo) : CATALOGO;
+    return produtosMercado(catalogo);
+  });

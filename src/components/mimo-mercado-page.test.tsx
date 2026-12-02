@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { calcularMercado, type FiltroMercado } from "@/lib/mimo-mercado";
+import { calcularMercado, produtosMercado, type FiltroMercado } from "@/lib/mimo-mercado";
 
 const dados = {
   anoPof: 2018,
@@ -13,19 +13,31 @@ const dados = {
     "4672": { "35": 0 },
     "104486": { "35": 0 },
     "4154": { "35": 3 },
+    "4104": { "35": 4 },
+    "104481": { "35": 0.3 },
   },
   municipios: [[3550308, "São Paulo", 10_000] as [number, string, number]],
 };
 const chamadas: FiltroMercado[] = [];
+const catalogo = [
+  { codigo: "T1", nome: "Geleia de uva 390 g", categoria: "Geleias", ativo: true, preco: 3900, pesoG: 390 },
+  { codigo: "T2", nome: "Macarrão de letrinhas", categoria: "Macarrões", ativo: true, preco: 1000, pesoG: 200 },
+  { codigo: "T3", nome: "Novidade secreta", categoria: "", ativo: true, preco: null, pesoG: null },
+  { codigo: "T4", nome: "Bolo antigo", categoria: "Bolos", ativo: false, preco: 900, pesoG: 300 },
+];
 vi.mock("@tanstack/react-start", () => ({
-  useServerFn:
-    () =>
-    async ({ data }: { data: FiltroMercado }) => {
-      chamadas.push(data);
-      return calcularMercado(dados, data);
-    },
+  useServerFn: (fn: { produtos?: boolean }) =>
+    fn.produtos
+      ? async () => produtosMercado(catalogo)
+      : async ({ data }: { data: FiltroMercado }) => {
+          chamadas.push(data);
+          return calcularMercado(dados, data);
+        },
 }));
-vi.mock("@/lib/mimo-mercado.functions", () => ({ consultarMercadoMimo: {} }));
+vi.mock("@/lib/mimo-mercado.functions", () => ({
+  consultarMercadoMimo: {},
+  produtosMercadoMimo: { produtos: true },
+}));
 
 afterEach(() => {
   cleanup();
@@ -74,4 +86,14 @@ it("avisa preço inválido sem mandar ao servidor", async () => {
   fireEvent.change(screen.getByPlaceholderText("R$ por kg"), { target: { value: "abc" } });
   expect(await screen.findByText("Use um valor como 12,50")).toBeTruthy();
   expect(chamadas.every((filtro) => filtro.precoKg === null)).toBe(true);
+});
+
+it("lista sozinho os produtos ativos do cadastro e aplica categoria e preço do escolhido", async () => {
+  await abrir();
+  expect(await screen.findByRole("button", { name: "Macarrão de letrinhas" })).toBeTruthy();
+  expect(screen.getByText("Novidade secreta")).toBeTruthy();
+  expect(screen.queryByText("Bolo antigo")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Geleia de uva 390 g" }));
+  expect((await screen.findAllByText(/R\$\s?100\.000/)).length).toBeGreaterThan(0);
+  expect(chamadas.at(-1)).toMatchObject({ categorias: ["geleias"], precoKg: 100 });
 });

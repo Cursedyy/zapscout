@@ -14,14 +14,16 @@ import {
   mimoCartao,
   type MimoTom,
 } from "@/components/mimo-ui";
-import { consultarMercadoMimo } from "@/lib/mimo-mercado.functions";
+import { consultarMercadoMimo, produtosMercadoMimo } from "@/lib/mimo-mercado.functions";
 import {
   CATEGORIAS_MERCADO,
+  CATEGORIAS_OPCIONAIS,
   LIMITE_LINHAS,
   REGIOES,
   UFS,
   type CategoriaMercado,
   type FiltroMercado,
+  type ProdutoMercado,
 } from "@/lib/mimo-mercado";
 
 const NIVEIS = [
@@ -55,8 +57,8 @@ const foco = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring
 export function MimoMercadoPage() {
   const consultar = useServerFn(consultarMercadoMimo);
   const [categorias, setCategorias] = useState<CategoriaMercado[]>(
-    // Barrinhas usam biscoito doce como aproximação e dominariam o total; ficam opcionais.
-    CATEGORIAS_MERCADO.filter((c) => c.id !== "barrinhas").map((c) => c.id),
+    // Aproximações amplas (biscoito doce, massas, salgadinhos) dominariam o total; ficam opcionais.
+    CATEGORIAS_MERCADO.filter((c) => !CATEGORIAS_OPCIONAIS.includes(c.id)).map((c) => c.id),
   );
   const [nivel, setNivel] = useState<FiltroMercado["nivel"]>("uf");
   const [regiao, setRegiao] = useState<FiltroMercado["regiao"]>(null);
@@ -81,6 +83,20 @@ export function MimoMercadoPage() {
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   });
+  const listarProdutos = useServerFn(produtosMercadoMimo);
+  const produtos = useQuery({
+    queryKey: ["mimo", "mercado", "produtos"],
+    queryFn: () => listarProdutos(),
+    staleTime: 60_000,
+  });
+  const [produtoAtivo, setProdutoAtivo] = useState<string | null>(null);
+  const verProduto = (p: ProdutoMercado) => {
+    if (!p.categoria) return;
+    setProdutoAtivo(p.codigo);
+    setCategorias([p.categoria]);
+    setPreco(p.precoKg === null ? "" : p.precoKg.toFixed(2).replace(".", ","));
+  };
+  const semMercado = (produtos.data ?? []).filter((p) => !p.categoria);
   const alternar = (id: CategoriaMercado) =>
     setCategorias((atual) => (atual.includes(id) ? atual.filter((c) => c !== id) : [...atual, id]));
   const dados = consulta.data;
@@ -110,6 +126,77 @@ export function MimoMercadoPage() {
         </p>
       </div>
 
+      <div className={cn(mimoCartao, "space-y-3")}>
+        <div>
+          <h2 className="text-lg">Produtos MiMo</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Todo produto ativo do cadastro aparece aqui sozinho. Escolha um para ver o mercado da
+            categoria dele com o preço de tabela por kg.
+          </p>
+        </div>
+        {produtos.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando produtos…
+          </p>
+        ) : produtos.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {produtos.error.message}
+          </p>
+        ) : (
+          <>
+            {CATEGORIAS_MERCADO.map((c) => {
+              const itens = produtos.data.filter((p) => p.categoria === c.id);
+              if (itens.length === 0) return null;
+              return (
+                <div key={c.id} className="space-y-1.5">
+                  <p className="text-xs text-muted-foreground">{c.nome}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {itens.map((p) => (
+                      <button
+                        key={p.codigo}
+                        type="button"
+                        aria-pressed={produtoAtivo === p.codigo}
+                        onClick={() => verProduto(p)}
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 text-left text-sm transition-colors",
+                          foco,
+                          produtoAtivo === p.codigo
+                            ? "border-primary bg-primary/15 font-medium"
+                            : "border-border bg-card hover:bg-muted",
+                        )}
+                      >
+                        {p.nome}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {semMercado.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">
+                  Sem categoria de mercado no IBGE — o nome ou a linha do cadastro não indicam
+                  nenhuma das categorias abaixo
+                </p>
+                <ul className="flex flex-wrap gap-2">
+                  {semMercado.map((p) => (
+                    <li
+                      key={p.codigo}
+                      className="rounded-lg border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground"
+                    >
+                      {p.nome}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {produtos.data.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhum produto ativo no cadastro.</p>
+            )}
+          </>
+        )}
+      </div>
+
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Categorias</legend>
         <div className="flex flex-wrap gap-2">
@@ -120,7 +207,10 @@ export function MimoMercadoPage() {
                 key={c.id}
                 type="button"
                 aria-pressed={ativa}
-                onClick={() => alternar(c.id)}
+                onClick={() => {
+                  setProdutoAtivo(null);
+                  alternar(c.id);
+                }}
                 className={cn(
                   "rounded-full border px-3 py-1.5 text-sm transition-colors",
                   foco,
@@ -214,7 +304,10 @@ export function MimoMercadoPage() {
             inputMode="decimal"
             value={preco}
             placeholder="R$ por kg"
-            onChange={(e) => setPreco(e.target.value)}
+            onChange={(e) => {
+              setProdutoAtivo(null);
+              setPreco(e.target.value);
+            }}
             aria-invalid={precoDigitado !== "" && !precoValido}
             aria-describedby="mimo-mercado-preco-erro"
           />

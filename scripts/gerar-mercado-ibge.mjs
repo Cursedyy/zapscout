@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 const API = "https://servicodados.ibge.gov.br/api/v3/agregados";
 const ANO_POPULACAO = process.argv[2] ?? "2026";
 // POF 2017-2018, tabela 2393, variável 1207 (kg per capita/ano), classificação 217.
-const CATEGORIAS_POF = [4586, 104485, 104486, 4672, 4154];
+const CATEGORIAS_POF = [4586, 104485, 104486, 4672, 4154, 4104, 104481];
 
 async function baixar(url) {
   const resposta = await fetch(url);
