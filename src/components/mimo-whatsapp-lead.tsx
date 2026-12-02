@@ -219,7 +219,7 @@ function ConversaWhatsAppMimo({
           </div>
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold sm:text-base">{contato || "Conversa no WhatsApp"}</h3>
-            <p className="text-xs text-muted-foreground">Respostas sairão pelo seu WhatsApp conectado (linha própria).</p>
+            <p className="text-xs text-muted-foreground">{q.data?.numeroSaida ? `Respostas sairão por +${q.data.numeroSaida}.` : "Conecte seu WhatsApp próprio para responder leads."}</p>
             {q.data?.qualificacao === "qualificado" && (
               <span className="rounded border px-2 py-0.5 text-xs font-medium">Qualificado</span>
             )}

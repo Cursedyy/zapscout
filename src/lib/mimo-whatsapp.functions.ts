@@ -93,7 +93,8 @@ export const mensagensLeadWhatsAppMimo = createServerFn({ method: "POST" })
       .maybeSingle();
     if (r.error) throw Error("Não foi possível carregar as mensagens deste lead.");
     if (!r.data) throw Error("Lead indisponível.");
-    return { mensagens: r.data.mensagens.slice(0, 30), mais: r.data.mensagens.length > 30, qualificacao: r.data.qualificacao };
+    const linha = await context.supabase.from("mimo_whatsapp_vinculos").select("numero_comercial").eq("empresa_id", a.empresaId).eq("owner_id", context.userId).eq("confirmado_por", context.userId).eq("finalidade", "fechamento").eq("ativo", true).maybeSingle();
+    return { mensagens: r.data.mensagens.slice(0, 30), mais: r.data.mensagens.length > 30, qualificacao: r.data.qualificacao, numeroSaida: linha.data?.numero_comercial ?? null };
   });
 
 const destinatarioEnvioMimo = z.object({ leadId: z.string().uuid(), solicitacao: z.string().uuid() });
