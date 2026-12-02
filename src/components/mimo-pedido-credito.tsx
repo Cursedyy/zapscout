@@ -96,7 +96,7 @@ export function PoliticaCreditoPedido({
       </h2>
       <p className="text-sm text-muted-foreground">
         {credito?.primeiraCompra
-          ? "Primeira compra do cliente: valem o pedido mínimo e as condições de primeira compra."
+          ? "Primeira compra do cliente: valem as condições de primeira compra."
           : "Cliente com compra anterior faturada no painel."}
       </p>
       {avaliacao.regras.length ? (
