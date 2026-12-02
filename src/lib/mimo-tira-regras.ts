@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { erroPoliticaCredito, type ContextoCredito } from '@/lib/mimo-politica-credito';
 import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
 
 // Pure lifecycle, permission and snapshot rules shared by UI, server functions and tests.
@@ -29,7 +30,8 @@ function erroPermissaoStatus(papel: string, status: StatusPedido): string | null
     : `Somente administrador, gestor ou administrativo pode marcar ${STATUS[status]}.`;
 }
 
-export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedido, pedido: Pedido, pix: Recebimento): string | null {
+/** `credito` aplica a Política de Crédito ao confirmar e faturar; o servidor sempre informa. */
+export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedido, pedido: Pedido, pix: Recebimento, credito?: ContextoCredito): string | null {
   if (de === para) return 'O pedido já está neste estado.';
   if (!TRANSICOES[de].includes(para)) return `Não é permitido passar de ${STATUS[de]} para ${STATUS[para]}.`;
   const permissao = erroPermissaoStatus(papel, para);
@@ -42,7 +44,7 @@ export function erroTransicao(papel: string, de: StatusPedido, para: StatusPedid
   // Pedido já faturado/enviado não é editável: a remessa foi validada ao faturar e não pode ser recotada.
   if (!EDITAVEIS.includes(de)) return null;
   const pend = pendenciasPedido({ ...pedido, status: para }, pix);
-  return pend[0] ?? null;
+  return pend[0] ?? (credito ? erroPoliticaCredito(para, pedido, credito) : null);
 }
 export function opcoesStatus(papel: string, atual: StatusPedido) {
   return TRANSICOES[atual].filter(s => s !== 'cancelado' && !erroPermissaoStatus(papel, s));
@@ -66,7 +68,7 @@ export function compararVersoes(a: Pedido, b: Pedido): Diferenca[] {
   add('Status', STATUS[a.status], STATUS[b.status]);
   let ta = '—', tb = '—'; try { ta = brl(calcularPedido(a).total); } catch { /* inválido */ } try { tb = brl(calcularPedido(b).total); } catch { /* inválido */ }
   add('Total (R$)', ta, tb); add('Forma de pagamento', a.pagamento.forma, b.pagamento.forma); add('Parcelas', a.pagamento.parcelas, b.pagamento.parcelas);
-  add('Cliente',a.cliente,b.cliente); add('CEP destino',a.destinoCep,b.destinoCep); add('Endereço',a.endereco,b.endereco);add('Valor declarado',brl(a.declarado),brl(b.declarado));add('Declarado provisório',a.declaradoProvisorio,b.declaradoProvisorio);add('Taxa cartão',a.pagamento.taxaBps,b.pagamento.taxaBps);add('Faturamento',a.pagamento.faturadoEm,b.pagamento.faturadoEm);add('Vencimentos boleto',a.pagamento.diasBoleto.join(', '),b.pagamento.diasBoleto.join(', '));add('Observações',a.observacoes,b.observacoes);
+  add('Cliente',a.cliente,b.cliente); add('CEP destino',a.destinoCep,b.destinoCep); add('Endereço',a.endereco,b.endereco);add('Valor declarado',brl(a.declarado),brl(b.declarado));add('Declarado provisório',a.declaradoProvisorio,b.declaradoProvisorio);add('Taxa cartão',a.pagamento.taxaBps,b.pagamento.taxaBps);add('Faturamento',a.pagamento.faturadoEm,b.pagamento.faturadoEm);add('Vencimentos boleto',a.pagamento.diasBoleto.join(', '),b.pagamento.diasBoleto.join(', '));add('Entrada (R$)',a.pagamento.entrada?brl(a.pagamento.entrada):null,b.pagamento.entrada?brl(b.pagamento.entrada):null);add('Aprovação de crédito',a.credito?`${a.credito.tipo==='excecao'?'Exceção da Diretoria':'Financeiro'} em ${a.credito.em.slice(0,10)}`:null,b.credito?`${b.credito.tipo==='excecao'?'Exceção da Diretoria':'Financeiro'} em ${b.credito.em.slice(0,10)}`:null);add('Observações',a.observacoes,b.observacoes);
   for (const { campo, rotulo } of CAMPOS_FATURAMENTO) add(rotulo, a.faturamento[campo] || null, b.faturamento[campo] || null);
   add('Frete pago por', a.fretePagador, b.fretePagador); add('Frete pago antecipado', a.fretePagoAntecipado ? 'sim' : 'não', b.fretePagoAntecipado ? 'sim' : 'não'); add('Cotação escolhida', a.cotacaoId, b.cotacaoId); add('Desconto geral', `${a.descontoGeral.modo}:${a.descontoGeral.valor}`, `${b.descontoGeral.modo}:${b.descontoGeral.valor}`);
   const ia = new Map(a.itens.map(i => [i.id, i])), ib = new Map(b.itens.map(i => [i.id, i]));

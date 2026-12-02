@@ -8,6 +8,7 @@ import { ultimaEntregaClienteMimo } from "@/lib/mimo-frete.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { AcoesPedido, HistoricoPedido, PropostasPedido } from "@/components/mimo-pedido-acoes";
 import { TabelaProdutosPedido } from "@/components/mimo-pedido-itens";
+import { PoliticaCreditoPedido, useContextoCredito } from "@/components/mimo-pedido-credito";
 import {
   Plus,
   Gift,
@@ -321,6 +322,7 @@ export function EditorPedido({
   // Edição vale só para este pedido; outro pedido sempre parte do texto gerado.
   const mensagemCliente = mensagemEditada?.pedidoId === id ? mensagemEditada.texto : mensagemGerada;
   const salvoIgual = !!atual && JSON.stringify(p) === JSON.stringify(atual.documento);
+  const credito = useContextoCredito(contexto, atual, p);
   const bloqueioSalvar = !contexto.disponivel
     ? "Gravação indisponível neste ambiente: o pedido não pode ser salvo agora."
     : !editavel
@@ -463,6 +465,7 @@ export function EditorPedido({
             ocupado={ocupado}
             executar={executar}
             onSaved={onSaved}
+            credito={credito}
           />
           {!editavel && (
             <p role="status" className="text-sm text-muted-foreground">
@@ -819,6 +822,19 @@ export function EditorPedido({
                         </li>
                       ))}
                     </ul>
+                    <div className="mt-4 max-w-xs">
+                      <CampoNumero
+                        label="Entrada via Pix ou cartão (R$)"
+                        moeda
+                        valor={p.pagamento.entrada ?? null}
+                        onChange={(n) =>
+                          alterar({ pagamento: { ...p.pagamento, entrada: n ? n : undefined } })
+                        }
+                      />
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Paga antes do faturamento; os boletos cobram só o saldo.
+                      </p>
+                    </div>
                     {resultado && (
                       <ul className="mt-4 space-y-2 text-sm">
                         {vencimentosBoleto(
@@ -872,6 +888,20 @@ export function EditorPedido({
                   </div>
                 </section>
               </fieldset>
+              <PoliticaCreditoPedido
+                contexto={contexto}
+                atual={atual}
+                pedido={p}
+                credito={credito}
+                igual={salvoIgual}
+                editavel={editavel}
+                ocupado={ocupado}
+                executar={executar}
+                onSaved={onSaved}
+                aplicarDescontoPix={() =>
+                  alterar({ descontoGeral: { modo: "percentual", valor: 500 } })
+                }
+              />
               {atual && (
                 <section className="space-y-3 border-t border-border pt-5">
                   <h2 className="text-lg">Recebimentos registrados</h2>

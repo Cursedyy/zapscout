@@ -2,9 +2,10 @@ import { calcularPedido, camposFaturamentoPreenchidos, ehEnvioSeparado, dinheiro
 import { codigoVendaMimo } from '@/lib/mimo-codigos-produto';
 
 export type DadosProposta = { numero: string; versao: number; cliente: string; pedido: Pedido };
-function pagamento(p: Pedido, total: number, parcelas: number[], freteAntecipado = 0) {
+function pagamento(p: Pedido, total: number, parcelas: number[], freteAntecipado = 0, entrada = 0) {
   const base = pagamentoBase(p, total, parcelas);
-  return freteAntecipado > 0 ? `${base} · Frete de ${dinheiro(freteAntecipado)} pago antecipado via PIX` : base;
+  const comEntrada = entrada > 0 ? `Entrada de ${dinheiro(entrada)} via Pix ou cartão · Saldo em ${base}` : base;
+  return freteAntecipado > 0 ? `${comEntrada} · Frete de ${dinheiro(freteAntecipado)} pago antecipado via PIX` : comEntrada;
 }
 function pagamentoBase(p: Pedido, total: number, parcelas: number[]) {
   if (p.pagamento.forma === 'pix') return 'PIX antecipado';
@@ -19,7 +20,7 @@ export function linhasProposta({ numero, cliente, pedido }: DadosProposta) {
   return [
     tituloProposta(numero), `Cliente: ${cliente || 'Não informado'}`, ...faturamento, '', ...itens, '',
     `Produtos: ${dinheiro(r.negociado)}`, `Descontos: ${dinheiro(r.descontos)}`, `Frete: ${pedido.fretePagador === 'cliente' ? dinheiro(r.frete) : 'por conta da MiMo'}`,
-    `Pagamento: ${pagamento(pedido, r.aCobrar, r.parcelas, r.freteAntecipado)}`, `Total: ${dinheiro(r.total)}`, ...(pedido.observacoes.trim() ? ['', `Observações: ${pedido.observacoes.trim()}`] : []),
+    `Pagamento: ${pagamento(pedido, r.aCobrar, r.parcelas, r.freteAntecipado, r.entrada)}`, `Total: ${dinheiro(r.total)}`, ...(pedido.observacoes.trim() ? ['', `Observações: ${pedido.observacoes.trim()}`] : []),
   ];
 }
 export function mensagemWhatsApp(d: DadosProposta) { return ['Olá! Segue o resumo da proposta MiMo:', '', ...linhasProposta(d)].join('\n'); }
@@ -116,7 +117,7 @@ export async function gerarPdfProposta(d: DadosProposta) {
     doc.text(k, xr, y + 2); doc.text(v, L - M, y + 2, { align: 'right' }); y += forte ? 7 : 5.5;
   }
   // Outras informações
-  const outras: [string, string][] = [['Pagamento', pagamento(p, r.aCobrar, r.parcelas, r.freteAntecipado)]];
+  const outras: [string, string][] = [['Pagamento', pagamento(p, r.aCobrar, r.parcelas, r.freteAntecipado, r.entrada)]];
   const separados = p.itens.filter(i => i.brinde && ehEnvioSeparado(i));
   if (separados.length) outras.push(['Envio separado', separados.map(i => `${i.quantidade} × ${i.nome}`).join('; ')]);
   if (p.observacoes.trim()) outras.push(['Observações', p.observacoes.trim()]);

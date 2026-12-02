@@ -10,7 +10,7 @@ import { assinaturaFrete, sugerirCaixas, calcularPedido, carregarModelo, CATALOG
 import { CAIXAS_PADRAO } from '@/lib/mimo-tira-regras';
 import { linhasTabelaProposta } from '@/lib/mimo-proposta';
 
-const s = vi.hoisted(() => ({ papel: 'vendedor' as string, pedidos: [] as any[], versoes: [] as any[], propostas: [] as any[], chamadas: [] as { fn: string; data: any }[], seq: 0 }));
+const s = vi.hoisted(() => ({ papel: 'vendedor' as string, primeiraCompra: false as boolean, pedidos: [] as any[], versoes: [] as any[], propostas: [] as any[], chamadas: [] as { fn: string; data: any }[], seq: 0 }));
 const LEAD = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const ADMIN = '44444444-4444-4444-8444-444444444444';
@@ -54,6 +54,9 @@ vi.mock('@/lib/mimo-pedido.functions', () => ({
   arquivoPropostaMimo: async ({ data }: any) => { registrar('arquivo', data); const x = s.propostas.find(y => y.id === data.id); return { numero: x.numero, base64: btoa('%PDF-1.4 teste') }; },
   buscarClientesTiraMimo: async () => [{id:LEAD,nome_empresa:'Cliente Sintético',nome_contato:'Teste',telefone:'',responsavel_id:USER}],
   configurarTiraMimo: async () => { throw new Error('não usado'); },
+  // Cliente com compra anterior: a política não interfere nos fluxos antigos; o teste dela fica à parte.
+  contextoCreditoPedidoMimo: async ({ data }: any) => ({ primeiraCompra: s.primeiraCompra, recebido: (s.pedidos.find(p => p.id === data.id)?.recebimentos ?? []).reduce((t: number, r: any) => t + r.valor, 0) }),
+  aprovarCreditoPedidoMimo: async ({ data }: any) => { registrar('aprovar-credito', data); return { salvo: true }; },
 }));
 
 const { MimoTiraPage } = await import('@/components/mimo-tira-page');
@@ -74,7 +77,7 @@ async function escolher(user: ReturnType<typeof userEvent.setup>, label: string,
 async function abrirPedido(user: ReturnType<typeof userEvent.setup>, numero: number) { await user.click(await screen.findByRole('button', { name: new RegExp(`#${numero} ·`) })); await screen.findByRole('button', { name: /Salvar pedido/ }); }
 
 beforeEach(() => {
-  Object.assign(s, { pedidos: [], versoes: [], propostas: [], chamadas: [], seq: 0 });
+  Object.assign(s, { pedidos: [], versoes: [], propostas: [], chamadas: [], seq: 0, primeiraCompra: false });
   Element.prototype.hasPointerCapture ??= () => false; Element.prototype.releasePointerCapture ??= () => {}; Element.prototype.scrollIntoView ??= () => {};
   window.confirm = vi.fn(() => true);
   URL.createObjectURL = vi.fn(() => 'blob:teste'); URL.revokeObjectURL = vi.fn();
@@ -442,5 +445,23 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
     await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     expect((screen.getByRole('combobox', { name: 'Responsável pelo pedido' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('política de crédito: boleto sem aprovação não confirma; Financeiro aprova pelo pedido', async () => {
+    s.primeiraCompra = true;
+    const doc = inicial('rascunho');
+    const p = semear('rascunho', { documento: { ...doc, pagamento: { ...doc.pagamento, forma: 'boleto', diasBoleto: ['28'] }, faturamento: { razaoSocial: 'Empresa Sintética Ltda', cnpj: '11.222.333/0001-81', inscricaoEstadual: 'ISENTO', email: 'fin@exemplo.invalid', telefone: '(00) 0000-0000' } } as Pedido });
+    const user = userEvent.setup(); await montar('administrativo');
+    await abrirPedido(user, p.numero);
+    await user.click(screen.getByRole('tab', { name: 'Pagamento' }));
+    const secao = await screen.findByRole('region', { name: 'Política de crédito' });
+    await within(secao).findByText(/Primeira compra do cliente/);
+    expect(within(secao).getByText(/Primeira compra abaixo do pedido mínimo/)).toBeTruthy();
+    expect(within(secao).getByText('Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
+    expect(within(secao).queryByRole('button', { name: /Registrar exceção/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByText(/Política de crédito: Primeira compra abaixo do pedido mínimo/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    await user.click(await within(secao).findByRole('button', { name: 'Aprovar crédito (Financeiro)' }));
+    await waitFor(() => expect(s.chamadas.find(c => c.fn === 'aprovar-credito')?.data).toMatchObject({ id: p.id, versao: 1, tipo: 'financeiro' }));
   });
 });
