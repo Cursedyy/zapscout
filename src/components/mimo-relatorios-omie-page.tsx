@@ -30,6 +30,7 @@ import { csvNotasLiquidas, csvSeparacao, csvSkuClientes } from "@/lib/mimo-relat
 import { periodoInicialMimo } from "@/lib/mimo-periodo";
 import { MimoAviso, MimoCabecalho } from "./mimo-ui";
 import { MimoEstoqueAba } from "./mimo-estoque-aba";
+import { MimoSkuClientesLista } from "./mimo-sku-clientes-lista";
 
 const dinheiro = (c: number) =>
   (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -295,9 +296,9 @@ export function MimoRelatoriosOmiePage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">{datas}</div>
             <div className="grid gap-1.5">
-              <Label>Vendedor</Label>
+              <Label htmlFor="omie-vendedor">Vendedor</Label>
               <Select value={vendedor} onValueChange={setVendedor}>
-                <SelectTrigger>
+                <SelectTrigger id="omie-vendedor" className="h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -314,60 +315,22 @@ export function MimoRelatoriosOmiePage() {
           <Estado q={sku} />
           {sku.data && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm">
-                  Catálogo vendido no período: <b>{sku.data.catalogo} SKUs</b>
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    baixar(
-                      csvSkuClientes(sku.data.linhas),
-                      `mimo-sku-clientes-${periodo.inicio}-${periodo.fim}.csv`,
-                    )
-                  }
-                >
-                  <Download />
-                  CSV
-                </Button>
-              </div>
               {sku.data.parciaisSemDetalhe > 0 && (
                 <MimoAviso tom="atencao" role="alert">
                   {sku.data.parciaisSemDetalhe} NF(s) com devolução parcial sem detalhe de itens no
                   Omie ficaram fora deste indicador.
                 </MimoAviso>
               )}
-              {sku.data.linhas.length ? (
-                <div className={tabela}>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Cliente</TableHead>
-                        <TableHead>Comprados</TableHead>
-                        <TableHead>Catálogo</TableHead>
-                        <TableHead>Não compra</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sku.data.linhas.map((l) => (
-                        <TableRow key={l.clienteId}>
-                          <TableCell>{l.cliente}</TableCell>
-                          <TableCell className="tabular-nums">{l.comprados}</TableCell>
-                          <TableCell className="tabular-nums">{l.totalCatalogo}</TableCell>
-                          <TableCell className="max-w-xl whitespace-normal">
-                            {l.naoCompra.length
-                              ? l.naoCompra.map((p) => `${p.sku} — ${p.produto}`).join(", ")
-                              : "—"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              ) : (
-                <p className={vazio}>Nenhum cliente com NF válida no período.</p>
-              )}
+              <MimoSkuClientesLista
+                catalogo={sku.data.catalogo}
+                linhas={sku.data.linhas}
+                onCsv={() =>
+                  baixar(
+                    csvSkuClientes(sku.data.linhas),
+                    `mimo-sku-clientes-${periodo.inicio}-${periodo.fim}.csv`,
+                  )
+                }
+              />
             </>
           )}
         </TabsContent>
