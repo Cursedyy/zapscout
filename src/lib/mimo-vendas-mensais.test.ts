@@ -30,3 +30,27 @@ it("recalcula todos os períodos com uma nova meta e aceita zerar um lançamento
 it.each([["0", 0], ["0,01", 1], ["1.234,56", 123456], ["1.234", 123400], ["20.25", 2025],
   ["", null], ["-1", null], ["12,345", null], ["1..20", null], ["10000000000", null]])(
   "interpreta %s em centavos", (entrada, valor) => { expect(valorEmCentavos(String(entrada))).toBe(valor); });
+
+it("soma os pedidos ao realizado do dia, por cima do valor manual, a partir de dezembro/2026", () => {
+  const dez = {
+    competencia: "2026-12-01",
+    demonstrativo: { total: { orcado: 3000 }, semanas: [
+      { numero: 1, dias: [dia("2026-12-03", 0), dia("2026-12-04", 0)] },
+      { numero: 2, dias: [dia("2026-12-07", 0), dia("2026-12-31", 0)] },
+    ] },
+    ajustes: { "2026-12-03": 1000 },
+  };
+  const pedidos = { "2026-12-03": 30359, "2026-12-05": 100, "2026-12-06": 50, "2026-12-01": 7, "2026-11-30": 999, "2027-01-01": 999 };
+  const r = calcularVendasMensais(dez, pedidos);
+  const [qui, sex] = r.semanas[0].dias, [seg] = r.semanas[1].dias;
+  // 01/12 não tem linha: vai para o próximo dia da tabela; fim de semana cai na segunda.
+  expect(qui).toMatchObject({ manual: 1000, pedidos: 30366, realizado: 31366 });
+  expect(sex).toMatchObject({ manual: 0, pedidos: 0, realizado: 0 });
+  expect(seg).toMatchObject({ manual: 0, pedidos: 150, realizado: 150 });
+  expect(r.total.realizado).toBe(31516);
+});
+
+it("não soma pedidos nos meses importados da planilha", () => {
+  const nov = { ...registro, competencia: "2026-11-01" };
+  expect(calcularVendasMensais(nov, { "2026-11-03": 5000 }).total.realizado).toBe(7020);
+});

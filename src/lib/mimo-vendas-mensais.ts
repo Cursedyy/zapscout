@@ -32,7 +32,33 @@ function totais(orcado: number, realizado: number) {
 }
 export type TotaisVendas = ReturnType<typeof totais>;
 
-export function calcularVendasMensais(bruto: unknown) {
+/**
+ * Primeiro mês em que os pedidos do Tira-pedido entram sozinhos no realizado. Os meses
+ * anteriores vieram da planilha, que já trazia essas vendas; somar de novo contaria em dobro.
+ */
+export const INICIO_PEDIDOS_NO_REALIZADO = "2026-12-01";
+/** Pedidos que não contam como venda (mesma regra das vendas por vendedor). */
+export const STATUS_FORA_DO_REALIZADO = ["rascunho", "cancelado"] as const;
+
+/**
+ * Leva os pedidos (centavos por data de criação, horário de Brasília) às linhas do mês.
+ * Pedido de sábado, domingo ou de data sem linha vai para o próximo dia da tabela; depois
+ * do último dia, fica no último. Datas de outros meses e meses antes do início ficam de fora.
+ */
+export function pedidosNasLinhas(competencia: string, datas: string[], pedidos: Record<string, number>) {
+  const linhas = new Map<string, number>();
+  if (competencia < INICIO_PEDIDOS_NO_REALIZADO || !datas.length) return linhas;
+  const ordenadas = [...datas].sort();
+  const prefixo = competencia.slice(0, 7);
+  for (const [data, valor] of Object.entries(pedidos)) {
+    if (!data.startsWith(prefixo) || !valor) continue;
+    const destino = ordenadas.find((d) => d >= data) ?? ordenadas[ordenadas.length - 1];
+    linhas.set(destino, (linhas.get(destino) ?? 0) + valor);
+  }
+  return linhas;
+}
+
+export function calcularVendasMensais(bruto: unknown, pedidosPorData: Record<string, number> = {}) {
   const { competencia, demonstrativo, ajustes } = registroSchema.parse(bruto);
   const meta = ajustes.meta ?? demonstrativo.total.orcado;
   const dias = demonstrativo.semanas.flatMap(s => s.dias);
@@ -43,8 +69,13 @@ export function calcularVendasMensais(bruto: unknown) {
   const base = datasUteis.length ? Math.floor(meta / datasUteis.length) : 0;
   const resto = datasUteis.length ? meta % datasUteis.length : 0;
   const metasDiarias = new Map(datasUteis.map((data, i) => [data, base + (i < resto ? 1 : 0)]));
+  const doDia = pedidosNasLinhas(competencia, dias.map(d => d.data), pedidosPorData);
   const semanas = demonstrativo.semanas.map(semana => {
-    const linhas = semana.dias.map(d => ({ ...d, ...totais(metasDiarias.get(d.data) ?? 0, ajustes[d.data] ?? d.realizado) }));
+    const linhas = semana.dias.map(d => {
+      // `manual` é o que a gestão lança fora do sistema (ou o importado); os pedidos somam por cima.
+      const manual = ajustes[d.data] ?? d.realizado, pedidos = doDia.get(d.data) ?? 0;
+      return { ...d, manual, pedidos, ...totais(metasDiarias.get(d.data) ?? 0, manual + pedidos) };
+    });
     return { numero: semana.numero, dias: linhas, total: totais(
       linhas.reduce((s, d) => s + d.orcado, 0), linhas.reduce((s, d) => s + d.realizado, 0),
     ) };

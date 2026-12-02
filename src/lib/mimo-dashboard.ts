@@ -150,10 +150,10 @@ export type Dashboard = ReturnType<typeof calcularDashboard>;
  * para a gestão, meta e realizado das vendas diárias. Mês sem vendas registradas fica
  * com `vendas: null`, nunca com zero presumido.
  */
-export function resumirMeses(competencias: string[], leads: LeadDash[], metricas: MetricaDash[], vendasBrutas: unknown[]) {
+export function resumirMeses(competencias: string[], leads: LeadDash[], metricas: MetricaDash[], vendasBrutas: unknown[], pedidosPorData: Record<string, number> = {}) {
   const vendas = new Map<string, ReturnType<typeof calcularVendasMensais>['total']>();
   for (const bruto of vendasBrutas) {
-    try { const v = calcularVendasMensais(bruto); vendas.set(v.competencia, v.total); } catch { /* registro inválido fica de fora */ }
+    try { const v = calcularVendasMensais(bruto, pedidosPorData); vendas.set(v.competencia, v.total); } catch { /* registro inválido fica de fora */ }
   }
   return competencias.map((competencia) => {
     const filtro = filtroDashboardSchema.parse(limitesMes(competencia));
