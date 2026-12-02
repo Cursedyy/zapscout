@@ -1,22 +1,30 @@
 export const MIMO_SLUG = "mimo";
 export const PAPEIS_MIMO = ["administrador", "gestor", "vendedor", "marketing", "lider_marketing", "administrativo"] as const;
-/** Marketing e Líder de marketing têm exatamente o mesmo escopo, restrito ao módulo de marketing. */
+/**
+ * Líder de marketing tem o acesso do Gestor: desde a migração 0075 o banco grava a pessoa como 'gestor'
+ * com cargo_rotulo 'lider_marketing', e o cargo só muda o nome exibido. O valor 'lider_marketing' em
+ * papel só existe antes dessa migração; até lá ele segue com o escopo do Marketing.
+ */
 export const ehMarketing = (papel: string) => papel === "marketing" || papel === "lider_marketing";
 export type PapelMimo = (typeof PAPEIS_MIMO)[number];
 
 export type AcessoMimo =
-  | { autorizado: true; empresa: string; nome: string; papel: PapelMimo }
+  | { autorizado: true; empresa: string; nome: string; papel: PapelMimo; cargo: string }
   | { autorizado: false };
 
 type Empresa = { id: string; nome: string; ativa: boolean } | null;
-type Membro = { papel: string; ativo: boolean } | null;
+type Membro = { papel: string; ativo: boolean; cargo_rotulo?: string | null } | null;
 
 export function resolverAcessoMimo(empresa: Empresa, membro: Membro, nome: string): AcessoMimo {
   if (!empresa?.ativa || !membro?.ativo || !PAPEIS_MIMO.includes(membro.papel as PapelMimo)) {
     return { autorizado: false };
   }
-  return { autorizado: true, empresa: empresa.nome, nome, papel: membro.papel as PapelMimo };
+  const papel = membro.papel as PapelMimo;
+  return { autorizado: true, empresa: empresa.nome, nome, papel, cargo: rotuloCargo(papel, membro.cargo_rotulo) };
 }
+/** Nome do cargo exibido: o Líder de marketing tem papel 'gestor' no banco. */
+export const rotuloCargo = (papel: PapelMimo, cargoRotulo?: string | null) =>
+  papel === "gestor" && cargoRotulo === "lider_marketing" ? ROTULO_PAPEL.lider_marketing : ROTULO_PAPEL[papel];
 
 export const ROTULO_PAPEL: Record<PapelMimo, string> = {
   administrador: "Administrador",

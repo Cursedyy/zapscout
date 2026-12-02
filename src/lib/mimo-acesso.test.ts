@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGINAS_POR_PAPEL, podeAbrirPagina, resolverAcessoMimo, veFinanceiroOmie, vePainelGeral } from "./mimo-acesso";
+import { PAGINAS_POR_PAPEL, podeAbrirPagina, resolverAcessoMimo, rotuloCargo, veFinanceiroOmie, vePainelGeral } from "./mimo-acesso";
 
 const mimo = { id: "1", nome: "MiMo", ativa: true };
 
@@ -23,7 +23,20 @@ describe("acesso MiMo", () => {
       empresa: "MiMo",
       nome: "Ana",
       papel,
+      cargo: { administrador: "Administrador", gestor: "Gestor", vendedor: "Vendedor" }[papel],
     });
+  });
+
+  it("Líder de marketing (gestor com rótulo) tem todas as páginas do Gestor", () => {
+    const acesso = resolverAcessoMimo(mimo, { papel: "gestor", ativo: true, cargo_rotulo: "lider_marketing" }, "Ana");
+    expect(acesso).toEqual({ autorizado: true, empresa: "MiMo", nome: "Ana", papel: "gestor", cargo: "Líder de marketing" });
+    if (!acesso.autorizado) throw Error("esperava acesso");
+    for (const pagina of PAGINAS_POR_PAPEL.gestor) expect(podeAbrirPagina(acesso.papel, pagina)).toBe(true);
+  });
+
+  it("rótulo de Líder só vale junto com o papel gestor", () => {
+    expect(rotuloCargo("gestor", null)).toBe("Gestor");
+    expect(rotuloCargo("marketing", "lider_marketing")).toBe("Marketing");
   });
 
   it("nega usuário sem vínculo", () => {

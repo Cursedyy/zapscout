@@ -344,6 +344,7 @@ export type Database = {
         Row: {
           adicionado_por: string | null
           ativo: boolean
+          cargo_rotulo: string | null
           created_at: string
           empresa_id: string
           id: string
@@ -355,6 +356,7 @@ export type Database = {
         Insert: {
           adicionado_por?: string | null
           ativo?: boolean
+          cargo_rotulo?: string | null
           created_at?: string
           empresa_id: string
           id?: string
@@ -365,6 +367,7 @@ export type Database = {
         Update: {
           adicionado_por?: string | null
           ativo?: boolean
+          cargo_rotulo?: string | null
           created_at?: string
           empresa_id?: string
           id?: string
