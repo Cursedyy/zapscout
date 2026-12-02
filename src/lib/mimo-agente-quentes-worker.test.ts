@@ -49,7 +49,7 @@ it("usa o contexto devolvido pela reserva e inclui a ficha do lead", async () =>
         lead_id: lead,
         sinal: { quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] },
         dados_encaminhamento: {
-          minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" },
+          minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: "Sim" },
           nome: { valor: "Pessoa sintética", evidencia: "Meu nome é Pessoa sintética" },
           necessidade: { valor: "valor inicial", evidencia: "Qual é o valor inicial?" },
         } } }

@@ -23,7 +23,7 @@ it.each(["Oque é ramo?", "O que é ramo de atuação?", "Não entendi a pergunt
   async (duvida) => {
     const historico = [
       { role: "user", content: "Quero revender" },
-  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
       { role: "assistant", content: "Prazer, Ana! Qual é o seu ramo de atuação ou tipo de negócio?" },
       { role: "user", content: duvida },
     ] as const;
@@ -53,7 +53,7 @@ it("continua a revenda depois de um nome isolado e de uma UF, sem depender do mo
     { role: "user", content: "Olá! Posso ter mais informações sobre isso?" },
     { role: "assistant", content: "Claro! Você quer saber mais sobre revenda, representação ou os produtos da MiMo?" },
     { role: "user", content: "Sim gostaria de revender" },
-  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
     { role: "assistant", content: "Como você se chama?" },
     { role: "user", content: "Renata" },
   ];
@@ -68,7 +68,7 @@ it("continua a revenda depois de um nome isolado e de uma UF, sem depender do mo
 it("recupera estado e cidade enviados em sequência e encaminha a atividade declarada", async () => {
   const historico = [
     { role: "user", content: "Sim gostaria de revender" },
-  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" },
     { role: "assistant", content: "Como você se chama?" },
     { role: "user", content: "Renata" },
     { role: "assistant", content: "Em qual estado você pretende revender?" },
@@ -88,7 +88,7 @@ it.each(["Alimentício", "Trabalho no setor de alimentos", "Empório"])(
   "usa o setor declarado e encaminha a ficha sem uma nova geração (%s)", async (setor) => {
     const conversa = [
       { role: "user", content: "Revenda" },
-  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" }, { role: "assistant", content: "Como você se chama?" },
+  { role: "assistant", content: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" }, { role: "user", content: "Sim" }, { role: "assistant", content: "Como você se chama?" },
       { role: "user", content: "Ana" }, { role: "assistant", content: "Em qual estado você pretende revender?" },
       { role: "user", content: "Rio de Janeiro" }, { role: "assistant", content: "Qual é o seu ramo de atuação?" },
       { role: "user", content: setor },

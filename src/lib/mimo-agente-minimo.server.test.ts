@@ -10,11 +10,20 @@ beforeEach(() => {
 });
 it("lê somente o snapshot enviado do alerta e da empresa selecionados", async () => {
   f.single.mockResolvedValueOnce({ data: { encaminhamento_fila_id: "fila" } }).mockResolvedValueOnce({ data: {
-    resultado: { estado: "humano", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" } } },
+    resultado: { estado: "humano", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: "Sim" } } },
   } });
   expect(await resumoMinimoEncaminhadoAgente("empresa", "alerta", "lead")).toContain("aceitou na conversa");
   expect(f.eq.mock.calls).toEqual([["empresa_id", "empresa"], ["id", "alerta"], ["lead_id", "lead"],
     ["empresa_id", "empresa"], ["id", "fila"], ["estado", "enviada"]]);
+});
+it.each([
+  ["Aceitou o pedido mínimo de R$ 1.500,00", "Pedido mínimo de R$ 1.500,00: aceitou na conversa."],
+  ["Aceitou o pedido mínimo de R$ 1.000,00", "Pedido mínimo de R$ 1.000,00: aceitou na conversa."],
+])("informa o valor que a pessoa aceitou, inclusive no aceite antigo: %s", async (valor, resumo) => {
+  f.single.mockResolvedValueOnce({ data: { encaminhamento_fila_id: "fila" } }).mockResolvedValueOnce({ data: {
+    resultado: { estado: "humano", dados: { minimo_revenda: { valor, evidencia: "Sim" } } },
+  } });
+  expect(await resumoMinimoEncaminhadoAgente("empresa", "alerta", "lead")).toBe(`${resumo} Não comprova compra ou pagamento.`);
 });
 it("não inventa aceite quando não há encaminhamento", async () => {
   f.single.mockResolvedValueOnce({ data: null });
@@ -22,7 +31,9 @@ it("não inventa aceite quando não há encaminhamento", async () => {
   expect(f.from).toHaveBeenCalledTimes(1);
 });
 it.each([null, { estado: "agente", dados: {} }, { estado: "humano", dados: {} },
+  { estado: "humano", dados: { minimo_revenda: { valor: "Recusou o pedido mínimo de R$ 1.500,00", evidencia: "Não" } } },
   { estado: "humano", dados: { minimo_revenda: { valor: "Recusou o pedido mínimo de R$ 1.000,00", evidencia: "Não" } } },
+  { estado: "humano", dados: { minimo_revenda: { valor: "Não confirmou o pedido mínimo de R$ 1.000,00", evidencia: "Talvez" } } },
 ])("não anuncia aceite para snapshot sem comprovação: %j", async resultado => {
   f.single.mockResolvedValueOnce({ data: { encaminhamento_fila_id: "fila" } }).mockResolvedValueOnce({ data: { resultado } });
   expect(await resumoMinimoEncaminhadoAgente("empresa", "alerta", "lead")).toBe("");

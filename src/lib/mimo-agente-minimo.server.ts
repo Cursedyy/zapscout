@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { dadosAgenteSchema } from "./mimo-agente";
+import { dadosAgenteSchema, valorMinimoAceitoAgente } from "./mimo-agente";
 
 /** Read the accepted handoff snapshot, never another lead's or a newer conversation's data. */
 export async function resumoMinimoEncaminhadoAgente(empresa: string, alerta: string, lead: string) {
@@ -13,7 +13,6 @@ export async function resumoMinimoEncaminhadoAgente(empresa: string, alerta: str
   const resultado = fila.data?.resultado;
   if (!resultado || typeof resultado !== "object" || Array.isArray(resultado) || resultado.estado !== "humano") return "";
   const dados = dadosAgenteSchema.safeParse(resultado.dados).data;
-  return dados?.minimo_revenda?.valor === "Aceitou o pedido mínimo de R$ 1.000,00"
-    ? "Pedido mínimo de R$ 1.000,00: aceitou na conversa. Não comprova compra ou pagamento."
-    : "";
+  const valor = valorMinimoAceitoAgente(dados?.minimo_revenda?.valor);
+  return valor ? `Pedido mínimo de ${valor}: aceitou na conversa. Não comprova compra ou pagamento.` : "";
 }

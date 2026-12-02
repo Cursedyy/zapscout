@@ -53,7 +53,7 @@ it("não grava uma pergunta do cliente como ramo de atuação", () => {
     nome: dados.nome,
     cidade_uf: dados.cidade_uf,
     revenda: { valor: "Revenda", evidencia: "Revenda" },
-    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" },
+    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: "Sim" },
   }, {
     resposta: "Somos de São Paulo.",
     dados: { estabelecimento: { valor: pergunta, evidencia: pergunta } },

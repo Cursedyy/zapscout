@@ -68,8 +68,8 @@ it.each([
   expect(responder(abertura)).toMatchObject({ resposta: PERGUNTA_ASSUNTO_AGENTE, dados:{nome:{valor:"Ana"}} });
   const escolha=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique(id)];
   if (id === "mimo_revenda") {
-    expect(responder(escolha)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
-    escolha.push(a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
+    expect(responder(escolha)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?");
+    escolha.push(a("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
   }
   const perguntaEstado=`Em qual estado você pretende ${atividade}?`;
   expect(responder(escolha)?.resposta).toBe(perguntaEstado);
@@ -91,7 +91,7 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   const ramo="Qual é o seu ramo de atuação?";
   const perguntaEstado="Em qual estado você pretende revender?";
-  const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+  const minimo="Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?";
   const ate=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique("mimo_revenda"),a(minimo),clique("mimo_minimo_sim"),a(perguntaEstado),u("MS"),a(ramo),escolha];
   const outro=responder(ate);
   expect(outro).toMatchObject({ resposta: "Que tipo de produto ou serviço você vende ou pretende vender?", encaminhar: false });
@@ -155,7 +155,7 @@ it.each([new SyntaxError("JSON inválido"), new Error("gateway_indisponivel")])(
       const resultado = await d.gerar();
       expect(resultado).toMatchObject({
         estado: "agente", encaminhar: false, motivo: "", dados,
-        resposta: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?",
+        resposta: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?",
       });
       expect(await d.autorizar(resultado)).toBe(true);
     });
@@ -345,7 +345,7 @@ it.each([false, true])("mantém visível um turno cujo ramo continua ambíguo (j
   const dados = {
     nome: { valor: "Ana", evidencia: "Ana" },
     cidade_uf: { valor: "SC", evidencia: "SC" },
-    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim, concordo" },
+    minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.500,00", evidencia: "Sim, concordo" },
     revenda: { valor: "Revenda", evidencia: "Revenda" },
   };
   const mensagens = [

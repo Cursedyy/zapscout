@@ -71,7 +71,7 @@ it("a escolha do lead no menu de perfil segue no fluxo do agente", async () => {
   expect(await turno(mensagens, { nome: { valor: "Ana", evidencia: "Ana" } })).toMatchObject({
     estado: "agente",
     motivo: "",
-    resposta: "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?",
+    resposta: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?",
   });
 });
 
