@@ -38,6 +38,7 @@ import {
 } from "@/lib/mimo-tira-regras";
 import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
+import { MimoCoberturaPedidos } from "@/components/mimo-cobertura-pedidos";
 import { MimoFaturarOmie } from "@/components/mimo-faturar-omie";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
@@ -176,7 +177,10 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
         </MimoCabecalho>
       )}
       {!!tira && (PAPEIS_VENDAS_VENDEDOR as readonly string[]).includes(tira.papel) && (
-        <MimoVendasVendedor />
+        <>
+          <MimoCoberturaPedidos />
+          <MimoVendasVendedor />
+        </>
       )}
 
       <form
