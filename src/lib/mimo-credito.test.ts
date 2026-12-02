@@ -96,14 +96,19 @@ describe("consulta de crédito (Omie simulado)", () => {
   const json = (corpo: unknown, status = 200) =>
     new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
   const semRegistros = () => json({ faultstring: "ERROR: Não existem registros para a página [1]!", faultcode: "SOAP-ENV:Client-5113" }, 500);
-  function omie(clientes: (filtro: string) => Response, contas: () => Response) {
+  function omie(
+    clientes: (filtro: string) => Response,
+    contas: (param: Record<string, unknown>) => Response,
+    cadastro: (codigo: number) => Response = semRegistros,
+  ) {
     const chamadas: Array<{ call: string; param: Record<string, unknown> }> = [];
     const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const corpo = JSON.parse(String(init?.body)) as { call: string; param: [Record<string, unknown>] };
       chamadas.push({ call: corpo.call, param: corpo.param[0] });
       if (corpo.call === "ListarClientes")
         return clientes((corpo.param[0].clientesFiltro as { cnpj_cpf: string }).cnpj_cpf);
-      return contas();
+      if (corpo.call === "ConsultarCliente") return cadastro(Number(corpo.param[0].codigo_cliente_omie));
+      return contas(corpo.param[0]);
     }) as unknown as typeof fetch;
     return { fetcher, chamadas };
   }
@@ -129,9 +134,32 @@ describe("consulta de crédito (Omie simulado)", () => {
     expect(chamadas.filter((c) => c.call === "ListarClientes")).toHaveLength(2);
   });
 
-  it("devolve não encontrado sem consultar títulos", async () => {
+  it("sem cadastro pelo filtro, acha o cliente pelos títulos do documento e confere o cadastro", async () => {
+    const { fetcher, chamadas } = omie(
+      semRegistros,
+      (param) =>
+        param.filtrar_por_cpf_cnpj === DOC
+          ? json({ total_de_paginas: 1, conta_receber_cadastro: [titulo(1, "20/11/2026", 250, "ATRASADO")] })
+          : semRegistros(),
+      (codigo) => json(cliente({ codigo_cliente_omie: codigo, valor_limite_credito: "0" })),
+    );
+    const r = await consultarCreditoOmie(cfg, DOC, { fetcher, esperar, agora: new Date("2026-12-02T15:00:00Z") });
+    expect(r).toMatchObject({ encontrado: true, resultado: { vencido: 25_000, limite: null, situacao: "em_atraso" } });
+    expect(chamadas.at(-1)).toMatchObject({ call: "ConsultarCliente", param: { codigo_cliente_omie: 501 } });
+  });
+
+  it("não aceita títulos de outro documento no segundo caminho", async () => {
+    const { fetcher } = omie(
+      semRegistros,
+      () => json({ total_de_paginas: 1, conta_receber_cadastro: [titulo(1, "20/11/2026", 250, "ATRASADO")] }),
+      (codigo) => json(cliente({ codigo_cliente_omie: codigo, cnpj_cpf: "11.222.333/0001-99" })),
+    );
+    expect(await consultarCreditoOmie(cfg, DOC, { fetcher, esperar })).toEqual({ encontrado: false });
+  });
+
+  it("devolve não encontrado quando nem cadastro nem títulos existem", async () => {
     const { fetcher, chamadas } = omie(semRegistros, semRegistros);
     expect(await consultarCreditoOmie(cfg, DOC, { fetcher, esperar })).toEqual({ encontrado: false });
-    expect(chamadas.some((c) => c.call === "ListarContasReceber")).toBe(false);
+    expect(chamadas.some((c) => c.call === "ConsultarCliente")).toBe(false);
   });
 });
