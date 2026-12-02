@@ -273,7 +273,7 @@ function MimoLayout() {
       className="mimo-app flex min-h-dvh flex-col bg-background md:flex-row"
     >
       <aside className="border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:flex-col md:border-b-0 md:border-r">
-        <div className="border-b border-sidebar-border px-5 py-4">
+        <div data-mimo-toolbar className="border-b border-sidebar-border px-5 py-4">
           <div className="flex items-center justify-between gap-2">
             {MIMO_TEMA_MARCA ? (
               <img
@@ -298,6 +298,7 @@ function MimoLayout() {
           <p className="mt-2 text-xs text-muted-foreground">{empresa} · Ambiente comercial</p>
         </div>
         <nav
+          data-mimo-toolbar
           aria-label="Navegação MiMo"
           className="flex items-start gap-1 overflow-x-auto px-3 py-3 md:flex-1 md:flex-col md:items-stretch"
         >
@@ -373,7 +374,7 @@ function MimoLayout() {
             className="sticky top-0 z-20 h-1 bg-primary motion-safe:animate-pulse"
           />
         )}
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
+        <div data-mimo-toolbar className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{nome}</p>
             <p className="text-xs text-primary-glow">{ROTULO_PAPEL[papel]}</p>
