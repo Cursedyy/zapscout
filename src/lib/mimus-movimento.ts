@@ -2,14 +2,16 @@ export type PontoMimus = { x: number; y: number };
 export type LimitesMimus = { esquerda: number; direita: number; topo: number; base: number };
 
 export const TAMANHO_MIMUS = 72;
+export const PARTE_VISIVEL_MIMUS = 56;
 
 export function limitesMimus(largura: number, altura: number): LimitesMimus {
   const celular = largura < 768;
-  const esquerda = celular ? 12 : 280;
-  const direita = Math.max(esquerda, largura - TAMANHO_MIMUS - (celular ? 12 : 20));
-  const topo = celular ? 76 : 16;
-  // Reserva o canto inferior para safe area, feedback e ações fixas do painel.
-  const base = Math.max(topo, altura - TAMANHO_MIMUS - (celular ? 148 : 116));
+  // Nas bordas externas apenas 56 px ficam dentro da viewport. O alvo completo
+  // entra ao interagir; assim o passeio não cobre o conteúdo central.
+  const esquerda = celular ? -(TAMANHO_MIMUS - PARTE_VISIVEL_MIMUS) : 280;
+  const direita = Math.max(esquerda, largura - PARTE_VISIVEL_MIMUS);
+  const topo = -(TAMANHO_MIMUS - PARTE_VISIVEL_MIMUS);
+  const base = altura - PARTE_VISIVEL_MIMUS;
   return { esquerda, direita, topo, base };
 }
 
@@ -23,27 +25,28 @@ export function limitarPontoMimus(ponto: PontoMimus, limites: LimitesMimus): Pon
 export function encaixarMimusNaBorda(ponto: PontoMimus, limites: LimitesMimus): PontoMimus {
   const limitado = limitarPontoMimus(ponto, limites);
   const distancias = [
-    { valor: Math.abs(limitado.x - limites.esquerda), ponto: { ...limitado, x: limites.esquerda } },
     { valor: Math.abs(limites.direita - limitado.x), ponto: { ...limitado, x: limites.direita } },
     { valor: Math.abs(limitado.y - limites.topo), ponto: { ...limitado, y: limites.topo } },
     { valor: Math.abs(limites.base - limitado.y), ponto: { ...limitado, y: limites.base } },
   ];
+  if (limites.esquerda < 0) {
+    distancias.push({
+      valor: Math.abs(limitado.x - limites.esquerda),
+      ponto: { ...limitado, x: limites.esquerda },
+    });
+  }
   return distancias.sort((a, b) => a.valor - b.valor)[0].ponto;
 }
 
 export function posicoesPasseioMimus(limites: LimitesMimus): PontoMimus[] {
   const meioX = (limites.esquerda + limites.direita) / 2;
   const meioY = (limites.topo + limites.base) / 2;
-  return [
+  const comuns = [
     { x: limites.direita, y: meioY },
     { x: limites.direita, y: limites.topo },
-    { x: meioX, y: limites.topo },
-    { x: limites.esquerda, y: limites.topo },
-    { x: limites.esquerda, y: meioY },
-    { x: limites.esquerda, y: limites.base },
     { x: meioX, y: limites.base },
-    { x: limites.direita, y: limites.base },
   ];
+  return comuns;
 }
 
 export function pontoEstaNoPerimetro(ponto: PontoMimus, limites: LimitesMimus) {
@@ -52,5 +55,33 @@ export function pontoEstaNoPerimetro(ponto: PontoMimus, limites: LimitesMimus) {
     ponto.x === limites.direita ||
     ponto.y === limites.topo ||
     ponto.y === limites.base
+  );
+}
+
+export function pontoInterageComConteudoCentral(
+  ponto: PontoMimus,
+  largura: number,
+  altura: number,
+) {
+  const celular = largura < 768;
+  const conteudo = celular
+    ? {
+        esquerda: PARTE_VISIVEL_MIMUS,
+        direita: largura - PARTE_VISIVEL_MIMUS,
+        topo: 64,
+        base: altura - 120,
+      }
+    : { esquerda: 256, direita: largura - 64, topo: 64, base: altura - 96 };
+  const mascote = {
+    esquerda: ponto.x,
+    direita: ponto.x + TAMANHO_MIMUS,
+    topo: ponto.y,
+    base: ponto.y + TAMANHO_MIMUS,
+  };
+  return !(
+    mascote.direita <= conteudo.esquerda ||
+    mascote.esquerda >= conteudo.direita ||
+    mascote.base <= conteudo.topo ||
+    mascote.topo >= conteudo.base
   );
 }

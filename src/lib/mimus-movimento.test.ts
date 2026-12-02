@@ -3,28 +3,36 @@ import {
   encaixarMimusNaBorda,
   limitesMimus,
   limitarPontoMimus,
+  pontoInterageComConteudoCentral,
   pontoEstaNoPerimetro,
   posicoesPasseioMimus,
 } from "./mimus-movimento";
 
 describe("movimento do mascote Mimus", () => {
   it("reserva sidebar, cabeçalho, feedback e safe areas", () => {
-    expect(limitesMimus(1440, 900)).toEqual({ esquerda: 280, direita: 1348, topo: 16, base: 712 });
-    expect(limitesMimus(390, 844)).toEqual({ esquerda: 12, direita: 306, topo: 76, base: 624 });
+    expect(limitesMimus(1440, 900)).toEqual({ esquerda: 280, direita: 1384, topo: -16, base: 844 });
+    expect(limitesMimus(390, 844)).toEqual({ esquerda: -16, direita: 334, topo: -16, base: 788 });
   });
 
   it("mantém todo o passeio automático no perímetro", () => {
     const limites = limitesMimus(1440, 900);
     const posicoes = posicoesPasseioMimus(limites);
-    expect(posicoes).toHaveLength(8);
+    expect(posicoes).toHaveLength(3);
     expect(posicoes.every((ponto) => pontoEstaNoPerimetro(ponto, limites))).toBe(true);
+    expect(posicoes.every((ponto) => !pontoInterageComConteudoCentral(ponto, 1440, 900))).toBe(
+      true,
+    );
+
+    const mobile = posicoesPasseioMimus(limitesMimus(390, 844));
+    expect(mobile).toHaveLength(3);
+    expect(mobile.every((ponto) => !pontoInterageComConteudoCentral(ponto, 390, 844))).toBe(true);
   });
 
   it("limita o drag e encaixa na borda segura mais próxima", () => {
     const limites = limitesMimus(390, 844);
-    expect(limitarPontoMimus({ x: -100, y: 900 }, limites)).toEqual({ x: 12, y: 624 });
+    expect(limitarPontoMimus({ x: -100, y: 900 }, limites)).toEqual({ x: -16, y: 788 });
     const encaixado = encaixarMimusNaBorda({ x: 250, y: 300 }, limites);
-    expect(encaixado).toEqual({ x: 306, y: 300 });
+    expect(encaixado).toEqual({ x: 334, y: 300 });
     expect(pontoEstaNoPerimetro(encaixado, limites)).toBe(true);
   });
 });

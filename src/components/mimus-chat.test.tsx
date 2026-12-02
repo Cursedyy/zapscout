@@ -69,7 +69,7 @@ describe("MimusChat", () => {
     fireEvent.click(mascote);
 
     expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
-    expect(mascote.style.transform).toMatch(/translate3d\((280|1108)px,|, (16|612)px,/);
+    expect(mascote.style.transform).toMatch(/translate3d\(1144px,|, (-16|744)px,/);
   });
 
   it("aceita arraste por toque sem confundir com toque curto", () => {
@@ -103,21 +103,26 @@ describe("MimusChat", () => {
   it("pausa o passeio com hover, chat aberto e aba oculta", () => {
     vi.useFakeTimers();
     const { unmount } = render(<MimusChat rota="/mimo" />);
+    vi.advanceTimersByTime(16);
     const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
     const inicial = mascote.style.transform;
 
     fireEvent.pointerEnter(mascote);
+    const interagindo = mascote.style.transform;
+    expect(interagindo).not.toBe(inicial);
     vi.advanceTimersByTime(16_000);
-    expect(mascote.style.transform).toBe(inicial);
+    expect(mascote.style.transform).toBe(interagindo);
     fireEvent.pointerLeave(mascote);
+    const antesDoChat = mascote.style.transform;
     fireEvent.click(mascote);
     vi.advanceTimersByTime(16_000);
-    expect(mascote.style.transform).toBe(inicial);
+    expect(mascote.style.transform).toBe(antesDoChat);
     fireEvent.keyDown(document, { key: "Escape" });
+    const antesDeOcultar = mascote.style.transform;
     Object.defineProperty(document, "hidden", { value: true, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
     vi.advanceTimersByTime(16_000);
-    expect(mascote.style.transform).toBe(inicial);
+    expect(mascote.style.transform).toBe(antesDeOcultar);
 
     unmount();
     vi.useRealTimers();

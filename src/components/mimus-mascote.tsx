@@ -30,23 +30,19 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
 ) {
   const botao = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => botao.current as HTMLButtonElement);
-  const [ponto, setPonto] = useState<PontoMimus>(() => ({
-    x: typeof window === "undefined" ? 0 : limitesMimus(innerWidth, innerHeight).direita,
-    y:
-      typeof window === "undefined"
-        ? 0
-        : (limitesMimus(innerWidth, innerHeight).topo +
-            limitesMimus(innerWidth, innerHeight).base) /
-          2,
-  }));
+  // Igual no SSR e no primeiro render do cliente; só fica visível após medir.
+  const [ponto, setPonto] = useState<PontoMimus>({ x: 0, y: 0 });
+  const [pronto, setPronto] = useState(false);
   const [interagindo, setInteragindo] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [oculta, setOculta] = useState(false);
   const [reduzirMovimento, setReduzirMovimento] = useState(false);
+  const [animacaoLenta, setAnimacaoLenta] = useState(false);
   const arraste = useRef<Arraste | null>(null);
   const suprimirClique = useRef(false);
   const pausaAte = useRef(0);
   const etapa = useRef(0);
+  const fimAnimacao = useRef<number | null>(null);
 
   const pausarRecentemente = useCallback(() => {
     pausaAte.current = Date.now() + PAUSA_APOS_INTERACAO;
@@ -63,18 +59,23 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
   useEffect(() => {
     const redimensionar = () => {
       const limites = limitesMimus(innerWidth, innerHeight);
-      setPonto((atual) => encaixarMimusNaBorda(atual, limites));
+      setAnimacaoLenta(false);
+      setPonto((atual) =>
+        pronto ? encaixarMimusNaBorda(atual, limites) : posicoesPasseioMimus(limites)[0],
+      );
+      setPronto(true);
     };
     const visibilidade = () => setOculta(document.hidden);
-    redimensionar();
+    const quadro = requestAnimationFrame(redimensionar);
     visibilidade();
     addEventListener("resize", redimensionar);
     document.addEventListener("visibilitychange", visibilidade);
     return () => {
+      cancelAnimationFrame(quadro);
       removeEventListener("resize", redimensionar);
       document.removeEventListener("visibilitychange", visibilidade);
     };
-  }, []);
+  }, [pronto]);
 
   useEffect(() => {
     if (reduzirMovimento || interagindo || arrastando || chatAberto || oculta) return;
@@ -82,9 +83,15 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       if (Date.now() < pausaAte.current) return;
       const posicoes = posicoesPasseioMimus(limitesMimus(innerWidth, innerHeight));
       etapa.current = (etapa.current + 1) % posicoes.length;
+      setAnimacaoLenta(true);
       setPonto(posicoes[etapa.current]);
+      if (fimAnimacao.current) clearTimeout(fimAnimacao.current);
+      fimAnimacao.current = window.setTimeout(() => setAnimacaoLenta(false), 6_000);
     }, INTERVALO_PASSEIO);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      if (fimAnimacao.current) clearTimeout(fimAnimacao.current);
+    };
   }, [arrastando, chatAberto, interagindo, oculta, reduzirMovimento]);
 
   function iniciarArraste(evento: ReactPointerEvent<HTMLButtonElement>) {
@@ -97,6 +104,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       moveu: false,
     };
     setInteragindo(true);
+    setAnimacaoLenta(false);
     pausarRecentemente();
   }
 
@@ -130,6 +138,25 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
     pausarRecentemente();
   }
 
+  const pontoExibido = (() => {
+    if (!interagindo && !arrastando) return ponto;
+    const margem = 12;
+    return {
+      x:
+        ponto.x < 0
+          ? margem
+          : ponto.x + TAMANHO_MIMUS > innerWidth
+            ? innerWidth - TAMANHO_MIMUS - margem
+            : ponto.x,
+      y:
+        ponto.y < 0
+          ? margem
+          : ponto.y + TAMANHO_MIMUS > innerHeight
+            ? innerHeight - TAMANHO_MIMUS - margem
+            : ponto.y,
+    };
+  })();
+
   return (
     <button
       {...props}
@@ -147,6 +174,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       }}
       onFocus={(evento) => {
         setInteragindo(true);
+        setAnimacaoLenta(false);
         pausarRecentemente();
         onFocus?.(evento);
       }}
@@ -157,6 +185,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       }}
       onPointerEnter={(evento) => {
         setInteragindo(true);
+        setAnimacaoLenta(false);
         onPointerEnter?.(evento);
       }}
       onPointerLeave={(evento) => {
@@ -171,7 +200,9 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       data-arrastando={arrastando || undefined}
       data-reduced-motion={reduzirMovimento || undefined}
       className={cn(
-        "fixed z-40 grid touch-none select-none place-items-center rounded-full border border-primary/35 bg-gradient-to-br from-primary/25 via-card/95 to-secondary/25 shadow-[0_10px_30px_-8px_hsl(var(--primary)/0.65)] backdrop-blur-sm outline-none ring-offset-2 ring-offset-background transition-[transform,box-shadow,opacity] duration-[6000ms] ease-in-out hover:scale-110 hover:shadow-[0_14px_34px_-8px_hsl(var(--primary)/0.8)] focus-visible:scale-110 focus-visible:ring-2 focus-visible:ring-ring data-[arrastando]:scale-110 data-[arrastando]:cursor-grabbing data-[arrastando]:duration-0 motion-reduce:transition-none",
+        "fixed z-40 grid touch-none select-none place-items-center rounded-full border border-primary/35 bg-gradient-to-br from-primary/25 via-card/95 to-secondary/25 shadow-[0_10px_30px_-8px_hsl(var(--primary)/0.65)] backdrop-blur-sm outline-none ring-offset-2 ring-offset-background transition-[transform,box-shadow,opacity] ease-in-out hover:scale-110 hover:shadow-[0_14px_34px_-8px_hsl(var(--primary)/0.8)] focus-visible:scale-110 focus-visible:ring-2 focus-visible:ring-ring data-[arrastando]:scale-110 data-[arrastando]:cursor-grabbing data-[arrastando]:duration-0 motion-reduce:transition-none",
+        animacaoLenta ? "duration-[6000ms]" : "duration-300",
+        !pronto && "opacity-0",
         className,
       )}
       style={{
@@ -179,7 +210,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
         height: TAMANHO_MIMUS,
         left: 0,
         top: 0,
-        transform: `translate3d(${ponto.x}px, ${ponto.y}px, 0)`,
+        transform: `translate3d(${pontoExibido.x}px, ${pontoExibido.y}px, 0)`,
       }}
     >
       <span className="absolute inset-1 rounded-full bg-primary/10 blur-sm" aria-hidden="true" />
