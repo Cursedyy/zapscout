@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot, Loader2, Send, UserRound } from "lucide-react";
+import { Bot, Loader2, Send, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
@@ -69,22 +69,26 @@ export function MimusChat({ rota }: { rota: string }) {
         if (!valor) requestAnimationFrame(() => mascote.current?.focus());
       }}
     >
-      <MimusMascote ref={mascote} chatAberto={aberto} onClick={() => setAberto(true)} />
+      <MimusMascote ref={mascote} chatAberto={aberto} onClick={() => setAberto((valor) => !valor)} />
       <PopoverAnchor asChild>
         <span
           aria-hidden="true"
-          className="pointer-events-none fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] size-px"
+          className="pointer-events-none fixed right-[max(0.75rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+6rem)] size-px max-md:top-[calc(env(safe-area-inset-top)+15rem)]"
         />
       </PopoverAnchor>
       <PopoverContent
-        side="top"
+        side="bottom"
         align="end"
         sideOffset={12}
         collisionPadding={12}
         aria-labelledby={tituloId}
-        className="flex h-[min(38rem,calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border-primary/20 p-0 shadow-2xl motion-reduce:animate-none"
+        onCloseAutoFocus={(evento) => {
+          evento.preventDefault();
+          mascote.current?.focus();
+        }}
+        className="flex h-[min(38rem,var(--radix-popover-content-available-height),calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border-primary/20 p-0 shadow-2xl motion-reduce:animate-none"
       >
-        <header className="border-b border-border bg-gradient-to-r from-primary/15 via-primary/5 to-transparent p-4 pr-10">
+        <header className="relative border-b border-border bg-gradient-to-r from-primary/15 via-primary/5 to-transparent p-4 pr-14">
           <div className="flex items-center gap-3">
             <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
               <Bot aria-hidden="true" className="size-5" />
@@ -96,6 +100,16 @@ export function MimusChat({ rota }: { rota: string }) {
               <p className="text-xs text-muted-foreground">Seu guia nesta tela: {tela.nome}</p>
             </div>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Fechar conversa do Mimus"
+            onClick={() => setAberto(false)}
+            className="absolute right-2 top-2"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </Button>
         </header>
         <div
           aria-live="polite"
