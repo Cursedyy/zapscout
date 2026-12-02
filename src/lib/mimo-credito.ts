@@ -27,15 +27,25 @@ export function mascararDocumento(digitos: string) {
 const simNao = z
   .string()
   .nullish()
+  .catch(null)
   .transform((v) => (v ?? "").trim().toUpperCase() === "S");
 
 /** Campos lidos de cada item de `clientes_cadastro` (ListarClientes); extras são ignorados. */
+// O Omie nem sempre devolve número como número; texto numérico vale, o resto vira "sem limite".
+const numeroOmie = z.union([
+  z.number(),
+  z
+    .string()
+    .trim()
+    .regex(/^\d+([.,]\d+)?$/)
+    .transform((v) => Number(v.replace(",", "."))),
+]);
 export const clienteCreditoOmieSchema = z.object({
-  codigo_cliente_omie: z.number().int().positive(),
-  razao_social: z.string().nullish(),
-  nome_fantasia: z.string().nullish(),
-  cnpj_cpf: z.string().nullish(),
-  valor_limite_credito: z.number().finite().nonnegative().nullish(),
+  codigo_cliente_omie: numeroOmie.pipe(z.number().int().positive()),
+  razao_social: z.string().nullish().catch(null),
+  nome_fantasia: z.string().nullish().catch(null),
+  cnpj_cpf: z.string().nullish().catch(null),
+  valor_limite_credito: numeroOmie.pipe(z.number().finite().nonnegative()).nullish().catch(null),
   bloquear_faturamento: simNao,
   inativo: simNao,
 });
