@@ -822,7 +822,7 @@ export function EditorPedido({
                     {resultado && (
                       <ul className="mt-4 space-y-2 text-sm">
                         {vencimentosBoleto(
-                          resultado.total,
+                          resultado.aCobrar,
                           p.pagamento.diasBoleto,
                           p.pagamento.faturadoEm,
                         ).map((v) => (
@@ -1059,6 +1059,13 @@ export function EditorPedido({
                   </strong>
                 </div>
               </div>
+              {resultado && resultado.freteAntecipado > 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Frete de {dinheiro(resultado.freteAntecipado)} pago antecipado via PIX. A cobrar
+                  no {p.pagamento.forma === "cartao" ? "cartão" : "boleto"}:{" "}
+                  <strong className="text-foreground">{dinheiro(resultado.aCobrar)}</strong>
+                </p>
+              )}
             </section>
             {pendencias.length > 0 && (
               <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">

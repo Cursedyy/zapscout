@@ -55,6 +55,11 @@ export function montarInclusaoPedidoOmie(
       "Pedido com desconto geral, acréscimo de cartão ou brinde exige regra fiscal específica.",
     );
   }
+  if (totais.freteAntecipado > 0) {
+    throw Error(
+      "Pedido com frete pago antecipado exige parcelas ajustadas à mão no Omie: o frete não entra nos boletos.",
+    );
+  }
   if (totais.freteCliente > 0 && cadastro.modalidadeFrete === "9") {
     throw Error("Selecione uma modalidade compatível com o frete cobrado.");
   }
