@@ -15,6 +15,11 @@ type Totais = Pick<
 
 const dinheiro = (c: number) =>
   (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+/** "001-00000738" vira "738"; o número completo fica no title. */
+const nfCurta = (nf: string) => {
+  const numero = nf.split("-").at(-1) ?? nf;
+  return /^\d+$/.test(numero) ? String(Number(numero)) : nf;
+};
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const vazio =
@@ -69,8 +74,8 @@ function Informativo({ c }: { c: number }) {
   return <span className="text-muted-foreground">{dinheiro(c)}</span>;
 }
 
-const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
-const cab = "px-3 py-2.5 text-xs font-medium text-muted-foreground";
+const num = "px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap";
+const cab = "px-2.5 py-2.5 text-xs font-medium text-muted-foreground";
 
 export function MimoNotasLiquidasLista({
   linhas,
@@ -153,7 +158,7 @@ export function MimoNotasLiquidasLista({
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
           <div className="max-h-[70vh] overflow-auto">
-            <table className="w-full min-w-[56rem] border-collapse text-sm">
+            <table className="w-full min-w-[46rem] border-collapse text-sm">
               <caption className="sr-only">Notas fiscais de venda e valor líquido</caption>
               <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur">
                 <tr className="border-b border-border text-left">
@@ -177,7 +182,7 @@ export function MimoNotasLiquidasLista({
                       title="Desconto da NF (vDesc): já vem abatido do total, por isso não é descontado de novo no líquido."
                       className="no-underline"
                     >
-                      Desconto na NF*
+                      Desc. NF*
                     </abbr>
                   </th>
                   <th scope="col" className={cn(cab, "text-right")}>
@@ -191,11 +196,13 @@ export function MimoNotasLiquidasLista({
               <tbody className="divide-y divide-border">
                 {visiveis.map((n) => (
                   <tr key={n.id} className="transition-colors hover:bg-muted/40">
-                    <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{n.nf}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" title={n.nf}>
+                      {nfCurta(n.nf)}
+                    </td>
                     <td className="px-3 py-2.5 tabular-nums whitespace-nowrap text-muted-foreground">
                       {dataBr(n.data)}
                     </td>
-                    <td className="max-w-[22rem] px-3 py-2.5">
+                    <td className="w-full max-w-0 px-3 py-2.5">
                       <span className="block truncate" title={n.cliente}>
                         {n.cliente}
                       </span>
