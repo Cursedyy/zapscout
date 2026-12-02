@@ -118,7 +118,14 @@ async function titulosEmAberto(
  */
 async function clientePelosTitulos(chamar: Chamar, digitos: string) {
   for (const filtrar_por_cpf_cnpj of [mascararDocumento(digitos), digitos]) {
-    const registros = await titulosEmAberto(chamar, { filtrar_por_cpf_cnpj });
+    let registros: unknown[];
+    try {
+      registros = await titulosEmAberto(chamar, { filtrar_por_cpf_cnpj });
+    } catch (erro) {
+      // O Omie recusa o filtro quando o documento não tem cadastro: é "não encontrado", não falha.
+      if (erro instanceof Error && /nenhum cliente cadastrado/i.test(erro.message)) continue;
+      throw erro;
+    }
     const codigos = [...new Set(normalizarTitulos(registros).titulos.map((t) => t.cliente))];
     for (const codigo_cliente_omie of codigos.slice(0, 3)) {
       let bruto: unknown;
