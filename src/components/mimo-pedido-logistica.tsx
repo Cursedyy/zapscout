@@ -1026,12 +1026,27 @@ export function LogisticaPedido({
                     type="radio"
                     name="frete-pagador"
                     checked={p.fretePagador === v}
-                    onChange={() => alterar({ fretePagador: v })}
+                    onChange={() =>
+                      alterar({
+                        fretePagador: v,
+                        fretePagoAntecipado: v === "cliente" ? p.fretePagoAntecipado : false,
+                      })
+                    }
                   />
                   {v === "mimo" ? "MiMo paga 100%" : "Cliente paga 100%"}
                 </label>
               ))}
             </div>
+            {p.fretePagador === "cliente" && p.pagamento.forma !== "pix" && (
+              <label className="flex items-center gap-2 pt-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={p.fretePagoAntecipado ?? false}
+                  onChange={(e) => alterar({ fretePagoAntecipado: e.target.checked })}
+                />
+                Frete já pago antecipado via PIX (fica fora das parcelas)
+              </label>
+            )}
           </fieldset>
         </>
       ) : (

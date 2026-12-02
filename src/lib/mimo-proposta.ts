@@ -2,7 +2,11 @@ import { calcularPedido, camposFaturamentoPreenchidos, ehEnvioSeparado, dinheiro
 import { codigoVendaMimo } from '@/lib/mimo-codigos-produto';
 
 export type DadosProposta = { numero: string; versao: number; cliente: string; pedido: Pedido };
-function pagamento(p: Pedido, total: number, parcelas: number[]) {
+function pagamento(p: Pedido, total: number, parcelas: number[], freteAntecipado = 0) {
+  const base = pagamentoBase(p, total, parcelas);
+  return freteAntecipado > 0 ? `${base} · Frete de ${dinheiro(freteAntecipado)} pago antecipado via PIX` : base;
+}
+function pagamentoBase(p: Pedido, total: number, parcelas: number[]) {
   if (p.pagamento.forma === 'pix') return 'PIX antecipado';
   if (p.pagamento.forma === 'cartao') return `Cartão em ${parcelas.length}x: ${parcelas.map(dinheiro).join(' + ')}`;
   return `Boleto: ${vencimentosBoleto(total, p.pagamento.diasBoleto, p.pagamento.faturadoEm).map(v => `${v.dias} ${v.dias === 1 ? 'dia' : 'dias'} ${dinheiro(v.valor)}`).join(', ')}`;
@@ -15,7 +19,7 @@ export function linhasProposta({ numero, cliente, pedido }: DadosProposta) {
   return [
     tituloProposta(numero), `Cliente: ${cliente || 'Não informado'}`, ...faturamento, '', ...itens, '',
     `Produtos: ${dinheiro(r.negociado)}`, `Descontos: ${dinheiro(r.descontos)}`, `Frete: ${pedido.fretePagador === 'cliente' ? dinheiro(r.frete) : 'por conta da MiMo'}`,
-    `Pagamento: ${pagamento(pedido, r.total, r.parcelas)}`, `Total: ${dinheiro(r.total)}`, ...(pedido.observacoes.trim() ? ['', `Observações: ${pedido.observacoes.trim()}`] : []),
+    `Pagamento: ${pagamento(pedido, r.aCobrar, r.parcelas, r.freteAntecipado)}`, `Total: ${dinheiro(r.total)}`, ...(pedido.observacoes.trim() ? ['', `Observações: ${pedido.observacoes.trim()}`] : []),
   ];
 }
 export function mensagemWhatsApp(d: DadosProposta) { return ['Olá! Segue o resumo da proposta MiMo:', '', ...linhasProposta(d)].join('\n'); }
@@ -112,7 +116,7 @@ export async function gerarPdfProposta(d: DadosProposta) {
     doc.text(k, xr, y + 2); doc.text(v, L - M, y + 2, { align: 'right' }); y += forte ? 7 : 5.5;
   }
   // Outras informações
-  const outras: [string, string][] = [['Pagamento', pagamento(p, r.total, r.parcelas)]];
+  const outras: [string, string][] = [['Pagamento', pagamento(p, r.aCobrar, r.parcelas, r.freteAntecipado)]];
   const separados = p.itens.filter(i => i.brinde && ehEnvioSeparado(i));
   if (separados.length) outras.push(['Envio separado', separados.map(i => `${i.quantidade} × ${i.nome}`).join('; ')]);
   if (p.observacoes.trim()) outras.push(['Observações', p.observacoes.trim()]);

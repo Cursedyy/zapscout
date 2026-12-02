@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGO, MODELOS, calcularPedido, carregarModelo, conferirDistribuicao, dividirParcelas, itemDeProduto, moverItem, novoPedido, pendenciasPedido, podeAcessarPedido, sugerirCaixas, taxaCartao, vencimentosBoleto, assinaturaFrete, avaliarVolume, validarSalvar, indicadoresPedidos, centavos, type Pedido, type PedidoSalvo } from '@/lib/mimo-pedido';
+import { CATALOGO, MODELOS, calcularPedido, carregarModelo, conferirDistribuicao, dividirParcelas, itemDeProduto, moverItem, novoPedido, pendenciasPedido, podeAcessarPedido, sugerirCaixas, taxaCartao, vencimentosBoleto, assinaturaFrete, avaliarVolume, validarSalvar, indicadoresPedidos, centavos, dinheiro, type Pedido, type PedidoSalvo } from '@/lib/mimo-pedido';
 import { linhasProposta, mensagemWhatsApp } from '@/lib/mimo-proposta';
 
 function at<T>(a:T[],i:number):T{const v=a[i];if(v===undefined)throw new Error('Item de teste inexistente.');return v;}
@@ -49,6 +49,27 @@ describe('caixas e frete', () => {
   it('invalida cotação quando endereço muda', () => { const p = pronto(pedidoModelo(0)); expect(pendenciasPedido({ ...p, status: 'confirmado' })).toEqual([]); expect(pendenciasPedido({ ...p, destinoCep: '02002000' })).toContain('Registre e selecione uma cotação atual.'); });
   it('soma fretes por volume sem duplicar', () => { const p = pronto(pedidoModelo(1)); const valores = Object.fromEntries(p.volumes.map(v => [v.id, 1000])); p.cotacoes = [{ ...at(p.cotacoes,0), modo: 'volumes', valor: 0, valoresVolumes: valores }]; expect(calcularPedido(p).frete).toBe(p.volumes.length * 1000); });
   it('frete pago pela MiMo não entra no total', () => { const p = { ...pronto(pedidoModelo(0)), fretePagador: 'mimo' as const }; expect(calcularPedido(p).total).toBe(45706); });
+  it('frete pago antecipado fica no total e sai das parcelas do boleto', () => {
+    const base = pronto(pedidoModelo(0)); const p = { ...base, fretePagoAntecipado: true, pagamento: { ...base.pagamento, forma: 'boleto' as const, diasBoleto: ['21', '28'] } };
+    const sem = calcularPedido({ ...p, fretePagoAntecipado: false }), r = calcularPedido(p);
+    expect(sem.parcelas.reduce((s, v) => s + v, 0)).toBe(sem.total); expect(sem.freteAntecipado).toBe(0);
+    expect(r.total).toBe(sem.total); expect(r.freteAntecipado).toBe(5000); expect(r.aCobrar).toBe(r.total - 5000);
+    expect(r.parcelas).toHaveLength(2); expect(r.parcelas.reduce((s, v) => s + v, 0)).toBe(r.produtos);
+    const texto = linhasProposta({ numero: '1', versao: 1, cliente: 'X', pedido: p }).join('\n');
+    expect(texto).toContain(`Total: ${dinheiro(r.total)}`); expect(texto).toContain(`Frete de ${dinheiro(5000)} pago antecipado via PIX`);
+    expect(texto).toContain(`21 dias ${dinheiro(at(r.parcelas, 0))}`);
+  });
+  it('frete antecipado não vale para frete da MiMo nem muda pedido em PIX', () => {
+    const base = pronto(pedidoModelo(0));
+    expect(calcularPedido({ ...base, fretePagador: 'mimo' as const, fretePagoAntecipado: true }).freteAntecipado).toBe(0);
+    const pix = calcularPedido({ ...base, fretePagoAntecipado: true, pagamento: { ...base.pagamento, forma: 'pix' as const } });
+    expect(pix.freteAntecipado).toBe(0); expect(pix.aCobrar).toBe(pix.total);
+  });
+  it('no cartão com frete antecipado a tarifa incide só sobre o que passa na maquininha', () => {
+    const base = pronto(pedidoModelo(0)); const p = { ...base, fretePagoAntecipado: true, pagamento: { ...base.pagamento, forma: 'cartao' as const, parcelas: 3, taxaBps: 368 } };
+    const r = calcularPedido(p);
+    expect(r.aCobrar).toBe(r.brutoProdutos); expect(r.tarifa).toBe(Math.round(r.brutoProdutos * 368 / 10000)); expect(r.parcelas.reduce((s, v) => s + v, 0)).toBe(r.brutoProdutos);
+  });
 });
 describe('permissões, indicadores e propostas', () => {
   const pedido = { empresaId: 'e', responsavelId: 'v1' };
