@@ -8,6 +8,7 @@ BEGIN
   IF fn IS NULL OR fn NOT LIKE '%linha_pessoal_disponivel%' THEN
     RAISE EXCEPTION 'RPC mimo_conversa_comercial ausente ou incompatível; revise a migração';
   END IF;
+  IF position('papel_ator IN (''administrador'',''gestor'',''vendedor'')' IN fn) > 0 THEN RETURN; END IF;
   IF position('ARRAY[''vendedor'']::public.empresa_papel[]' IN fn) = 0
     OR position('IF papel_ator = ''vendedor'' THEN' IN fn) = 0
     OR position('CASE WHEN papel_ator = ''vendedor'' THEN v.id' IN fn) = 0
@@ -15,10 +16,12 @@ BEGIN
   fn := replace(fn, 'ARRAY[''vendedor'']::public.empresa_papel[]', 'ARRAY[''administrador'',''gestor'',''vendedor'']::public.empresa_papel[]');
   fn := replace(fn, 'IF papel_ator = ''vendedor'' THEN', 'IF papel_ator IN (''administrador'',''gestor'',''vendedor'') THEN');
   fn := replace(fn, 'CASE WHEN papel_ator = ''vendedor'' THEN v.id', 'CASE WHEN papel_ator IN (''administrador'',''gestor'',''vendedor'') THEN v.id');
+  fn := replace(fn, 'CASE WHEN papel_ator = ''vendedor'' THEN jsonb_build_object(''vinculoPessoal'',v.id)', 'CASE WHEN papel_ator IN (''administrador'',''gestor'',''vendedor'') THEN jsonb_build_object(''vinculoPessoal'',v.id)');
   IF position('IF papel_ator = ''vendedor'' THEN' IN fn) > 0
     OR position('ARRAY[''vendedor'']::public.empresa_papel[]' IN fn) > 0
     THEN RAISE EXCEPTION 'RPC não foi totalmente atualizada'; END IF;
   fn := replace(fn, 'AND instancia_id IS NULL AND finalidade = ''fechamento''', 'AND finalidade = ''fechamento'' AND (instancia_id IS NULL OR instancia_id IN (SELECT id FROM public.uazapi_instancias WHERE user_id=_ator AND tipo=''secundaria''))');
+  fn := replace(fn, 'p.uazapi_instance_token', 'coalesce(p.uazapi_instance_token,(SELECT i.token FROM public.uazapi_instancias i WHERE i.id=v.instancia_id AND i.user_id=_ator AND i.tipo=''secundaria''))');
   EXECUTE fn;
 END $migration$;
 

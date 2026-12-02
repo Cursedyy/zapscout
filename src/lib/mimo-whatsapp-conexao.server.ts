@@ -490,7 +490,7 @@ export async function pausarConexaoMimo(c: Contexto, id: string) {
     .update({ ativo: false })
     .eq("empresa_id", a.empresaId)
     .eq("id", id);
-  if (a.papel === "vendedor") consulta = consulta.eq("owner_id", c.userId).eq("confirmado_por", c.userId)
+  if (a.papel !== "administrador") consulta = consulta.eq("owner_id", c.userId).eq("confirmado_por", c.userId)
     .eq("finalidade", "fechamento").is("instancia_id", null);
   const r = await consulta.select("id").single();
   if (r.error || !r.data) throw Error("Vínculo indisponível.");
