@@ -191,6 +191,7 @@ export async function estadoConexaoMimo(c: Contexto) {
     !!process.env.UAZAPI_WEBHOOK_SECRET &&
     (!!p.uazapi_instance_token || !!process.env.UAZAPI_ADMIN_TOKEN);
   const base = {
+    papel: a.papel,
     gestao,
     conversaPessoalDisponivel,
     disponivel,
@@ -497,4 +498,19 @@ export async function pausarConexaoMimo(c: Contexto, id: string) {
     .from("mimo_whatsapp_diagnosticos")
     .insert({ empresa_id: a.empresaId, vinculo_id: id, codigo: a.papel === "vendedor" ? "atendimento_pessoal_pausado" : "captura_pausada" });
   return { ativo: false };
+}
+
+export async function ativarConexaoSecundariaMimo(c: Contexto, numero: string) {
+  const { a, db } = await recursos(c, "pessoal");
+  if (!["administrador", "gestor"].includes(a.papel)) throw Error("Acesso negado.");
+  const i = await db.from("uazapi_instancias").select("id,token,status,numero").eq("user_id", c.userId).eq("tipo", "secundaria").maybeSingle();
+  if (i.error || !i.data?.id || !i.data.token) throw Error("Conecte o WhatsApp para responder leads antes de confirmar.");
+  const s = await uazStatus(i.data.token, AbortSignal.timeout(7000));
+  const confirmado = numeroConectado(s.profileNumber);
+  if (s.status !== "connected" || !confirmado || confirmado !== numero) throw Error("O número conectado mudou. Atualize o status e tente novamente.");
+  const vincular = await db.rpc("mimo_comercial_vincular" as never, {
+    _empresa: a.empresaId, _ator: c.userId, _instancia: i.data.id, _hash: await hashTokenMimo(i.data.token), _numero: confirmado, _finalidade: "fechamento",
+  } as never);
+  if (vincular.error) throw Error("Não foi possível confirmar a linha própria. Confira se ela é diferente da entrada.");
+  return { ativo: true, numero: confirmado };
 }

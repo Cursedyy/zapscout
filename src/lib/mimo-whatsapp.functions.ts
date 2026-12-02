@@ -29,6 +29,21 @@ export const ativarWhatsAppMimo = createServerFn({ method: "POST" })
     const { ativarConexaoMimo } = await import("./mimo-whatsapp-conexao.server");
     return ativarConexaoMimo(context, data.numero, data.desafio);
   });
+export const ativarWhatsAppSecundarioMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => z.object({ numero: z.string().regex(/^\d{12,15}$/) }).strict().parse(v))
+  .handler(async ({ context, data }) => {
+    const { ativarConexaoSecundariaMimo } = await import("./mimo-whatsapp-conexao.server");
+    return ativarConexaoSecundariaMimo(context, data.numero);
+  });
+export const criarWhatsAppSecundarioMimo = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { criarInstanciaExtra } = await import("./uazapi-instancias.functions");
+  return criarInstanciaExtra({ data: { tipo: "secundaria" }, context } as never);
+});
+export const statusWhatsAppSecundarioMimo = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { statusInstanciaExtra } = await import("./uazapi-instancias.functions");
+  return statusInstanciaExtra({ data: { tipo: "secundaria" }, context } as never);
+});
 export const trocarWhatsAppMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) =>

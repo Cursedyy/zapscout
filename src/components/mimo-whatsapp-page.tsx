@@ -31,6 +31,9 @@ import {
   ativarWhatsAppMimo,
   pausarWhatsAppMimo,
   trocarWhatsAppMimo,
+  ativarWhatsAppSecundarioMimo,
+  criarWhatsAppSecundarioMimo,
+  statusWhatsAppSecundarioMimo,
 } from "@/lib/mimo-whatsapp.functions";
 
 const PASSOS = ["Ler o QR Code", "Confirmar o número", "Pronto para usar"];
@@ -42,6 +45,8 @@ export function MimoWhatsAppPage() {
     ativar = useServerFn(ativarWhatsAppMimo),
     pausar = useServerFn(pausarWhatsAppMimo),
     trocar = useServerFn(trocarWhatsAppMimo);
+  const criarSecundaria = useServerFn(criarWhatsAppSecundarioMimo), statusSecundaria = useServerFn(statusWhatsAppSecundarioMimo), ativarSecundaria = useServerFn(ativarWhatsAppSecundarioMimo);
+  const [secundaria, setSecundaria] = useState<{status:string; qrcode:string|null; numero:string|null}>({status:"desconectado",qrcode:null,numero:null});
   const [qr, setQr] = useState<string | null>(null),
     [confirmado, setConfirmado] = useState(false),
     [ocupado, setOcupado] = useState(false),
@@ -71,6 +76,7 @@ export function MimoWhatsAppPage() {
       setAviso("");
     } else if (q.data?.qrcode) setQr(q.data.qrcode);
   }, [q.data?.numero, q.data?.status, q.data?.qrcode]);
+  useEffect(() => { if (q.data?.papel === "administrador" || q.data?.papel === "gestor") void statusSecundaria({ data: { tipo: "secundaria" } }).then(setSecundaria).catch(() => undefined); }, [q.data?.papel]);
   async function executar(fn: () => Promise<void>) {
     setErro("");
     setAviso("");
@@ -111,6 +117,14 @@ export function MimoWhatsAppPage() {
             : "Use seu WhatsApp pessoal para enviar e receber mensagens no chat de leads já cadastrados na MiMo. Seu número não cadastra novos leads automaticamente."
         }
       />
+      {(d.papel === "administrador" || d.papel === "gestor") && (
+        <div className={cn(mimoCartao, "space-y-3")}>
+          <div><h2 className="text-lg">Seu WhatsApp para responder leads</h2><p className="text-sm text-muted-foreground">Conecte um número diferente da entrada da IA. As respostas humanas ficam bloqueadas até esta linha estar ativa.</p></div>
+          {secundaria.status === "connected" && secundaria.numero ? <p className="text-sm">Número próprio conectado: <strong>+{secundaria.numero}</strong></p> : <Button disabled={ocupado} onClick={() => void executar(async () => { const r = await criarSecundaria({ data: { tipo: "secundaria" } }); setSecundaria({ status: r.status, qrcode: r.qrcode, numero: null }); })}>Conectar WhatsApp próprio</Button>}
+          {secundaria.qrcode && <img src={secundaria.qrcode} alt="QR Code do WhatsApp próprio" className="size-56 rounded-lg border object-contain" />}
+          {secundaria.status === "connected" && secundaria.numero && <Button variant="outline" disabled={ocupado} onClick={() => void executar(async () => { await ativarSecundaria({ data: { numero: secundaria.numero! } }); setAviso("Número próprio confirmado para respostas humanas."); })}>Confirmar número para responder</Button>}
+        </div>
+      )}
       <ol aria-label="Etapas da conexão" className="grid gap-2 sm:grid-cols-3">
         {PASSOS.map((nome, i) => (
           <li

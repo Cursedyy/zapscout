@@ -23,6 +23,7 @@ vi.mock("@/lib/mimo-whatsapp.functions", () => ({
   ativarWhatsAppMimo: api.ativar,
   pausarWhatsAppMimo: api.pausar,
   trocarWhatsAppMimo: api.trocar,
+  criarWhatsAppSecundarioMimo: vi.fn(async () => ({ status: "desconectado", qrcode: null })), statusWhatsAppSecundarioMimo: vi.fn(async () => ({ status: "desconectado", qrcode: null, numero: null })), ativarWhatsAppSecundarioMimo: vi.fn(async () => ({ ativo: true })),
 }));
 import { MimoWhatsAppPage } from "./mimo-whatsapp-page";
 const base = {
