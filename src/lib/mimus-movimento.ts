@@ -1,12 +1,14 @@
 export const TAMANHO_MIMUS = 76;
 export const MARGEM_MIMUS = 12;
 
-export function topoSeguroMimus(largura: number, altura: number, baseToolbar: number) {
+export function topoSeguroMimus(
+  largura: number,
+  altura: number,
+  baseToolbar: number,
+): number | null {
   if (largura >= 768) return MARGEM_MIMUS;
-  return Math.min(
-    Math.max(MARGEM_MIMUS, baseToolbar + MARGEM_MIMUS),
-    Math.max(MARGEM_MIMUS, altura - TAMANHO_MIMUS - MARGEM_MIMUS),
-  );
+  const topo = Math.max(MARGEM_MIMUS, baseToolbar + MARGEM_MIMUS);
+  return topo + TAMANHO_MIMUS + MARGEM_MIMUS <= altura ? topo : null;
 }
 
 export function mimusInterageComRetangulo(

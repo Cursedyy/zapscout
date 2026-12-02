@@ -81,7 +81,8 @@ describe("MimusChat", () => {
     toolbar.getBoundingClientRect = () => ({ bottom: 240 }) as DOMRect;
     Object.defineProperty(window, "innerHeight", { value: 300, writable: true });
     fireEvent(window, new Event("resize"));
-    await waitFor(() => expect(mascote.style.top).toBe("212px"));
+    await waitFor(() => expect(mascote.hidden).toBe(true));
+    expect(mascote.style.top).toBe("");
     toolbar.remove();
   });
 
