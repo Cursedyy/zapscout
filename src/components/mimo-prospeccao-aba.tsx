@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Pause, Play, Send } from "lucide-react";
@@ -66,6 +66,49 @@ const dataHora = (s: string | null) =>
       })
     : "—";
 
+const milhar = (n: number) => n.toLocaleString("pt-BR");
+/** 5553912804240 → +55 (53) 91280-4240; outros formatos ficam como vieram, com +. */
+export function telefoneLegivel(numero: string) {
+  const d = numero.replace(/\D/g, "");
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
+  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : `+${d}`;
+}
+const MOTIVOS: Record<string, string> = {
+  "É o número do agente de atendimento.":
+    "Atende os clientes com a IA. Fica fora para não ser bloqueado.",
+  "Número pessoal de vendedor.":
+    'WhatsApp de vendedor (finalidade "Fechamento"): as respostas não viram lead.',
+  "Número ainda não confirmado.": "Ainda não confirmado em WhatsApp.",
+  "Não foi possível conferir o número do agente.":
+    "Não deu para conferir qual é o número da IA. Atualize a página.",
+};
+const motivoLegivel = (motivo: string) => MOTIVOS[motivo] ?? motivo;
+
+function Passo({
+  numero,
+  titulo,
+  children,
+}: {
+  numero: number;
+  titulo: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3" aria-label={titulo}>
+      <h3 className="flex items-center gap-2 font-medium">
+        <span
+          aria-hidden="true"
+          className="flex size-6 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground"
+        >
+          {numero}
+        </span>
+        {titulo}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 /** Prospecção em massa da Carteira por um número de WhatsApp separado do agente. */
 export function MimoProspeccaoAba() {
   const qc = useQueryClient();
@@ -99,6 +142,12 @@ export function MimoProspeccaoAba() {
   });
   const permitidos = useMemo(() => (dados?.remetentes ?? []).filter((r) => r.permitido), [dados]);
   const remetente = vinculoId || permitidos[0]?.id || "";
+  const limiteNumero = Number(limite) || LIMITE_DIARIO_PADRAO;
+  const nomePadrao = `${
+    [filtros.rede, filtros.grupo, filtros.uf, filtros.classe && `Classe ${filtros.classe}`]
+      .filter(Boolean)
+      .join(" · ") || "Toda a Carteira"
+  } · ${new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`;
   const exemplo = useMemo(
     () =>
       renderMensagemProspeccao(
@@ -120,7 +169,7 @@ export function MimoProspeccaoAba() {
   const criacao = useMutation({
     mutationFn: async () => {
       const entrada = campanhaProspeccaoSchema.safeParse({
-        nome,
+        nome: nome.trim() || nomePadrao,
         mensagem,
         vinculoId: remetente,
         limiteDiario: Number(limite),
@@ -132,7 +181,7 @@ export function MimoProspeccaoAba() {
     onSuccess: async (r) => {
       setAviso({
         tom: "ativo",
-        texto: `Campanha criada com ${r.na_fila} contatos na fila. Ela está pausada: confira e clique em "Iniciar envio".`,
+        texto: `Campanha criada com ${r.na_fila} contatos na fila. Para começar, clique em "Iniciar envio" na campanha abaixo.`,
       });
       setNome("");
       await atualizar();
@@ -192,7 +241,7 @@ export function MimoProspeccaoAba() {
     <div className="space-y-5">
       {aviso && <MimoAviso tom={aviso.tom}>{aviso.texto}</MimoAviso>}
       <form
-        className={cn(mimoCartao, "space-y-4")}
+        className={cn(mimoCartao, "space-y-6")}
         onSubmit={(e) => {
           e.preventDefault();
           setAviso(null);
@@ -202,111 +251,142 @@ export function MimoProspeccaoAba() {
         <div>
           <h2 className="font-display text-lg">Nova campanha</h2>
           <p className="text-sm text-muted-foreground">
-            Envia uma mensagem para as unidades ainda não abordadas da Carteira (
-            {dados.naoAbordadas} no total), um contato por unidade.
+            Três passos. Nada é enviado até você clicar em &quot;Iniciar envio&quot; na campanha.
           </p>
         </div>
-        {permitidos.length === 0 ? (
-          <MimoAviso tom="atencao">
-            Conecte um segundo número de WhatsApp para a prospecção em WhatsApp &gt; Números
-            comerciais, com a finalidade &quot;Entrada&quot;. O número do agente de atendimento não
-            pode ser usado, para não correr risco de bloqueio.
-          </MimoAviso>
-        ) : null}
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1">
-            <Label htmlFor="prospeccao-nome">Nome da campanha</Label>
-            <Input
-              id="prospeccao-nome"
-              value={nome}
-              maxLength={120}
-              placeholder="Ex.: Franquias SP - dezembro"
-              onChange={(e) => setNome(e.target.value)}
-            />
+
+        <Passo numero={1} titulo="Quem vai receber">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {campo("Rede", "rede", dados.opcoes.redes)}
+            {campo("Grupo", "grupo", dados.opcoes.grupos)}
+            {campo("Estado (UF)", "uf", dados.opcoes.ufs)}
+            {campo("Classe", "classe", ["A", "B", "C"])}
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="prospeccao-numero">Número de envio</Label>
-            <select
-              id="prospeccao-numero"
-              className={mimoCampo}
-              value={remetente}
-              disabled={permitidos.length === 0}
-              onChange={(e) => setVinculoId(e.target.value)}
-            >
-              {permitidos.length === 0 && <option value="">Nenhum número disponível</option>}
-              {permitidos.map((r) => (
-                <option key={r.id} value={r.id}>
-                  +{r.numero}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {campo("Rede", "rede", dados.opcoes.redes)}
-          {campo("Grupo", "grupo", dados.opcoes.grupos)}
-          {campo("Estado (UF)", "uf", dados.opcoes.ufs)}
-          {campo("Classe", "classe", ["A", "B", "C"])}
-          <div className="space-y-1">
-            <Label htmlFor="prospeccao-limite">Mensagens por dia</Label>
-            <Input
-              id="prospeccao-limite"
-              type="number"
-              min={1}
-              max={100}
-              value={limite}
-              onChange={(e) => setLimite(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="prospeccao-mensagem">Mensagem</Label>
+          {p.isPending ? (
+            <p className="text-sm text-muted-foreground">Contando lojas…</p>
+          ) : p.isError ? (
+            <MimoAviso tom="erro">{mensagemErro(p.error)}</MimoAviso>
+          ) : (
+            <div className="rounded-xl bg-muted/60 p-3 text-sm" aria-label="Prévia da campanha">
+              <p>
+                <strong className="text-base tabular-nums">{milhar(p.data.naFila)}</strong>{" "}
+                {p.data.naFila === 1 ? "contato vai" : "contatos vão"} receber a mensagem
+                {p.data.naFila > 0 &&
+                  `, em cerca de ${diasUteisRestantes(p.data.naFila, limiteNumero)} dias úteis`}
+                .
+              </p>
+              {p.data.unidades > p.data.naFila && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Ficam de fora: {milhar(p.data.semCelular)} sem celular cadastrado e{" "}
+                  {milhar(p.data.jaLeads + p.data.jaAbordados + p.data.repetidos)} que já são leads,
+                  já foram abordadas ou repetem telefone.
+                </p>
+              )}
+            </div>
+          )}
+        </Passo>
+
+        <Passo numero={2} titulo="Mensagem">
           <Textarea
             id="prospeccao-mensagem"
-            rows={5}
+            aria-label="Mensagem"
+            rows={4}
             maxLength={1500}
             value={mensagem}
             onChange={(e) => setMensagem(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Use {"{nome}"} para o primeiro nome do contato e {"{unidade}"} para o nome da unidade.
-            Opções entre chaves, como {"{Olá|Oi}"}, são sorteadas a cada envio: mensagens variadas
-            reduzem o risco de bloqueio.
+            {"{nome}"} vira o nome do contato e {"{unidade}"} o nome da loja. {"{Olá|Oi}"} sorteia
+            uma das opções a cada envio, o que ajuda a evitar bloqueio.
           </p>
-        </div>
-        <div className="rounded-xl bg-muted/60 p-3 text-sm">
-          <p className="text-xs text-muted-foreground">Como o contato recebe</p>
-          <p className="mt-1 whitespace-pre-wrap" data-testid="exemplo-mensagem">
-            {exemplo}
-          </p>
-        </div>
-        {p.isPending ? (
-          <p className="text-sm text-muted-foreground">Contando contatos…</p>
-        ) : p.isError ? (
-          <MimoAviso tom="erro">{mensagemErro(p.error)}</MimoAviso>
-        ) : (
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Prévia da campanha">
-            <MimoIndicador rotulo="Unidades no filtro" valor={p.data.unidades} />
-            <MimoIndicador rotulo="Contatos que entram na fila" valor={p.data.naFila} />
-            <MimoIndicador rotulo="Unidades sem celular" valor={p.data.semCelular} />
-            <MimoIndicador
-              rotulo="Fora da fila (já lead, já abordado ou repetido)"
-              valor={p.data.jaLeads + p.data.jaAbordados + p.data.repetidos}
-            />
-          </dl>
-        )}
-        {p.data && p.data.naFila > 0 && (
-          <p className="text-sm text-muted-foreground">
-            Com {Number(limite) || LIMITE_DIARIO_PADRAO} mensagens por dia, a fila leva cerca de{" "}
-            {diasUteisRestantes(p.data.naFila, Number(limite) || LIMITE_DIARIO_PADRAO)} dias úteis.
-          </p>
-        )}
+          <div className="rounded-xl bg-muted/60 p-3 text-sm">
+            <p className="text-xs text-muted-foreground">Exemplo de como chega</p>
+            <p className="mt-1 whitespace-pre-wrap" data-testid="exemplo-mensagem">
+              {exemplo}
+            </p>
+          </div>
+        </Passo>
+
+        <Passo numero={3} titulo="Número que envia">
+          {permitidos.length === 0 && (
+            <MimoAviso tom="atencao">
+              <p>
+                Nenhum número pode enviar ainda. O número que atende os clientes com a IA não é
+                usado, para ele não ser bloqueado pelo WhatsApp. Conecte outro número em WhatsApp e
+                escolha a finalidade &quot;Entrada&quot;.
+              </p>
+              <a
+                href="/mimo/whatsapp"
+                className="mt-2 inline-block font-medium underline underline-offset-4"
+              >
+                Abrir WhatsApp
+              </a>
+            </MimoAviso>
+          )}
+          <fieldset className="space-y-2" aria-label="Número de envio">
+            {dados.remetentes.map((r) => (
+              <label
+                key={r.id}
+                className={cn(
+                  "flex items-start gap-3 rounded-xl border border-border p-3 text-sm",
+                  r.permitido ? "cursor-pointer" : "opacity-70",
+                  r.permitido && remetente === r.id && "border-primary bg-primary/5",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="prospeccao-numero"
+                  className="mt-1"
+                  value={r.id}
+                  checked={r.permitido && remetente === r.id}
+                  disabled={!r.permitido}
+                  onChange={() => setVinculoId(r.id)}
+                />
+                <span>
+                  <span className="block font-medium tabular-nums">
+                    {telefoneLegivel(r.numero)}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {r.permitido ? "Pronto para enviar" : motivoLegivel(r.motivo)}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </Passo>
+
+        <MimoRecolhivel titulo="Ajustes opcionais: nome e ritmo">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="prospeccao-nome">Nome da campanha</Label>
+              <Input
+                id="prospeccao-nome"
+                value={nome}
+                maxLength={120}
+                placeholder={nomePadrao}
+                onChange={(e) => setNome(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="prospeccao-limite">Mensagens por dia</Label>
+              <Input
+                id="prospeccao-limite"
+                type="number"
+                min={1}
+                max={100}
+                value={limite}
+                onChange={(e) => setLimite(e.target.value)}
+              />
+            </div>
+          </div>
+        </MimoRecolhivel>
+
         <Button
           type="submit"
           disabled={criacao.isPending || permitidos.length === 0 || !p.data?.naFila}
         >
           <Send aria-hidden="true" />
-          {criacao.isPending ? "Criando…" : "Criar campanha (pausada)"}
+          {criacao.isPending ? "Criando…" : "Criar campanha"}
         </Button>
       </form>
 

@@ -4,7 +4,7 @@ import {comercialV2} from './mimo-comercial-v2-db';
 import {exigirMimo} from './mimo-leads.server';
 import {acessoConexaoMimo,desafioNumeroMimo,verificarDesafioNumeroMimo,numeroConectado,qrSeguroMimo} from './mimo-whatsapp-conexao.server';
 import {hashTokenMimo} from './mimo-whatsapp';
-import {uazStatus,uazConnect,uazInitInstance,uazUpdateWebhook} from './uazapi.server';
+import {uazStatus,uazConnect,uazInitInstance,uazUpdateWebhook,UazApiError} from './uazapi.server';
 import {publicWebhookUrl} from './whatsapp.functions';
 import {schemaAusente} from './mimo-comercial';
 import {COMERCIAL_PENDENTE,identidadeAuxiliar,type AuxiliarInput,type ConfirmarAuxiliar} from './mimo-comercial-v2';
@@ -74,7 +74,10 @@ export async function criarAuxiliar(c:Context,slot:string){
  if(r.error||!r.data)throw Error('Não foi possível reservar instância. Confira a configuração.');
  if(!r.data.criada)throw Error('Este espaço já existe. Se a criação foi interrompida, revise com a gestão; não será repetida automaticamente.');
  // Durable reservation is marked uncertain BEFORE provider creation; never overwrite/retry tokens.
- const i=await uazInitInstance(`mimo_${r.data.id}`);
+ const i=await uazInitInstance(`mimo_${r.data.id}`).catch((e:unknown)=>{
+  if(e instanceof UazApiError&&e.status===429)throw Error('A UAZAPI, que conecta os WhatsApps, não deixou criar mais uma conexão: o plano chegou ao limite de conexões ou houve tentativas demais. Libere ou contrate uma conexão no painel da UAZAPI e avise a gestão antes de tentar de novo.');
+  throw e;
+ });
  await acessoConexaoMimo(c);
  const salvo=await db.from('uazapi_instancias').update({token:i.token,status:'disconnected'}).eq('id',r.data.id).eq('user_id',c.userId).is('token',null).select('id').maybeSingle();
  if(salvo.error||!salvo.data)throw Error('Criação pendente de revisão. Não tente recriar automaticamente.');
