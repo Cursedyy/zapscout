@@ -36,6 +36,7 @@ type Saida = {
   contato_em: string;
   estado: EstadoEnvio | "enviando";
   identidade?: IdentidadeMensagem;
+  numeroSaida?: string;
 };
 const verificarMesmoEnvio = (estado: Saida["estado"]) =>
   estado === "incerta" || estado === "em_andamento" || estado === "erro";
@@ -124,9 +125,9 @@ function ConversaWhatsAppMimo({
     mutationFn: (m: Saida) => enviar({ data: m.tipo === "catalogo"
       ? { leadId, tipo: "catalogo", solicitacao: m.id }
       : { leadId, texto: m.texto, solicitacao: m.id } }),
-    onSuccess: ({ estado, identidade }, m) => {
+    onSuccess: ({ estado, identidade, numeroSaida }, m) => {
       setEstado(estado);
-      setSaidas(atual => atual.map(s => s.id === m.id ? { ...s, estado, identidade } : s));
+      setSaidas(atual => atual.map(s => s.id === m.id ? { ...s, estado, identidade, numeroSaida } : s));
       void atualizar().then(() => {
         if (estado === "enviada" && !identidade) {
           setSaidas(atual => atual.filter(s => s.id !== m.id));
@@ -218,6 +219,7 @@ function ConversaWhatsAppMimo({
           </div>
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold sm:text-base">{contato || "Conversa no WhatsApp"}</h3>
+            <p className="text-xs text-muted-foreground">{q.data?.numeroSaida ? `Respostas sairão por +${q.data.numeroSaida}.` : "Conecte seu WhatsApp próprio para responder leads."}</p>
             {q.data?.qualificacao === "qualificado" && (
               <span className="rounded border px-2 py-0.5 text-xs font-medium">Qualificado</span>
             )}
@@ -342,7 +344,7 @@ function ConversaWhatsAppMimo({
         </div>
         <p role="status" className={cn("text-xs", estado && estado !== "enviada" ? "text-destructive" : "text-muted-foreground",
           !estado && "hidden sm:block")}>
-          {estado ? mensagensEnvio[estado] : "Enter envia · Shift+Enter quebra a linha"}
+          {estado ? mensagensEnvio[estado] : "Enter envia · Shift+Enter quebra a linha"}{saidas.at(-1)?.numeroSaida ? ` · Saída: +${saidas.at(-1)?.numeroSaida}` : ""}
         </p>
       </form>
     </section>

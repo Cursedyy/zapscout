@@ -29,6 +29,21 @@ export const ativarWhatsAppMimo = createServerFn({ method: "POST" })
     const { ativarConexaoMimo } = await import("./mimo-whatsapp-conexao.server");
     return ativarConexaoMimo(context, data.numero, data.desafio);
   });
+export const ativarWhatsAppSecundarioMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => z.object({ numero: z.string().regex(/^\d{12,15}$/) }).strict().parse(v))
+  .handler(async ({ context, data }) => {
+    const { ativarConexaoSecundariaMimo } = await import("./mimo-whatsapp-conexao.server");
+    return ativarConexaoSecundariaMimo(context, data.numero);
+  });
+export const criarWhatsAppSecundarioMimo = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { criarInstanciaExtra } = await import("./uazapi-instancias.functions");
+  return criarInstanciaExtra({ data: { tipo: "secundaria" }, context } as never);
+});
+export const statusWhatsAppSecundarioMimo = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { statusInstanciaExtra } = await import("./uazapi-instancias.functions");
+  return statusInstanciaExtra({ data: { tipo: "secundaria" }, context } as never);
+});
 export const trocarWhatsAppMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) =>
@@ -61,7 +76,7 @@ export const mensagensLeadWhatsAppMimo = createServerFn({ method: "POST" })
     const { exigirMimo } = await import("./mimo-leads.server");
     const a = await exigirMimo(context.supabase, context.userId);
     if (!["administrador", "gestor", "vendedor"].includes(a.papel)) throw Error("Acesso negado.");
-    if (a.papel === "vendedor") {
+    if (["administrador", "gestor", "vendedor"].includes(a.papel)) {
       const { CONVERSA_PESSOAL_LIBERADA } = await import("./mimo-agente-db.server");
       // Fail closed before any reservation: no fallback to the shared entry line.
       if (!CONVERSA_PESSOAL_LIBERADA) throw Error("Atendimento pessoal indisponível; nenhuma mensagem foi enviada.");
@@ -78,7 +93,8 @@ export const mensagensLeadWhatsAppMimo = createServerFn({ method: "POST" })
       .maybeSingle();
     if (r.error) throw Error("Não foi possível carregar as mensagens deste lead.");
     if (!r.data) throw Error("Lead indisponível.");
-    return { mensagens: r.data.mensagens.slice(0, 30), mais: r.data.mensagens.length > 30, qualificacao: r.data.qualificacao };
+    const linha = await context.supabase.from("mimo_whatsapp_vinculos").select("numero_comercial").eq("empresa_id", a.empresaId).eq("owner_id", context.userId).eq("confirmado_por", context.userId).eq("finalidade", "fechamento").eq("ativo", true).maybeSingle();
+    return { mensagens: r.data.mensagens.slice(0, 30), mais: r.data.mensagens.length > 30, qualificacao: r.data.qualificacao, numeroSaida: linha.data?.numero_comercial ?? null };
   });
 
 const destinatarioEnvioMimo = z.object({ leadId: z.string().uuid(), solicitacao: z.string().uuid() });
@@ -92,7 +108,7 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
     const { exigirMimo } = await import("./mimo-leads.server");
     const a = await exigirMimo(context.supabase, context.userId);
     if (!["administrador", "gestor", "vendedor"].includes(a.papel)) throw Error("Acesso negado.");
-    if (a.papel === "vendedor") {
+    if (["administrador", "gestor", "vendedor"].includes(a.papel)) {
       const { CONVERSA_PESSOAL_LIBERADA } = await import("./mimo-agente-db.server");
       // Fail closed before any reservation: no fallback to the shared entry line.
       if (!CONVERSA_PESSOAL_LIBERADA) throw Error("Atendimento pessoal indisponível; nenhuma mensagem foi enviada.");
@@ -103,5 +119,7 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
 
     const { enviarMensagemComercialMimo } = await import("./mimo-whatsapp-envio.server");
     const conteudo = "tipo" in data ? { tipo: data.tipo } : { texto: data.texto };
-    return enviarMensagemComercialMimo(a.empresaId, context.userId, lead.data.id, conteudo, data.solicitacao, a.papel === "vendedor");
+    // Toda mensagem disparada por uma pessoa usa a linha de fechamento própria.
+    // A linha de entrada fica reservada aos envios automáticos da IA.
+    return enviarMensagemComercialMimo(a.empresaId, context.userId, lead.data.id, conteudo, data.solicitacao, true);
   });
