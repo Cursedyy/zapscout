@@ -91,7 +91,7 @@ function LinhaCliente({ l }: { l: LinhaSku }) {
             <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Não comprou no período
             </p>
-            <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
               {l.naoCompra.map((p) => (
                 <li
                   key={p.sku}
@@ -100,7 +100,7 @@ function LinhaCliente({ l }: { l: LinhaSku }) {
                   <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                     {p.sku}
                   </code>
-                  <span className="min-w-0 truncate" title={p.produto}>
+                  <span className="min-w-0 break-words leading-snug">
                     {p.produto}
                   </span>
                 </li>
