@@ -33,7 +33,7 @@ export async function enviarMensagemComercialMimo(
   lead: string,
   conteudo: { texto: string } | { tipo: "catalogo" },
   solicitacao: string,
-  pessoal = false,
+  pessoal = true,
 ): Promise<ResultadoEnvio> {
   if (pessoal && !(await suportaConversaPessoal(empresa, ator))) return { estado: "indisponivel" };
   const mensagem = "texto" in conteudo ? conteudo.texto.trim() : CATALOGO_CHAT_MIMO;

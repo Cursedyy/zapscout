@@ -61,7 +61,7 @@ export const mensagensLeadWhatsAppMimo = createServerFn({ method: "POST" })
     const { exigirMimo } = await import("./mimo-leads.server");
     const a = await exigirMimo(context.supabase, context.userId);
     if (!["administrador", "gestor", "vendedor"].includes(a.papel)) throw Error("Acesso negado.");
-    if (a.papel === "vendedor") {
+    if (["administrador", "gestor", "vendedor"].includes(a.papel)) {
       const { CONVERSA_PESSOAL_LIBERADA } = await import("./mimo-agente-db.server");
       // Fail closed before any reservation: no fallback to the shared entry line.
       if (!CONVERSA_PESSOAL_LIBERADA) throw Error("Atendimento pessoal indisponível; nenhuma mensagem foi enviada.");
@@ -92,7 +92,7 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
     const { exigirMimo } = await import("./mimo-leads.server");
     const a = await exigirMimo(context.supabase, context.userId);
     if (!["administrador", "gestor", "vendedor"].includes(a.papel)) throw Error("Acesso negado.");
-    if (a.papel === "vendedor") {
+    if (["administrador", "gestor", "vendedor"].includes(a.papel)) {
       const { CONVERSA_PESSOAL_LIBERADA } = await import("./mimo-agente-db.server");
       // Fail closed before any reservation: no fallback to the shared entry line.
       if (!CONVERSA_PESSOAL_LIBERADA) throw Error("Atendimento pessoal indisponível; nenhuma mensagem foi enviada.");
@@ -103,5 +103,7 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
 
     const { enviarMensagemComercialMimo } = await import("./mimo-whatsapp-envio.server");
     const conteudo = "tipo" in data ? { tipo: data.tipo } : { texto: data.texto };
-    return enviarMensagemComercialMimo(a.empresaId, context.userId, lead.data.id, conteudo, data.solicitacao, a.papel === "vendedor");
+    // Toda mensagem disparada por uma pessoa usa a linha de fechamento própria.
+    // A linha de entrada fica reservada aos envios automáticos da IA.
+    return enviarMensagemComercialMimo(a.empresaId, context.userId, lead.data.id, conteudo, data.solicitacao, true);
   });

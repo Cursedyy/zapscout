@@ -68,6 +68,13 @@ it("envia ao destinatário da reserva e grava o mesmo identificador usado pelo w
   expect(api.worker).toHaveBeenCalledExactlyOnceWith("enviada", { ...tarefa, messageId: "aceite-1" });
 });
 
+it("usa a linha própria por padrão e nunca consulta a linha de entrada", async () => {
+  api.enviar.mockResolvedValueOnce({ id: "5511888880001:admin-1" });
+  await enviarMensagemComercialMimo("empresa", "administrador", "lead", { texto: "Olá!" }, "solicitacao");
+  expect(api.linhaPessoal).toHaveBeenCalledWith("empresa", "administrador");
+  expect(api.token).toHaveBeenCalledWith("empresa", reserva.vinculo, "administrador");
+});
+
 it("preserva o estado incerto após timeout e deduplica novas chamadas com a mesma solicitação", async () => {
   api.operar.mockResolvedValueOnce({ estado: "incerta" });
   api.enviar.mockRejectedValueOnce(new Error("timeout"));

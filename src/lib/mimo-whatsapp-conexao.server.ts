@@ -71,7 +71,7 @@ export function mensagemFalhaConexaoMimo(
 type Contexto = { supabase: SupabaseClient<Database>; userId: string };
 export async function acessoConexaoMimo(c: Contexto, escopo: "gestao" | "pessoal" = "gestao") {
   const a = await exigirMimo(c.supabase, c.userId);
-  if (a.papel !== "administrador" && !(escopo === "pessoal" && a.papel === "vendedor"))
+  if (a.papel !== "administrador" && !(escopo === "pessoal" && ["gestor", "vendedor"].includes(a.papel)))
     throw Error("Somente o administrador da MiMo pode gerenciar o WhatsApp.");
   return a;
 }
@@ -448,7 +448,9 @@ export async function ativarConexaoMimo(c: Contexto, numero: string, desafio: st
     instancia_id: null,
     numero_comercial: confirmado,
     token_sha256: hash,
-    ...(gestao ? {} : { finalidade: "fechamento" }),
+    // Toda conexão feita por uma pessoa é sua linha de fechamento. A linha
+    // de entrada continua sendo mantida separadamente para a IA.
+    finalidade: "fechamento",
     ativo: true,
     confirmado_por: c.userId,
     confirmado_em: new Date().toISOString(),
