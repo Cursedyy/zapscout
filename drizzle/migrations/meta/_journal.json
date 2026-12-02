@@ -22,6 +22,517 @@
       "when": 1789672940435,
       "tag": "0002_recognize_all_connected_whatsapp_statuses",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793112400197,
+      "tag": "0003_ia_numeros_ignorados",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793112764185,
+      "tag": "0004_ia_anexos",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793116312848,
+      "tag": "0005_ia_destinos_escalonamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793219310072,
+      "tag": "0006_reservar_lotes_ia_debounce",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793276948705,
+      "tag": "0007_mimo_base_acesso",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793285672908,
+      "tag": "0008_mimo_leads_comerciais",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793286296816,
+      "tag": "0009_mimo_whatsapp_recebimento",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793287723246,
+      "tag": "0010_mimo_meta_ads_importacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793296908012,
+      "tag": "0011_mimo_restringe_leads_vendedor",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793297105998,
+      "tag": "0012_mimo_gestao_membros_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793297438980,
+      "tag": "0013_mimo_perdas_duplicados_prioridade",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793385328062,
+      "tag": "0014_mimo_tira_pedido",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793385500193,
+      "tag": "0015_mimo_tira_restringir_acessos",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793704361619,
+      "tag": "0016_mimo_cargos_marketing_administrativo",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793704391814,
+      "tag": "0017_mimo_administrativo_le_clientes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793726331563,
+      "tag": "0018_mimo_carteira_parceiros",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793814995887,
+      "tag": "0019_mimo_campanhas_comerciais",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793818186849,
+      "tag": "0020_mimo_arvore_comercial",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793818438935,
+      "tag": "0021_mimo_pricing_utf8",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793819106069,
+      "tag": "0022_mimo_pricing_origens",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793887067422,
+      "tag": "0023_mimo_nuvem_carrinhos",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793887067423,
+      "tag": "0024_mimo_nuvem_oauth",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793895236724,
+      "tag": "0025_mimo_nuvem_oauth_liberar_falha",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793912778605,
+      "tag": "0026_mimo_recuperacao_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793914588474,
+      "tag": "0027_mimo_recuperacao_24h",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793963326917,
+      "tag": "0028_mimo_recuperacao_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793963770480,
+      "tag": "0029_mimo_recuperacao_manual_textos",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793967391513,
+      "tag": "0030_mimo_recuperacao_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794224155271,
+      "tag": "0031_mimo_agente",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794405477000,
+      "tag": "0032_mimo_influenciadores",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794406430949,
+      "tag": "0033_mimo_influenciadores_opcoes_utf8",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794406988345,
+      "tag": "0034_mimo_influenciadores_duplicidade",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794410605438,
+      "tag": "0035_mimo_representantes",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794430503780,
+      "tag": "0036_mimo_campanhas_imagens",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794485732756,
+      "tag": "0037_mimo_representantes_acesso_vendedor",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794485732757,
+      "tag": "0038_mimo_agente_acesso_gestao",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794572501879,
+      "tag": "0039_mimo_influenciadores_estados_eua",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794579953281,
+      "tag": "0040_mimo_representantes_motivacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794600293343,
+      "tag": "0041_mimo_comercial_compartilhado",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794600293344,
+      "tag": "0042_mimo_lead_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794600293345,
+      "tag": "0043_mimo_comercial_numeros_avisos",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794600293346,
+      "tag": "0044_mimo_followup_avisos_worker",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794602728369,
+      "tag": "0045_mimo_agente_observacao_quentes",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795004584427,
+      "tag": "0046_mimo_agente_followup_etapas",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795004584428,
+      "tag": "0047_mimo_agente_audio",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795004584429,
+      "tag": "0048_mimo_whatsapp_nome_curto",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795023387347,
+      "tag": "0049_mimo_retomada_historica",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795028281956,
+      "tag": "0050_mimo_retomada_exigir_ultima_saida",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795029778255,
+      "tag": "0051_mimo_agente_sem_teto_diario",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795033601431,
+      "tag": "0052_mimo_conversa_followups_painel",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795086928654,
+      "tag": "0053_mimo_agente_exclusoes_telefones",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795093903561,
+      "tag": "0054_mimo_feedbacks",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795105020119,
+      "tag": "0055_mimo_agente_recusa_revenda",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795114689177,
+      "tag": "0056_mimo_whatsapp_pessoal_vendedor",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795542050429,
+      "tag": "0057_mimo_agente_parceria_influencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795542084677,
+      "tag": "0058_mimo_agente_followup_1h_3h",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795608795870,
+      "tag": "0059_mimo_vendas_mensais",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795609588921,
+      "tag": "0060_mimo_vendas_edicao",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796220000000,
+      "tag": "0061_mimo_agente_representacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796220000001,
+      "tag": "0062_mimo_lider_marketing_1_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796220000002,
+      "tag": "0063_mimo_lider_marketing_2_permissoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796220000003,
+      "tag": "0064_mimo_tira_brindes_envio_separado",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796220000004,
+      "tag": "0065_mimo_omie_faturamento_teste",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796220000005,
+      "tag": "0066_mimo_frenet_remessas",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796220000006,
+      "tag": "0067_mimo_campanha_desenhos",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796220000007,
+      "tag": "0068_mimo_agente_envio_em_transito",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796220000008,
+      "tag": "0069_mimo_arvore_tiktok_shop",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796220000009,
+      "tag": "0070_mimo_agente_followup_2_dias",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796220000010,
+      "tag": "0071_mimo_leads_ficha_agente",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796220000011,
+      "tag": "0072_mimo_lead_empresa_sem_letras",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796220000012,
+      "tag": "0073_mimo_prospeccao_carteira",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796220000013,
+      "tag": "0074_mimo_omie_cfop_pedido_teste",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796220000014,
+      "tag": "0075_mimo_lider_marketing_gestor",
+      "breakpoints": true
     }
   ]
 }

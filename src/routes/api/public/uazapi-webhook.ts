@@ -12,11 +12,9 @@
  *  5. Dispara webhooks de integração do usuário.
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { bufferizarMensagemIA } from "@/lib/ia.server";
-import { dispararWebhooksServer } from "@/lib/webhook-dispatch.server";
+import { z } from 'zod';
+import { mensagemColetivaWhatsApp } from '@/lib/whatsapp-grupos';
 import { variacoesTelefoneBR, onlyDigits, formatarNumeroExibicaoBR } from "@/lib/telefone";
-import { resolveInstanciaPorToken } from "@/lib/uazapi-resolve.server";
 
 // Telefone pode vir como "5511999998888@s.whatsapp.net" ou só dígitos
 function extractNumber(raw: string | null | undefined): string {
@@ -44,8 +42,6 @@ function extractText(message: unknown): string {
   console.warn(
     "########## [WEBHOOK-TRACE] extractText: shape de mensagem não reconhecido, caindo no fallback '[mensagem]'. Chaves:",
     Object.keys(m),
-    "conteúdo bruto:",
-    JSON.stringify(m).slice(0, 2000),
   );
   return "[mensagem]";
 }
@@ -70,6 +66,7 @@ type LeadMatch = {
  * comparar — puxa candidatos do usuário e filtra em JS, dígito a dígito.
  */
 async function encontrarLeadPorNumero(userId: string, numero: string): Promise<LeadMatch | null> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const variantes = new Set(variacoesTelefoneBR(numero));
   if (variantes.size === 0) return null;
 
@@ -116,7 +113,7 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
 
         let payload: Record<string, unknown>;
         try {
-          payload = (await request.json()) as Record<string, unknown>;
+          payload = z.record(z.string(), z.unknown()).parse(await request.json());
         } catch {
           console.warn("########## [WEBHOOK-TRACE] SAÍDA: 400 Bad JSON (request.json() falhou)");
           return new Response("Bad JSON", { status: 400 });
@@ -124,11 +121,17 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
         console.log(
           "########## [WEBHOOK-TRACE] payload parseado, chaves de topo:",
           Object.keys(payload),
-          "payload completo:",
-          JSON.stringify(payload),
         );
 
         try {
+          const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+          const { bufferizarMensagemIA } = await import('@/lib/ia.server');
+          const { dispararWebhooksServer } = await import('@/lib/webhook-dispatch.server');
+          const { resolveInstanciaPorToken } = await import('@/lib/uazapi-resolve.server');
+          const { criarLeadRecebidoIA } = await import('@/lib/ia-inbound-lead.server');
+          const { contatoIgnoradoIA } = await import('@/lib/ia-numeros-ignorados.server');
+          const { receberWhatsappMimo } = await import('@/lib/mimo-whatsapp.server');
+          let erroMimo = false;
           const event = payload.event ?? payload.type ?? payload.EventType;
           console.log("########## [WEBHOOK-TRACE] event/type detectado:", event);
           if (event !== "messages" && event !== "message" && event !== "messages.upsert") {
@@ -142,9 +145,11 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
           const dataField = payload.data ?? payload.message ?? payload.messages;
           const arr = Array.isArray(dataField) ? dataField : [dataField];
 
-          const instanceToken =
+          const tokenBruto =
             (payload.token as string | undefined) ||
             (payload.instance as { token?: string } | undefined)?.token;
+          const tokenValidado=z.string().min(1).max(500).safeParse(tokenBruto);
+          const instanceToken=tokenValidado.success?tokenValidado.data:null;
 
           if (!instanceToken) {
             console.warn(
@@ -157,7 +162,7 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
           if (!resolved) {
             console.warn(
               "########## [WEBHOOK-TRACE] SAÍDA: 200 unknown instance — nenhum profile/instância com token:",
-              instanceToken.slice(0, 8) + "...",
+                "[omitido]",
             );
             return new Response("unknown instance", { status: 200 });
           }
@@ -180,8 +185,27 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
               continue;
             }
             const msg = item as Record<string, unknown>;
+            // Group metadata must win over a participant's individual phone, in both CRMs.
+            if (mensagemColetivaWhatsApp(msg, payload)) continue;
+            // Independent transactional MiMo ingestion runs BEFORE the legacy dedupe:
+            // a retry can recover a failed MiMo write without replaying the personal CRM/IA.
+            try {
+              const comercial = await receberWhatsappMimo(supabaseAdmin,userId,instanceToken,msg,extractText(msg.message ?? msg));
+              if (comercial) continue;
+            } catch {
+              erroMimo=true;
+              console.error('[mimo-whatsapp] recebimento_falhou; processamento_pessoal_bloqueado');
+              continue;
+            }
             const key = (msg.key as Record<string, unknown> | undefined) ?? {};
-            const fromMe = Boolean(key.fromMe ?? msg.fromMe);
+            const direction = key.fromMe ?? msg.fromMe;
+            const fromMe = direction === true || direction === "true" || direction === 1;
+
+            // UAZAPI Message.wasSentByApi is independent of webhook filters.
+            // MiMo needs API echoes, including while its binding is paused or pending.
+            // Keep its ingestion above, but never interpret an API echo as personal takeover.
+            // Contract: https://docs.uazapi.com/openapi-bundled.json#/components/schemas/Message
+            if (fromMe && msg.wasSentByApi === true) continue;
 
             // Payload real da UAZAPI: dataField = payload.message (objeto único,
             // não array Baileys aninhado) — chatid/sender_pn ficam direto na raiz
@@ -215,7 +239,7 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
               "fromMe:",
               fromMe,
             );
-            if (!remoteJid) {
+            if (!remoteJid || remoteJid.endsWith("@lid")) {
               console.warn("########## [WEBHOOK-TRACE] item[" + idx + "] pulado: sem remoteJid");
               continue;
             }
@@ -261,7 +285,7 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
                     "########## [WEBHOOK-TRACE] item[" +
                       idx +
                       "] pulado: dedupe (já processado), event_id:",
-                    `${instanceToken.slice(0, 8)}...:${messageId}`,
+                    messageId,
                   );
                   continue;
                 }
@@ -272,10 +296,8 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
               }
             }
 
-            // Takeover: qualquer fromMe=true que CHEGA aqui é garantidamente uma
-            // mensagem manual — o webhook é registrado com
-            // excludeMessages: ["wasSentByApi"], então respostas que o próprio
-            // uazSendText envia nunca disparam este evento.
+            // API echoes were excluded above regardless of the binding/filter state.
+            // Preserve manual takeover for outgoing messages without the API marker.
             if (fromMe) {
               const textoTakeover = extractText(msg.message ?? msg);
               console.warn(
@@ -330,9 +352,12 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
 
             const texto = extractText(msg.message ?? msg);
 
+            if (await contatoIgnoradoIA(supabaseAdmin, userId, numero)) continue;
+
             // Match por variações plausíveis (com/sem 9, com/sem 55) — normaliza
             // telefone/whatsapp da coluna (só dígitos) antes de comparar.
-            const lead = await encontrarLeadPorNumero(userId, numero);
+            const lead = await encontrarLeadPorNumero(userId, numero)
+              ?? await criarLeadRecebidoIA(supabaseAdmin, userId, numero);
             if (!lead) {
               console.warn(
                 "########## [WEBHOOK-TRACE] item[" +
@@ -457,7 +482,7 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
             }
           }
 
-          return new Response("ok", { status: 200 });
+          return new Response(erroMimo ? 'retry' : 'ok', { status: erroMimo ? 503 : 200 });
         } catch (e) {
           console.error("[webhook] erro:", e);
           return new Response("error", { status: 500 });

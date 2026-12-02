@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MimusChat } from "./mimus-chat";
+
+const perguntar = vi.fn();
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => perguntar }));
+vi.mock("@/lib/mimus.functions", () => ({ perguntarMimus: vi.fn() }));
+
+describe("MimusChat", () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    perguntar.mockReset();
+    Element.prototype.scrollIntoView = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    globalThis.ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    };
+    Object.defineProperty(window, "innerWidth", { value: 1200, writable: true });
+    Object.defineProperty(window, "innerHeight", { value: 800, writable: true });
+  });
+
+  it("abre pelo teclado, envia, mostra a resposta e fecha com Esc", async () => {
+    perguntar.mockResolvedValue({ resposta: "Esta tela ajuda a entender o mercado." });
+    const usuario = userEvent.setup();
+    render(<MimusChat rota="/mimo/mercado" />);
+
+    const gatilho = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    gatilho.focus();
+    await usuario.keyboard("{Enter}");
+    expect(screen.getByText(/Seu guia nesta tela: Inteligência de mercado/)).toBeTruthy();
+    const campo = screen.getByLabelText("Pergunte ao Mimus");
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    await usuario.type(campo, "O que vejo aqui?");
+    await usuario.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    expect(await screen.findByText("Esta tela ajuda a entender o mercado.")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull());
+    expect(document.activeElement).toBe(gatilho);
+  });
+
+  it("mantém posição fixa com hover, foco e cliques repetidos", async () => {
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    const estilo = mascote.getAttribute("style");
+    fireEvent.pointerEnter(mascote);
+    mascote.focus();
+    expect(mascote.getAttribute("style")).toBe(estilo);
+
+    await userEvent.click(mascote);
+    expect(screen.getByRole("button", { name: "Fechar conversa do Mimus" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Fechar conversa com o Mimus" }));
+    expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
+    expect(mascote.getAttribute("style")).toBe(estilo);
+  });
+
+  it("fecha pelo X e devolve foco ao mascote", async () => {
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    await userEvent.click(mascote);
+    await userEvent.click(screen.getByRole("button", { name: "Fechar conversa do Mimus" }));
+    await waitFor(() => expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull());
+    expect(document.activeElement).toBe(mascote);
+  });
+
+  it("reposiciona abaixo da toolbar no celular e após resize", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 390, writable: true });
+    Object.defineProperty(window, "innerHeight", { value: 844, writable: true });
+    const toolbar = document.createElement("div");
+    toolbar.dataset.mimoToolbar = "";
+    toolbar.getBoundingClientRect = () => ({ bottom: 218 }) as DOMRect;
+    document.body.append(toolbar);
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    await waitFor(() => expect(mascote.style.top).toBe("230px"));
+
+    toolbar.getBoundingClientRect = () => ({ bottom: 240 }) as DOMRect;
+    Object.defineProperty(window, "innerHeight", { value: 300, writable: true });
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => expect(mascote.hidden).toBe(true));
+    expect(mascote.style.top).toBe("");
+    toolbar.remove();
+  });
+
+  it("não usa rolagem suave quando reduzir movimento está ativo", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    perguntar.mockResolvedValue({ resposta: "Resposta." });
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    await userEvent.click(mascote);
+    await userEvent.type(screen.getByLabelText("Pergunte ao Mimus"), "Ajuda");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    await screen.findByText("Resposta.");
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({
+      behavior: "auto",
+      block: "nearest",
+    });
+  });
+});

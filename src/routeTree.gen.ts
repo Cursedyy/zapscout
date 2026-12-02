@@ -10,16 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as CadastroRouteImport } from './routes/cadastro'
+import { Route as CampanhaDesenhosRouteImport } from './routes/campanha-desenhos'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DisparoEmMassaWhatsappRouteImport } from './routes/disparo-em-massa-whatsapp'
+import { Route as InfluenciadoresRouteImport } from './routes/influenciadores'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlanosRouteImport } from './routes/planos'
 import { Route as RecuperarSenhaRouteImport } from './routes/recuperar-senha'
+import { Route as RepresentantesRouteImport } from './routes/representantes'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RevendaRouteImport } from './routes/revenda'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as AuthenticatedMimoRouteImport } from './routes/_authenticated/mimo'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAfiliadosRouteImport } from './routes/app.afiliados'
@@ -40,13 +46,47 @@ import { Route as AppSuporteRouteImport } from './routes/app.suporte'
 import { Route as AppTemplatesRouteImport } from './routes/app.templates'
 import { Route as AppWhatsappRouteImport } from './routes/app.whatsapp'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as MimoPedidoPublicoRouteImport } from './routes/mimo.pedido-publico'
 import { Route as ParaAdvocaciaRouteImport } from './routes/para.advocacia'
 import { Route as ParaAgenciasRouteImport } from './routes/para.agencias'
 import { Route as ParaContabilidadeRouteImport } from './routes/para.contabilidade'
 import { Route as ParaCorretorDeImoveisRouteImport } from './routes/para.corretor-de-imoveis'
 import { Route as ParaEnergiaSolarRouteImport } from './routes/para.energia-solar'
 import { Route as ParaSegurosRouteImport } from './routes/para.seguros'
+import { Route as AuthenticatedMimoIndexRouteImport } from './routes/_authenticated/mimo.index'
+import { Route as AuthenticatedMimoAgenteRouteImport } from './routes/_authenticated/mimo.agente'
+import { Route as AuthenticatedMimoArvoreComercialRouteImport } from './routes/_authenticated/mimo.arvore-comercial'
+import { Route as AuthenticatedMimoAutomacoesRouteImport } from './routes/_authenticated/mimo.automacoes'
+import { Route as AuthenticatedMimoCampanhaDesenhosRouteImport } from './routes/_authenticated/mimo.campanha-desenhos'
+import { Route as AuthenticatedMimoCampanhasRouteImport } from './routes/_authenticated/mimo.campanhas'
+import { Route as AuthenticatedMimoCarteiraRouteImport } from './routes/_authenticated/mimo.carteira'
+import { Route as AuthenticatedMimoCatalogoRouteImport } from './routes/_authenticated/mimo.catalogo'
+import { Route as AuthenticatedMimoEquipeRouteImport } from './routes/_authenticated/mimo.equipe'
+import { Route as AuthenticatedMimoFeedbacksRouteImport } from './routes/_authenticated/mimo.feedbacks'
+import { Route as AuthenticatedMimoInadimplenciaRouteImport } from './routes/_authenticated/mimo.inadimplencia'
+import { Route as AuthenticatedMimoInfluenciadoresRouteImport } from './routes/_authenticated/mimo.influenciadores'
+import { Route as AuthenticatedMimoLeadsRouteImport } from './routes/_authenticated/mimo.leads'
+import { Route as AuthenticatedMimoMercadoRouteImport } from './routes/_authenticated/mimo.mercado'
+import { Route as AuthenticatedMimoMetaAdsRouteImport } from './routes/_authenticated/mimo.meta-ads'
+import { Route as AuthenticatedMimoOmieRouteImport } from './routes/_authenticated/mimo.omie'
+import { Route as AuthenticatedMimoPedidosRouteImport } from './routes/_authenticated/mimo.pedidos'
+import { Route as AuthenticatedMimoPerdasRouteImport } from './routes/_authenticated/mimo.perdas'
+import { Route as AuthenticatedMimoProdutosRouteImport } from './routes/_authenticated/mimo.produtos'
+import { Route as AuthenticatedMimoRastreamentoRouteImport } from './routes/_authenticated/mimo.rastreamento'
+import { Route as AuthenticatedMimoRelatoriosRouteImport } from './routes/_authenticated/mimo.relatorios'
+import { Route as AuthenticatedMimoRelatoriosOmieRouteImport } from './routes/_authenticated/mimo.relatorios-omie'
+import { Route as AuthenticatedMimoRepresentantesRouteImport } from './routes/_authenticated/mimo.representantes'
+import { Route as AuthenticatedMimoRepresentantesComerciaisRouteImport } from './routes/_authenticated/mimo.representantes-comerciais'
+import { Route as AuthenticatedMimoTiraPedidoRouteImport } from './routes/_authenticated/mimo.tira-pedido'
+import { Route as AuthenticatedMimoWhatsappRouteImport } from './routes/_authenticated/mimo.whatsapp'
 import { Route as ApiPublicKiwifyWebhookRouteImport } from './routes/api/public/kiwify-webhook'
+import { Route as ApiPublicMimoCampanhaDesenhosRouteImport } from './routes/api/public/mimo-campanha-desenhos'
+import { Route as ApiPublicMimoCarrinhosDescadastroRouteImport } from './routes/api/public/mimo-carrinhos-descadastro'
+import { Route as ApiPublicMimoGmailOauthRouteImport } from './routes/api/public/mimo-gmail-oauth'
+import { Route as ApiPublicMimoInfluenciadoresRouteImport } from './routes/api/public/mimo-influenciadores'
+import { Route as ApiPublicMimoRepresentantesRouteImport } from './routes/api/public/mimo-representantes'
+import { Route as ApiPublicMimoRevendaRouteImport } from './routes/api/public/mimo-revenda'
+import { Route as ApiPublicNuvemshopOauthRouteImport } from './routes/api/public/nuvemshop-oauth'
 import { Route as ApiPublicUazapiWebhookRouteImport } from './routes/api/public/uazapi-webhook'
 import { Route as AppAdminCronRunsRouteImport } from './routes/app.admin.cron-runs'
 import { Route as AppCampanhasNovaRouteImport } from './routes/app.campanhas.nova'
@@ -55,11 +95,19 @@ import { Route as ApiPublicHooksProcessCampaignsRouteImport } from './routes/api
 import { Route as ApiPublicHooksProcessEnviosManuaisRouteImport } from './routes/api/public/hooks/process-envios-manuais'
 import { Route as ApiPublicHooksProcessFollowupsRouteImport } from './routes/api/public/hooks/process-followups'
 import { Route as ApiPublicHooksProcessIaDebounceRouteImport } from './routes/api/public/hooks/process-ia-debounce'
+import { Route as ApiPublicHooksProcessMimoAgenteRouteImport } from './routes/api/public/hooks/process-mimo-agente'
+import { Route as ApiPublicHooksProcessMimoFollowupsRouteImport } from './routes/api/public/hooks/process-mimo-followups'
+import { Route as ApiPublicHooksProcessMimoQuentesRouteImport } from './routes/api/public/hooks/process-mimo-quentes'
+import { Route as ApiPublicHooksProcessMimoRecuperacaoRouteImport } from './routes/api/public/hooks/process-mimo-recuperacao'
 import { Route as ApiPublicHooksProcessProspeccaoAutoRouteImport } from './routes/api/public/hooks/process-prospeccao-auto'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -77,6 +125,11 @@ const CadastroRoute = CadastroRouteImport.update({
   path: '/cadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CampanhaDesenhosRoute = CampanhaDesenhosRouteImport.update({
+  id: '/campanha-desenhos',
+  path: '/campanha-desenhos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
   id: '/configuracoes',
   path: '/configuracoes',
@@ -85,6 +138,11 @@ const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
 const DisparoEmMassaWhatsappRoute = DisparoEmMassaWhatsappRouteImport.update({
   id: '/disparo-em-massa-whatsapp',
   path: '/disparo-em-massa-whatsapp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InfluenciadoresRoute = InfluenciadoresRouteImport.update({
+  id: '/influenciadores',
+  path: '/influenciadores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -102,15 +160,30 @@ const RecuperarSenhaRoute = RecuperarSenhaRouteImport.update({
   path: '/recuperar-senha',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RepresentantesRoute = RepresentantesRouteImport.update({
+  id: '/representantes',
+  path: '/representantes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RevendaRoute = RevendaRouteImport.update({
+  id: '/revenda',
+  path: '/revenda',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedMimoRoute = AuthenticatedMimoRouteImport.update({
+  id: '/mimo',
+  path: '/mimo',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
@@ -212,6 +285,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MimoPedidoPublicoRoute = MimoPedidoPublicoRouteImport.update({
+  id: '/mimo/pedido-publico',
+  path: '/mimo/pedido-publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ParaAdvocaciaRoute = ParaAdvocaciaRouteImport.update({
   id: '/para/advocacia',
   path: '/para/advocacia',
@@ -242,9 +320,198 @@ const ParaSegurosRoute = ParaSegurosRouteImport.update({
   path: '/para/seguros',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedMimoIndexRoute = AuthenticatedMimoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoAgenteRoute = AuthenticatedMimoAgenteRouteImport.update({
+  id: '/agente',
+  path: '/agente',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoArvoreComercialRoute =
+  AuthenticatedMimoArvoreComercialRouteImport.update({
+    id: '/arvore-comercial',
+    path: '/arvore-comercial',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoAutomacoesRoute =
+  AuthenticatedMimoAutomacoesRouteImport.update({
+    id: '/automacoes',
+    path: '/automacoes',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCampanhaDesenhosRoute =
+  AuthenticatedMimoCampanhaDesenhosRouteImport.update({
+    id: '/campanha-desenhos',
+    path: '/campanha-desenhos',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCampanhasRoute =
+  AuthenticatedMimoCampanhasRouteImport.update({
+    id: '/campanhas',
+    path: '/campanhas',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCarteiraRoute =
+  AuthenticatedMimoCarteiraRouteImport.update({
+    id: '/carteira',
+    path: '/carteira',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCatalogoRoute =
+  AuthenticatedMimoCatalogoRouteImport.update({
+    id: '/catalogo',
+    path: '/catalogo',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoEquipeRoute = AuthenticatedMimoEquipeRouteImport.update({
+  id: '/equipe',
+  path: '/equipe',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoFeedbacksRoute =
+  AuthenticatedMimoFeedbacksRouteImport.update({
+    id: '/feedbacks',
+    path: '/feedbacks',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoInadimplenciaRoute =
+  AuthenticatedMimoInadimplenciaRouteImport.update({
+    id: '/inadimplencia',
+    path: '/inadimplencia',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoInfluenciadoresRoute =
+  AuthenticatedMimoInfluenciadoresRouteImport.update({
+    id: '/influenciadores',
+    path: '/influenciadores',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoLeadsRoute = AuthenticatedMimoLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoMercadoRoute =
+  AuthenticatedMimoMercadoRouteImport.update({
+    id: '/mercado',
+    path: '/mercado',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoMetaAdsRoute =
+  AuthenticatedMimoMetaAdsRouteImport.update({
+    id: '/meta-ads',
+    path: '/meta-ads',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoOmieRoute = AuthenticatedMimoOmieRouteImport.update({
+  id: '/omie',
+  path: '/omie',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoPedidosRoute =
+  AuthenticatedMimoPedidosRouteImport.update({
+    id: '/pedidos',
+    path: '/pedidos',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoPerdasRoute = AuthenticatedMimoPerdasRouteImport.update({
+  id: '/perdas',
+  path: '/perdas',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
+const AuthenticatedMimoProdutosRoute =
+  AuthenticatedMimoProdutosRouteImport.update({
+    id: '/produtos',
+    path: '/produtos',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoRastreamentoRoute =
+  AuthenticatedMimoRastreamentoRouteImport.update({
+    id: '/rastreamento',
+    path: '/rastreamento',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoRelatoriosRoute =
+  AuthenticatedMimoRelatoriosRouteImport.update({
+    id: '/relatorios',
+    path: '/relatorios',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoRelatoriosOmieRoute =
+  AuthenticatedMimoRelatoriosOmieRouteImport.update({
+    id: '/relatorios-omie',
+    path: '/relatorios-omie',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoRepresentantesRoute =
+  AuthenticatedMimoRepresentantesRouteImport.update({
+    id: '/representantes',
+    path: '/representantes',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoRepresentantesComerciaisRoute =
+  AuthenticatedMimoRepresentantesComerciaisRouteImport.update({
+    id: '/representantes-comerciais',
+    path: '/representantes-comerciais',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoTiraPedidoRoute =
+  AuthenticatedMimoTiraPedidoRouteImport.update({
+    id: '/tira-pedido',
+    path: '/tira-pedido',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoWhatsappRoute =
+  AuthenticatedMimoWhatsappRouteImport.update({
+    id: '/whatsapp',
+    path: '/whatsapp',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const ApiPublicKiwifyWebhookRoute = ApiPublicKiwifyWebhookRouteImport.update({
   id: '/api/public/kiwify-webhook',
   path: '/api/public/kiwify-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMimoCampanhaDesenhosRoute =
+  ApiPublicMimoCampanhaDesenhosRouteImport.update({
+    id: '/api/public/mimo-campanha-desenhos',
+    path: '/api/public/mimo-campanha-desenhos',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMimoCarrinhosDescadastroRoute =
+  ApiPublicMimoCarrinhosDescadastroRouteImport.update({
+    id: '/api/public/mimo-carrinhos-descadastro',
+    path: '/api/public/mimo-carrinhos-descadastro',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMimoGmailOauthRoute = ApiPublicMimoGmailOauthRouteImport.update({
+  id: '/api/public/mimo-gmail-oauth',
+  path: '/api/public/mimo-gmail-oauth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMimoInfluenciadoresRoute =
+  ApiPublicMimoInfluenciadoresRouteImport.update({
+    id: '/api/public/mimo-influenciadores',
+    path: '/api/public/mimo-influenciadores',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMimoRepresentantesRoute =
+  ApiPublicMimoRepresentantesRouteImport.update({
+    id: '/api/public/mimo-representantes',
+    path: '/api/public/mimo-representantes',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMimoRevendaRoute = ApiPublicMimoRevendaRouteImport.update({
+  id: '/api/public/mimo-revenda',
+  path: '/api/public/mimo-revenda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicNuvemshopOauthRoute = ApiPublicNuvemshopOauthRouteImport.update({
+  id: '/api/public/nuvemshop-oauth',
+  path: '/api/public/nuvemshop-oauth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicUazapiWebhookRoute = ApiPublicUazapiWebhookRouteImport.update({
@@ -292,6 +559,30 @@ const ApiPublicHooksProcessIaDebounceRoute =
     path: '/api/public/hooks/process-ia-debounce',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksProcessMimoAgenteRoute =
+  ApiPublicHooksProcessMimoAgenteRouteImport.update({
+    id: '/api/public/hooks/process-mimo-agente',
+    path: '/api/public/hooks/process-mimo-agente',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicHooksProcessMimoFollowupsRoute =
+  ApiPublicHooksProcessMimoFollowupsRouteImport.update({
+    id: '/api/public/hooks/process-mimo-followups',
+    path: '/api/public/hooks/process-mimo-followups',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicHooksProcessMimoQuentesRoute =
+  ApiPublicHooksProcessMimoQuentesRouteImport.update({
+    id: '/api/public/hooks/process-mimo-quentes',
+    path: '/api/public/hooks/process-mimo-quentes',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicHooksProcessMimoRecuperacaoRoute =
+  ApiPublicHooksProcessMimoRecuperacaoRouteImport.update({
+    id: '/api/public/hooks/process-mimo-recuperacao',
+    path: '/api/public/hooks/process-mimo-recuperacao',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksProcessProspeccaoAutoRoute =
   ApiPublicHooksProcessProspeccaoAutoRouteImport.update({
     id: '/api/public/hooks/process-prospeccao-auto',
@@ -304,13 +595,18 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/blog': typeof BlogRoute
   '/cadastro': typeof CadastroRoute
+  '/campanha-desenhos': typeof CampanhaDesenhosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/disparo-em-massa-whatsapp': typeof DisparoEmMassaWhatsappRoute
+  '/influenciadores': typeof InfluenciadoresRoute
   '/login': typeof LoginRoute
   '/planos': typeof PlanosRoute
   '/recuperar-senha': typeof RecuperarSenhaRoute
+  '/representantes': typeof RepresentantesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/revenda': typeof RevendaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/mimo': typeof AuthenticatedMimoRouteWithChildren
   '/app/admin': typeof AppAdminRouteWithChildren
   '/app/afiliados': typeof AppAfiliadosRoute
   '/app/auditoria-leads': typeof AppAuditoriaLeadsRoute
@@ -330,6 +626,7 @@ export interface FileRoutesByFullPath {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -337,27 +634,68 @@ export interface FileRoutesByFullPath {
   '/para/energia-solar': typeof ParaEnergiaSolarRoute
   '/para/seguros': typeof ParaSegurosRoute
   '/app/': typeof AppIndexRoute
+  '/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
+  '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
+  '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
+  '/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
+  '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
+  '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
+  '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
+  '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
+  '/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
+  '/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
+  '/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
+  '/mimo/omie': typeof AuthenticatedMimoOmieRoute
+  '/mimo/pedidos': typeof AuthenticatedMimoPedidosRoute
+  '/mimo/perdas': typeof AuthenticatedMimoPerdasRoute
+  '/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
+  '/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
+  '/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
+  '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
+  '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
+  '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
+  '/api/public/mimo-carrinhos-descadastro': typeof ApiPublicMimoCarrinhosDescadastroRoute
+  '/api/public/mimo-gmail-oauth': typeof ApiPublicMimoGmailOauthRoute
+  '/api/public/mimo-influenciadores': typeof ApiPublicMimoInfluenciadoresRoute
+  '/api/public/mimo-representantes': typeof ApiPublicMimoRepresentantesRoute
+  '/api/public/mimo-revenda': typeof ApiPublicMimoRevendaRoute
+  '/api/public/nuvemshop-oauth': typeof ApiPublicNuvemshopOauthRoute
   '/api/public/uazapi-webhook': typeof ApiPublicUazapiWebhookRoute
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
+  '/mimo/': typeof AuthenticatedMimoIndexRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
   '/api/public/hooks/process-followups': typeof ApiPublicHooksProcessFollowupsRoute
   '/api/public/hooks/process-ia-debounce': typeof ApiPublicHooksProcessIaDebounceRoute
+  '/api/public/hooks/process-mimo-agente': typeof ApiPublicHooksProcessMimoAgenteRoute
+  '/api/public/hooks/process-mimo-followups': typeof ApiPublicHooksProcessMimoFollowupsRoute
+  '/api/public/hooks/process-mimo-quentes': typeof ApiPublicHooksProcessMimoQuentesRoute
+  '/api/public/hooks/process-mimo-recuperacao': typeof ApiPublicHooksProcessMimoRecuperacaoRoute
   '/api/public/hooks/process-prospeccao-auto': typeof ApiPublicHooksProcessProspeccaoAutoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/blog': typeof BlogRoute
   '/cadastro': typeof CadastroRoute
+  '/campanha-desenhos': typeof CampanhaDesenhosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/disparo-em-massa-whatsapp': typeof DisparoEmMassaWhatsappRoute
+  '/influenciadores': typeof InfluenciadoresRoute
   '/login': typeof LoginRoute
   '/planos': typeof PlanosRoute
   '/recuperar-senha': typeof RecuperarSenhaRoute
+  '/representantes': typeof RepresentantesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/revenda': typeof RevendaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/app/admin': typeof AppAdminRouteWithChildren
   '/app/afiliados': typeof AppAfiliadosRoute
@@ -378,6 +716,7 @@ export interface FileRoutesByTo {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -385,30 +724,73 @@ export interface FileRoutesByTo {
   '/para/energia-solar': typeof ParaEnergiaSolarRoute
   '/para/seguros': typeof ParaSegurosRoute
   '/app': typeof AppIndexRoute
+  '/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
+  '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
+  '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
+  '/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
+  '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
+  '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
+  '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
+  '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
+  '/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
+  '/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
+  '/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
+  '/mimo/omie': typeof AuthenticatedMimoOmieRoute
+  '/mimo/pedidos': typeof AuthenticatedMimoPedidosRoute
+  '/mimo/perdas': typeof AuthenticatedMimoPerdasRoute
+  '/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
+  '/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
+  '/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
+  '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
+  '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
+  '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
+  '/api/public/mimo-carrinhos-descadastro': typeof ApiPublicMimoCarrinhosDescadastroRoute
+  '/api/public/mimo-gmail-oauth': typeof ApiPublicMimoGmailOauthRoute
+  '/api/public/mimo-influenciadores': typeof ApiPublicMimoInfluenciadoresRoute
+  '/api/public/mimo-representantes': typeof ApiPublicMimoRepresentantesRoute
+  '/api/public/mimo-revenda': typeof ApiPublicMimoRevendaRoute
+  '/api/public/nuvemshop-oauth': typeof ApiPublicNuvemshopOauthRoute
   '/api/public/uazapi-webhook': typeof ApiPublicUazapiWebhookRoute
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
+  '/mimo': typeof AuthenticatedMimoIndexRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
   '/api/public/hooks/process-followups': typeof ApiPublicHooksProcessFollowupsRoute
   '/api/public/hooks/process-ia-debounce': typeof ApiPublicHooksProcessIaDebounceRoute
+  '/api/public/hooks/process-mimo-agente': typeof ApiPublicHooksProcessMimoAgenteRoute
+  '/api/public/hooks/process-mimo-followups': typeof ApiPublicHooksProcessMimoFollowupsRoute
+  '/api/public/hooks/process-mimo-quentes': typeof ApiPublicHooksProcessMimoQuentesRoute
+  '/api/public/hooks/process-mimo-recuperacao': typeof ApiPublicHooksProcessMimoRecuperacaoRoute
   '/api/public/hooks/process-prospeccao-auto': typeof ApiPublicHooksProcessProspeccaoAutoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/app': typeof AppRouteWithChildren
   '/blog': typeof BlogRoute
   '/cadastro': typeof CadastroRoute
+  '/campanha-desenhos': typeof CampanhaDesenhosRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/disparo-em-massa-whatsapp': typeof DisparoEmMassaWhatsappRoute
+  '/influenciadores': typeof InfluenciadoresRoute
   '/login': typeof LoginRoute
   '/planos': typeof PlanosRoute
   '/recuperar-senha': typeof RecuperarSenhaRoute
+  '/representantes': typeof RepresentantesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/revenda': typeof RevendaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/_authenticated/mimo': typeof AuthenticatedMimoRouteWithChildren
   '/app/admin': typeof AppAdminRouteWithChildren
   '/app/afiliados': typeof AppAfiliadosRoute
   '/app/auditoria-leads': typeof AppAuditoriaLeadsRoute
@@ -428,6 +810,7 @@ export interface FileRoutesById {
   '/app/templates': typeof AppTemplatesRoute
   '/app/whatsapp': typeof AppWhatsappRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/mimo/pedido-publico': typeof MimoPedidoPublicoRoute
   '/para/advocacia': typeof ParaAdvocaciaRoute
   '/para/agencias': typeof ParaAgenciasRoute
   '/para/contabilidade': typeof ParaContabilidadeRoute
@@ -435,15 +818,52 @@ export interface FileRoutesById {
   '/para/energia-solar': typeof ParaEnergiaSolarRoute
   '/para/seguros': typeof ParaSegurosRoute
   '/app/': typeof AppIndexRoute
+  '/_authenticated/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/_authenticated/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
+  '/_authenticated/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
+  '/_authenticated/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
+  '/_authenticated/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/_authenticated/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
+  '/_authenticated/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
+  '/_authenticated/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
+  '/_authenticated/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
+  '/_authenticated/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
+  '/_authenticated/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
+  '/_authenticated/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/_authenticated/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
+  '/_authenticated/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
+  '/_authenticated/mimo/omie': typeof AuthenticatedMimoOmieRoute
+  '/_authenticated/mimo/pedidos': typeof AuthenticatedMimoPedidosRoute
+  '/_authenticated/mimo/perdas': typeof AuthenticatedMimoPerdasRoute
+  '/_authenticated/mimo/produtos': typeof AuthenticatedMimoProdutosRoute
+  '/_authenticated/mimo/rastreamento': typeof AuthenticatedMimoRastreamentoRoute
+  '/_authenticated/mimo/relatorios': typeof AuthenticatedMimoRelatoriosRoute
+  '/_authenticated/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
+  '/_authenticated/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
+  '/_authenticated/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/_authenticated/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/_authenticated/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
+  '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
+  '/api/public/mimo-carrinhos-descadastro': typeof ApiPublicMimoCarrinhosDescadastroRoute
+  '/api/public/mimo-gmail-oauth': typeof ApiPublicMimoGmailOauthRoute
+  '/api/public/mimo-influenciadores': typeof ApiPublicMimoInfluenciadoresRoute
+  '/api/public/mimo-representantes': typeof ApiPublicMimoRepresentantesRoute
+  '/api/public/mimo-revenda': typeof ApiPublicMimoRevendaRoute
+  '/api/public/nuvemshop-oauth': typeof ApiPublicNuvemshopOauthRoute
   '/api/public/uazapi-webhook': typeof ApiPublicUazapiWebhookRoute
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
+  '/_authenticated/mimo/': typeof AuthenticatedMimoIndexRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
   '/api/public/hooks/process-followups': typeof ApiPublicHooksProcessFollowupsRoute
   '/api/public/hooks/process-ia-debounce': typeof ApiPublicHooksProcessIaDebounceRoute
+  '/api/public/hooks/process-mimo-agente': typeof ApiPublicHooksProcessMimoAgenteRoute
+  '/api/public/hooks/process-mimo-followups': typeof ApiPublicHooksProcessMimoFollowupsRoute
+  '/api/public/hooks/process-mimo-quentes': typeof ApiPublicHooksProcessMimoQuentesRoute
+  '/api/public/hooks/process-mimo-recuperacao': typeof ApiPublicHooksProcessMimoRecuperacaoRoute
   '/api/public/hooks/process-prospeccao-auto': typeof ApiPublicHooksProcessProspeccaoAutoRoute
 }
 export interface FileRouteTypes {
@@ -453,13 +873,18 @@ export interface FileRouteTypes {
     | '/app'
     | '/blog'
     | '/cadastro'
+    | '/campanha-desenhos'
     | '/configuracoes'
     | '/disparo-em-massa-whatsapp'
+    | '/influenciadores'
     | '/login'
     | '/planos'
     | '/recuperar-senha'
+    | '/representantes'
     | '/reset-password'
+    | '/revenda'
     | '/sitemap.xml'
+    | '/mimo'
     | '/app/admin'
     | '/app/afiliados'
     | '/app/auditoria-leads'
@@ -479,6 +904,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -486,27 +912,68 @@ export interface FileRouteTypes {
     | '/para/energia-solar'
     | '/para/seguros'
     | '/app/'
+    | '/mimo/agente'
+    | '/mimo/arvore-comercial'
+    | '/mimo/automacoes'
+    | '/mimo/campanha-desenhos'
+    | '/mimo/campanhas'
+    | '/mimo/carteira'
+    | '/mimo/catalogo'
+    | '/mimo/equipe'
+    | '/mimo/feedbacks'
+    | '/mimo/inadimplencia'
+    | '/mimo/influenciadores'
+    | '/mimo/leads'
+    | '/mimo/mercado'
+    | '/mimo/meta-ads'
+    | '/mimo/omie'
+    | '/mimo/pedidos'
+    | '/mimo/perdas'
+    | '/mimo/produtos'
+    | '/mimo/rastreamento'
+    | '/mimo/relatorios'
+    | '/mimo/relatorios-omie'
+    | '/mimo/representantes'
+    | '/mimo/representantes-comerciais'
+    | '/mimo/tira-pedido'
+    | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
+    | '/api/public/mimo-campanha-desenhos'
+    | '/api/public/mimo-carrinhos-descadastro'
+    | '/api/public/mimo-gmail-oauth'
+    | '/api/public/mimo-influenciadores'
+    | '/api/public/mimo-representantes'
+    | '/api/public/mimo-revenda'
+    | '/api/public/nuvemshop-oauth'
     | '/api/public/uazapi-webhook'
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
+    | '/mimo/'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
     | '/api/public/hooks/process-followups'
     | '/api/public/hooks/process-ia-debounce'
+    | '/api/public/hooks/process-mimo-agente'
+    | '/api/public/hooks/process-mimo-followups'
+    | '/api/public/hooks/process-mimo-quentes'
+    | '/api/public/hooks/process-mimo-recuperacao'
     | '/api/public/hooks/process-prospeccao-auto'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/blog'
     | '/cadastro'
+    | '/campanha-desenhos'
     | '/configuracoes'
     | '/disparo-em-massa-whatsapp'
+    | '/influenciadores'
     | '/login'
     | '/planos'
     | '/recuperar-senha'
+    | '/representantes'
     | '/reset-password'
+    | '/revenda'
     | '/sitemap.xml'
     | '/app/admin'
     | '/app/afiliados'
@@ -527,6 +994,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -534,29 +1002,72 @@ export interface FileRouteTypes {
     | '/para/energia-solar'
     | '/para/seguros'
     | '/app'
+    | '/mimo/agente'
+    | '/mimo/arvore-comercial'
+    | '/mimo/automacoes'
+    | '/mimo/campanha-desenhos'
+    | '/mimo/campanhas'
+    | '/mimo/carteira'
+    | '/mimo/catalogo'
+    | '/mimo/equipe'
+    | '/mimo/feedbacks'
+    | '/mimo/inadimplencia'
+    | '/mimo/influenciadores'
+    | '/mimo/leads'
+    | '/mimo/mercado'
+    | '/mimo/meta-ads'
+    | '/mimo/omie'
+    | '/mimo/pedidos'
+    | '/mimo/perdas'
+    | '/mimo/produtos'
+    | '/mimo/rastreamento'
+    | '/mimo/relatorios'
+    | '/mimo/relatorios-omie'
+    | '/mimo/representantes'
+    | '/mimo/representantes-comerciais'
+    | '/mimo/tira-pedido'
+    | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
+    | '/api/public/mimo-campanha-desenhos'
+    | '/api/public/mimo-carrinhos-descadastro'
+    | '/api/public/mimo-gmail-oauth'
+    | '/api/public/mimo-influenciadores'
+    | '/api/public/mimo-representantes'
+    | '/api/public/mimo-revenda'
+    | '/api/public/nuvemshop-oauth'
     | '/api/public/uazapi-webhook'
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
+    | '/mimo'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
     | '/api/public/hooks/process-followups'
     | '/api/public/hooks/process-ia-debounce'
+    | '/api/public/hooks/process-mimo-agente'
+    | '/api/public/hooks/process-mimo-followups'
+    | '/api/public/hooks/process-mimo-quentes'
+    | '/api/public/hooks/process-mimo-recuperacao'
     | '/api/public/hooks/process-prospeccao-auto'
   id:
     | '__root__'
     | '/'
+    | '/_authenticated'
     | '/app'
     | '/blog'
     | '/cadastro'
+    | '/campanha-desenhos'
     | '/configuracoes'
     | '/disparo-em-massa-whatsapp'
+    | '/influenciadores'
     | '/login'
     | '/planos'
     | '/recuperar-senha'
+    | '/representantes'
     | '/reset-password'
+    | '/revenda'
     | '/sitemap.xml'
+    | '/_authenticated/mimo'
     | '/app/admin'
     | '/app/afiliados'
     | '/app/auditoria-leads'
@@ -576,6 +1087,7 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/whatsapp'
     | '/auth/callback'
+    | '/mimo/pedido-publico'
     | '/para/advocacia'
     | '/para/agencias'
     | '/para/contabilidade'
@@ -583,31 +1095,74 @@ export interface FileRouteTypes {
     | '/para/energia-solar'
     | '/para/seguros'
     | '/app/'
+    | '/_authenticated/mimo/agente'
+    | '/_authenticated/mimo/arvore-comercial'
+    | '/_authenticated/mimo/automacoes'
+    | '/_authenticated/mimo/campanha-desenhos'
+    | '/_authenticated/mimo/campanhas'
+    | '/_authenticated/mimo/carteira'
+    | '/_authenticated/mimo/catalogo'
+    | '/_authenticated/mimo/equipe'
+    | '/_authenticated/mimo/feedbacks'
+    | '/_authenticated/mimo/inadimplencia'
+    | '/_authenticated/mimo/influenciadores'
+    | '/_authenticated/mimo/leads'
+    | '/_authenticated/mimo/mercado'
+    | '/_authenticated/mimo/meta-ads'
+    | '/_authenticated/mimo/omie'
+    | '/_authenticated/mimo/pedidos'
+    | '/_authenticated/mimo/perdas'
+    | '/_authenticated/mimo/produtos'
+    | '/_authenticated/mimo/rastreamento'
+    | '/_authenticated/mimo/relatorios'
+    | '/_authenticated/mimo/relatorios-omie'
+    | '/_authenticated/mimo/representantes'
+    | '/_authenticated/mimo/representantes-comerciais'
+    | '/_authenticated/mimo/tira-pedido'
+    | '/_authenticated/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
+    | '/api/public/mimo-campanha-desenhos'
+    | '/api/public/mimo-carrinhos-descadastro'
+    | '/api/public/mimo-gmail-oauth'
+    | '/api/public/mimo-influenciadores'
+    | '/api/public/mimo-representantes'
+    | '/api/public/mimo-revenda'
+    | '/api/public/nuvemshop-oauth'
     | '/api/public/uazapi-webhook'
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
+    | '/_authenticated/mimo/'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
     | '/api/public/hooks/process-followups'
     | '/api/public/hooks/process-ia-debounce'
+    | '/api/public/hooks/process-mimo-agente'
+    | '/api/public/hooks/process-mimo-followups'
+    | '/api/public/hooks/process-mimo-quentes'
+    | '/api/public/hooks/process-mimo-recuperacao'
     | '/api/public/hooks/process-prospeccao-auto'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   BlogRoute: typeof BlogRoute
   CadastroRoute: typeof CadastroRoute
+  CampanhaDesenhosRoute: typeof CampanhaDesenhosRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   DisparoEmMassaWhatsappRoute: typeof DisparoEmMassaWhatsappRoute
+  InfluenciadoresRoute: typeof InfluenciadoresRoute
   LoginRoute: typeof LoginRoute
   PlanosRoute: typeof PlanosRoute
   RecuperarSenhaRoute: typeof RecuperarSenhaRoute
+  RepresentantesRoute: typeof RepresentantesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  RevendaRoute: typeof RevendaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  MimoPedidoPublicoRoute: typeof MimoPedidoPublicoRoute
   ParaAdvocaciaRoute: typeof ParaAdvocaciaRoute
   ParaAgenciasRoute: typeof ParaAgenciasRoute
   ParaContabilidadeRoute: typeof ParaContabilidadeRoute
@@ -615,12 +1170,23 @@ export interface RootRouteChildren {
   ParaEnergiaSolarRoute: typeof ParaEnergiaSolarRoute
   ParaSegurosRoute: typeof ParaSegurosRoute
   ApiPublicKiwifyWebhookRoute: typeof ApiPublicKiwifyWebhookRoute
+  ApiPublicMimoCampanhaDesenhosRoute: typeof ApiPublicMimoCampanhaDesenhosRoute
+  ApiPublicMimoCarrinhosDescadastroRoute: typeof ApiPublicMimoCarrinhosDescadastroRoute
+  ApiPublicMimoGmailOauthRoute: typeof ApiPublicMimoGmailOauthRoute
+  ApiPublicMimoInfluenciadoresRoute: typeof ApiPublicMimoInfluenciadoresRoute
+  ApiPublicMimoRepresentantesRoute: typeof ApiPublicMimoRepresentantesRoute
+  ApiPublicMimoRevendaRoute: typeof ApiPublicMimoRevendaRoute
+  ApiPublicNuvemshopOauthRoute: typeof ApiPublicNuvemshopOauthRoute
   ApiPublicUazapiWebhookRoute: typeof ApiPublicUazapiWebhookRoute
   ApiPublicHooksProcessAquecimentoRoute: typeof ApiPublicHooksProcessAquecimentoRoute
   ApiPublicHooksProcessCampaignsRoute: typeof ApiPublicHooksProcessCampaignsRoute
   ApiPublicHooksProcessEnviosManuaisRoute: typeof ApiPublicHooksProcessEnviosManuaisRoute
   ApiPublicHooksProcessFollowupsRoute: typeof ApiPublicHooksProcessFollowupsRoute
   ApiPublicHooksProcessIaDebounceRoute: typeof ApiPublicHooksProcessIaDebounceRoute
+  ApiPublicHooksProcessMimoAgenteRoute: typeof ApiPublicHooksProcessMimoAgenteRoute
+  ApiPublicHooksProcessMimoFollowupsRoute: typeof ApiPublicHooksProcessMimoFollowupsRoute
+  ApiPublicHooksProcessMimoQuentesRoute: typeof ApiPublicHooksProcessMimoQuentesRoute
+  ApiPublicHooksProcessMimoRecuperacaoRoute: typeof ApiPublicHooksProcessMimoRecuperacaoRoute
   ApiPublicHooksProcessProspeccaoAutoRoute: typeof ApiPublicHooksProcessProspeccaoAutoRoute
 }
 
@@ -631,6 +1197,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app': {
@@ -654,6 +1227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/campanha-desenhos': {
+      id: '/campanha-desenhos'
+      path: '/campanha-desenhos'
+      fullPath: '/campanha-desenhos'
+      preLoaderRoute: typeof CampanhaDesenhosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/configuracoes': {
       id: '/configuracoes'
       path: '/configuracoes'
@@ -666,6 +1246,13 @@ declare module '@tanstack/react-router' {
       path: '/disparo-em-massa-whatsapp'
       fullPath: '/disparo-em-massa-whatsapp'
       preLoaderRoute: typeof DisparoEmMassaWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/influenciadores': {
+      id: '/influenciadores'
+      path: '/influenciadores'
+      fullPath: '/influenciadores'
+      preLoaderRoute: typeof InfluenciadoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -689,11 +1276,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecuperarSenhaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/representantes': {
+      id: '/representantes'
+      path: '/representantes'
+      fullPath: '/representantes'
+      preLoaderRoute: typeof RepresentantesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/revenda': {
+      id: '/revenda'
+      path: '/revenda'
+      fullPath: '/revenda'
+      preLoaderRoute: typeof RevendaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -702,6 +1303,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/mimo': {
+      id: '/_authenticated/mimo'
+      path: '/mimo'
+      fullPath: '/mimo'
+      preLoaderRoute: typeof AuthenticatedMimoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/app/': {
       id: '/app/'
@@ -843,6 +1451,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mimo/pedido-publico': {
+      id: '/mimo/pedido-publico'
+      path: '/mimo/pedido-publico'
+      fullPath: '/mimo/pedido-publico'
+      preLoaderRoute: typeof MimoPedidoPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/para/advocacia': {
       id: '/para/advocacia'
       path: '/para/advocacia'
@@ -885,11 +1500,242 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParaSegurosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/mimo/': {
+      id: '/_authenticated/mimo/'
+      path: '/'
+      fullPath: '/mimo/'
+      preLoaderRoute: typeof AuthenticatedMimoIndexRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/agente': {
+      id: '/_authenticated/mimo/agente'
+      path: '/agente'
+      fullPath: '/mimo/agente'
+      preLoaderRoute: typeof AuthenticatedMimoAgenteRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/arvore-comercial': {
+      id: '/_authenticated/mimo/arvore-comercial'
+      path: '/arvore-comercial'
+      fullPath: '/mimo/arvore-comercial'
+      preLoaderRoute: typeof AuthenticatedMimoArvoreComercialRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/automacoes': {
+      id: '/_authenticated/mimo/automacoes'
+      path: '/automacoes'
+      fullPath: '/mimo/automacoes'
+      preLoaderRoute: typeof AuthenticatedMimoAutomacoesRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/campanha-desenhos': {
+      id: '/_authenticated/mimo/campanha-desenhos'
+      path: '/campanha-desenhos'
+      fullPath: '/mimo/campanha-desenhos'
+      preLoaderRoute: typeof AuthenticatedMimoCampanhaDesenhosRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/campanhas': {
+      id: '/_authenticated/mimo/campanhas'
+      path: '/campanhas'
+      fullPath: '/mimo/campanhas'
+      preLoaderRoute: typeof AuthenticatedMimoCampanhasRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/carteira': {
+      id: '/_authenticated/mimo/carteira'
+      path: '/carteira'
+      fullPath: '/mimo/carteira'
+      preLoaderRoute: typeof AuthenticatedMimoCarteiraRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/catalogo': {
+      id: '/_authenticated/mimo/catalogo'
+      path: '/catalogo'
+      fullPath: '/mimo/catalogo'
+      preLoaderRoute: typeof AuthenticatedMimoCatalogoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/equipe': {
+      id: '/_authenticated/mimo/equipe'
+      path: '/equipe'
+      fullPath: '/mimo/equipe'
+      preLoaderRoute: typeof AuthenticatedMimoEquipeRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/feedbacks': {
+      id: '/_authenticated/mimo/feedbacks'
+      path: '/feedbacks'
+      fullPath: '/mimo/feedbacks'
+      preLoaderRoute: typeof AuthenticatedMimoFeedbacksRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/inadimplencia': {
+      id: '/_authenticated/mimo/inadimplencia'
+      path: '/inadimplencia'
+      fullPath: '/mimo/inadimplencia'
+      preLoaderRoute: typeof AuthenticatedMimoInadimplenciaRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/influenciadores': {
+      id: '/_authenticated/mimo/influenciadores'
+      path: '/influenciadores'
+      fullPath: '/mimo/influenciadores'
+      preLoaderRoute: typeof AuthenticatedMimoInfluenciadoresRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/leads': {
+      id: '/_authenticated/mimo/leads'
+      path: '/leads'
+      fullPath: '/mimo/leads'
+      preLoaderRoute: typeof AuthenticatedMimoLeadsRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/mercado': {
+      id: '/_authenticated/mimo/mercado'
+      path: '/mercado'
+      fullPath: '/mimo/mercado'
+      preLoaderRoute: typeof AuthenticatedMimoMercadoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/meta-ads': {
+      id: '/_authenticated/mimo/meta-ads'
+      path: '/meta-ads'
+      fullPath: '/mimo/meta-ads'
+      preLoaderRoute: typeof AuthenticatedMimoMetaAdsRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/omie': {
+      id: '/_authenticated/mimo/omie'
+      path: '/omie'
+      fullPath: '/mimo/omie'
+      preLoaderRoute: typeof AuthenticatedMimoOmieRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/pedidos': {
+      id: '/_authenticated/mimo/pedidos'
+      path: '/pedidos'
+      fullPath: '/mimo/pedidos'
+      preLoaderRoute: typeof AuthenticatedMimoPedidosRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/perdas': {
+      id: '/_authenticated/mimo/perdas'
+      path: '/perdas'
+      fullPath: '/mimo/perdas'
+      preLoaderRoute: typeof AuthenticatedMimoPerdasRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/produtos': {
+      id: '/_authenticated/mimo/produtos'
+      path: '/produtos'
+      fullPath: '/mimo/produtos'
+      preLoaderRoute: typeof AuthenticatedMimoProdutosRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/rastreamento': {
+      id: '/_authenticated/mimo/rastreamento'
+      path: '/rastreamento'
+      fullPath: '/mimo/rastreamento'
+      preLoaderRoute: typeof AuthenticatedMimoRastreamentoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/relatorios': {
+      id: '/_authenticated/mimo/relatorios'
+      path: '/relatorios'
+      fullPath: '/mimo/relatorios'
+      preLoaderRoute: typeof AuthenticatedMimoRelatoriosRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/relatorios-omie': {
+      id: '/_authenticated/mimo/relatorios-omie'
+      path: '/relatorios-omie'
+      fullPath: '/mimo/relatorios-omie'
+      preLoaderRoute: typeof AuthenticatedMimoRelatoriosOmieRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/representantes': {
+      id: '/_authenticated/mimo/representantes'
+      path: '/representantes'
+      fullPath: '/mimo/representantes'
+      preLoaderRoute: typeof AuthenticatedMimoRepresentantesRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/representantes-comerciais': {
+      id: '/_authenticated/mimo/representantes-comerciais'
+      path: '/representantes-comerciais'
+      fullPath: '/mimo/representantes-comerciais'
+      preLoaderRoute: typeof AuthenticatedMimoRepresentantesComerciaisRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/tira-pedido': {
+      id: '/_authenticated/mimo/tira-pedido'
+      path: '/tira-pedido'
+      fullPath: '/mimo/tira-pedido'
+      preLoaderRoute: typeof AuthenticatedMimoTiraPedidoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/whatsapp': {
+      id: '/_authenticated/mimo/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/mimo/whatsapp'
+      preLoaderRoute: typeof AuthenticatedMimoWhatsappRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/api/public/kiwify-webhook': {
       id: '/api/public/kiwify-webhook'
       path: '/api/public/kiwify-webhook'
       fullPath: '/api/public/kiwify-webhook'
       preLoaderRoute: typeof ApiPublicKiwifyWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-campanha-desenhos': {
+      id: '/api/public/mimo-campanha-desenhos'
+      path: '/api/public/mimo-campanha-desenhos'
+      fullPath: '/api/public/mimo-campanha-desenhos'
+      preLoaderRoute: typeof ApiPublicMimoCampanhaDesenhosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-carrinhos-descadastro': {
+      id: '/api/public/mimo-carrinhos-descadastro'
+      path: '/api/public/mimo-carrinhos-descadastro'
+      fullPath: '/api/public/mimo-carrinhos-descadastro'
+      preLoaderRoute: typeof ApiPublicMimoCarrinhosDescadastroRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-gmail-oauth': {
+      id: '/api/public/mimo-gmail-oauth'
+      path: '/api/public/mimo-gmail-oauth'
+      fullPath: '/api/public/mimo-gmail-oauth'
+      preLoaderRoute: typeof ApiPublicMimoGmailOauthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-influenciadores': {
+      id: '/api/public/mimo-influenciadores'
+      path: '/api/public/mimo-influenciadores'
+      fullPath: '/api/public/mimo-influenciadores'
+      preLoaderRoute: typeof ApiPublicMimoInfluenciadoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-representantes': {
+      id: '/api/public/mimo-representantes'
+      path: '/api/public/mimo-representantes'
+      fullPath: '/api/public/mimo-representantes'
+      preLoaderRoute: typeof ApiPublicMimoRepresentantesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mimo-revenda': {
+      id: '/api/public/mimo-revenda'
+      path: '/api/public/mimo-revenda'
+      fullPath: '/api/public/mimo-revenda'
+      preLoaderRoute: typeof ApiPublicMimoRevendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/nuvemshop-oauth': {
+      id: '/api/public/nuvemshop-oauth'
+      path: '/api/public/nuvemshop-oauth'
+      fullPath: '/api/public/nuvemshop-oauth'
+      preLoaderRoute: typeof ApiPublicNuvemshopOauthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/uazapi-webhook': {
@@ -948,6 +1794,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksProcessIaDebounceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/process-mimo-agente': {
+      id: '/api/public/hooks/process-mimo-agente'
+      path: '/api/public/hooks/process-mimo-agente'
+      fullPath: '/api/public/hooks/process-mimo-agente'
+      preLoaderRoute: typeof ApiPublicHooksProcessMimoAgenteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/process-mimo-followups': {
+      id: '/api/public/hooks/process-mimo-followups'
+      path: '/api/public/hooks/process-mimo-followups'
+      fullPath: '/api/public/hooks/process-mimo-followups'
+      preLoaderRoute: typeof ApiPublicHooksProcessMimoFollowupsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/process-mimo-quentes': {
+      id: '/api/public/hooks/process-mimo-quentes'
+      path: '/api/public/hooks/process-mimo-quentes'
+      fullPath: '/api/public/hooks/process-mimo-quentes'
+      preLoaderRoute: typeof ApiPublicHooksProcessMimoQuentesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/process-mimo-recuperacao': {
+      id: '/api/public/hooks/process-mimo-recuperacao'
+      path: '/api/public/hooks/process-mimo-recuperacao'
+      fullPath: '/api/public/hooks/process-mimo-recuperacao'
+      preLoaderRoute: typeof ApiPublicHooksProcessMimoRecuperacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/process-prospeccao-auto': {
       id: '/api/public/hooks/process-prospeccao-auto'
       path: '/api/public/hooks/process-prospeccao-auto'
@@ -957,6 +1831,80 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface AuthenticatedMimoRouteChildren {
+  AuthenticatedMimoAgenteRoute: typeof AuthenticatedMimoAgenteRoute
+  AuthenticatedMimoArvoreComercialRoute: typeof AuthenticatedMimoArvoreComercialRoute
+  AuthenticatedMimoAutomacoesRoute: typeof AuthenticatedMimoAutomacoesRoute
+  AuthenticatedMimoCampanhaDesenhosRoute: typeof AuthenticatedMimoCampanhaDesenhosRoute
+  AuthenticatedMimoCampanhasRoute: typeof AuthenticatedMimoCampanhasRoute
+  AuthenticatedMimoCarteiraRoute: typeof AuthenticatedMimoCarteiraRoute
+  AuthenticatedMimoCatalogoRoute: typeof AuthenticatedMimoCatalogoRoute
+  AuthenticatedMimoEquipeRoute: typeof AuthenticatedMimoEquipeRoute
+  AuthenticatedMimoFeedbacksRoute: typeof AuthenticatedMimoFeedbacksRoute
+  AuthenticatedMimoInadimplenciaRoute: typeof AuthenticatedMimoInadimplenciaRoute
+  AuthenticatedMimoInfluenciadoresRoute: typeof AuthenticatedMimoInfluenciadoresRoute
+  AuthenticatedMimoLeadsRoute: typeof AuthenticatedMimoLeadsRoute
+  AuthenticatedMimoMercadoRoute: typeof AuthenticatedMimoMercadoRoute
+  AuthenticatedMimoMetaAdsRoute: typeof AuthenticatedMimoMetaAdsRoute
+  AuthenticatedMimoOmieRoute: typeof AuthenticatedMimoOmieRoute
+  AuthenticatedMimoPedidosRoute: typeof AuthenticatedMimoPedidosRoute
+  AuthenticatedMimoPerdasRoute: typeof AuthenticatedMimoPerdasRoute
+  AuthenticatedMimoProdutosRoute: typeof AuthenticatedMimoProdutosRoute
+  AuthenticatedMimoRastreamentoRoute: typeof AuthenticatedMimoRastreamentoRoute
+  AuthenticatedMimoRelatoriosRoute: typeof AuthenticatedMimoRelatoriosRoute
+  AuthenticatedMimoRelatoriosOmieRoute: typeof AuthenticatedMimoRelatoriosOmieRoute
+  AuthenticatedMimoRepresentantesRoute: typeof AuthenticatedMimoRepresentantesRoute
+  AuthenticatedMimoRepresentantesComerciaisRoute: typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  AuthenticatedMimoTiraPedidoRoute: typeof AuthenticatedMimoTiraPedidoRoute
+  AuthenticatedMimoWhatsappRoute: typeof AuthenticatedMimoWhatsappRoute
+  AuthenticatedMimoIndexRoute: typeof AuthenticatedMimoIndexRoute
+}
+
+const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
+  AuthenticatedMimoAgenteRoute: AuthenticatedMimoAgenteRoute,
+  AuthenticatedMimoArvoreComercialRoute: AuthenticatedMimoArvoreComercialRoute,
+  AuthenticatedMimoAutomacoesRoute: AuthenticatedMimoAutomacoesRoute,
+  AuthenticatedMimoCampanhaDesenhosRoute:
+    AuthenticatedMimoCampanhaDesenhosRoute,
+  AuthenticatedMimoCampanhasRoute: AuthenticatedMimoCampanhasRoute,
+  AuthenticatedMimoCarteiraRoute: AuthenticatedMimoCarteiraRoute,
+  AuthenticatedMimoCatalogoRoute: AuthenticatedMimoCatalogoRoute,
+  AuthenticatedMimoEquipeRoute: AuthenticatedMimoEquipeRoute,
+  AuthenticatedMimoFeedbacksRoute: AuthenticatedMimoFeedbacksRoute,
+  AuthenticatedMimoInadimplenciaRoute: AuthenticatedMimoInadimplenciaRoute,
+  AuthenticatedMimoInfluenciadoresRoute: AuthenticatedMimoInfluenciadoresRoute,
+  AuthenticatedMimoLeadsRoute: AuthenticatedMimoLeadsRoute,
+  AuthenticatedMimoMercadoRoute: AuthenticatedMimoMercadoRoute,
+  AuthenticatedMimoMetaAdsRoute: AuthenticatedMimoMetaAdsRoute,
+  AuthenticatedMimoOmieRoute: AuthenticatedMimoOmieRoute,
+  AuthenticatedMimoPedidosRoute: AuthenticatedMimoPedidosRoute,
+  AuthenticatedMimoPerdasRoute: AuthenticatedMimoPerdasRoute,
+  AuthenticatedMimoProdutosRoute: AuthenticatedMimoProdutosRoute,
+  AuthenticatedMimoRastreamentoRoute: AuthenticatedMimoRastreamentoRoute,
+  AuthenticatedMimoRelatoriosRoute: AuthenticatedMimoRelatoriosRoute,
+  AuthenticatedMimoRelatoriosOmieRoute: AuthenticatedMimoRelatoriosOmieRoute,
+  AuthenticatedMimoRepresentantesRoute: AuthenticatedMimoRepresentantesRoute,
+  AuthenticatedMimoRepresentantesComerciaisRoute:
+    AuthenticatedMimoRepresentantesComerciaisRoute,
+  AuthenticatedMimoTiraPedidoRoute: AuthenticatedMimoTiraPedidoRoute,
+  AuthenticatedMimoWhatsappRoute: AuthenticatedMimoWhatsappRoute,
+  AuthenticatedMimoIndexRoute: AuthenticatedMimoIndexRoute,
+}
+
+const AuthenticatedMimoRouteWithChildren =
+  AuthenticatedMimoRoute._addFileChildren(AuthenticatedMimoRouteChildren)
+
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedMimoRoute: typeof AuthenticatedMimoRouteWithChildren
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedMimoRoute: AuthenticatedMimoRouteWithChildren,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 interface AppAdminRouteChildren {
   AppAdminCronRunsRoute: typeof AppAdminCronRunsRoute
@@ -1030,17 +1978,23 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   BlogRoute: BlogRoute,
   CadastroRoute: CadastroRoute,
+  CampanhaDesenhosRoute: CampanhaDesenhosRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   DisparoEmMassaWhatsappRoute: DisparoEmMassaWhatsappRoute,
+  InfluenciadoresRoute: InfluenciadoresRoute,
   LoginRoute: LoginRoute,
   PlanosRoute: PlanosRoute,
   RecuperarSenhaRoute: RecuperarSenhaRoute,
+  RepresentantesRoute: RepresentantesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  RevendaRoute: RevendaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  MimoPedidoPublicoRoute: MimoPedidoPublicoRoute,
   ParaAdvocaciaRoute: ParaAdvocaciaRoute,
   ParaAgenciasRoute: ParaAgenciasRoute,
   ParaContabilidadeRoute: ParaContabilidadeRoute,
@@ -1048,6 +2002,14 @@ const rootRouteChildren: RootRouteChildren = {
   ParaEnergiaSolarRoute: ParaEnergiaSolarRoute,
   ParaSegurosRoute: ParaSegurosRoute,
   ApiPublicKiwifyWebhookRoute: ApiPublicKiwifyWebhookRoute,
+  ApiPublicMimoCampanhaDesenhosRoute: ApiPublicMimoCampanhaDesenhosRoute,
+  ApiPublicMimoCarrinhosDescadastroRoute:
+    ApiPublicMimoCarrinhosDescadastroRoute,
+  ApiPublicMimoGmailOauthRoute: ApiPublicMimoGmailOauthRoute,
+  ApiPublicMimoInfluenciadoresRoute: ApiPublicMimoInfluenciadoresRoute,
+  ApiPublicMimoRepresentantesRoute: ApiPublicMimoRepresentantesRoute,
+  ApiPublicMimoRevendaRoute: ApiPublicMimoRevendaRoute,
+  ApiPublicNuvemshopOauthRoute: ApiPublicNuvemshopOauthRoute,
   ApiPublicUazapiWebhookRoute: ApiPublicUazapiWebhookRoute,
   ApiPublicHooksProcessAquecimentoRoute: ApiPublicHooksProcessAquecimentoRoute,
   ApiPublicHooksProcessCampaignsRoute: ApiPublicHooksProcessCampaignsRoute,
@@ -1055,6 +2017,12 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicHooksProcessEnviosManuaisRoute,
   ApiPublicHooksProcessFollowupsRoute: ApiPublicHooksProcessFollowupsRoute,
   ApiPublicHooksProcessIaDebounceRoute: ApiPublicHooksProcessIaDebounceRoute,
+  ApiPublicHooksProcessMimoAgenteRoute: ApiPublicHooksProcessMimoAgenteRoute,
+  ApiPublicHooksProcessMimoFollowupsRoute:
+    ApiPublicHooksProcessMimoFollowupsRoute,
+  ApiPublicHooksProcessMimoQuentesRoute: ApiPublicHooksProcessMimoQuentesRoute,
+  ApiPublicHooksProcessMimoRecuperacaoRoute:
+    ApiPublicHooksProcessMimoRecuperacaoRoute,
   ApiPublicHooksProcessProspeccaoAutoRoute:
     ApiPublicHooksProcessProspeccaoAutoRoute,
 }

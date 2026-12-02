@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { mensagemErro } from "@/lib/traduzir-erro";
 import { onlyDigits, variacoesTelefoneBR, isCelularBR } from "@/lib/telefone";
+import { numerosIgnoradosInput } from "./ia-numeros-ignorados";
 // supabaseAdmin é importado dinamicamente nos handlers
 
 export type IaConfig = {
@@ -24,6 +25,8 @@ export type IaConfig = {
   mensagens_mes_count: number;
   mensagens_mes_reset: string;
   telefone_alerta: string | null;
+  numeros_ignorados: string[];
+  destinos_escalonamento: { nome: string; assunto: string; telefone: string }[];
 };
 
 export type IaMensagem = {
@@ -111,6 +114,15 @@ const configInput = z.object({
   mensagem_boas_vindas: z.string().max(2000).default(""),
   ativa: z.boolean(),
   telefone_alerta: z.string().max(20).nullable().optional(),
+  numeros_ignorados: numerosIgnoradosInput.optional(),
+  destinos_escalonamento: z
+    .array(z.object({
+      nome: z.string().trim().min(1).max(60),
+      assunto: z.string().trim().min(2).max(200),
+      telefone: z.string().trim().regex(/^[\d\s()+-]{10,20}$/),
+    }))
+    .max(10)
+    .optional(),
 });
 
 export const salvarIaConfig = createServerFn({ method: "POST" })
@@ -118,6 +130,19 @@ export const salvarIaConfig = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => configInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    if (data.ativa) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { uazUpdateWebhook } = await import("./uazapi.server");
+      const { publicWebhookUrl } = await import("./whatsapp.functions");
+      const [{ data: profile }, { data: extras }] = await Promise.all([
+        supabaseAdmin.from("profiles").select("uazapi_instance_token").eq("id", userId).maybeSingle(),
+        supabaseAdmin.from("uazapi_instancias").select("token").eq("user_id", userId),
+      ]);
+      const tokens = new Set([profile?.uazapi_instance_token, ...(extras ?? []).map((i) => i.token)]);
+      for (const token of tokens) {
+        if (token) await uazUpdateWebhook(token, publicWebhookUrl(), ["messages"]);
+      }
+    }
     const { data: updated, error } = await supabase
       .from("ia_config")
       .upsert({ user_id: userId, ...data } as never, { onConflict: "user_id" })
@@ -138,6 +163,16 @@ export const listarIaQAs = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return (data ?? []) as IaQA[];
+  });
+
+export const salvarNumerosIgnoradosIA = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => numerosIgnoradosInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("ia_config")
+      .update({ numeros_ignorados: data }).eq("user_id", context.userId);
+    if (error) throw new Error("Não foi possível salvar os números excluídos.");
+    return data;
   });
 
 export const upsertIaQA = createServerFn({ method: "POST" })

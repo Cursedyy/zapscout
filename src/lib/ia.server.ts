@@ -4,8 +4,21 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { chamarGemini } from "./gemini.server";
 import type { IaConfig, IaMensagem, IaQA } from "./ia.functions";
+import {
+  estiloHumano,
+  pedeHumano,
+  prometeEncaminhar,
+  resolverDestino,
+  tempoDigitando,
+  type DestinoEscalonamento,
+} from "./ia-escalonamento";
 import { resolveTokenParaConversa } from "./uazapi-resolve.server";
+import { numeroIgnoradoIA } from "./ia-numeros-ignorados";
+import { contatoIgnoradoIA } from "./ia-numeros-ignorados.server";
+import { instanciaComercialMimo } from "./mimo-ia-isolamento.server";
+import { pedidoAnexo, ANEXOS_BUCKET, type IaAnexo } from "./ia-anexos";
 
 type Lead = {
   id: string;
@@ -164,7 +177,7 @@ function pareceAutorespondEstrutural(texto: string): string | null {
 // Modelo separado (mais barato) pra classificação em segundo plano — nunca
 // o mesmo usado pra gerar resposta normal ao lead (CLAUDE_MODEL). Haiku é
 // suficiente pra uma classificação binária curta.
-const MODELO_CLASSIFICACAO = process.env.CLAUDE_MODEL_CLASSIFICACAO || "claude-haiku-4-5-20251001";
+const MODELO_CLASSIFICACAO = "gemini-3.1-flash-lite";
 
 // Status em que ainda faz sentido tentar mover pra "negociacao" — depois
 // disso (negociacao/fechado/perdido) não há mais o que reclassificar.
@@ -187,7 +200,7 @@ async function classificarNegociacaoAvancada(
   historico: { role: "user" | "assistant"; content: string }[],
 ): Promise<{ negociacaoAvancada: boolean; motivo: string } | null> {
   try {
-    const bruto = await chamarClaude(
+    const bruto = await chamarGemini(
       SYS_PROMPT_CLASSIFICACAO_NEGOCIACAO,
       historico,
       MODELO_CLASSIFICACAO,
@@ -255,12 +268,19 @@ function buildSystemPrompt(cfg: IaConfig, qas: IaQA[], lead: Lead): string {
       ? "formal e profissional"
       : cfg.tom === "descontraido"
         ? "descontraído e informal, pode usar gírias leves"
-        : "amigável e próximo, pode usar emojis com moderação";
+        : "amigável e próximo, como um vendedor experiente conversando no WhatsApp";
   const objetivos = cfg.objetivos?.join(", ") || "qualificar o lead e agendar uma conversa";
   const qaTxt = qas.length
     ? `\nRESPOSTAS TREINADAS (use quando fizer sentido):\n${qas
         .map((q) => `• Pergunta similar a "${q.pergunta}" → responda: "${q.resposta}"`)
         .join("\n")}\n`
+    : "";
+
+  const destinos = (cfg.destinos_escalonamento ?? []).filter((d) => d.nome && d.assunto);
+  const destinosTxt = destinos.length
+    ? `\nPARA QUEM ESCALAR (preencha "destino" com o nome exato):\n${destinos
+        .map((d) => `- ${d.nome}: ${d.assunto}`)
+        .join("\n")}\nSe nenhum se encaixar, deixe "destino" vazio.\n`
     : "";
 
   return `Você é ${cfg.nome_agente}, ${cfg.cargo}${cfg.nome_agencia ? ` da ${cfg.nome_agencia}` : ""}.
@@ -269,8 +289,10 @@ Fale em português brasileiro, tom ${tomTxt}. Nunca diga que é uma IA.
 ESTILO OBRIGATÓRIO:
 - Mensagens curtas: 2 a 4 linhas, no máximo.
 - Sem markdown (sem *, #, listas, links formatados).
-- No máximo 1 emoji, e só se fizer sentido.
-- Nunca soe como robô ou script decorado.
+- Escreva como uma pessoa real digitando no WhatsApp: frases simples, naturais, sem formalidade excessiva.
+- NUNCA use emojis.
+- NUNCA use travessão (— ou –) nem hífen como separador de frase. Use vírgula ou ponto.
+- Não repita o nome do lead em toda mensagem, não use exclamações em excesso, não use frases prontas de robô.
 - Sempre termine com uma pergunta ou um próximo passo claro.
 
 SEU NEGÓCIO:
@@ -290,9 +312,10 @@ LEAD ATUAL:
 ESCALE PARA HUMANO quando:
 - Perguntarem preço/valor — NUNCA informe valores. Diga que vai verificar a melhor condição e retornar.
 - O lead ficar muito quente: aceitar ver uma demonstração, pedir reunião/call, ou pedir para fechar/contratar agora.
-- Pedirem para falar com o responsável, ou fizerem pergunta técnica muito específica.
+- Pedirem para falar com um humano, atendente, vendedor ou responsável, ou fizerem pergunta técnica muito específica. Nesse caso escale NA HORA.
+- NUNCA pergunte "posso encaminhar?" nem diga que vai passar o contato sem marcar "escalar":true. Se for encaminhar, escale nesta mesma resposta.
 - Passarem de ${cfg.mensagens_para_escalar} mensagens sem avanço.
-
+${destinosTxt}
 ENVIO DE IMAGEM DE DEMONSTRAÇÃO:
 - Se você OFERECEU mostrar a demonstração/print funcionando numa mensagem anterior sua, E o lead respondeu demonstrando interesse claro em ver (ex.: "claro", "sim", "manda", "quero ver", "pode mandar"), marque "enviarDemo":true — o sistema envia automaticamente uma imagem de exemplo da secretária virtual funcionando, além da sua resposta em texto.
 - NUNCA marque "enviarDemo":true sem ter oferecido a demonstração antes na conversa — não é pra mandar a imagem do nada, sem contexto.
@@ -302,68 +325,7 @@ FORMATO OBRIGATÓRIO DA RESPOSTA — retorne APENAS este JSON (sem markdown, sem
 {"resposta":"texto curto para o lead","intencao":"EM_ANDAMENTO","escalar":false,"enviarDemo":false}
 
 Valores de "intencao": EM_ANDAMENTO | QUALIFICADO | REUNIAO_AGENDADA | SEM_INTERESSE
-Se for escalar, use: {"resposta":"mensagem curta que avisa o lead que um humano vai continuar","intencao":"EM_ANDAMENTO","escalar":true,"motivo":"por que escalar","enviarDemo":false}`;
-}
-
-/** Usado por campanha-ia.functions.ts (geração de variantes de mensagem) — fora do escopo do motor conversacional. */
-export async function chamarLovableAI(
-  systemPrompt: string,
-  mensagens: { role: "user" | "assistant"; content: string }[],
-): Promise<string> {
-  const apiKey = process.env.LOVABLE_API_KEY;
-  if (!apiKey) throw new Error("LOVABLE_API_KEY não configurada");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [{ role: "system", content: systemPrompt }, ...mensagens],
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    if (res.status === 429)
-      throw new Error("Limite de uso da IA atingido. Tente novamente em instantes.");
-    if (res.status === 402) throw new Error("Créditos da IA esgotados.");
-    throw new Error(`Erro IA (${res.status}): ${body.slice(0, 200)}`);
-  }
-  const data = await res.json();
-  return (data.choices?.[0]?.message?.content ?? "").trim();
-}
-
-export async function chamarClaude(
-  systemPrompt: string,
-  mensagens: { role: "user" | "assistant"; content: string }[],
-  modelOverride?: string,
-): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY não configurada");
-  const model = modelOverride || process.env.CLAUDE_MODEL || "claude-sonnet-5";
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 500,
-      system: systemPrompt,
-      messages: mensagens,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    if (res.status === 429)
-      throw new Error("Limite de uso da IA atingido. Tente novamente em instantes.");
-    if (res.status === 402 || res.status === 529)
-      throw new Error("IA indisponível no momento. Tente novamente em instantes.");
-    throw new Error(`Erro IA (${res.status}): ${body.slice(0, 200)}`);
-  }
-  const data = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
-  const textBlock = data.content?.find((c) => c.type === "text");
-  return (textBlock?.text ?? "").trim();
+Se for escalar, use: {"resposta":"mensagem curta que avisa o lead que um humano vai continuar","intencao":"EM_ANDAMENTO","escalar":true,"motivo":"por que escalar","destino":"nome de quem deve atender","enviarDemo":false}`;
 }
 
 type ParsedIA = {
@@ -371,6 +333,7 @@ type ParsedIA = {
   intencao: string;
   escalar: boolean;
   motivo?: string;
+  destino?: string;
   enviarDemo: boolean;
 };
 
@@ -409,6 +372,7 @@ function parseRespostaIA(bruto: string): ParsedIA {
         intencao,
         escalar: j.escalar === true || j.escalar === "true",
         motivo: typeof j.motivo === "string" ? j.motivo : undefined,
+        destino: typeof j.destino === "string" ? j.destino : undefined,
         enviarDemo: j.enviarDemo === true || j.enviarDemo === "true",
       };
     } catch (err) {
@@ -473,6 +437,7 @@ export async function processarMensagemNucleo(
   // tratado como uma única mensagem humana, avaliada como bloco inteiro.
   itensBuffer?: MensagemBufferizada[],
 ): Promise<ProcessarResultado> {
+  if (await instanciaComercialMimo(supabaseAdmin,userId,await resolveTokenParaConversa(userId,instanciaId))) return {tipo:"ia_inativa"};
   console.log(
     "########## [WEBHOOK-TRACE] processarMensagemNucleo INÍCIO — userId:",
     userId,
@@ -506,6 +471,9 @@ export async function processarMensagemNucleo(
     .eq("user_id", userId)
     .single();
   if (!lead) throw new Error("Lead não encontrado");
+  if (numeroIgnoradoIA(config.numeros_ignorados, lead.whatsapp || lead.telefone)) {
+    return { tipo: "ia_inativa" };
+  }
   const statusAtual = (lead as { status?: string }).status ?? null;
 
   const { data: convExistente } = await db
@@ -710,7 +678,15 @@ export async function processarMensagemNucleo(
     .select("id,pergunta,resposta")
     .eq("user_id", userId);
 
-  const sys = buildSystemPrompt(config, (qas ?? []) as IaQA[], lead as Lead);
+  const categoriaAnexo = pedidoAnexo(textoIntencaoLead);
+  const { data: anexos, error: anexosError } = await db.from("ia_anexos")
+    .select("id,nome,storage_path,mime_type,categoria,ativo").eq("user_id", userId).eq("ativo", true);
+  if (anexosError) throw new Error("Não foi possível verificar os anexos da IA.");
+  const anexosSolicitados = (anexos ?? []).filter((a) => a.categoria === categoriaAnexo);
+  const instrucaoAnexos = anexosSolicitados.length
+    ? `\nO cliente solicitou ${categoriaAnexo === "catalogo" ? "o catálogo" : "imagens"}. O sistema enviará os arquivos cadastrados após sua resposta: ${anexosSolicitados.map((a) => a.nome).join(", ")}. Avise brevemente que está enviando. Não escale apenas por esse pedido. Não envie a demonstração genérica; enviarDemo deve ser false. Não invente conteúdo dos arquivos.`
+    : "\nNão prometa enviar imagens ou catálogo que não estejam disponíveis; se solicitados e indisponíveis, informe que precisa verificar com a equipe.";
+  const sys = buildSystemPrompt(config, (qas ?? []) as IaQA[], lead as Lead) + instrucaoAnexos;
   // Mensagens automáticas (origem "lead" com automatica:true) ficam de fora
   // do que a IA enxerga — continuam persistidas em `mensagens`/DB pra
   // auditoria (item 6), só não viram contexto pro Claude.
@@ -721,7 +697,7 @@ export async function processarMensagemNucleo(
       content: m.texto,
     }));
 
-  const respostaBruta = await chamarClaude(sys, histRoles);
+  const respostaBruta = await chamarGemini(sys, histRoles);
   const parsed = parseRespostaIA(respostaBruta);
 
   // Trava dura: se o lead perguntou preço, a resposta e a decisão de escalar
@@ -731,6 +707,21 @@ export async function processarMensagemNucleo(
     parsed.escalar = true;
     parsed.motivo = "Lead perguntou preço";
   }
+
+  // Trava dura: pedido explícito de humano, ou IA prometendo encaminhar,
+  // sempre vira escalonamento real (antes a IA dizia "vou passar pro
+  // consultor" sem escalar, e o lead ficava sem resposta).
+  if (!parsed.escalar && pedeHumano(textoIntencaoLead)) {
+    parsed.escalar = true;
+    parsed.motivo = "Lead pediu para falar com uma pessoa";
+    if (!parsed.resposta.trim() || parsed.resposta.trim().endsWith("?")) {
+      parsed.resposta = "Claro, já chamei uma pessoa da equipe pra falar com você. Ela te responde aqui mesmo em instantes.";
+    }
+  } else if (!parsed.escalar && prometeEncaminhar(parsed.resposta)) {
+    parsed.escalar = true;
+    parsed.motivo = parsed.motivo ?? "IA encaminhou o lead para atendimento humano";
+  }
+  parsed.resposta = estiloHumano(parsed.resposta);
 
   // Efetivo: só manda a demo se a IA marcou E ainda não foi enviada nessa
   // conversa — trava em código, não confia só no LLM lembrar que já mandou
@@ -779,6 +770,8 @@ export async function processarMensagemNucleo(
       lead_id: leadId,
       conversa_id: conversa.id,
       motivo: parsed.motivo ?? "Lead requer atenção humana",
+      destino:
+        resolverDestino(config.destinos_escalonamento ?? [], parsed.destino, textoIntencaoLead)?.nome ?? null,
     };
     console.log(
       "########## [INSERT-ESCALONAMENTO] ANTES DO INSERT — payload:",
@@ -900,6 +893,7 @@ export async function bufferizarMensagemIA(
   texto: string,
   instanciaId: string | null = null,
 ): Promise<void> {
+  if (await instanciaComercialMimo(supabaseAdmin,userId,await resolveTokenParaConversa(userId,instanciaId))) return;
   const db = supabaseAdmin.from("ia_conversas" as never);
   const { data: existente } = await db
     .select("id, debounce_buffer, mensagens")
@@ -1136,12 +1130,14 @@ export async function processarMensagemAdmin(
       console.warn("[ia] lead sem número, não envia:", leadId);
       return resultado;
     }
+    if (await contatoIgnoradoIA(db, userId, numero)) return { tipo: "ia_inativa" };
     if (!token) {
       console.warn("[ia] whatsapp desconectado, não envia:", userId);
       return resultado;
     }
+    if (await instanciaComercialMimo(supabaseAdmin,userId,token)) return {tipo:"ia_inativa"};
     const { uazSendText } = await import("./uazapi.server");
-    const r = await uazSendText(token, numero, respostaEnviar);
+    const r = await uazSendText(token, numero, respostaEnviar, { delay: tempoDigitando(respostaEnviar) });
     // Mensagem JÁ FOI enviada ao lead nesta linha — se o insert abaixo
     // falhar, não é "falha ao enviar" (o catch mais embaixo logaria
     // errado): é só o registro/bookkeeping em mensagens_enviadas que se
@@ -1170,7 +1166,7 @@ export async function processarMensagemAdmin(
     // desfaz o envio de texto (já feito) se isso falhar. Marca
     // demo_enviada_em só em caso de sucesso, pra travar reenvio.
     const querEnviarDemo =
-      (resultado.tipo === "ok" || resultado.tipo === "escalada") && resultado.enviarDemo;
+      !pedidoAnexo(texto) && (resultado.tipo === "ok" || resultado.tipo === "escalada") && resultado.enviarDemo;
     if (querEnviarDemo) {
       try {
         const { uazSendMedia } = await import("./uazapi.server");
@@ -1184,8 +1180,25 @@ export async function processarMensagemAdmin(
         console.error("[ia] falha ao enviar imagem de demo (best-effort):", errDemo);
       }
     }
+    const categoria = pedidoAnexo(texto);
+    if (categoria) {
+      const { data: rows, error } = await db.from("ia_anexos").select("id,nome,storage_path,mime_type,categoria,ativo")
+        .eq("user_id", userId).eq("ativo", true).eq("categoria", categoria);
+      if (error) throw new Error("Não foi possível carregar os anexos para envio.");
+      const { uazSendMedia } = await import("./uazapi.server");
+      for (const anexo of (rows ?? []) as IaAnexo[]) {
+        if (await contatoIgnoradoIA(db, userId, numero) || await instanciaComercialMimo(supabaseAdmin,userId,token)) break;
+        const { data: link, error: linkError } = await db.storage.from(ANEXOS_BUCKET).createSignedUrl(anexo.storage_path, 300);
+        if (linkError || !link) throw new Error("Não foi possível abrir o anexo para envio.");
+        const media = await uazSendMedia(token, numero, link.signedUrl, { type: anexo.mime_type === "application/pdf" ? "document" : "image", caption: anexo.nome });
+        const { error: registro } = await db.from("mensagens_enviadas").insert({ user_id: userId, lead_id: leadId, texto: `[${categoria}] ${anexo.nome}`, status: "enviado", uazapi_message_id: media.id });
+        if (registro) throw new Error("Anexo enviado, mas não foi possível registrar o envio.");
+        await registrarMensagemEnviadaNaConversa(userId, leadId, `[${categoria}] ${anexo.nome}`, instanciaId);
+      }
+    }
   } catch (err) {
     console.error("[ia] falha ao enviar resposta via WhatsApp:", err);
+    await db.from("notificacoes").insert({ user_id: userId, tipo: "ia", titulo: "Falha no envio da IA", descricao: "Uma resposta ou anexo não pôde ser enviado. Confira a conexão do WhatsApp e os anexos cadastrados.", link: "/app/ia-vendas" });
   }
 
   return resultado;
@@ -1244,13 +1257,25 @@ export async function enviarAlertaEscalonamento(
   try {
     const { data: cfg, error: cfgError } = await db
       .from("ia_config")
-      .select("telefone_alerta")
+      .select("telefone_alerta,destinos_escalonamento")
       .eq("user_id", userId)
+      .maybeSingle();
+    const { data: esc } = await db
+      .from("ia_escalonamentos")
+      .select("destino")
+      .eq("id", escalonamentoId)
       .maybeSingle();
     if (cfgError) {
       console.error("[TRACE-ALERTA] 2/6 falha ao ler ia_config:", cfgError.message);
     }
-    const telefoneAlerta = (cfg as { telefone_alerta?: string | null } | null)?.telefone_alerta;
+    const cfgAlerta = cfg as {
+      telefone_alerta?: string | null;
+      destinos_escalonamento?: DestinoEscalonamento[] | null;
+    } | null;
+    const destino = esc?.destino
+      ? (cfgAlerta?.destinos_escalonamento ?? []).find((d) => d.nome === esc.destino)
+      : undefined;
+    const telefoneAlerta = destino?.telefone || cfgAlerta?.telefone_alerta;
     console.log("[TRACE-ALERTA] 2/6 telefoneAlerta lido:", telefoneAlerta ?? "(vazio)");
 
     if (!telefoneAlerta) {
@@ -1294,7 +1319,7 @@ export async function enviarAlertaEscalonamento(
     const contato = lead?.whatsapp || lead?.telefone || "sem número";
     console.log("[TRACE-ALERTA] 4/6 lead resolvido:", nome, contato);
     const alerta =
-      `⚠️ ${nome} (${contato}) precisa de você.\n` +
+      `⚠️ ${nome} (${contato}) precisa de você${destino ? `, ${destino.nome}` : ""}.\n` +
       `Motivo: ${resultado.motivo ?? "atenção necessária"}\n` +
       `Última mensagem do lead: "${texto}"`;
     const { uazSendText } = await import("./uazapi.server");

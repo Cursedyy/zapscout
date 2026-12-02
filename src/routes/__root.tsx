@@ -1,24 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
 import {
   Outlet,
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 
 import appCss from "../styles.css?url";
-import { installAuthListener } from "@/lib/auth-logger";
-import { installSessionPersistence } from "@/lib/session-persistence";
+import { SessionBootstrap } from "@/components/session-bootstrap";
+import { MimoFormLoadError } from "@/components/mimo-form-load-error";
 import { RouteProgress } from "@/components/route-progress";
 import { ClickRipple } from "@/components/click-ripple";
 import { Toaster } from "@/components/ui/sonner";
-
-const faviconSvg = "/favicon.svg";
-const faviconIco = "/favicon.ico";
-const faviconPng = "/favicon.png";
+import { RouteFavicons } from "@/components/route-favicons";
+import { ehCaminhoMimo } from "@/components/mimo-tela-carregando";
+import { TEMA_MIMO } from "@/lib/mimo-tema";
 
 function NotFoundComponent() {
   return (
@@ -42,9 +42,11 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (pathname.replace(/\/+$/, "") === "/influenciadores") return <MimoFormLoadError />;
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background px-4">
@@ -78,14 +80,19 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "ZapScout" },
       { name: "twitter:card", content: "summary_large_image" },
-      { title: "ZapScouter prospecção automatizada" },
+      // Enquanto o MiMo carrega, as páginas dele ainda não definiram título.
+      {
+        title: matches.some((m) => m.pathname.startsWith("/mimo"))
+          ? "MiMo Esse Pode"
+          : "ZapScouter prospecção automatizada",
+      },
       { property: "og:title", content: "ZapScouter prospecção automatizada" },
       { name: "twitter:title", content: "ZapScouter prospecção automatizada" },
       { name: "description", content: "ZapScout automatiza a prospecção de clientes via WhatsApp, integrando Google Maps e IA." },
@@ -95,9 +102,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/bc6e09cb-263d-406a-a699-3023010d0806/id-preview-081cfc45--20f307c2-3309-44e4-9aec-4535cdcee2be.lovable.app-1779217705691.png" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: faviconSvg },
-      { rel: "alternate icon", href: faviconIco },
-      { rel: "shortcut icon", href: faviconPng },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -116,10 +120,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 const reducedMotionBootstrap = `(function(){try{var m=localStorage.getItem('zapscout:reduced-motion')||'auto';var r=m==='on'||(m==='auto'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);if(r)document.documentElement.classList.add('reduce-motion');}catch(e){}})();`;
 
 function RootShell({ children }: { children: React.ReactNode }) {
+  // Tema MiMo já no HTML do servidor: o primeiro quadro de /mimo nasce creme, sem
+  // piscar o fundo escuro. Segue a rota resolvida para não tingir a página anterior
+  // durante uma navegação.
+  const mimo = useRouterState({
+    select: (s) => ehCaminhoMimo((s.resolvedLocation ?? s.location).pathname),
+  });
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" data-theme={mimo ? TEMA_MIMO : undefined}>
       <head>
         <HeadContent />
+        <RouteFavicons />
         <script dangerouslySetInnerHTML={{ __html: reducedMotionBootstrap }} />
       </head>
       <body>
@@ -133,13 +144,9 @@ function RootShell({ children }: { children: React.ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
-  useEffect(() => {
-    installAuthListener();
-    installSessionPersistence();
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
+      <SessionBootstrap />
       <RouteProgress />
       <ClickRipple />
       <Outlet />
