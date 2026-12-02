@@ -8,6 +8,37 @@ export const MIMUS_MENSAGEM_MAX = 2000;
 export const MIMUS_LIMITE_HORA = 30;
 
 type EntradaMimus = { rota: string; pergunta: string; historico: MensagemGemini[] };
+export type CategoriaErroMimus =
+  | "configuracao"
+  | "autorizacao_provedor"
+  | "limite_provedor"
+  | "timeout_provedor"
+  | "resposta_invalida_provedor"
+  | "falha_transitoria_provedor"
+  | "falha_desconhecida";
+
+export function classificarErroMimus(erro: unknown): CategoriaErroMimus {
+  const mensagem = erro instanceof Error ? erro.message : "";
+  if (/GEMINI_API_KEY não configurada|Modelo Gemini inválido/i.test(mensagem))
+    return "configuracao";
+  if (/chave da API Gemini foi recusada/i.test(mensagem)) return "autorizacao_provedor";
+  if (/Limite de uso da API Gemini/i.test(mensagem)) return "limite_provedor";
+  if (
+    /timeout|timed out|aborted/i.test(mensagem) ||
+    (erro instanceof Error && erro.name === "TimeoutError")
+  )
+    return "timeout_provedor";
+  if (/resposta inválida|não retornou texto/i.test(mensagem)) return "resposta_invalida_provedor";
+  if (/Erro na API Gemini \(5\d\d\)|fetch failed|network/i.test(mensagem))
+    return "falha_transitoria_provedor";
+  return "falha_desconhecida";
+}
+
+function podeRepetirChamadaMimus(categoria: CategoriaErroMimus) {
+  return ["timeout_provedor", "resposta_invalida_provedor", "falha_transitoria_provedor"].includes(
+    categoria,
+  );
+}
 
 export function validarEntradaMimus(entrada: EntradaMimus) {
   if (!entrada.pergunta.trim() || entrada.pergunta.length > MIMUS_PERGUNTA_MAX)
@@ -42,8 +73,14 @@ Tela atual: ${tela.nome} (${tela.rota}). Finalidade: ${tela.finalidade}. Como us
 Mapa do painel:
 ${conhecimentoPainelMimus()}
 ${conhecimentoMimo ? `\nConhecimento aprovado da MiMo, disponível ao usuário atual:\n${conhecimentoMimo.slice(0, 12000)}` : ""}`;
-  return chamarGemini(prompt, [
+  const mensagens: MensagemGemini[] = [
     ...valida.historico,
     { role: "user", content: valida.pergunta.trim() },
-  ]);
+  ];
+  try {
+    return await chamarGemini(prompt, mensagens);
+  } catch (erro) {
+    if (!podeRepetirChamadaMimus(classificarErroMimus(erro))) throw erro;
+    return chamarGemini(prompt, mensagens);
+  }
 }

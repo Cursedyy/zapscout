@@ -33,7 +33,11 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: "auth" }));
 vi.mock("@/lib/mimo-acesso.server", () => ({ consultarAcessoMimo: vi.fn() }));
-vi.mock("@/lib/mimus.server", () => ({ consumirLimiteMimus: vi.fn(), responderMimus: vi.fn() }));
+vi.mock("@/lib/mimus.server", () => ({
+  classificarErroMimus: vi.fn(() => "falha_transitoria_provedor"),
+  consumirLimiteMimus: vi.fn(),
+  responderMimus: vi.fn(),
+}));
 
 const acesso = await import("@/lib/mimo-acesso.server");
 const servidor = await import("@/lib/mimus.server");
@@ -74,6 +78,7 @@ describe("endpoint do Mimus", () => {
   });
 
   it("esconde o erro interno da IA", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.mocked(acesso.consultarAcessoMimo).mockResolvedValue({
       autorizado: true,
       empresaId: "e1",
@@ -82,5 +87,10 @@ describe("endpoint do Mimus", () => {
     await expect(
       handler({ context: contexto, data: { rota: "/mimo", pergunta: "Ajuda", historico: [] } }),
     ).rejects.toThrow("mimus_indisponivel");
+    expect(log).toHaveBeenCalledWith("[Mimus] resposta_falhou", {
+      categoria: "falha_transitoria_provedor",
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("segredo do provedor");
+    log.mockRestore();
   });
 });
