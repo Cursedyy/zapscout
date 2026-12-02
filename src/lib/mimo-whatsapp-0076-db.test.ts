@@ -43,6 +43,8 @@ it("0076 aplica, endurece as RPCs e protege entrada/fechamento", async () => {
       RETURNS uuid LANGUAGE plpgsql AS $fn$ DECLARE papel text := 'vendedor'; BEGIN IF papel='vendedor' THEN NULL; END IF; RETURN NULL; END $fn$;
       CREATE FUNCTION mimo_receber_whatsapp_comercial(uuid,uuid,text,text,text,text,text,timestamptz,boolean)
       RETURNS uuid LANGUAGE plpgsql AS $fn$ DECLARE papel text := 'vendedor'; BEGIN IF papel='vendedor' THEN NULL; END IF; RETURN NULL; END $fn$;
+      CREATE FUNCTION mimo_comercial_vincular(_empresa uuid,_ator uuid,_instancia uuid,_hash text,_numero text,_finalidade text)
+      RETURNS uuid LANGUAGE plpgsql AS $fn$ DECLARE papel text := 'administrador'; BEGIN IF papel::text='administrador' THEN NULL; END IF; RETURN _instancia; END $fn$;
     `);
     await db.exec(sql("docs/migracoes-preparadas/mimo-whatsapp-fechamento-por-ator.sql"));
     const def = (await db.query<{ d: string }>("SELECT pg_get_functiondef('mimo_conversa_comercial(uuid,uuid,uuid,text,jsonb)'::regprocedure) d")).rows[0].d;

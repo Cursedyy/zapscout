@@ -26,7 +26,7 @@ export async function responderManualmenteAgente(
   const t = tarefa.parse(raw);
   let autorizada = false;
   try {
-    const token = await obterRemetenteAgente(empresa, t.vinculo);
+    const token = await obterRemetenteAgente(empresa, t.vinculo, ator);
     if (!token) throw Error("agente_remetente_indisponivel");
     const ok = await operarAgente(empresa, ator, "responder_autorizar", {
       conversa,

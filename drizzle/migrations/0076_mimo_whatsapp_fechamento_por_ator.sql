@@ -35,6 +35,9 @@ BEGIN
     fn := pg_get_functiondef(old::regprocedure);
     IF position('papel=''vendedor''' IN fn) = 0 THEN RAISE EXCEPTION 'RPC % sem guarda vendedor esperada', old; END IF;
     new := replace(fn, 'papel=''vendedor''', 'papel IN (''administrador'',''gestor'',''vendedor'')');
+    new := replace(new, 'ARRAY[''vendedor'']::public.empresa_papel[]', 'ARRAY[''administrador'',''gestor'',''vendedor'']::public.empresa_papel[]');
+    new := replace(new, 'binding.instancia_id IS NULL AND binding.finalidade IS NOT DISTINCT FROM ''fechamento''', 'binding.finalidade IS NOT DISTINCT FROM ''fechamento'' AND (binding.instancia_id IS NULL OR EXISTS (SELECT 1 FROM public.uazapi_instancias i WHERE i.id=binding.instancia_id AND i.user_id=_owner AND i.tipo=''secundaria''))');
+    new := replace(new, 'v.instancia_id IS NULL OR v.finalidade IS DISTINCT FROM ''fechamento''', 'v.finalidade IS DISTINCT FROM ''fechamento'' OR (v.instancia_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.uazapi_instancias i WHERE i.id=v.instancia_id AND i.user_id=_owner AND i.tipo=''secundaria''))');
     IF new = fn THEN RAISE EXCEPTION 'RPC % não foi alterada', old; END IF;
     EXECUTE new;
   END LOOP;
@@ -55,4 +58,11 @@ DROP TRIGGER IF EXISTS mimo_bloquear_fechamento_entrada ON public.mimo_whatsapp_
 CREATE TRIGGER mimo_bloquear_fechamento_entrada BEFORE INSERT OR UPDATE ON public.mimo_whatsapp_vinculos
 FOR EACH ROW EXECUTE FUNCTION public.mimo_bloquear_fechamento_entrada();
 
+DO $migration$
+DECLARE fn text;
+BEGIN
+  fn := pg_get_functiondef('public.mimo_comercial_vincular(uuid,uuid,uuid,text,text,text)'::regprocedure);
+  IF position('papel::text=''administrador''' IN fn)=0 THEN RAISE EXCEPTION 'mimo_comercial_vincular sem guarda esperada'; END IF;
+  EXECUTE replace(fn, 'papel::text=''administrador''', '(papel::text=''administrador'' OR (papel::text=''gestor'' AND _finalidade=''fechamento''))');
+END $migration$;
 NOTIFY pgrst, 'reload schema';

@@ -508,6 +508,7 @@ export async function ativarConexaoSecundariaMimo(c: Contexto, numero: string) {
   const s = await uazStatus(i.data.token, AbortSignal.timeout(7000));
   const confirmado = numeroConectado(s.profileNumber);
   if (s.status !== "connected" || !confirmado || confirmado !== numero) throw Error("O número conectado mudou. Atualize o status e tente novamente.");
+  await uazUpdateWebhook(i.data.token, publicWebhookUrl(), ["messages"], { incluirEnviosApi: true });
   const vincular = await db.rpc("mimo_comercial_vincular" as never, {
     _empresa: a.empresaId, _ator: c.userId, _instancia: i.data.id, _hash: await hashTokenMimo(i.data.token), _numero: confirmado, _finalidade: "fechamento",
   } as never);
