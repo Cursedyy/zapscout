@@ -48,11 +48,9 @@ describe('Política de crédito · cadastro', () => {
 });
 
 describe('Política de crédito · primeira compra', () => {
-  it('bloqueia primeira compra abaixo de R$ 1.500,00 em produtos, frete fora da conta', () => {
-    const p = pedido(26); // R$ 1.474,20 + frete
-    expect(calcularPedido(p).total).toBeGreaterThan(150_000);
-    expect(codigos(p, PRIMEIRA)).toEqual(['minimo']);
-    expect(codigos(pedido(27), PRIMEIRA)).toEqual([]); // R$ 1.530,90
+  it('primeira compra não tem pedido mínimo (bloqueio retirado em 02/12/2026)', () => {
+    expect(codigos(pedido(4), PRIMEIRA)).toEqual([]); // R$ 226,80
+    expect(erroPoliticaCredito('confirmado', pedido(4), PRIMEIRA)).toBeNull();
   });
   it('cliente com compra anterior não tem mínimo', () => expect(codigos(pedido(5), RECORRENTE)).toEqual([]));
   it('boleto de R$ 1.500 a R$ 5.000 só precisa da aprovação do Financeiro', () => {

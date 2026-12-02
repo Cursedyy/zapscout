@@ -3,8 +3,7 @@ import { calcularPedido, dinheiro, type AprovacaoCredito, type Pedido, type Stat
 // Política de Liberação de Crédito e Condições Comerciais (dezembro/2026), aplicada ao Tira-pedido.
 // Regras puras: o servidor decide com elas e a tela só mostra o mesmo resultado.
 
-/** Pedido mínimo da primeira compra, em produtos (sem frete). */
-export const PEDIDO_MINIMO = 150_000;
+// Sem pedido mínimo na primeira compra: o usuário retirou esse bloqueio em 02/12/2026.
 /** Acima deste valor em produtos, a primeira compra a prazo exige entrada. */
 export const LIMITE_SEM_ENTRADA = 500_000;
 export const ENTRADA_MINIMA_BPS = 3_000;
@@ -24,7 +23,7 @@ export type ContextoCredito = {
   /** Soma dos recebimentos confirmados no pedido. */
   recebido: number;
 };
-export type CodigoRegra = 'minimo' | 'cadastro' | 'entrada' | 'prazos' | 'aprovacao' | 'cartao' | 'recebimento_entrada';
+export type CodigoRegra = 'cadastro' | 'entrada' | 'prazos' | 'aprovacao' | 'cartao' | 'recebimento_entrada';
 export type Regra = { codigo: CodigoRegra; mensagem: string };
 export type AvaliacaoCredito = {
   /** Regras descumpridas que ainda bloqueiam (já descontadas as aprovações válidas). */
@@ -82,8 +81,6 @@ export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: 
   const comEntrada = ctx.primeiraCompra && boleto && r.produtos > LIMITE_SEM_ENTRADA;
   const minimaEntrada = comEntrada ? entradaMinima(p) : 0;
 
-  if (ctx.primeiraCompra && r.produtos > 0 && r.produtos < PEDIDO_MINIMO)
-    regras.push({ codigo: 'minimo', mensagem: `Primeira compra abaixo do pedido mínimo de ${dinheiro(PEDIDO_MINIMO)} em produtos (pedido: ${dinheiro(r.produtos)}).` });
   if (boleto) {
     const f = p.faturamento, faltam: string[] = [];
     if (!f.razaoSocial.trim()) faltam.push('razão social');

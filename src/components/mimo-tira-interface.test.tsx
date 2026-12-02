@@ -455,11 +455,11 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await user.click(screen.getByRole('tab', { name: 'Pagamento' }));
     const secao = await screen.findByRole('region', { name: 'Política de crédito' });
     await within(secao).findByText(/Primeira compra do cliente/);
-    expect(within(secao).getByText(/Primeira compra abaixo do pedido mínimo/)).toBeTruthy();
+    expect(within(secao).queryByText(/pedido mínimo/)).toBeNull();
     expect(within(secao).getByText('Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
     expect(within(secao).queryByRole('button', { name: /Registrar exceção/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-    expect(await screen.findByText(/Política de crédito: Primeira compra abaixo do pedido mínimo/)).toBeTruthy();
+    expect(await screen.findByText('Política de crédito: Boleto exige aprovação de crédito do Financeiro.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
     await user.click(await within(secao).findByRole('button', { name: 'Aprovar crédito (Financeiro)' }));
     await waitFor(() => expect(s.chamadas.find(c => c.fn === 'aprovar-credito')?.data).toMatchObject({ id: p.id, versao: 1, tipo: 'financeiro' }));
