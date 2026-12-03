@@ -887,6 +887,11 @@ function precoDeProdutoPendenteAgente(mensagens: MensagemAgente[], texto: string
   return sobreProduto(ultimoBlocoAgente(mensagens.slice(0, indice)));
 }
 
+/** "Link não abri", "site indisponível", "o cupom não funciona": the retail offer did not work for the lead. */
+export function problemaSiteVarejoAgente(texto: string) {
+  return /\b(?:nao|n)\s+(?:(?:to|estou|esta|ta)\s+)?(?:abr\w*|consig\w*|consegui\w*|funcion\w*|carreg\w*|entr[ao]\w*|aparec\w*|deu certo|vai)\b|\bindisponive(?:l|is)\b|\bfora do ar\b|\berr(?:o|ado)\b/.test(normal(texto));
+}
+
 function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catalogoApresentado = false) {
   const texto = ultimoBlocoAgente(mensagens);
   const obrigatorio = motivoObrigatorioAgente(texto, c);
@@ -905,9 +910,12 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
     const oferta = ofertaVarejoAgente(c, minimoNaConversaAgente(mensagens)?.aceitou === false);
-    if (oferta) {
-      const enviada = mensagens.some((m) => m.role === "assistant" &&
-        (m.content === ofertaVarejoAgente(c) || m.content === ofertaVarejoAgente(c, true)));
+    const enviada = !!oferta && mensagens.some((m) => m.role === "assistant" &&
+      (m.content === ofertaVarejoAgente(c) || m.content === ofertaVarejoAgente(c, true)));
+    // After the offer the short reminder goes once. A site/link problem, or the lead still writing after
+    // the reminder, goes to the team: repeating the link looped until the message limit silenced the agent.
+    const encerrarVarejo = enviada && (problemaSiteVarejoAgente(texto) || anterior === RETORNO_VAREJO_AGENTE);
+    if (oferta && !encerrarVarejo) {
       return { motivo: null, pergunta: null, politica: null, formulario: null, material: undefined,
         revenda: undefined, atacado: false, assunto, varejo: enviada ? RETORNO_VAREJO_AGENTE : oferta };
     }
@@ -1213,6 +1221,22 @@ export function respostaEncaminhamento(c: ConfigAgente, motivo: string, agora = 
         ? "Recebi um arquivo, mas não consigo analisá-lo por aqui. Vou encaminhar à equipe. Se preferir, pode escrever sua dúvida."
         : "Vou encaminhar sua conversa à equipe da MiMo para continuar o atendimento.";
   return `${inicio}${horarioHumanoAberto(c, agora) ? "" : ` ${c.disponibilidade}`}`;
+}
+/**
+ * The database hands the conversation to the team without any message once it reaches maxMensagens
+ * generations (mimo_agente_worker 'reservar', motivo limite_de_uso). The last reply the agent may still
+ * send announces that handoff instead, so the lead is never left talking to silence. Counted from the
+ * agent's own messages in the history the worker received.
+ */
+export function ultimaRespostaPermitidaAgente(c: ConfigAgente, mensagens: MensagemAgente[]) {
+  return mensagens.filter((m) => m.role === "assistant").length >= c.maxMensagens - 1;
+}
+export function encaminharNoLimiteAgente(c: ConfigAgente, mensagens: MensagemAgente[], r: ResultadoAgente): ResultadoAgente {
+  if (r.estado !== "agente" || !ultimaRespostaPermitidaAgente(c, mensagens)) return r;
+  return {
+    ...r, estado: "humano", encaminhar: true, motivo: "limite_de_uso", materialSolicitado: undefined,
+    resposta: respostaEncaminhamento(c, "limite_de_uso"),
+  };
 }
 export function promptAgente(c: ConfigAgente, dados: DadosAgente) {
   const { pilotos: _pilotos, materiais: _materiais, politicaComercial: _politica, ...perfil } = c;
