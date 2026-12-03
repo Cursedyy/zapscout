@@ -2,6 +2,7 @@ import { PoliticaComercialAgente } from "./mimo-agente-politica";
 import { ConfigAudioAgente } from "./mimo-agente-audio-config";
 import { MimoCarregando } from "./mimo-carregando";
 import { MateriaisAgente } from "./mimo-agente-operacao";
+import { AuditoriaAgente } from "./mimo-agente-auditoria";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -619,7 +620,13 @@ function EditorAgente({
             </TabsContent>
           </>
         )}
-        <TabsContent value="operacao">
+        <TabsContent value="operacao" className="space-y-6">
+          {p.gestor && (
+            <AuditoriaAgente
+              ocupado={salvar.isPending}
+              assumir={(conversa) => agir("assumir", { conversa })}
+            />
+          )}
           <ConversasAgente painel={p} ocupado={salvar.isPending} agir={agir} />
         </TabsContent>
       </Tabs>
