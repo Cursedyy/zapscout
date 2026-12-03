@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { aprovarCreditoPedidoMimo, contextoCreditoPedidoMimo } from "@/lib/mimo-pedido.functions";
 import {
+  AVISO_DESCONTO_PIX,
   avaliarPoliticaCredito,
   podeAprovarCredito,
   podeAprovarExcecao,
@@ -14,8 +15,6 @@ import {
 } from "@/lib/mimo-politica-credito";
 import type { Pedido, PedidoSalvo } from "@/lib/mimo-pedido";
 import type { ContextoTira } from "@/components/mimo-pedido-editor";
-
-const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
 /** Primeira compra e recebimentos, como o servidor vê; null enquanto carrega ou sem gravação ativa. */
 export function useContextoCredito(
@@ -37,7 +36,7 @@ export function useContextoCredito(
 export function avaliarComSeguranca(pedido: Pedido, ctx: ContextoCredito | null, faturar: boolean): AvaliacaoCredito | null {
   if (!ctx) return null;
   try {
-    return avaliarPoliticaCredito(pedido, ctx, { faturar, hoje: hojeSP() });
+    return avaliarPoliticaCredito(pedido, ctx, { faturar });
   } catch {
     return null;
   }
@@ -120,9 +119,9 @@ export function PoliticaCreditoPedido({
         <p key={aviso} className="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-200">
           <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {aviso}
-          {aviso.startsWith("Campanha") && editavel && (
+          {aviso === AVISO_DESCONTO_PIX && editavel && (
             <Button type="button" size="sm" variant="outline" className="ml-2 h-7" onClick={aplicarDescontoPix}>
-              Aplicar 5%
+              Aplicar 5% do Pix
             </Button>
           )}
         </p>

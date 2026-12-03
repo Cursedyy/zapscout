@@ -159,18 +159,20 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await user.type(campo, 'zzz não existe');
     expect(await screen.findByText(/Nenhum lead encontrado/)).toBeTruthy();
   });
-  it('vendedor cria pedido com PDV Inicial (R$ 899,65), salva e reabre na lista', async () => {
+  it('vendedor cria pedido com PDV Inicial (R$ 899,65 de tabela, 5% no Pix), salva e reabre na lista', async () => {
     const user = userEvent.setup(); await montar('vendedor');
     await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
     await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
     await escolher(user, 'Modelo de PDV', /PDV Inicial/);
     expect(screen.queryByRole('button', { name: 'Carregar modelo' })).toBeNull();
-    expect(screen.getAllByText(/899,65/).length).toBeGreaterThan(0);
+    // Pedido novo nasce no Pix com 5% automáticos: R$ 899,65 − R$ 44,98.
+    expect(screen.getAllByText(/854,67/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: /Salvar pedido/ }));
     await waitFor(() => expect(s.chamadas.some(c => c.fn === 'salvar')).toBe(true));
     const salvo = s.chamadas.find(c => c.fn === 'salvar')!.data;
     expect(salvo.versao).toBe(0); expect(salvo.pedido.leadId).toBe(LEAD); expect(salvo.pedido.itens.length).toBe(12);
-    expect(calcularPedido(salvo.pedido).total).toBe(89965);
+    expect(calcularPedido(salvo.pedido).total).toBe(85467);
+    expect(salvo.pedido.descontoPixAutomatico).toBe(true);
     await abrirPedido(user, 1);
     const tabela = await screen.findByRole('table', { name: 'Itens do pedido' });
     const quantidade = within(tabela).getByRole('textbox', { name: /Quantidade de DP001/ }) as HTMLInputElement;
@@ -234,7 +236,8 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     const salvo = s.chamadas.find(c => c.fn === 'salvar')!.data.pedido;
     expect(salvo.itens).toHaveLength(1);
     expect(salvo.itens[0]).toMatchObject({ codigo: 'M001', quantidade: 2, desconto: { modo: 'percentual', valor: 1000 } });
-    expect(calcularPedido(salvo).total).toBe(10206);
+    // R$ 102,06 após o desconto do item, menos os 5% automáticos do Pix.
+    expect(calcularPedido(salvo).total).toBe(9696);
   });
 
   it('lança itens em caixas P/G, mostra a conversão e reabre como caixas', async () => {

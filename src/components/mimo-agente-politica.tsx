@@ -8,6 +8,12 @@ function centavos(texto: string) {
   const valor = Number(inteiro) * 100 + Number(decimal.padEnd(2, "0"));
   return Number.isSafeInteger(valor) ? valor : 0;
 }
+/** Campo opcional: vazio ou fora da faixa vira undefined (o config continua válido e sem a condição). */
+function inteiroOpcional(texto: string, min: number, max: number) {
+  if (!/^\d{1,2}$/.test(texto.trim())) return undefined;
+  const n = Number(texto);
+  return n >= min && n <= max && n > 0 ? n : undefined;
+}
 export function PoliticaComercialAgente({
   value: p,
   onChange,
@@ -156,6 +162,25 @@ export function PoliticaComercialAgente({
             />
             Aceitar Pix
           </label>
+          {p.pix && (
+            <label className="grid max-w-xs gap-2 text-sm">
+              Desconto no Pix (%)
+              <Input
+                aria-label="Desconto no Pix (%)"
+                type="number"
+                min={0}
+                max={20}
+                step={1}
+                placeholder="Sem desconto"
+                value={p.pixDescontoPct ?? ""}
+                onChange={(e) => editar({ pixDescontoPct: inteiroOpcional(e.target.value, 0, 20) })}
+              />
+              <span className="text-xs text-muted-foreground">
+                Vazio ou 0: o agente diz só que aceita Pix. Com valor: &quot;Você pode pagar por Pix com
+                5% de desconto.&quot;
+              </span>
+            </label>
+          )}
           <label className="flex gap-2 text-sm">
             <input
               type="checkbox"
@@ -199,6 +224,29 @@ export function PoliticaComercialAgente({
                   <option value="consultar">Equipe confirma as condições</option>
                 </select>
               </label>
+              {p.cartao.juros !== "sem_juros" && (
+                <label className="grid gap-2 text-sm">
+                  Sem juros até (parcelas)
+                  <Input
+                    aria-label="Sem juros até (parcelas)"
+                    type="number"
+                    min={1}
+                    max={12}
+                    step={1}
+                    placeholder="Nenhuma parcela sem juros"
+                    value={p.cartao.semJurosAte ?? ""}
+                    onChange={(e) =>
+                      editar({
+                        cartao: { ...p.cartao!, semJurosAte: inteiroOpcional(e.target.value, 1, 12) },
+                      })
+                    }
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    Ex.: 3 → &quot;até 3x sem juros; de 4x a 12x com juros&quot;. Vazio mantém a frase sem
+                    faixa sem juros.
+                  </span>
+                </label>
+              )}
             </div>
           )}
           <p className="text-sm text-muted-foreground">Boleto é tratado pelo time comercial.</p>
