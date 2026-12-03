@@ -450,6 +450,34 @@ describe("parecer", () => {
     expect(p.recomendacao.titulo).toBe("Preferir Pix ou cartão");
   });
 
+  it("MEI com capital social acima do teto anual é atenção, mesmo sem valor de pedido", () => {
+    const alto = parecerCredito(
+      entrada({
+        receita: { estado: "ok", dados: empresa({ mei: true, capitalSocial: 25_000_000 }) },
+      }),
+    );
+    expect(alto.nivel).toBe("atencao");
+    expect(
+      alto.sinais.some(
+        (s) =>
+          s.nivel === "atencao" &&
+          /MEI declarando capital social de R\$\s*250\.000,00/.test(s.texto),
+      ),
+    ).toBe(true);
+    const noTeto = parecerCredito(
+      entrada({
+        receita: { estado: "ok", dados: empresa({ mei: true, capitalSocial: 8_100_000 }) },
+      }),
+    );
+    expect(noTeto.sinais.some((s) => /MEI declarando/.test(s.texto))).toBe(false);
+    const naoMei = parecerCredito(
+      entrada({
+        receita: { estado: "ok", dados: empresa({ mei: false, capitalSocial: 25_000_000 }) },
+      }),
+    );
+    expect(naoMei.sinais.some((s) => /MEI declarando/.test(s.texto))).toBe(false);
+  });
+
   it("atividade secundária de alimentos basta; pedido acima do disponível no Omie é atenção", () => {
     const p = parecerCredito(
       entrada({
