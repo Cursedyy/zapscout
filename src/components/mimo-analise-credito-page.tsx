@@ -40,6 +40,7 @@ import {
   type DecisaoCredito,
   type EventoAnalise,
 } from "@/lib/mimo-credito-historico";
+import { MimoCreditoPreVenda } from "@/components/mimo-credito-pre-venda";
 
 const CHAVE = ["mimo-analise-credito"] as const;
 const TOM_DECISAO: Record<DecisaoCredito, MimoTom> = {
@@ -118,12 +119,16 @@ function NovaAnalise({
   podeDecidir,
   documentoInicial,
   nomeInicial,
+  arquivoInicial,
+  observacaoInicial,
   onRegistrada,
   onCancelar,
 }: {
   podeDecidir: boolean;
   documentoInicial: string;
   nomeInicial: string;
+  arquivoInicial?: File;
+  observacaoInicial?: string;
   onRegistrada: (documento: string) => void;
   onCancelar: () => void;
 }) {
@@ -134,8 +139,8 @@ function NovaAnalise({
     documentoInicial ? formatoDocumento(documentoInicial) : "",
   );
   const [nome, setNome] = useState(nomeInicial);
-  const [arquivo, setArquivo] = useState<File | null>(null);
-  const [observacao, setObservacao] = useState("");
+  const [arquivo, setArquivo] = useState<File | null>(arquivoInicial ?? null);
+  const [observacao, setObservacao] = useState(observacaoInicial ?? "");
   const [decisao, setDecisao] = useState<DecisaoCredito>("aguardando_decisao");
   const [limite, setLimite] = useState("");
   const [condicao, setCondicao] = useState("");
@@ -205,6 +210,12 @@ function NovaAnalise({
         </label>
         <label className="grid gap-1 text-sm sm:col-span-2">
           Arquivo da consulta (PDF, JPG ou PNG, até 10 MB)
+          {arquivoInicial && arquivo === arquivoInicial && (
+            <span className="text-xs text-muted-foreground">
+              PDF da consulta antes da venda já anexado ({arquivoInicial.name}). Escolha outro
+              arquivo só se quiser trocar.
+            </span>
+          )}
           <Input
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
@@ -529,7 +540,12 @@ export function MimoAnaliseCreditoPage({
   const listar = useServerFn(listarAnalisesCreditoMimo);
   const q = useQuery({ queryKey: CHAVE, queryFn: () => listar() });
   const [busca, setBusca] = useState("");
-  const [nova, setNova] = useState<{ documento: string; nome: string } | null>(null);
+  const [nova, setNova] = useState<{
+    documento: string;
+    nome: string;
+    arquivo?: File;
+    observacao?: string;
+  } | null>(null);
   const d = q.data;
   const clientes = d && !d.pendente ? filtrarClientes(d.clientes, busca) : [];
   return (
@@ -538,7 +554,7 @@ export function MimoAnaliseCreditoPage({
         faixa="Financeiro"
         titulo="Análise de crédito"
         icon={ShieldCheck}
-        descricao="Histórico por CNPJ/CPF das consultas de crédito anexadas e das decisões. Nada é apagado: uma nova decisão entra na linha do tempo e uma análise errada é anulada com motivo."
+        descricao="Consulte o cliente antes de vender (Receita Federal, sanções, Omie e pedidos do painel) e guarde no histórico por CNPJ/CPF as consultas e as decisões. Nada é apagado: uma nova decisão entra na linha do tempo e uma análise errada é anulada com motivo."
       >
         {d && !d.pendente && !nova && (
           <Button onClick={() => setNova({ documento: documento ?? "", nome: "" })}>
@@ -564,10 +580,21 @@ export function MimoAnaliseCreditoPage({
               podeDecidir={d.podeDecidir}
               documentoInicial={nova.documento}
               nomeInicial={nova.nome}
+              arquivoInicial={nova.arquivo}
+              observacaoInicial={nova.observacao}
               onCancelar={() => setNova(null)}
               onRegistrada={(doc) => {
                 setNova(null);
                 onDocumento(doc);
+              }}
+            />
+          )}
+          {!documento && (
+            <MimoCreditoPreVenda
+              onHistorico={(doc) => onDocumento(doc)}
+              onSalvar={(n) => {
+                setNova(n);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             />
           )}

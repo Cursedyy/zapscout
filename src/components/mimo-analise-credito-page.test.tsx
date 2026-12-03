@@ -9,7 +9,12 @@ import { MimoCreditoConsulta } from "./mimo-credito-consulta";
 
 // Somente dados sintéticos.
 const CNPJ = "11222333000181";
-const api = vi.hoisted(() => ({ listar: vi.fn(), historico: vi.fn(), consultar: vi.fn() }));
+const api = vi.hoisted(() => ({
+  listar: vi.fn(),
+  historico: vi.fn(),
+  consultar: vi.fn(),
+  preVenda: vi.fn(),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -24,6 +29,10 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/mimo-credito.functions", () => ({ consultarCreditoMimo: api.consultar }));
+vi.mock("@/lib/mimo-credito-fontes.functions", () => ({ consultarPreVendaMimo: api.preVenda }));
+vi.mock("@/lib/mimo-credito-fontes-pdf", () => ({
+  pdfConsultaPreVenda: async () => new Blob(["%PDF-1.4 sintetico"], { type: "application/pdf" }),
+}));
 vi.mock("@/lib/mimo-credito-historico.functions", () => ({
   listarAnalisesCreditoMimo: api.listar,
   historicoCreditoClienteMimo: api.historico,
@@ -143,4 +152,62 @@ it("consulta de crédito da Inadimplência leva ao histórico do CNPJ consultado
       `/mimo/analise-credito?documento=${CNPJ}`,
     ),
   );
+});
+
+it("consulta antes da venda mostra o parecer e leva o PDF para o registro da análise", async () => {
+  api.listar.mockResolvedValue({ pendente: false, podeDecidir: true, clientes: [] });
+  api.preVenda.mockResolvedValue({
+    documento: CNPJ,
+    consultadoEm: "2026-12-03T15:00:00.000Z",
+    receita: { estado: "erro", motivo: "CNPJ não encontrado na Receita Federal." },
+    sancoes: { estado: "indisponivel", motivo: "falta a chave." },
+    omie: null,
+    painel: {
+      estado: "ok",
+      dados: {
+        pedidos: 0,
+        comprados: 0,
+        valorComprado: 0,
+        cancelados: 0,
+        emAndamento: 0,
+        ultimos: [],
+      },
+    },
+    parecer: {
+      nivel: "alto",
+      primeiraCompra: true,
+      sinais: [{ nivel: "alto", fonte: "Receita Federal", texto: "Empresa sintética inativa." }],
+      recomendacao: { titulo: "Vender só com Pix ou cartão", texto: "Texto sintético." },
+    },
+  });
+  const user = userEvent.setup();
+  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  await user.type(await screen.findByLabelText("CNPJ ou CPF"), "11.222.333/0001-81");
+  await user.type(screen.getByLabelText(/Valor do pedido/), "3.500,00");
+  await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
+  await waitFor(() =>
+    expect(api.preVenda).toHaveBeenCalledWith({
+      data: { documento: CNPJ, valor: 350000, cepEntrega: null },
+    }),
+  );
+  expect(await screen.findByText("Vender só com Pix ou cartão")).toBeTruthy();
+  expect(screen.getByText(/Empresa sintética inativa/)).toBeTruthy();
+  expect(screen.getByText(/CNPJ não encontrado na Receita Federal/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Salvar no histórico/ }));
+  expect(await screen.findByText(/PDF da consulta antes da venda já anexado/)).toBeTruthy();
+  expect((screen.getByLabelText(/Observação de quem anexa/) as HTMLTextAreaElement).value).toMatch(
+    /Risco alto/,
+  );
+});
+
+it("consulta antes da venda recusa CEP incompleto sem chamar o servidor", async () => {
+  api.listar.mockResolvedValue({ pendente: false, podeDecidir: false, clientes: [] });
+  api.preVenda.mockClear();
+  const user = userEvent.setup();
+  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  await user.type(await screen.findByLabelText("CNPJ ou CPF"), CNPJ);
+  await user.type(screen.getByLabelText(/CEP de entrega/), "9601");
+  await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
+  expect(await screen.findByText(/CEP de entrega precisa ter 8 dígitos/)).toBeTruthy();
+  expect(api.preVenda).not.toHaveBeenCalled();
 });
