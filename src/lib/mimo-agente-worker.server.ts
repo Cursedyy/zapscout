@@ -22,6 +22,8 @@ import {
   respostaContingenciaAgente,
   respostaEncaminhamento,
   respostaSeguraAgente,
+  encaminharNoLimiteAgente,
+  ultimaRespostaPermitidaAgente,
   ultimoBlocoAgente,
   type ResultadoAgente,
 } from "./mimo-agente";
@@ -149,6 +151,8 @@ export async function executarAgenteMimo() {
       // Own-consumption buyers never receive resale reminders from that conversation alone.
       if (t.followup && objetivoConsumoAgente(t.mensagens)) return null;
       if (t.followup && representacaoJaOrientadaAgente(t.mensagens)) return null;
+      // The last allowed reply is kept for the lead's next message, which then announces the handoff.
+      if (t.followup && ultimaRespostaPermitidaAgente(t.config, t.mensagens)) return null;
       // Another company's advertising got its one reply: no resale reminders afterwards.
       if (t.followup && ofertaDeTerceirosOrientadaAgente(t.mensagens)) return null;
       // Rows scheduled under the old 40-minute rule (or retried) never send before 1h/3h/48h of silence.
@@ -232,6 +236,8 @@ export async function executarAgenteMimo() {
       }
       // Never a handoff from a failure: the safety net asks the next question of the sequence.
       r = respostaSeguraAgente(t.config, mensagens, dados, r, t.catalogoApresentado, mensagens.some((m) => m.imagem));
+      // Last reply before the database's message limit: announce the handoff instead of going silent.
+      r = encaminharNoLimiteAgente(t.config, mensagens, r);
       if (r.materialSolicitado && r.estado === "agente") {
         const tipo = r.materialSolicitado;
         // The catalog is swapped by marketing on its own page: the newest active one is sent
