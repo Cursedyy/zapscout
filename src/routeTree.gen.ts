@@ -79,6 +79,7 @@ import { Route as AuthenticatedMimoRelatoriosOmieRouteImport } from './routes/_a
 import { Route as AuthenticatedMimoRepresentantesRouteImport } from './routes/_authenticated/mimo.representantes'
 import { Route as AuthenticatedMimoRepresentantesComerciaisRouteImport } from './routes/_authenticated/mimo.representantes-comerciais'
 import { Route as AuthenticatedMimoTiraPedidoRouteImport } from './routes/_authenticated/mimo.tira-pedido'
+import { Route as AuthenticatedMimoVendasPorCanalRouteImport } from './routes/_authenticated/mimo.vendas-por-canal'
 import { Route as AuthenticatedMimoWhatsappRouteImport } from './routes/_authenticated/mimo.whatsapp'
 import { Route as ApiPublicKiwifyWebhookRouteImport } from './routes/api/public/kiwify-webhook'
 import { Route as ApiPublicMimoCampanhaDesenhosRouteImport } from './routes/api/public/mimo-campanha-desenhos'
@@ -471,6 +472,12 @@ const AuthenticatedMimoTiraPedidoRoute =
     path: '/tira-pedido',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
+const AuthenticatedMimoVendasPorCanalRoute =
+  AuthenticatedMimoVendasPorCanalRouteImport.update({
+    id: '/vendas-por-canal',
+    path: '/vendas-por-canal',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoWhatsappRoute =
   AuthenticatedMimoWhatsappRouteImport.update({
     id: '/whatsapp',
@@ -666,6 +673,7 @@ export interface FileRoutesByFullPath {
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
   '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
@@ -757,6 +765,7 @@ export interface FileRoutesByTo {
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
   '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
@@ -852,6 +861,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/_authenticated/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/_authenticated/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/_authenticated/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/_authenticated/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
   '/api/public/mimo-campanha-desenhos': typeof ApiPublicMimoCampanhaDesenhosRoute
@@ -947,6 +957,7 @@ export interface FileRouteTypes {
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
+    | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
     | '/api/public/mimo-campanha-desenhos'
@@ -1038,6 +1049,7 @@ export interface FileRouteTypes {
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
+    | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
     | '/api/public/mimo-campanha-desenhos'
@@ -1132,6 +1144,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/representantes'
     | '/_authenticated/mimo/representantes-comerciais'
     | '/_authenticated/mimo/tira-pedido'
+    | '/_authenticated/mimo/vendas-por-canal'
     | '/_authenticated/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
     | '/api/public/mimo-campanha-desenhos'
@@ -1695,6 +1708,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoTiraPedidoRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/vendas-por-canal': {
+      id: '/_authenticated/mimo/vendas-por-canal'
+      path: '/vendas-por-canal'
+      fullPath: '/mimo/vendas-por-canal'
+      preLoaderRoute: typeof AuthenticatedMimoVendasPorCanalRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/whatsapp': {
       id: '/_authenticated/mimo/whatsapp'
       path: '/whatsapp'
@@ -1878,6 +1898,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoRepresentantesRoute: typeof AuthenticatedMimoRepresentantesRoute
   AuthenticatedMimoRepresentantesComerciaisRoute: typeof AuthenticatedMimoRepresentantesComerciaisRoute
   AuthenticatedMimoTiraPedidoRoute: typeof AuthenticatedMimoTiraPedidoRoute
+  AuthenticatedMimoVendasPorCanalRoute: typeof AuthenticatedMimoVendasPorCanalRoute
   AuthenticatedMimoWhatsappRoute: typeof AuthenticatedMimoWhatsappRoute
   AuthenticatedMimoIndexRoute: typeof AuthenticatedMimoIndexRoute
 }
@@ -1910,6 +1931,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoRepresentantesComerciaisRoute:
     AuthenticatedMimoRepresentantesComerciaisRoute,
   AuthenticatedMimoTiraPedidoRoute: AuthenticatedMimoTiraPedidoRoute,
+  AuthenticatedMimoVendasPorCanalRoute: AuthenticatedMimoVendasPorCanalRoute,
   AuthenticatedMimoWhatsappRoute: AuthenticatedMimoWhatsappRoute,
   AuthenticatedMimoIndexRoute: AuthenticatedMimoIndexRoute,
 }
