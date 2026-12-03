@@ -8,6 +8,7 @@ import { ultimaEntregaClienteMimo } from "@/lib/mimo-frete.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { AcoesPedido, HistoricoPedido, PropostasPedido } from "@/components/mimo-pedido-acoes";
 import { TabelaProdutosPedido } from "@/components/mimo-pedido-itens";
+import { comCaixas, type Embalagem } from "@/lib/mimo-pedido-embalagem";
 import { PoliticaCreditoPedido, useContextoCredito } from "@/components/mimo-pedido-credito";
 import {
   Plus,
@@ -214,11 +215,17 @@ export function EditorPedido({
       setOcupado(false);
     }
   };
-  function adicionar(codigo: string, bonificado = false, quantidade = 1) {
+  function adicionar(codigo: string, bonificado = false, quantidade = 1, embalagem?: Embalagem) {
     try {
       const pr = contexto.catalogo.find((x) => x.codigo === codigo);
       if (!pr) throw new Error("Escolha um produto.");
-      alterar({ itens: [...p.itens, itemDeProduto(pr, quantidade, bonificado)] });
+      const item = itemDeProduto(pr, quantidade, bonificado);
+      alterar({
+        itens: [
+          ...p.itens,
+          embalagem && !bonificado ? comCaixas(item, pr, embalagem.tipo, embalagem.caixas) : item,
+        ],
+      });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Produto indisponível.");
     }
@@ -516,7 +523,9 @@ export function EditorPedido({
                   editavel={editavel}
                   podeVerCustoBrinde={ehGestao(contexto.papel)}
                   onAlterarItens={(itens) => alterar({ itens })}
-                  onAdicionarProduto={(codigo, quantidade) => adicionar(codigo, false, quantidade)}
+                  onAdicionarProduto={(codigo, quantidade, embalagem) =>
+                    adicionar(codigo, false, quantidade, embalagem)
+                  }
                 />
                 <div
                   className="flex flex-wrap gap-2 border-t border-border pt-4"

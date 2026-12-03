@@ -41,7 +41,9 @@ export const MODELOS:Modelo[]=['Compacto','Inicial','Completo'].map((nome,i)=>({
 export const descontoSchema=z.object({modo:z.enum(['percentual','fixo']),valor:inteiro}).superRefine((d,c)=>{if(d.modo==='percentual'&&d.valor>10000)c.addIssue({code:'custom',message:'Desconto máximo: 100%.'});});
 export type Desconto=z.infer<typeof descontoSchema>;
 export const SEM_DESCONTO:Desconto={modo:'percentual',valor:0};
-export const itemSchema=z.object({id:z.string().min(1).max(80),codigo:z.string().max(83),nome:z.string().min(1).max(200),unidade:z.string().max(80),tipo:z.enum(['display','misturinha','outro']),quantidade:z.number().int().min(1).max(1000),precoOriginal:inteiro,precoNegociado:inteiro,desconto:descontoSchema,brinde:z.boolean(),custoInterno:inteiro.nullable(),pesoG:inteiro.nullable(),envioSeparado:z.boolean().optional()});
+export const itemSchema=z.object({id:z.string().min(1).max(80),codigo:z.string().max(83),nome:z.string().min(1).max(200),unidade:z.string().max(80),tipo:z.enum(['display','misturinha','outro']),quantidade:z.number().int().min(1).max(1000),precoOriginal:inteiro,precoNegociado:inteiro,desconto:descontoSchema,brinde:z.boolean(),custoInterno:inteiro.nullable(),pesoG:inteiro.nullable(),envioSeparado:z.boolean().optional(),
+  // Como o vendedor lançou o item (só exibição): N caixas P/G do produto. A quantidade em unidades de venda continua a fonte da verdade.
+  embalagem:z.object({tipo:z.enum(['P','G']),caixas:z.number().int().min(1).max(1000)}).optional()});
 export type ItemPedido=z.infer<typeof itemSchema>;
 /** Origem explícita: externo manual (sem código) ou reutilizável marcado; nunca nome/peso. */
 export function ehEnvioSeparado<T extends Pick<ItemPedido,'brinde'|'codigo'|'envioSeparado'>>(i:T){return i.brinde&&(i.codigo===''||(i.codigo.startsWith('BR:')&&i.envioSeparado===true));}
