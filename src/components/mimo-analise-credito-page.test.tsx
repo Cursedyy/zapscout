@@ -163,6 +163,7 @@ it("consulta antes da venda mostra o parecer e leva o PDF para o registro da an�
     biro: null,
     podeConsultarBiro: true,
     biroConfigurado: true,
+    pgfn: null,
     omie: null,
     painel: {
       estado: "ok",
@@ -220,6 +221,7 @@ it("birô só é consultado depois de confirmar a consulta paga, com o mesmo ped
     documento: CNPJ,
     consultadoEm: "2026-12-03T15:00:00.000Z",
     receita: null,
+    pgfn: null,
     omie: null,
     painel: { estado: "erro", motivo: "sintético" },
     biro: null,

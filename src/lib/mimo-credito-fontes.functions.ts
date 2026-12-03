@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { documentoAnaliseSchema } from "./mimo-credito-historico";
 import type {
+  ConsultaDividaAtiva,
   DossieBiro,
   EmpresaReceita,
   FonteConsulta,
@@ -32,6 +33,8 @@ export type ResultadoPreVenda = {
   documento: string;
   consultadoEm: string;
   receita: FonteConsulta<EmpresaReceita> | null;
+  /** Dívida ativa da União (CNPJ); `null` para CPF. */
+  pgfn: FonteConsulta<ConsultaDividaAtiva> | null;
   omie: FonteConsulta<RespostaOmieFonte> | null;
   painel: FonteConsulta<HistoricoPainel>;
   /** `null` quando o birô não foi pedido nesta consulta. */
@@ -60,7 +63,7 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       throw Error("Acesso exclusivo à administração, gestão, administrativo e vendedores.");
     if (data.biro && !veFinanceiroOmie(acesso.papel))
       throw Error("Só administração, gestão e administrativo consultam o birô (consulta paga).");
-    const { biroConfigurado, consultarBiro, consultarReceita } =
+    const { biroConfigurado, consultarBiro, consultarDividaAtiva, consultarReceita } =
       await import("./mimo-credito-fontes.server");
     const { historicoPedidosDoDocumento, parecerCredito } = await import("./mimo-credito-fontes");
     const { hojeSaoPaulo } = await import("./mimo-inadimplencia");
@@ -96,8 +99,9 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       }
     })();
 
-    const [receita, pedidos, situacaoOmie, biro] = await Promise.all([
+    const [receita, pgfn, pedidos, situacaoOmie, biro] = await Promise.all([
       doc.length === 14 ? consultarReceita(doc) : Promise.resolve(null),
+      doc.length === 14 ? consultarDividaAtiva(doc) : Promise.resolve(null),
       painel,
       omie,
       data.biro ? consultarBiro(doc) : Promise.resolve(null),
@@ -108,6 +112,7 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       cepEntrega: data.cepEntrega,
       hoje: hojeSaoPaulo(agora),
       receita,
+      pgfn,
       omie: situacaoOmie,
       painel: pedidos,
       biro,
@@ -116,6 +121,7 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       documento: doc,
       consultadoEm: agora.toISOString(),
       receita,
+      pgfn,
       omie: situacaoOmie,
       painel: pedidos,
       biro,

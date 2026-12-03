@@ -2,10 +2,17 @@ import {
   dossieDaDirectData,
   empresaDaBrasilApi,
   empresaDaReceitaWs,
+  type ConsultaDividaAtiva,
   type DossieBiro,
   type EmpresaReceita,
   type FonteConsulta,
 } from "./mimo-credito-fontes";
+import {
+  caminhoDoFragmento,
+  dividaNoFragmento,
+  manifestoPgfn,
+  raizDoCnpj,
+} from "./mimo-pgfn-dados";
 
 /**
  * Consultas públicas da análise antes da venda. Endereços fixos em HTTPS; só o CNPJ/CPF
@@ -15,6 +22,11 @@ const TEMPO_MS = 12_000;
 export const URL_BRASILAPI = "https://brasilapi.com.br/api/cnpj/v1/";
 export const URL_RECEITAWS = "https://receitaws.com.br/v1/cnpj/";
 export const URL_DOSSIE_DIRECTD = "https://apiv3.directd.com.br/api/DossieCreditoCompleto";
+/**
+ * Base da dívida ativa da União (dados abertos da PGFN) publicada pelo workflow "Dados PGFN" na
+ * branch dados-pgfn deste repositório. Só o prefixo de 4 dígitos da raiz vai na URL.
+ */
+export const URL_DADOS_PGFN = "https://raw.githubusercontent.com/Cursedyy/zapscout/dados-pgfn/";
 /** O dossiê junta várias fontes do birô: mais tempo que as consultas gratuitas. */
 const TEMPO_BIRO_MS = 30_000;
 
@@ -36,16 +48,16 @@ class RespostaHttp extends Error {
   }
 }
 
-async function lerJson(
+async function buscar(
   fetcher: typeof fetch,
   url: string,
-  headers: Record<string, string> = {},
+  headers: Record<string, string>,
   tempo = TEMPO_MS,
 ) {
   let res: Response;
   try {
     res = await fetcher(url, {
-      headers: { accept: "application/json", ...headers },
+      headers,
       redirect: "manual",
       signal: AbortSignal.timeout(tempo),
     });
@@ -53,6 +65,16 @@ async function lerJson(
     throw Error("sem resposta (tempo esgotado ou falha de rede)");
   }
   if (!res.ok) throw new RespostaHttp(res.status);
+  return res;
+}
+
+async function lerJson(
+  fetcher: typeof fetch,
+  url: string,
+  headers: Record<string, string> = {},
+  tempo = TEMPO_MS,
+) {
+  const res = await buscar(fetcher, url, { accept: "application/json", ...headers }, tempo);
   try {
     return (await res.json()) as unknown;
   } catch {
@@ -133,5 +155,44 @@ export async function consultarBiro(
         return { estado: "erro", motivo: "a Direct Data recusou o documento consultado." };
     }
     return { estado: "erro", motivo: `Direct Data: ${motivo(erro)}` };
+  }
+}
+
+/**
+ * Dívida ativa da União pela raiz do CNPJ, na base trimestral dos dados abertos da PGFN.
+ * Ausência na base = nada inscrito na data-base (não é certidão).
+ */
+export async function consultarDividaAtiva(
+  cnpj: string,
+  deps: DependenciasFontes = {},
+): Promise<FonteConsulta<ConsultaDividaAtiva>> {
+  const fetcher = deps.fetcher ?? fetch;
+  const raiz = raizDoCnpj(cnpj);
+  let referencia: string;
+  try {
+    referencia = manifestoPgfn(
+      await lerJson(fetcher, URL_DADOS_PGFN + "manifesto.json"),
+    ).referencia;
+  } catch (erro) {
+    if (erro instanceof RespostaHttp && erro.status === 404)
+      return {
+        estado: "indisponivel",
+        motivo: "a base da PGFN ainda não foi gerada (workflow Dados PGFN no GitHub).",
+      };
+    return { estado: "erro", motivo: `base da PGFN: ${motivo(erro)}` };
+  }
+  try {
+    const res = await buscar(fetcher, URL_DADOS_PGFN + caminhoDoFragmento(raiz), {
+      accept: "text/plain",
+    });
+    return {
+      estado: "ok",
+      dados: { referencia, raiz, divida: dividaNoFragmento(await res.text(), raiz) },
+    };
+  } catch (erro) {
+    // Fragmento inexistente: nenhuma raiz com esse prefixo deve à União.
+    if (erro instanceof RespostaHttp && erro.status === 404)
+      return { estado: "ok", dados: { referencia, raiz, divida: null } };
+    return { estado: "erro", motivo: `base da PGFN: ${motivo(erro)}` };
   }
 }
