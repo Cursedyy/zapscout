@@ -24,12 +24,14 @@ import {
   PRECO_DOSSIE_BIRO,
   ROTULO_NIVEL_RISCO,
   consultasManuais,
+  raizFormatada,
   type DossieBiro,
   type FonteConsulta,
   type NivelRisco,
   type NivelSinal,
 } from "@/lib/mimo-credito-fontes";
 import { consultarPreVendaMimo, type ResultadoPreVenda } from "@/lib/mimo-credito-fontes.functions";
+import { ROTULO_SISTEMA_PGFN, referenciaLegivel } from "@/lib/mimo-pgfn-dados";
 
 const TOM_NIVEL: Record<NivelRisco, MimoTom> = { baixo: "ativo", atencao: "atencao", alto: "erro" };
 const ICONE_SINAL: Record<NivelSinal, { icone: typeof Info; classe: string; rotulo: string }> = {
@@ -375,6 +377,45 @@ function Resultado({
           </CartaoFonte>
         )}
 
+        {r.pgfn && (
+          <CartaoFonte titulo="Dívida ativa da União (PGFN)" fonte={r.pgfn}>
+            {r.pgfn.estado === "ok" &&
+              (() => {
+                const { divida, raiz, referencia } = r.pgfn.dados;
+                const base = `Dados abertos da PGFN de ${referenciaLegivel(referencia)} (atualizados a cada trimestre), pela raiz ${raizFormatada(raiz)}: matriz e filiais.`;
+                if (!divida)
+                  return (
+                    <>
+                      <p className="text-sm">Nada inscrito na dívida ativa da União.</p>
+                      <p className="text-xs text-muted-foreground">{base}</p>
+                    </>
+                  );
+                return (
+                  <>
+                    <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                      <Campo rotulo="Em cobrança">
+                        {divida.cobranca.inscricoes
+                          ? `${divida.cobranca.inscricoes} · ${reais(divida.cobranca.valor)}`
+                          : "Nenhuma"}
+                      </Campo>
+                      <Campo rotulo="Parceladas, garantidas ou suspensas">
+                        {divida.negociada.inscricoes
+                          ? `${divida.negociada.inscricoes} · ${reais(divida.negociada.valor)}`
+                          : "Nenhuma"}
+                      </Campo>
+                      <Campo rotulo="Ajuizadas">{divida.ajuizadas}</Campo>
+                      <Campo rotulo="Inscrição mais antiga">{dataBr(divida.desde)}</Campo>
+                      <Campo rotulo="Tipos">
+                        {divida.sistemas.map((s) => ROTULO_SISTEMA_PGFN[s]).join(", ") || "—"}
+                      </Campo>
+                    </dl>
+                    <p className="text-xs text-muted-foreground">{base}</p>
+                  </>
+                );
+              })()}
+          </CartaoFonte>
+        )}
+
         {r.omie && (
           <CartaoFonte titulo="Omie" fonte={r.omie}>
             {r.omie.estado === "ok" &&
@@ -552,9 +593,10 @@ export function MimoCreditoPreVenda({
             Consulta antes da venda
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Receita Federal, Omie e pedidos do painel num parecer só (grátis). Score, negativações e
-            protestos vêm do birô, consultado à parte. Informe o valor e o CEP de entrega para o
-            parecer comparar com o capital social e o endereço do CNPJ.
+            Receita Federal, dívida ativa da União (PGFN), Omie e pedidos do painel num parecer só
+            (grátis). Score, negativações e protestos vêm do birô, consultado à parte. Informe o
+            valor e o CEP de entrega para o parecer comparar com o capital social e o endereço do
+            CNPJ.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">

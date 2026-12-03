@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { apenasDigitos, mascararDocumento, type ResultadoCredito } from "./mimo-credito";
 import { diasEntre } from "./mimo-inadimplencia";
+import { ROTULO_SISTEMA_PGFN, referenciaLegivel, type DividaAtivaRaiz } from "./mimo-pgfn-dados";
 
 /**
  * Consulta antes da venda (Análise de crédito): dados públicos do CNPJ (Receita Federal via
- * BrasilAPI, com ReceitaWS de reserva), pedidos do próprio painel, a situação no Omie e, só
+ * BrasilAPI, com ReceitaWS de reserva), dívida ativa da União (dados abertos trimestrais da
+ * PGFN, por raiz do CNPJ), pedidos do próprio painel, a situação no Omie e, só
  * quando alguém pede (consulta paga), o birô de crédito (Direct Data · Dossiê QUOD Completo:
  * score, negativações, protestos, cheques sem fundo, ações e recuperação/falência), resumidos
  * num parecer automático. Módulo puro, sem rede. O parecer só informa: nunca bloqueia pedido.
@@ -406,6 +408,21 @@ export function dossieDaDirectData(json: unknown, documento: string): DossieBiro
   };
 }
 
+// ---------------------------------------------------------------- Dívida ativa da União (PGFN)
+
+export type ConsultaDividaAtiva = {
+  /** AAAAMM da base trimestral da PGFN. */
+  referencia: string;
+  /** Raiz do CNPJ (8 dígitos): matriz e filiais. */
+  raiz: string;
+  /** `null` = nada inscrito para a raiz na data-base. */
+  divida: DividaAtivaRaiz | null;
+};
+
+/** "12345678" → "12.345.678" */
+export const raizFormatada = (raiz: string) =>
+  `${raiz.slice(0, 2)}.${raiz.slice(2, 5)}.${raiz.slice(5, 8)}`;
+
 // ---------------------------------------------------------------- Pedidos do painel
 
 export type PedidoResumo = { numero: number; status: string; total: number; data: string };
@@ -485,6 +502,8 @@ export type EntradaParecer = {
   /** AAAA-MM-DD, fuso de São Paulo. */
   hoje: string;
   receita: FonteConsulta<EmpresaReceita> | null;
+  /** `null` para CPF: nos dados abertos da PGFN o CPF vem mascarado. */
+  pgfn: FonteConsulta<ConsultaDividaAtiva> | null;
   omie: FonteConsulta<RespostaOmieFonte> | null;
   painel: FonteConsulta<HistoricoPainel>;
   /** `null` quando o birô (consulta paga) não foi pedido. */
@@ -572,6 +591,32 @@ export function parecerCredito(e: EntradaParecer): Parecer {
       );
   } else if (r) {
     add("info", "Receita Federal", `Não consultada: ${r.motivo}`);
+  }
+
+  // Dívida ativa da União (dados abertos da PGFN, trimestrais)
+  if (e.pgfn?.estado === "ok") {
+    const { divida, referencia } = e.pgfn.dados;
+    const F = "PGFN (dívida ativa)";
+    const base = `base da PGFN de ${referenciaLegivel(referencia)}`;
+    if (!divida || (!divida.cobranca.inscricoes && !divida.negociada.inscricoes))
+      add("ok", F, `Nada inscrito na dívida ativa da União (${base}).`);
+    else {
+      const tipos = divida.sistemas.map((s) => ROTULO_SISTEMA_PGFN[s]).join(", ");
+      if (divida.cobranca.inscricoes)
+        add(
+          "alto",
+          F,
+          `${divida.cobranca.inscricoes} inscrição(ões) em cobrança na dívida ativa da União somando ${brl(divida.cobranca.valor)}${divida.ajuizadas ? `, ${divida.ajuizadas} ajuizada(s)` : ""} (${tipos}; ${base}).`,
+        );
+      if (divida.negociada.inscricoes)
+        add(
+          divida.cobranca.inscricoes ? "info" : "atencao",
+          F,
+          `${divida.negociada.inscricoes} inscrição(ões) parcelada(s), garantida(s) ou suspensa(s) somando ${brl(divida.negociada.valor)} (${base}).`,
+        );
+    }
+  } else if (e.pgfn) {
+    add("info", "PGFN (dívida ativa)", `Não consultada: ${e.pgfn.motivo}`);
   }
 
   // Birô de crédito (consulta paga, só quando pedida)
@@ -720,7 +765,9 @@ export function consultasManuais(documento: string) {
   return [
     {
       titulo: "Dívida ativa da União (PGFN)",
-      descricao: "Lista de devedores da Procuradoria-Geral da Fazenda Nacional.",
+      descricao: pj
+        ? "Situação de hoje na lista de devedores (a consulta automática usa a base trimestral)."
+        : "Lista de devedores da Procuradoria-Geral da Fazenda Nacional (CPF não vem nos dados abertos).",
       url: "https://www.listadevedores.pgfn.gov.br/",
     },
     {

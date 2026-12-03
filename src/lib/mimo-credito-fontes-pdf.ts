@@ -1,5 +1,6 @@
 import { mascararDocumento } from "./mimo-credito";
-import { ROTULO_NIVEL_RISCO } from "./mimo-credito-fontes";
+import { ROTULO_NIVEL_RISCO, raizFormatada } from "./mimo-credito-fontes";
+import { ROTULO_SISTEMA_PGFN, referenciaLegivel } from "./mimo-pgfn-dados";
 import type { ResultadoPreVenda } from "./mimo-credito-fontes.functions";
 
 const brl = (centavos: number) =>
@@ -85,6 +86,20 @@ export async function pdfConsultaPreVenda(
     );
     if (e.socios.length)
       linha(`Sócios: ${e.socios.map((s) => `${s.nome} (${s.qualificacao})`).join("; ")}`);
+  }
+
+  if (r.pgfn?.estado === "ok") {
+    const { divida, raiz, referencia } = r.pgfn.dados;
+    titulo("Dívida ativa da União (PGFN)");
+    if (!divida) linha("Nada inscrito na dívida ativa da União.");
+    else
+      linha(
+        `Em cobrança: ${divida.cobranca.inscricoes} (${brl(divida.cobranca.valor)}) · Parceladas, garantidas ou suspensas: ${divida.negociada.inscricoes} (${brl(divida.negociada.valor)}) · Ajuizadas: ${divida.ajuizadas} · Mais antiga: ${dataBr(divida.desde)} · Tipos: ${divida.sistemas.map((s) => ROTULO_SISTEMA_PGFN[s]).join(", ") || "—"}`,
+      );
+    linha(
+      `Dados abertos da PGFN de ${referenciaLegivel(referencia)}, pela raiz ${raizFormatada(raiz)} (matriz e filiais).`,
+      8,
+    );
   }
 
   if (r.biro?.estado === "ok") {
