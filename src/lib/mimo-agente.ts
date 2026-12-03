@@ -326,8 +326,30 @@ const setoresComerciais = new Set([
   "alimenticio", "alimenticia", "alimentar", "alimentacao", "alimentacao saudavel", "alimentos",
   "alimentos e bebidas", "bebidas", "confeitaria", "padaria", "mercearia", "emporio", "mercado",
   "supermercado", "farmacia", "suplementos", "produtos naturais", "vestuario", "moda", "cosmeticos",
-  "beleza", "restaurante", "lanchonete", "distribuicao",
+  "beleza", "restaurante", "lanchonete", "distribuicao", "conveniencia", "loja de conveniencia", "mercadinho",
 ]);
+// Businesses a lead may say it owns or is opening in a free sentence.
+const negocioAgente = "(?:loja de conveniencia|conveniencia|mini ?mercado|mercadinho|supermercado|mercado|mercearia|emporio|" +
+  "padaria|confeitaria|doceria|lanchonete|cafeteria|restaurante|farmacia|drogaria|hortifruti|quitanda|armazem|adega|" +
+  "distribuidora|loja de (?:produtos naturais|produtos saudaveis|suplementos))";
+/** "estou abrindo uma conveniência/mercadinho", "tenho uma mercearia", "vou abrir um empório". */
+const ramoNaFraseAgente = new RegExp(
+  "(?<!\\b(?:nao|nem) )\\b(?:tenho|temos|possuo|abri|(?:estou|to|tou|estamos) (?:abrindo|montando|inaugurando)|" +
+  "(?:vou|vamos|pretendo|quero|irei) (?:abrir|montar|inaugurar)|sou (?:dono|dona|proprietari[oa]) d[eao]|" +
+  "trabalho (?:em|n[oa]|num|numa))\\s+(?:(?:um|uma|o|a|minha|meu|nossa|nosso)\\s+)?(?:pequen[oa]\\s+)?" +
+  `(${negocioAgente}(?:\\s*(?:/|\\be\\b|\\bou\\b)\\s*${negocioAgente})?)\\b`,
+);
+function ramoNaFraseLivreAgente(texto: string): DadosAgente["estabelecimento"] {
+  const original = texto.normalize("NFC");
+  const t = normal(original);
+  const m = ramoNaFraseAgente.exec(t);
+  if (!m) return undefined;
+  const inicio = m.index + m[0].length - m[1].length;
+  // normal() keeps one letter per precomposed letter, so the lead's own spelling can be kept.
+  const valor = t.length === original.length ? original.slice(inicio, m.index + m[0].length) : m[1];
+  const evidencia = t.length === original.length ? original.slice(m.index, m.index + m[0].length) : m[0];
+  return { valor, evidencia };
+}
 
 function dadosRespostaComposta(texto: string): DadosAgente {
   const dados: DadosAgente = {};
@@ -345,7 +367,24 @@ function dadosRespostaComposta(texto: string): DadosAgente {
       dados.estabelecimento = { valor: ramo[2], evidencia: valor };
   }
   if (estados.length === 1) dados.cidade_uf = estados[0];
+  if (!dados.estabelecimento) {
+    const ramo = ramoNaFraseLivreAgente(local);
+    if (ramo) dados.estabelecimento = ramo;
+  }
   return dados;
+}
+
+// Words that open a sentence but are never the lead's name ("Certo. Quero revender", "Dona, tenho...").
+const naoNomeInicialAgente =
+  /\b(?:oi|ola|opa|sim|nao|ok|certo|claro|entao|beleza|perfeito|legal|otim[oa]|show|obrigad[oa]|desculp\w*|verdade|exato|isso|pronto|enfim|hum+|bem|ah|olha|veja|entendi|tudo|bom|boa|sou|tenho|estou|trabalho|moro|vendo|revendo|quero|queria|gostaria|preciso|qual|quanto|como|onde|quando|porque|valor|preco|produtos?|mimo|dona|dono|responsavel|proprietari[oa]|gerente|compradora?|nutricionista|(?:re)?vendedora?|lojista|empresari[oa]|representante|cliente|loja|mercado|empresa|revenda|catalogo)\b/;
+/** "Ana. Sou nutricionista...", "Ana, tenho uma loja", "Sou a Ana e tenho...": the reply opens with the name. */
+function nomeNoInicioAgente(texto: string) {
+  const t = texto.trim().replace(/^(?:oi+|ol[aá]|opa|bom dia|boa tarde|boa noite)[\s,!.]+/iu, "");
+  const m = /^(?:(?:[Ss]ou|[Aa]qui [ée]) (?:a|o) |[Mm]eu nome [ée] |[Mm]e chamo )?(\p{Lu}[\p{Ll}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{Ll}\p{M}’'-]{1,29}){0,3})(?:\s*[.,;!\n]\s*\S|\s+e\s+\S|[.!]*$)/u.exec(t);
+  if (!m) return null;
+  const n = normal(m[1]);
+  return setoresComerciais.has(n) || naoNomeInicialAgente.test(n) ||
+    estadoExplicitoAgente([{ role: "user", content: m[1] }]) ? null : m[1];
 }
 
 function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
@@ -375,7 +414,8 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       !/\b(?:oi|ola|sim|nao|ok|tudo|bom|boa|obrigad[oa]|prefiro|quero|gostaria|aguarde|depois|revenda|marketing|catalogo|preco|entrega|frete|ajuda|suporte|atendente|loja|mercado|parar|representante|influencer)\b/.test(normal(nome))) {
       return { ...dados, nome: { valor: nome, evidencia: texto } };
     }
-    return dados;
+    const inicial = nomeNoInicioAgente(linhasNome.join("\n"));
+    return inicial ? { ...dados, nome: { valor: inicial, evidencia: texto } } : dados;
   }
   // The state was already asked again once, naming the city the lead sent.
   const cidadeEsclarecida = /^Não identifiquei o estado de (.{2,50})\. Pode me dizer a sigla do estado\?$/u
