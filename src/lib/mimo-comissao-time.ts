@@ -305,6 +305,7 @@ export function csvComissaoTime(
   ]);
   const topo: Celula[][] = [
     ["Comissão do time comercial (MiMo · Tira-pedido)"],
+    ["Valores só de produtos (itens com descontos), sem frete e sem taxa do cartão"],
     ["Pedidos criados de", dataBr(inicio), "até", dataBr(fim)],
     ["Taxas (mês de Até)", "Pix", "Cartão", "Boleto"],
     ["Base", formatarBps(taxas.pixBps), formatarBps(taxas.cartaoBps), formatarBps(taxas.boletoBps)],
