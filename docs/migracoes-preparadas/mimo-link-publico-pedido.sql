@@ -1,11 +1,12 @@
 -- Preparada para aplicação após backup verificado. Não adicionar ao journal sem autorização.
 CREATE TABLE IF NOT EXISTS public.mimo_tira_links_pedido (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL, lead_id uuid NOT NULL,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid NOT NULL REFERENCES public.empresas(id),
+  lead_id uuid NOT NULL REFERENCES public.mimo_leads(id),
   token_hash text NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'), expira_em timestamptz NOT NULL,
-  usado_em timestamptz, criado_por uuid NOT NULL, criado_em timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (empresa_id, lead_id) REFERENCES public.mimo_leads(empresa_id, id)
+  usado_em timestamptz, criado_por uuid NOT NULL, criado_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS mimo_tira_links_validos ON public.mimo_tira_links_pedido(token_hash, expira_em) WHERE usado_em IS NULL;
+ALTER TABLE public.mimo_tira_links_pedido ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.mimo_tira_links_pedido FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.mimo_tira_link_criar(_empresa uuid,_ator uuid,_lead uuid,_token_hash text,_expira_em timestamptz)
