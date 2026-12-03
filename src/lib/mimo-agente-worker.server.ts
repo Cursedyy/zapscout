@@ -34,7 +34,8 @@ import { gerarRespostaAgente, type MensagemAgenteComImagem } from "./mimo-agente
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarRespostaAgente } from "./mimo-agente-processador.server";
-import { opcoesPerguntaAgente, PERGUNTA_ASSUNTO_AGENTE } from "./mimo-agente-opcoes";
+import { opcoesPerguntaAgente } from "./mimo-agente-opcoes";
+import { perguntaPendenteAgente, semLembretesComPerguntaAgente, textoLembreteAgente } from "./mimo-agente-lembretes";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
 import { conteudoRecebidoMimo, marcadorImagemWhatsApp, mensagemMimo } from "./mimo-whatsapp";
@@ -45,7 +46,7 @@ const tarefaSchema = z.object({
   parceriaInfluencia: z.literal(true).optional(),
   representacao: z.literal(true).optional(),
   followup: z.boolean().default(false),
-  followupEtapa: z.number().int().min(1).max(3).nullish(),
+  followupEtapa: z.number().int().min(1).max(5).nullish(),
   catalogoApresentado: z.boolean().default(false),
   resumo: z.string().default(""),
   id: z.string().uuid(),
@@ -132,7 +133,10 @@ async function criativoConversaAgente(empresa: string, conversa: string) {
 export async function executarAgenteMimo() {
   const bruto = await workerAgente("reservar");
   if (!bruto) return "ocioso";
-  const t = tarefaSchema.parse(bruto),
+  const tarefa = tarefaSchema.parse(bruto);
+  // A reminder that repeated a question is left out of the history: the lead's answer then goes to
+  // the original question, exactly as if it had been given right away (see mimo-agente-lembretes).
+  const t = { ...tarefa, mensagens: semLembretesComPerguntaAgente(tarefa.mensagens) },
     chave = { id: t.id, reserva: t.reserva };
   const materiais = materiaisSchema.parse((bruto as { materiais?: unknown }).materiais ?? []);
   const memoria = memoriaClienteAgente(t.mensagens, t.dados);
@@ -145,9 +149,12 @@ export async function executarAgenteMimo() {
     gerar: async () => {
       // A generic reminder never replaces an unanswered commercial question or a pending handoff.
       if (t.followup && pendenciaComercialAgente(t.config, t.mensagens)) return null;
-      // Resale reminders stay suspended while the marketing subject is being clarified.
-      if (t.followup && (esclarecimentoMarketingPendenteAgente(t.mensagens) || coletaEncaminhamentoPendenteAgente(t.mensagens) ||
-        aguardandoCadastroAgente(t.mensagens))) return null;
+      // A pending qualification question (name, state, branch, minimum, menus) is repeated by the
+      // reminder itself (owner's rule 03/12/2026: follow up until qualified or disqualified). Without
+      // a question to repeat (e.g. the lead refused the handoff data) no generic reminder goes out.
+      const pergunta = t.followup ? perguntaPendenteAgente(t.mensagens) : undefined;
+      if (t.followup && !pergunta && (esclarecimentoMarketingPendenteAgente(t.mensagens) ||
+        coletaEncaminhamentoPendenteAgente(t.mensagens) || aguardandoCadastroAgente(t.mensagens))) return null;
       // Own-consumption buyers never receive resale reminders from that conversation alone.
       if (t.followup && objetivoConsumoAgente(t.mensagens)) return null;
       if (t.followup && representacaoJaOrientadaAgente(t.mensagens)) return null;
@@ -155,40 +162,22 @@ export async function executarAgenteMimo() {
       if (t.followup && ultimaRespostaPermitidaAgente(t.config, t.mensagens)) return null;
       // Another company's advertising got its one reply: no resale reminders afterwards.
       if (t.followup && ofertaDeTerceirosOrientadaAgente(t.mensagens)) return null;
-      // Rows scheduled under the old 40-minute rule (or retried) never send before 1h/3h/48h of silence.
+      // Rows scheduled under the old 40-minute rule (or retried) never send before their stage's silence.
       if (t.followup) {
         const envio = await db.from("mimo_agente_followup_envios").select("etapa,silencio_em")
           .eq("empresa_id", t.empresa).eq("fila_id", t.id).maybeSingle();
         if (envio.error || !followupNoPrazoAgente(envio.data?.etapa, envio.data?.silencio_em)) return null;
       }
       if (t.followup) {
-        const primeiroNome = memoria.nome?.valor.split(/\s+/)[0];
-        const saudacao = primeiroNome && /^[\p{L}\p{M}][\p{L}\p{M}'’.-]{0,39}$/u.test(primeiroNome)
-          ? `Olá, ${primeiroNome}!`
-          : "Olá!";
-        // The lead stopped at the profile menu: nothing says the subject is resale yet.
-        const menu = t.mensagens
-          .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
-          .lastIndexOf(true);
-        const menuSemResposta = menu >= 0 && !t.mensagens.slice(menu + 1).some((m) => m.role === "user");
-        // Third and last reminder, after 2 days of silence: different wording, door left open.
-        const lembrete = t.followupEtapa === 3
-          ? menuSemResposta || !memoria.revenda
-            ? "Passando para saber se posso te ajudar com algo da MiMo. Quando quiser, é só responder por aqui."
-            : "Passando para saber se você ainda pensa na revenda MiMo. Quando quiser, é só responder que seguimos de onde paramos."
-          : menuSemResposta
-          ? t.followupEtapa === 2
-            ? "Se quiser continuar nossa conversa, estou por aqui para ajudar."
-            : "Ficou alguma dúvida? É só responder por aqui que eu te ajudo."
-          : memoria.revenda
-          ? t.followupEtapa === 2
-            ? "Se quiser retomar a conversa sobre a revenda MiMo, estou por aqui para ajudar."
-            : "Ficou alguma dúvida sobre a revenda? Podemos retomar de onde paramos."
-          : t.followupEtapa === 2
-            ? "Ainda tem interesse em conhecer a revenda MiMo? Se quiser continuar nossa conversa, estou por aqui para ajudar."
-            : "Ficou alguma dúvida sobre a revenda MiMo? Se ainda tiver interesse, estou por aqui para te ajudar.";
+        // Stages 1-5 (1h, 3h, 2, 4 and 7 days); the 5th announces the end. After 10 days the database
+        // disqualifies the lead (migration 0081). The pending question, if any, goes out again.
         return {
-          resposta: `${saudacao} ${lembrete}`,
+          resposta: textoLembreteAgente({
+            etapa: t.followupEtapa ?? 1,
+            mensagens: t.mensagens,
+            nome: memoria.nome?.valor,
+            revenda: !!memoria.revenda,
+          }),
           dados: memoria,
           estado: "agente" as const,
           encaminhar: false,
@@ -293,7 +282,8 @@ export async function executarAgenteMimo() {
           ).id ?? null
         );
       }
-      const opcoes = !t.followup ? opcoesPerguntaAgente(texto) : undefined;
+      // Reminders that repeat a button question carry the same buttons.
+      const opcoes = opcoesPerguntaAgente(texto);
       return (opcoes
         ? await uazSendMenu(token, t.telefone, texto, opcoes)
         : await uazSendText(token, t.telefone, texto)).id ?? null;

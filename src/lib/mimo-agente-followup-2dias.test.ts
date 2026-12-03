@@ -11,7 +11,7 @@ describe("3º lembrete após 2 dias de silêncio", () => {
   it("etapa 3 só a partir de 48h da mesma âncora", () => {
     expect(followupNoPrazoAgente(3, ancora, em(48 * hora - 1000))).toBe(false);
     expect(followupNoPrazoAgente(3, ancora, em(48 * hora))).toBe(true);
-    expect(followupNoPrazoAgente(4, ancora, em(100 * hora))).toBe(false);
+    expect(followupNoPrazoAgente(6, ancora, em(300 * hora))).toBe(false);
   });
   it("agendador da 0070: 1h, 3h e um 3º lembrete só após 2 dias da mesma mensagem", async () => {
     const db = new PGlite();

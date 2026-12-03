@@ -561,6 +561,13 @@
       "when": 1796220000019,
       "tag": "0080_mimo_tira_cartao_sem_juros",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796220000020,
+      "tag": "0081_mimo_agente_followup_ate_desfecho",
+      "breakpoints": true
     }
   ]
 }

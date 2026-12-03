@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prometeEncaminhar } from "./ia-escalonamento";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
+import { PREFIXO_DADOS_ENCAMINHAMENTO, lembreteAgente } from "./mimo-agente-lembretes";
 import {
   OUTRO_ASSUNTO_AGENTE,
   PERGUNTA_ASSUNTO_AGENTE,
@@ -1270,7 +1271,8 @@ export function respostaEncaminhamento(c: ConfigAgente, motivo: string, agora = 
  * agent's own messages in the history the worker received.
  */
 export function ultimaRespostaPermitidaAgente(c: ConfigAgente, mensagens: MensagemAgente[]) {
-  return mensagens.filter((m) => m.role === "assistant").length >= c.maxMensagens - 1;
+  // Follow-up reminders do not count: the database limit ignores them too (migration 0081).
+  return mensagens.filter((m) => m.role === "assistant" && !lembreteAgente(m.content)).length >= c.maxMensagens - 1;
 }
 export function encaminharNoLimiteAgente(c: ConfigAgente, mensagens: MensagemAgente[], r: ResultadoAgente): ResultadoAgente {
   if (r.estado !== "agente" || !ultimaRespostaPermitidaAgente(c, mensagens)) return r;
@@ -1308,7 +1310,7 @@ export function promptAgente(c: ConfigAgente, dados: DadosAgente) {
   const { estavel, variavel } = promptAgentePartes(c, dados);
   return `${estavel}\n${variavel}`;
 }
-const PREFIXO_DADOS_ENCAMINHAMENTO = "Para encaminhar seu atendimento, preciso de ";
+
 const RESPOSTA_RECUSA_ENCAMINHAMENTO =
   "Entendo. Posso continuar ajudando por aqui. O encaminhamento precisa de nome, estado e ramo de atuação.";
 
@@ -1587,11 +1589,13 @@ export function respostaSeguraAgente(
   };
 }
 
-/** Follow-up silence thresholds (1h, 3h, 2 days), all measured from the same last inbound customer message. */
-export const PRAZOS_FOLLOWUP_AGENTE_MS = { 1: 60 * 60 * 1000, 2: 3 * 60 * 60 * 1000, 3: 48 * 60 * 60 * 1000 } as const;
+/** Follow-up silence thresholds (1h, 3h, 2, 4 and 7 days), all measured from the same last inbound customer message. */
+export const PRAZOS_FOLLOWUP_AGENTE_MS = {
+  1: 60 * 60 * 1000, 2: 3 * 60 * 60 * 1000, 3: 48 * 60 * 60 * 1000, 4: 96 * 60 * 60 * 1000, 5: 168 * 60 * 60 * 1000,
+} as const;
 /** True only when the reminder's own anchor has been silent long enough (guards legacy/retried rows). */
 export function followupNoPrazoAgente(etapa: unknown, silencioEm: unknown, agora = new Date()) {
-  if (etapa !== 1 && etapa !== 2 && etapa !== 3) return false;
+  if (etapa !== 1 && etapa !== 2 && etapa !== 3 && etapa !== 4 && etapa !== 5) return false;
   if (typeof silencioEm !== "string") return false;
   const ancora = Date.parse(silencioEm);
   if (!Number.isFinite(ancora) || ancora > agora.getTime()) return false;
