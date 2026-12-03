@@ -39,7 +39,7 @@ const pedacos = <T>(lista: T[], n: number) =>
   Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
 
 /** Every non-pilot agent conversation whose lead exchanged a message in the window, newest first. */
-export async function candidatasAuditoriaAgente(empresa: string, agora = new Date()) {
+export async function candidatasAuditoriaAgente(leitor: SupabaseClient, empresa: string, agora = new Date()) {
   const inicio = inicioJanelaAuditoria(agora);
   const ultimaPorLead = new Map<string, string>();
   let completo = true;
@@ -48,7 +48,7 @@ export async function candidatasAuditoriaAgente(empresa: string, agora = new Dat
       completo = false;
       break;
     }
-    const r = await db
+    const r = await leitor
       .from("mimo_whatsapp_eventos")
       .select("lead_id,contato_em")
       .eq("empresa_id", empresa)
@@ -64,7 +64,7 @@ export async function candidatasAuditoriaAgente(empresa: string, agora = new Dat
   }
   const conversas: { id: string; ultima: string }[] = [];
   for (const leads of pedacos([...ultimaPorLead.keys()], 100)) {
-    const r = await db
+    const r = await leitor
       .from("mimo_agente_conversas")
       .select("id,lead_id")
       .eq("empresa_id", empresa)
@@ -92,12 +92,13 @@ const modeloPadrao: Modelo = (prompt, conteudo) =>
 
 /** Audits up to one batch of conversations of the company. Never writes to them. */
 export async function auditarLoteAgente(
+  leitor: SupabaseClient,
   empresa: string,
   ids: string[],
   modelo: Modelo = modeloPadrao,
 ): Promise<ItemAuditoria[]> {
   if (!ids.length) return [];
-  const conv = await db
+  const conv = await leitor
     .from("mimo_agente_conversas")
     .select("id,lead_id,telefone,estado,motivo")
     .eq("empresa_id", empresa)
@@ -112,7 +113,7 @@ export async function auditarLoteAgente(
     motivo: string;
   }[];
   if (!conversas.length) return [];
-  const leadsR = await db
+  const leadsR = await leitor
     .from("mimo_leads")
     .select("id,nome_empresa,nome_contato,etapa")
     .eq("empresa_id", empresa)
@@ -131,7 +132,7 @@ export async function auditarLoteAgente(
       }[]
     ).map((l) => [l.id, l]),
   );
-  const filaR = await db
+  const filaR = await leitor
     .from("mimo_agente_fila")
     .select("conversa_id,message_id")
     .eq("empresa_id", empresa)
@@ -152,7 +153,7 @@ export async function auditarLoteAgente(
     CONCORRENCIA_AUDITORIA_AGENTE,
     async (c): Promise<ItemAuditoria> => {
       const lead = leads.get(c.lead_id);
-      const ev = await db
+      const ev = await leitor
         .from("mimo_whatsapp_eventos")
         .select("direcao,texto,contato_em,message_id")
         .eq("empresa_id", empresa)
@@ -350,7 +351,7 @@ export async function itensAuditoriaAgente(
   if (r.error) throw Error("Não foi possível ler a auditoria.");
   const linhas = (r.data ?? []) as LinhaItem[];
   if (!linhas.length) return [];
-  const conv = await db
+  const conv = await cliente
     .from("mimo_agente_conversas")
     .select("id,lead_id,telefone")
     .eq("empresa_id", empresa)
@@ -367,7 +368,7 @@ export async function itensAuditoriaAgente(
   );
   const leadIds = [...new Set([...conversas.values()].map((c) => c.lead_id).filter(Boolean))];
   const leadsR = leadIds.length
-    ? await db
+    ? await cliente
         .from("mimo_leads")
         .select("id,nome_empresa,nome_contato")
         .eq("empresa_id", empresa)
