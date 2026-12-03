@@ -132,11 +132,15 @@ describe('Política de crédito · estados do pedido', () => {
 });
 
 describe('Política de crédito · avisos', () => {
-  it('lembra o desconto Pix da campanha de dezembro até 31/12', () => {
-    const p = pedido(30);
-    expect(avaliarPoliticaCredito(p, RECORRENTE, { hoje: '2026-12-02' }).avisos).toContain('Campanha de dezembro: Pix tem 5% de desconto.');
-    expect(avaliarPoliticaCredito({ ...p, descontoGeral: { modo: 'percentual', valor: 500 } }, RECORRENTE, { hoje: '2026-12-02' }).avisos).toEqual([]);
-    expect(avaliarPoliticaCredito(p, RECORRENTE, { hoje: '2027-01-02' }).avisos).toEqual([]);
+  it('lembra o desconto permanente do Pix só quando o desconto geral não cobre os 5%', () => {
+    const semDesconto = pedido(30);
+    expect(avaliarPoliticaCredito(semDesconto, RECORRENTE).avisos).toContain('Pix tem 5% de desconto.');
+    expect(avaliarPoliticaCredito(pedido(30, 'pix', { descontoGeral: { modo: 'percentual', valor: 500 }, descontoPixAutomatico: true }), RECORRENTE).avisos).toEqual([]);
+    expect(avaliarPoliticaCredito({ ...semDesconto, descontoGeral: { modo: 'percentual', valor: 800 } }, RECORRENTE).avisos).toEqual([]);
+    // Fixo: 30 × R$ 56,70 = R$ 1.701,00; 5% = R$ 85,05.
+    expect(avaliarPoliticaCredito({ ...semDesconto, descontoGeral: { modo: 'fixo', valor: 8505 } }, RECORRENTE).avisos).toEqual([]);
+    expect(avaliarPoliticaCredito({ ...semDesconto, descontoGeral: { modo: 'fixo', valor: 8504 } }, RECORRENTE).avisos).toContain('Pix tem 5% de desconto.');
+    expect(avaliarPoliticaCredito(pedido(30, 'cartao'), RECORRENTE).avisos).toEqual([]);
   });
   it('boleto com frete do cliente não antecipado gera aviso, não bloqueio', () => {
     const a = avaliarPoliticaCredito(aprovado(pedido(40, 'boleto')), RECORRENTE);

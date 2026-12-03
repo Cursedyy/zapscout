@@ -304,3 +304,58 @@ it("mantém Pix e cartão nas formas aprovadas e reserva boleto ao comercial", (
   expect(respostaPoliticaAgente(config, mensagens)).toBeNull();
   expect(motivoObrigatorioAgente("Aceita boleto?", config)).toBe("boleto_comercial");
 });
+
+describe("condições de pagamento de 03/12/2026 (Pix com desconto e cartão sem juros até 3x)", () => {
+  // Synthetic: mirrors the published shape (12x com juros), with the new optional fields.
+  const antiga = { ...politica, cartao: { maxParcelas: 12, juros: "com_juros" as const } };
+  const nova = {
+    ...antiga,
+    pixDescontoPct: 5,
+    cartao: { maxParcelas: 12, juros: "com_juros" as const, semJurosAte: 3 },
+  };
+  const cfg = (p: typeof antiga | typeof nova) =>
+    configAgenteSchema.parse({ ...configInicialAgente, conhecimentoRevisado: true, politicaComercial: p });
+  const resp = (p: typeof antiga | typeof nova, texto: string) =>
+    respostaDeterministicaAgente(cfg(p), msgs(texto), {});
+
+  it("config antigo, sem os campos novos, continua válido e gera o texto antigo", () => {
+    expect(politicaComercialAgenteSchema.safeParse(antiga).success).toBe(true);
+    expect(resp(antiga, "Quais as formas de pagamento?")?.resposta).toBe(
+      "Você pode pagar por Pix. No cartão, dá para parcelar em até 12 vezes, com juros; a equipe confirma as taxas com você.",
+    );
+  });
+  it("config novo gera o texto novo, com valores só do config", () => {
+    expect(resp(nova, "Quais as formas de pagamento?")?.resposta).toBe(
+      "Você pode pagar por Pix com 5% de desconto. No cartão, dá para parcelar em até 3x sem juros; de 4x a 12x, com juros, e a equipe confirma as taxas com você.",
+    );
+    expect(resp({ ...nova, pixDescontoPct: 7 }, "Aceita Pix?")?.resposta).toBe(
+      "Você pode pagar por Pix com 7% de desconto.",
+    );
+  });
+  it("valida as faixas dos campos novos", () => {
+    expect(politicaComercialAgenteSchema.safeParse({ ...nova, pixDescontoPct: 21 }).success).toBe(false);
+    expect(
+      politicaComercialAgenteSchema.safeParse({ ...nova, cartao: { ...nova.cartao, semJurosAte: 13 } }).success,
+    ).toBe(false);
+  });
+  it("faixa sem juros que cobre todas as parcelas vira 'sem juros'", () => {
+    const tudo = { ...nova, cartao: { maxParcelas: 3, juros: "com_juros" as const, semJurosAte: 3 } };
+    expect(resp(tudo, "Aceita cartão?")?.resposta).toBe("No cartão, dá para parcelar em até 3 vezes, sem juros.");
+  });
+  it("responde 'tem desconto no Pix?' só quando o desconto foi aprovado", () => {
+    expect(resp(nova, "Tem desconto no Pix?")?.resposta).toBe("Você pode pagar por Pix com 5% de desconto.");
+    expect(resp(antiga, "Tem desconto no Pix?")?.motivo).toBe("condicao_comercial");
+    expect(resp(nova, "Dá mais desconto no Pix?")?.motivo).toBe("condicao_comercial");
+  });
+  it("o modelo não pode inventar o desconto do Pix nem a faixa sem juros", () => {
+    for (const resposta of ["Pagando no Pix você tem 5% de desconto.", "Até 3x sem juros no cartão."])
+      expect(() =>
+        finalizarResultadoAgente(cfg(nova), msgs("Olá"), {}, { resposta, dados: {}, encaminhar: false, motivo: "" }),
+      ).toThrow("agente_resposta_nao_aprovada");
+  });
+  it("o modelo não recebe a política e é proibido de gerar descontos", () => {
+    const prompt = promptAgente(cfg(nova), {});
+    expect(prompt).not.toContain("pixDescontoPct");
+    expect(prompt).toContain("Nunca gere valores, taxas, parcelas, descontos");
+  });
+});

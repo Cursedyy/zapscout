@@ -1,4 +1,6 @@
-import { calcularPedido, dinheiro, type AprovacaoCredito, type Pedido, type StatusPedido } from '@/lib/mimo-pedido';
+import { calcularPedido, cobreDescontoPix, dinheiro, type AprovacaoCredito, type Pedido, type StatusPedido } from '@/lib/mimo-pedido';
+
+export { DESCONTO_PIX_BPS, PARCELAS_SEM_JUROS } from '@/lib/mimo-pedido';
 
 // Política de Liberação de Crédito e Condições Comerciais (dezembro/2026), aplicada ao Tira-pedido.
 // Regras puras e só informativas: nenhuma impede salvar, confirmar ou faturar (decisão do usuário, 02/12/2026).
@@ -6,9 +8,12 @@ import { calcularPedido, dinheiro, type AprovacaoCredito, type Pedido, type Stat
 // Sem pedido mínimo na primeira compra: o usuário retirou esse bloqueio em 02/12/2026.
 // Sem entrada obrigatória de 30% (nem boletos fixos de 21/28 dias) na primeira compra acima de R$ 5.000,00:
 // o usuário retirou essa trava em 02/12/2026. A entrada segue opcional no boleto e, se informada, precisa ser recebida antes de faturar.
-/** Campanha de dezembro: 5% de desconto no Pix. */
-export const DESCONTO_PIX_BPS = 500;
-export const FIM_CAMPANHA_PIX = '2026-12-31';
+// Condições de pagamento (decisão do usuário, 03/12/2026):
+// - Pix: 5% de desconto permanente e automático (desconto geral marcado como automático; o vendedor pode retirar).
+//   Deixou de ser campanha de dezembro e não tem data de fim. O desconto reduz os produtos, base da comissão do time.
+// - Cartão: de 1x a 3x sem juros (a MiMo absorve a taxa da maquininha); de 4x a 12x a taxa segue repassada ao cliente.
+//   Não existe mais desconto de 5% no cartão. A regra vale para pedidos com a marca pagamento.semJurosAte (ver mimo-pedido.ts).
+export const AVISO_DESCONTO_PIX = 'Pix tem 5% de desconto.';
 
 /** Financeiro: Administrativo e gestão. Exceções: Diretoria (administrador e gestor). */
 export function podeAprovarCredito(papel: string) { return ['administrador', 'gestor', 'administrativo'].includes(papel); }
@@ -58,13 +63,11 @@ export function assinaturaCredito(p: Pedido) {
   });
 }
 
-export function campanhaPixAtiva(hoje: string) { return hoje <= FIM_CAMPANHA_PIX; }
-
 /**
  * Avalia o pedido contra a política. `faturar` inclui as condições de liberação do faturamento
  * (autorização do cartão e entrada recebida), que não impedem confirmar o pedido.
  */
-export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: { faturar?: boolean; hoje?: string } = {}): AvaliacaoCredito {
+export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: { faturar?: boolean } = {}): AvaliacaoCredito {
   const r = calcularPedido(p);
   const regras: Regra[] = [];
   const avisos: string[] = [];
@@ -88,8 +91,7 @@ export function avaliarPoliticaCredito(p: Pedido, ctx: ContextoCredito, opcoes: 
     if (boleto && r.entrada > 0 && ctx.recebido < r.entrada)
       regras.push({ codigo: 'recebimento_entrada', mensagem: `Confirme o recebimento da entrada de ${dinheiro(r.entrada)} antes de faturar.` });
   }
-  if (p.pagamento.forma === 'pix' && opcoes.hoje && campanhaPixAtiva(opcoes.hoje) && !(p.descontoGeral.modo === 'percentual' && p.descontoGeral.valor >= DESCONTO_PIX_BPS))
-    avisos.push('Campanha de dezembro: Pix tem 5% de desconto.');
+  if (p.pagamento.forma === 'pix' && !cobreDescontoPix(p)) avisos.push(AVISO_DESCONTO_PIX);
 
   const aprovacao = p.credito ?? null;
   const aprovacaoValida = !!aprovacao && aprovacao.assinatura === assinaturaCredito(p);

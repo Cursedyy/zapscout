@@ -1,4 +1,4 @@
-import { calcularPedido, camposFaturamentoPreenchidos, ehEnvioSeparado, dinheiro, vencimentosBoleto, type Pedido } from '@/lib/mimo-pedido';
+import { calcularPedido, camposFaturamentoPreenchidos, cartaoSemJuros, ehEnvioSeparado, dinheiro, vencimentosBoleto, type Pedido } from '@/lib/mimo-pedido';
 import { codigoVendaMimo } from '@/lib/mimo-codigos-produto';
 import { textoCaixas, textoQuantidade } from '@/lib/mimo-pedido-embalagem';
 
@@ -10,7 +10,7 @@ function pagamento(p: Pedido, total: number, parcelas: number[], freteAntecipado
 }
 function pagamentoBase(p: Pedido, total: number, parcelas: number[]) {
   if (p.pagamento.forma === 'pix') return 'PIX antecipado';
-  if (p.pagamento.forma === 'cartao') return `Cartão em ${parcelas.length}x: ${parcelas.map(dinheiro).join(' + ')}`;
+  if (p.pagamento.forma === 'cartao') return `Cartão em ${parcelas.length}x${cartaoSemJuros(p.pagamento) ? ' sem juros' : ''}: ${parcelas.map(dinheiro).join(' + ')}`;
   return `Boleto: ${vencimentosBoleto(total, p.pagamento.diasBoleto, p.pagamento.faturadoEm).map(v => `${v.dias} ${v.dias === 1 ? 'dia' : 'dias'} ${dinheiro(v.valor)}`).join(', ')}`;
 }
 /** Texto destinado ao cliente: sem versão, status ou rótulos internos de rascunho. */

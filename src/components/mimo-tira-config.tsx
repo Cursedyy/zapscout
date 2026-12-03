@@ -16,6 +16,7 @@ import {
   carregarModelo,
   calcularPedido,
   novoPedido,
+  PARCELAS_SEM_JUROS,
   produtoSchema,
   CAIXAS,
   type Produto,
@@ -375,7 +376,11 @@ export function ConfigTira({
       )}
       {area === "comercial" && (
         <>
-          <h3 className="text-sm">Taxas repassadas ao cliente · cartão</h3>
+          <h3 className="text-sm">Taxas da maquininha · cartão</h3>
+          <p className="text-xs text-muted-foreground">
+            1x a {PARCELAS_SEM_JUROS}x sem juros: a MiMo absorve a taxa. {PARCELAS_SEM_JUROS + 1}x+ com juros: a
+            taxa é repassada ao cliente.
+          </p>
           <fieldset disabled={!permitido} className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {taxas.map((taxa, i) => (
               <CampoNumero
@@ -388,7 +393,7 @@ export function ConfigTira({
             ))}
           </fieldset>
           <div className="border-t border-border pt-5 text-sm">
-            <p>PIX: antecipado, com recebimento manual registrado.</p>
+            <p>PIX: antecipado, com 5% de desconto automático e recebimento manual registrado.</p>
             <p className="mt-2">
               Boleto: de 1 a 6 vencimentos, cada um de 1 a 180 dias desde o faturamento; atalhos de
               14, 21, 28, 35 e 42 dias.

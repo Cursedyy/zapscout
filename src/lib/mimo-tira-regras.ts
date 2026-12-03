@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
+import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, PARCELAS_SEM_JUROS, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
 import { conferirEmbalagem, semEmbalagem, textoCaixas } from '@/lib/mimo-pedido-embalagem';
 
 // Pure lifecycle, permission and snapshot rules shared by UI, server functions and tests.
@@ -189,6 +189,10 @@ export function prepararDocumento(p: Pedido, papel: string, catalogo: Produto[],
   const historica = anterior && anterior.pagamento.forma === p.pagamento.forma && anterior.pagamento.parcelas === p.pagamento.parcelas;
   const taxa = historica ? anterior.pagamento.taxaBps : taxas[p.pagamento.parcelas - 1];
   if (p.pagamento.forma === 'cartao' && (taxa === undefined || taxa !== p.pagamento.taxaBps)) throw new Error('Taxa de cartão divergente. Reabra as condições comerciais.');
+  // A marca do "sem juros" só pode ser a regra vigente ou, com a mesma forma e parcelas, a já gravada no pedido.
+  const semJurosAte = p.pagamento.semJurosAte;
+  if (semJurosAte !== undefined && semJurosAte !== PARCELAS_SEM_JUROS && !(historica && semJurosAte === anterior.pagamento.semJurosAte))
+    throw new Error('Condição de cartão sem juros divergente. Aba Pagamento: escolha de novo as parcelas e salve.');
   const documento = normalizarRemessaPrincipal({ ...p, itens });
   calcularPedido(documento);
   return documento;

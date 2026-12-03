@@ -19,10 +19,14 @@ export const politicaComercialAgenteSchema = z
       .max(27),
     demais: regraSchema,
     pix: z.boolean(),
+    // Opcional (configs antigos seguem válidos): desconto aprovado do Pix, em % inteiro. Só este valor é informado.
+    pixDescontoPct: z.number().int().min(0).max(20).optional(),
     cartao: z
       .object({
         maxParcelas: z.number().int().min(1).max(12),
         juros: z.enum(["com_juros", "sem_juros", "consultar"]),
+        // Opcional: parcelas sem juros (1x até N); acima disso vale "juros". Ignorado quando juros é "sem_juros".
+        semJurosAte: z.number().int().min(1).max(12).optional(),
       })
       .nullable(),
     boleto: z.enum(["analise_credito", "consultar"]).nullable(),
@@ -106,14 +110,30 @@ export function consultaPoliticaAgente(texto: string) {
   const p = temasPoliticaAgente(texto);
   return p.minimo || p.frete || p.pagamento;
 }
-export function negociacaoAgente(texto: string) {
+/** "Tem desconto no Pix?": dúvida sobre a condição publicada, não pedido de desconto extra. */
+export function perguntaDescontoPixAgente(texto: string) {
+  const t = normal(texto);
+  return (
+    /\bdesconto\b.{0,30}\bpix\b|\bpix\b.{0,30}\bdesconto\b/.test(t) &&
+    !/\b(mais|maior|extra|adicional|outro|outra|alem)\b.{0,20}\bdesconto\b|\bdesconto\b.{0,20}\b(maior|extra|adicional|a mais|alem)\b/.test(
+      t,
+    )
+  );
+}
+/** A pergunta sobre o desconto do Pix só deixa de ser negociação se a política revisada aprovou esse desconto. */
+export function negociacaoAgente(texto: string, politica?: PoliticaComercialAgente | null) {
   const t = normal(texto),
     temas = temasPoliticaAgente(texto);
+  const descontoPixAprovado = !!(
+    politica?.pix &&
+    politica.pixDescontoPct &&
+    perguntaDescontoPixAgente(texto)
+  );
   return (
     /\b(negociar|negociacao|baixar|reduzir|excecao|melhorar|fechar pedido|fechar negocio)\b/.test(
       t,
     ) ||
-    (/\bdesconto\b/.test(t) && !temas.bonificacao) ||
+    (/\bdesconto\b/.test(t) && !temas.bonificacao && !descontoPixAprovado) ||
     /\b(pedido|comprar).{0,30}\b(menor|menos|abaixo)\b|\b(menor|menos|abaixo).{0,30}\b(minimo|pedido)\b/.test(
       t,
     ) ||
@@ -202,6 +222,27 @@ export function estadoDeclaradoNaRespostaAgente(texto: string) {
   })) return null;
   return { valor, evidencia };
 }
+/** Frase do Pix: o desconto vem só do config aprovado; sem ele, a frase antiga. */
+export function textoPixAgente(p: Pick<PoliticaComercialAgente, "pixDescontoPct">) {
+  return p.pixDescontoPct
+    ? `Você pode pagar por Pix com ${p.pixDescontoPct}% de desconto.`
+    : "Você pode pagar por Pix.";
+}
+/** Frase do cartão: sem semJurosAte (configs antigos) mantém o texto antigo. */
+export function textoCartaoAgente(c: NonNullable<PoliticaComercialAgente["cartao"]>) {
+  const n = c.maxParcelas,
+    s = c.semJurosAte;
+  if (s && c.juros !== "sem_juros") {
+    if (s >= n) return `No cartão, dá para parcelar em até ${n} vezes, sem juros.`;
+    const faixa = s + 1 === n ? `em ${n}x` : `de ${s + 1}x a ${n}x`;
+    const acima =
+      c.juros === "com_juros"
+        ? "com juros, e a equipe confirma as taxas com você"
+        : "com as condições confirmadas pela equipe";
+    return `No cartão, dá para parcelar em até ${s}x sem juros; ${faixa}, ${acima}.`;
+  }
+  return `No cartão, dá para parcelar em até ${n} vezes, ${c.juros === "com_juros" ? "com juros; a equipe confirma as taxas com você" : c.juros === "sem_juros" ? "sem juros" : "com as condições confirmadas pela equipe"}.`;
+}
 export function respostaPoliticaAgente(
   c: {
     conhecimentoRevisado: boolean;
@@ -223,7 +264,7 @@ export function respostaPoliticaAgente(
     .filter((m) => m.role === "user")
     .map((m) => m.content)
     .join("\n");
-  if (negociacaoAgente(texto) || /\bboletos?\b/.test(normal(texto))) return null;
+  if (negociacaoAgente(texto, p) || /\bboletos?\b/.test(normal(texto))) return null;
   const temas = temasPoliticaAgente(texto);
   const uf = estadoExplicitoAgente(mensagens);
   if (mensagens[ultimoAssistant]?.content === PERGUNTA_ESTADO_POLITICA && uf) {
@@ -266,14 +307,12 @@ export function respostaPoliticaAgente(
       (/\b(cartao|cartoes)\b/.test(t) && !p.cartao)
     )
       return null;
-    if ((geral || /\bpix\b/.test(t)) && p.pix) blocos.push("Você pode pagar por Pix.");
+    if ((geral || /\bpix\b/.test(t)) && p.pix) blocos.push(textoPixAgente(p));
     if (
       (geral || /\b(cartao|cartoes|parcelamento|parcelar|parcelas|juros|vezes)\b/.test(t)) &&
       p.cartao
     )
-      blocos.push(
-        `No cartão, dá para parcelar em até ${p.cartao.maxParcelas} vezes, ${p.cartao.juros === "com_juros" ? "com juros; a equipe confirma as taxas com você" : p.cartao.juros === "sem_juros" ? "sem juros" : "com as condições confirmadas pela equipe"}.`,
-      );
+      blocos.push(textoCartaoAgente(p.cartao));
     if (/\b(taxa|taxas|valor da parcela|simulacao|simular)\b/.test(t)) return null;
     if (!blocos.length) return null;
   }

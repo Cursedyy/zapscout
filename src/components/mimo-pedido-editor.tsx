@@ -33,17 +33,23 @@ import { Escolha, MimoLeadEditor } from "@/components/mimo-lead-editor";
 import { CampoNumero, LogisticaPedido } from "@/components/mimo-pedido-logistica";
 import {
   adicionarDiaBoleto,
+  aplicarDescontoPix,
   calcularPedido,
   CAMPOS_FATURAMENTO,
   carregarModelo,
+  cobreDescontoPix,
   DIA_BOLETO_MAXIMO,
   dinheiro,
   itemDeProduto,
   LIMITES_FATURAMENTO,
-  novoPedido,
+  novoPedidoComercial,
+  PARCELAS_SEM_JUROS,
   pendenciasPedido,
   PRAZOS_BOLETO,
+  removerDescontoPixAutomatico,
   removerDiaBoleto,
+  trocarFormaPagamento,
+  trocarParcelasCartao,
   validarSalvar,
   STATUS,
   vencimentosBoleto,
@@ -94,7 +100,7 @@ export function EditorPedido({
     atual
       ? structuredClone(atual.documento)
       : {
-          ...novoPedido(),
+          ...novoPedidoComercial(),
           ...(leadInicial
             ? {
                 leadId: leadInicial.id,
@@ -195,6 +201,13 @@ export function EditorPedido({
       setErro(e instanceof Error ? e.message : "Confira os valores do pedido.");
     }
   };
+  // Forma, parcelas e desconto automático do Pix mudam juntos (regras puras em mimo-pedido.ts).
+  const alterarPagamento = (novo: Pedido) =>
+    alterar({
+      pagamento: novo.pagamento,
+      ...(novo.descontoGeral !== p.descontoGeral ? { descontoGeral: novo.descontoGeral } : {}),
+      descontoPixAutomatico: novo.descontoPixAutomatico,
+    });
   const cliente = clientesDisponiveis.find((l) => l.id === p.leadId);
   const executar = async (fn: () => Promise<void>) => {
     setErro("");
@@ -633,6 +646,8 @@ export function EditorPedido({
                             modo: v as "fixo" | "percentual",
                             valor: 0,
                           },
+                          // Desconto digitado pelo vendedor não sai ao trocar a forma de pagamento.
+                          descontoPixAutomatico: undefined,
                         })
                       }
                     />
@@ -644,6 +659,7 @@ export function EditorPedido({
                       onChange={(v) =>
                         alterar({
                           descontoGeral: { ...p.descontoGeral, valor: v ?? 0 },
+                          descontoPixAutomatico: undefined,
                         })
                       }
                     />
@@ -707,13 +723,9 @@ export function EditorPedido({
                       boleto: "Boleto",
                     }}
                     onChange={(v) =>
-                      alterar({
-                        pagamento: {
-                          ...p.pagamento,
-                          forma: v as Pedido["pagamento"]["forma"],
-                          taxaBps: contexto.taxas[p.pagamento.parcelas - 1] ?? 313,
-                        },
-                      })
+                      alterarPagamento(
+                        trocarFormaPagamento(p, v as Pedido["pagamento"]["forma"], contexto.taxas),
+                      )
                     }
                   />
                   {p.pagamento.forma === "cartao" && (
@@ -723,19 +735,41 @@ export function EditorPedido({
                       opcoes={Object.fromEntries(
                         Array.from({ length: 12 }, (_, i) => [
                           String(i + 1),
-                          `${i + 1}x · ${(contexto.taxas[i] ?? 0) / 100}%`,
+                          i + 1 <= PARCELAS_SEM_JUROS
+                            ? `${i + 1}x sem juros`
+                            : `${i + 1}x com juros · ${(contexto.taxas[i] ?? 0) / 100}%`,
                         ]),
                       )}
                       onChange={(v) =>
-                        alterar({
-                          pagamento: {
-                            ...p.pagamento,
-                            parcelas: Number(v),
-                            taxaBps: contexto.taxas[Number(v) - 1] ?? 313,
-                          },
-                        })
+                        alterarPagamento(trocarParcelasCartao(p, Number(v), contexto.taxas))
                       }
                     />
+                  )}
+                  {p.pagamento.forma === "pix" && (
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
+                      {p.descontoPixAutomatico
+                        ? "Pix tem 5% de desconto: aplicado automaticamente no desconto geral."
+                        : cobreDescontoPix(p)
+                          ? "Pix tem 5% de desconto: o desconto geral informado já é igual ou maior."
+                          : "Pix tem 5% de desconto, retirado deste pedido."}
+                      {p.descontoPixAutomatico && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7"
+                          onClick={() => alterarPagamento(removerDescontoPixAutomatico(p))}
+                        >
+                          Retirar desconto do Pix
+                        </Button>
+                      )}
+                    </p>
+                  )}
+                  {p.pagamento.forma === "cartao" && (
+                    <p className="text-xs text-muted-foreground sm:col-span-2">
+                      1x a {PARCELAS_SEM_JUROS}x sem juros (a MiMo absorve a taxa da maquininha) ·{" "}
+                      {PARCELAS_SEM_JUROS + 1}x+ com juros (taxa repassada ao cliente).
+                    </p>
                   )}
                   <details>
                     <summary className="cursor-pointer text-xs">Data de faturamento</summary>{" "}
@@ -862,8 +896,33 @@ export function EditorPedido({
                 )}
                 {p.pagamento.forma === "cartao" && resultado && (
                   <div className="border-y border-border py-4 text-sm">
+                    {p.pagamento.semJurosAte === undefined &&
+                      p.pagamento.parcelas <= PARCELAS_SEM_JUROS && (
+                        <p className="mb-2 flex flex-wrap items-center gap-2 text-amber-800 dark:text-amber-200">
+                          Pedido registrado antes da regra sem juros: a taxa segue repassada ao cliente.
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7"
+                            onClick={() =>
+                              alterarPagamento({
+                                ...p,
+                                pagamento: { ...p.pagamento, semJurosAte: PARCELAS_SEM_JUROS },
+                              })
+                            }
+                          >
+                            Aplicar 1x a {PARCELAS_SEM_JUROS}x sem juros
+                          </Button>
+                        </p>
+                      )}
                     <p>Tarifa da operadora: {dinheiro(resultado.tarifa)}</p>
-                    <p>Diferença absorvida sobre o frete: {dinheiro(resultado.absorvido)}</p>
+                    <p>
+                      {resultado.semJuros
+                        ? `${p.pagamento.parcelas}x sem juros · taxa absorvida pela MiMo`
+                        : "Diferença absorvida sobre o frete"}
+                      : {dinheiro(resultado.absorvido)}
+                    </p>
                     <p className="mt-2">Parcelas: {resultado.parcelas.map(dinheiro).join(" + ")}</p>
                   </div>
                 )}
@@ -907,9 +966,7 @@ export function EditorPedido({
                 ocupado={ocupado}
                 executar={executar}
                 onSaved={onSaved}
-                aplicarDescontoPix={() =>
-                  alterar({ descontoGeral: { modo: "percentual", valor: 500 } })
-                }
+                aplicarDescontoPix={() => alterarPagamento(aplicarDescontoPix(p))}
               />
               {atual && (
                 <section className="space-y-3 border-t border-border pt-5">

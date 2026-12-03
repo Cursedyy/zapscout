@@ -90,7 +90,16 @@ export const diasBoletoSchema=z.array(diaBoletoSchema).min(1,'Informe ao menos u
 export function lerDiaBoleto(texto:string){const t=texto.trim();const n=/^\d{1,3}$/.test(t)?Number(t):NaN;if(!Number.isInteger(n)||n<1||n>DIA_BOLETO_MAXIMO)throw new Error(MENSAGEM_DIA_BOLETO);return String(n);}
 export function adicionarDiaBoleto(dias:string[],texto:string){const dia=lerDiaBoleto(texto);if(dias.includes(dia))throw new Error(`O vencimento de ${dia} dias já está na lista.`);if(dias.length>=VENCIMENTOS_BOLETO_MAXIMO)throw new Error(`O boleto aceita até ${VENCIMENTOS_BOLETO_MAXIMO} vencimentos.`);return ordenarDiasBoleto([...dias,dia]);}
 export function removerDiaBoleto(dias:string[],dia:string){const resto=dias.filter(d=>d!==dia);if(!resto.length)throw new Error('Mantenha ao menos um vencimento do boleto.');return resto;}
-export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,
+/** Cartão de 1x a 3x sem juros: a MiMo absorve a taxa da maquininha; de 4x a 12x a taxa segue repassada ao cliente (decisão de 03/12/2026). */
+export const PARCELAS_SEM_JUROS=3;
+/** Pix tem 5% de desconto permanente e automático (decisão de 03/12/2026; deixou de ser campanha de dezembro). */
+export const DESCONTO_PIX_BPS=500;
+export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),
+  // Taxa da maquininha para as parcelas escolhidas (configuração do Tira-pedido). É repassada ao cliente, salvo no "sem juros".
+  taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,
+  // Marca gravada ao criar o pedido ou escolher a forma/parcelas: cartão em até N parcelas sem juros. Pedidos sem a marca
+  // (anteriores a 03/12/2026) seguem repassando a taxa em todas as parcelas, para que nenhum valor salvo mude.
+  semJurosAte:z.number().int().min(1).max(12).optional(),
   // Entrada paga antes do faturamento (Pix ou cartão); só vale no boleto, e os boletos cobram o saldo.
   entrada:inteiro.optional(),faturadoEm:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T12:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;},'Data de faturamento inválida.').nullable()});
 /** Dados do cliente para a nota fiscal; texto livre (CNPJ sem máscara ou CPF também cabem). */
@@ -109,7 +118,9 @@ export const pedidoSchema=z.object({
   leadId:z.string().uuid().nullable(),cliente:z.string().max(200),responsavelId:z.string().uuid().nullable(),
   // Responsável próprio do pedido (definido pela gestão); vazio = responsável do cliente, que o banco grava em responsavelId.
   responsavelPedidoId:z.string().uuid().nullable().optional(),
-  itens:z.array(itemSchema).max(100),descontoGeral:descontoSchema,volumes:z.array(volumeSchema).max(300),
+  itens:z.array(itemSchema).max(100),descontoGeral:descontoSchema,
+  // O desconto geral atual é o 5% do Pix aplicado automaticamente; sai sozinho ao trocar de forma. Desconto digitado não tem a marca.
+  descontoPixAutomatico:z.boolean().optional(),volumes:z.array(volumeSchema).max(300),
   origemCep:z.string().regex(/^\d{8}$/),destinoCep:z.string().regex(/^(\d{8})?$/),endereco:z.string().max(1000),
   declarado:inteiro,declaradoProvisorio:z.boolean(),cotacoes:z.array(cotacaoSchema).max(30),cotacaoId:z.string().nullable(),fretePagador:z.enum(['mimo','cliente']).nullable(),
   // Frete do cliente já recebido antes (PIX): segue no total do pedido, mas fica fora das parcelas de boleto ou cartão.
@@ -123,7 +134,11 @@ export type Pedido=z.infer<typeof pedidoSchema>;
 export function responsavelDoPedido(p:{responsavelId:string|null;responsavelPedidoId?:string|null|undefined}){return p.responsavelPedidoId??p.responsavelId;}
 export type Recebimento={confirmadoEm:string;usuarioId:string;valor:number}|null;
 export type PedidoSalvo={id:string;numero:number;versao:number;empresa_id:string;lead_id:string;documento:Pedido;pix:Recebimento;recebimentos:Recebimento[];created_at:string;updated_at:string;total:number;produtos:number;frete:number;status:StatusPedido};
+/** Esqueleto neutro do documento (sem desconto e sem condição de pagamento vigente); base de cálculos e testes. */
 export function novoPedido():Pedido{return {leadId:null,cliente:'',responsavelId:null,itens:[],descontoGeral:{...SEM_DESCONTO},volumes:[],origemCep:'96085440',destinoCep:'',endereco:'',declarado:0,declaradoProvisorio:true,cotacoes:[],cotacaoId:null,fretePagador:null,pagamento:{forma:'pix',parcelas:1,taxaBps:313,diasBoleto:['14'],faturadoEm:null},faturamento:novoFaturamento(),observacoes:'',status:'rascunho'};}
+/** Pedido novo do Tira-pedido (decisão de 03/12/2026): nasce no Pix já com os 5% automáticos e com a regra de cartão
+ * sem juros até 3x gravada, para valer se o vendedor trocar a forma de pagamento. */
+export function novoPedidoComercial():Pedido{const p=novoPedido();return aplicarDescontoPix({...p,pagamento:{...p.pagamento,semJurosAte:PARCELAS_SEM_JUROS}});}
 export function dinheiro(v:number){return (v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
 /** Reais digitados → centavos. Aceita "1191", "1191,5", "1.191", "1.191,50", "1191.50" e "R$ 1.191,00":
  * com vírgula, os pontos são de milhar; sem vírgula, ponto seguido de exatamente 3 dígitos em grupos ("1.191") é milhar. */
@@ -134,6 +149,23 @@ export function centavos(v:string){const s=v.trim().replace(/^R\$\s*/i,'').repla
   const n=Number(inteiro)*100+Number(fracao.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n>100_000_000)throw new Error('Valor inválido.');return n;}
 export function descontar(valor:number,d:Desconto){const desconto=d.modo==='fixo'?d.valor:Math.round(valor*d.valor/10000);if(desconto>valor)throw new Error('Desconto excede o valor do produto.');return valor-desconto;}
 export function taxaCartao(parcelas:number){if(!Number.isInteger(parcelas)||parcelas<1||parcelas>12)throw new Error('Cartão permite 1 a 12 parcelas.');return parcelas===1?313:parcelas<=6?368:589;}
+/** Cartão sem juros: só com a marca gravada no pedido e parcelas dentro dela. A taxa da maquininha vira custo da MiMo. */
+export function cartaoSemJuros(pg:Pick<Pedido['pagamento'],'forma'|'parcelas'|'semJurosAte'>){return pg.forma==='cartao'&&pg.semJurosAte!==undefined&&pg.parcelas<=pg.semJurosAte;}
+/** Produtos após descontos dos itens, antes do desconto geral (base do desconto do Pix). */
+function baseDescontoGeral(p:Pedido){try{return p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0);}catch{return 0;}}
+/** O desconto geral já é igual ou maior que os 5% do Pix. */
+export function cobreDescontoPix(p:Pedido){const d=p.descontoGeral;return d.modo==='percentual'?d.valor>=DESCONTO_PIX_BPS:d.valor>0&&d.valor>=Math.round(baseDescontoGeral(p)*DESCONTO_PIX_BPS/10000);}
+/** Aplica os 5% do Pix como desconto geral marcado como automático, salvo desconto geral igual ou maior já existente. */
+export function aplicarDescontoPix(p:Pedido):Pedido{return cobreDescontoPix(p)?p:{...p,descontoGeral:{modo:'percentual',valor:DESCONTO_PIX_BPS},descontoPixAutomatico:true};}
+/** Retira o desconto do Pix só se foi aplicado automaticamente; desconto digitado pelo vendedor fica. */
+export function removerDescontoPixAutomatico(p:Pedido):Pedido{if(!p.descontoPixAutomatico)return p;const {descontoPixAutomatico:_,...resto}=p;void _;return {...resto,descontoGeral:{...SEM_DESCONTO}};}
+/** Nova forma de pagamento: grava a regra de cartão sem juros vigente e liga ou desliga o desconto automático do Pix. */
+export function trocarFormaPagamento(p:Pedido,forma:Pedido['pagamento']['forma'],taxas:readonly number[]):Pedido{
+  const proximo:Pedido={...p,pagamento:{...p.pagamento,forma,taxaBps:taxas[p.pagamento.parcelas-1]??taxaCartao(p.pagamento.parcelas),semJurosAte:PARCELAS_SEM_JUROS}};
+  return forma==='pix'?aplicarDescontoPix(proximo):removerDescontoPixAutomatico(proximo);
+}
+/** Novo parcelamento do cartão, já na regra vigente (1x a 3x sem juros; 4x+ com a taxa repassada). */
+export function trocarParcelasCartao(p:Pedido,parcelas:number,taxas:readonly number[]):Pedido{return {...p,pagamento:{...p.pagamento,parcelas,taxaBps:taxas[parcelas-1]??taxaCartao(parcelas),semJurosAte:PARCELAS_SEM_JUROS}};}
 export function dividirParcelas(total:number,n:number){if(!Number.isSafeInteger(total)||total<0||!Number.isInteger(n)||n<1||n>12)throw new Error('Parcelamento inválido.');const base=Math.floor(total/n),resto=total%n;return Array.from({length:n},(_,i)=>base+(i<resto?1:0));}
 export function vencimentosBoleto(total:number,dias:string[],data:string|null){const parcelas=dividirParcelas(total,dias.length);return dias.map((dia,i)=>{if(!diaBoletoSchema.safeParse(dia).success)throw new Error('Prazo de boleto inválido.');let vencimento:string|null=null;if(data){const d=new Date(`${data}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+Number(dia));vencimento=d.toISOString().slice(0,10);}return {dias:Number(dia),valor:parcelas[i]??0,vencimento};});}
 export function valorCotacao(c:Cotacao,volumes:Volume[]){if(c.modo==='remessa')return c.valor;if(Object.keys(c.valoresVolumes).length!==volumes.length||volumes.some(v=>c.valoresVolumes[v.id]===undefined))throw new Error('Informe o frete de todos os volumes.');return volumes.reduce((s,v)=>s+(c.valoresVolumes[v.id]??0),0);}
@@ -145,17 +177,21 @@ export function calcularPedido(p:Pedido){
   const volumes=volumesRemessaPrincipal(p.itens,p.volumes);
   const c=temRemessaPrincipal(p)?p.cotacoes.find(c=>c.id===p.cotacaoId&&c.assinatura===assinaturaFrete(p)):undefined;const frete=c?valorCotacao(c,volumes):0;
   const freteCliente=p.fretePagador==='cliente'?frete:0;
-  const cartao=p.pagamento.forma==='cartao';const brutoProdutos=cartao?Math.ceil(produtos*10000/(10000-p.pagamento.taxaBps)):produtos;
+  // Sem juros (1x a 3x com a marca semJurosAte): o cliente não paga a taxa e brutoProdutos fica igual aos produtos.
+  const cartao=p.pagamento.forma==='cartao';const semJuros=cartaoSemJuros(p.pagamento);const taxaRepassada=cartao&&!semJuros?p.pagamento.taxaBps:0;
+  const brutoProdutos=cartao?Math.ceil(produtos*10000/(10000-taxaRepassada)):produtos;
   const total=brutoProdutos+freteCliente;
   // No PIX o pedido inteiro já é antecipado; a marcação só muda boleto e cartão.
   const freteAntecipado=p.fretePagoAntecipado&&p.pagamento.forma!=='pix'?freteCliente:0;
   const restante=total-freteAntecipado;const entradaInformada=p.pagamento.forma==='boleto'?p.pagamento.entrada??0:0;
   if(entradaInformada>=restante&&entradaInformada>0)throw new Error('A entrada precisa ser menor que o valor a cobrar no boleto.');
+  // tarifa: o que a maquininha cobra sobre o valor passado no cartão (taxa real, mesmo no sem juros).
+  // absorvido: parte dessa tarifa que fica com a MiMo. Com repasse, é só a taxa sobre o frete; no sem juros, a tarifa inteira.
   const entrada=entradaInformada;const aCobrar=restante-entrada;const tarifa=cartao?Math.round(aCobrar*p.pagamento.taxaBps/10000):0;
   const absorvido=cartao?Math.max(0,produtos+freteCliente-(total-tarifa)):0;
   const parcelas=p.pagamento.forma==='boleto'?dividirParcelas(aCobrar,p.pagamento.diasBoleto.length):dividirParcelas(aCobrar,cartao?p.pagamento.parcelas:1);
   if(!Number.isSafeInteger(total)||total>100_000_000)throw new Error('Total fora do limite permitido.');
-  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
+  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,semJuros,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
 }
 export function itemDeProduto(p:Produto,quantidade=1,brinde=false):ItemPedido{if(!p.ativo||p.preco===null||p.pesoG===null||!p.unidade)throw new Error('Produto sem dados comerciais confirmados.');return {id:crypto.randomUUID(),codigo:p.codigo,nome:p.nome,unidade:p.unidade,tipo:p.tipo,quantidade,precoOriginal:p.preco,precoNegociado:p.preco,desconto:{...SEM_DESCONTO},brinde,custoInterno:null,pesoG:p.pesoG};}
 export function carregarModelo(m:Modelo,catalogo:Produto[]){return m.itens.map(i=>{const p=catalogo.find(p=>p.codigo===i.codigo);if(!p)throw new Error(`Produto ${i.codigo} indisponível.`);return itemDeProduto(p,i.quantidade);});}

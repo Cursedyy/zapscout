@@ -554,6 +554,13 @@
       "when": 1796220000018,
       "tag": "0079_mimo_agente_auditoria",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796220000019,
+      "tag": "0080_mimo_tira_cartao_sem_juros",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ const MAPA: [RegExp, string][] = [
   [/^acesso negado$/, 'Seu acesso não permite salvar este pedido (cliente de outro responsável, cargo sem permissão ou acesso inativo).'],
   [/^edição bloqueada$|^pedido encerrado$|valores comerciais bloqueados/, 'Este pedido não pode mais ser editado no estado atual (faturado, enviado, entregue ou cancelado).'],
   [/^estado exige ação própria$/, 'Esse estado não é definido ao salvar. Salve o pedido e use as ações de status.'],
-  [/^taxa divergente$|^taxa inválida$/, 'A taxa do cartão mudou nas configurações. Aba Pagamento: escolha de novo as parcelas e salve.'],
+  [/^taxa divergente$|^taxa inválida$|^parcelamento sem juros inválido$/, 'A taxa do cartão mudou nas configurações. Aba Pagamento: escolha de novo as parcelas e salve.'],
   [/^totais financeiros inconsistentes$|^total inválido$/, 'Os totais não conferem com os itens. Revise itens, descontos e frete e salve de novo.'],
   [/^item inválido$/, 'Há item com quantidade ou preço inválido. Aba Itens: confira quantidades e preços.'],
   [/^desconto inválido$|^desconto geral inválido$/, 'Há desconto maior que o valor do item ou do pedido. Aba Itens: reduza o desconto.'],
@@ -18,6 +18,9 @@ const MAPA: [RegExp, string][] = [
   [/^cliente de outra empresa$|^documento inconsistente$|^identidade imutável$/, 'Os dados do cliente do pedido não conferem. Reabra o pedido e selecione o cliente de novo.'],
   [/^total inferior aos recebimentos$|^recebimento inválido$/, 'O total ficou menor que os valores já recebidos. Revise os itens ou os recebimentos.'],
 ];
+/** Cartão sem juros (1x a 3x) gravado antes da migração 0080: o banco ainda soma a taxa e recusa os totais. */
+export const MENSAGEM_SEM_JUROS_PENDENTE = 'O cartão de 1x a 3x sem juros ainda não foi liberado no banco (migração 0080 pendente). Até lá, use Pix, boleto ou cartão em 4x ou mais.';
+export function semJurosPendenteNoBanco(erro: ErroBanco, semJuros: boolean) { return semJuros && /^totais financeiros inconsistentes$/.test((erro?.message ?? '').trim()); }
 /** Banco ou gateway demorou demais (ou a conexão caiu): a gravação pode ou não ter acontecido. */
 export function ehTempoEsgotado(erro: ErroBanco) {
   const msg = (erro?.message ?? '').toLowerCase();
