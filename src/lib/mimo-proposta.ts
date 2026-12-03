@@ -1,5 +1,6 @@
 import { calcularPedido, camposFaturamentoPreenchidos, ehEnvioSeparado, dinheiro, vencimentosBoleto, type Pedido } from '@/lib/mimo-pedido';
 import { codigoVendaMimo } from '@/lib/mimo-codigos-produto';
+import { textoCaixas, textoQuantidade } from '@/lib/mimo-pedido-embalagem';
 
 export type DadosProposta = { numero: string; versao: number; cliente: string; pedido: Pedido };
 function pagamento(p: Pedido, total: number, parcelas: number[], freteAntecipado = 0, entrada = 0) {
@@ -15,7 +16,7 @@ function pagamentoBase(p: Pedido, total: number, parcelas: number[]) {
 /** Texto destinado ao cliente: sem versão, status ou rótulos internos de rascunho. */
 export function linhasProposta({ numero, cliente, pedido }: DadosProposta) {
   const r = calcularPedido(pedido);
-  const itens = pedido.itens.map(i => `${i.quantidade} × ${i.nome} (${i.unidade})${i.brinde ? (ehEnvioSeparado(i) ? ' — BONIFICAÇÃO · Envio separado' : ' — BONIFICAÇÃO') : ` — ${dinheiro(i.precoNegociado)} un.`}`);
+  const itens = pedido.itens.map(i => `${textoQuantidade(i)} × ${i.nome} (${i.unidade})${i.brinde ? (ehEnvioSeparado(i) ? ' — BONIFICAÇÃO · Envio separado' : ' — BONIFICAÇÃO') : ` — ${dinheiro(i.precoNegociado)} un.`}`);
   const faturamento = camposFaturamentoPreenchidos(pedido.faturamento).map(c => `${c.rotulo}: ${c.valor}`);
   return [
     tituloProposta(numero), `Cliente: ${cliente || 'Não informado'}`, ...faturamento, '', ...itens, '',
@@ -48,7 +49,7 @@ export function tituloProposta(numero: string) { return /^\d+$/.test(numero) ? `
 export function linhasTabelaProposta(p: Pedido) {
   return p.itens.map(i => {
     const sep = ehEnvioSeparado(i);
-    const desc = `${i.nome}${i.unidade ? ` (${i.unidade})` : ''}${i.brinde ? (sep ? ' — BONIFICAÇÃO · Envio separado' : ' — BONIFICAÇÃO') : ''}`;
+    const desc = `${i.nome}${i.unidade ? ` (${i.unidade})` : ''}${i.embalagem ? ` · ${textoCaixas(i.embalagem)}` : ''}${i.brinde ? (sep ? ' — BONIFICAÇÃO · Envio separado' : ' — BONIFICAÇÃO') : ''}`;
     const codigo = i.codigo.startsWith('BR:') ? '—' : (codigoVendaMimo(i) ?? '—');
     if (i.brinde) return [codigo, desc, String(i.quantidade), '—', '—', 'Bonificado'];
     const d = descontoItem(i);

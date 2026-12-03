@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
+import { conferirEmbalagem, semEmbalagem, textoCaixas } from '@/lib/mimo-pedido-embalagem';
 
 // Pure lifecycle, permission and snapshot rules shared by UI, server functions and tests.
 // The prepared SQL repeats the same matrix so the database never relies on the UI.
@@ -71,7 +72,7 @@ export function compararVersoes(a: Pedido, b: Pedido): Diferenca[] {
   for (const { campo, rotulo } of CAMPOS_FATURAMENTO) add(rotulo, a.faturamento[campo] || null, b.faturamento[campo] || null);
   add('Frete pago por', a.fretePagador, b.fretePagador); add('Frete pago antecipado', a.fretePagoAntecipado ? 'sim' : 'não', b.fretePagoAntecipado ? 'sim' : 'não'); add('Cotação escolhida', a.cotacaoId, b.cotacaoId); add('Desconto geral', `${a.descontoGeral.modo}:${a.descontoGeral.valor}`, `${b.descontoGeral.modo}:${b.descontoGeral.valor}`);
   const ia = new Map(a.itens.map(i => [i.id, i])), ib = new Map(b.itens.map(i => [i.id, i]));
-  for (const [id, i] of ia) { const j = ib.get(id); if (!j) d.push({ campo: `Item ${i.nome}`, antes: `${i.quantidade} un.`, depois: 'removido' }); else { add(`${i.nome} · quantidade`, i.quantidade, j.quantidade);add(`${i.nome} · bonificação`,i.brinde,j.brinde);add(`${i.nome} · peso`,i.pesoG,j.pesoG);add(`${i.nome} · preço original`,brl(i.precoOriginal),brl(j.precoOriginal));add(`${i.nome} · custo interno`,i.custoInterno,j.custoInterno); add(`${i.nome} · preço negociado`, brl(i.precoNegociado), brl(j.precoNegociado)); add(`${i.nome} · desconto`, `${i.desconto.modo}:${i.desconto.valor}`, `${j.desconto.modo}:${j.desconto.valor}`); } }
+  for (const [id, i] of ia) { const j = ib.get(id); if (!j) d.push({ campo: `Item ${i.nome}`, antes: `${i.quantidade} un.`, depois: 'removido' }); else { add(`${i.nome} · quantidade`, i.quantidade, j.quantidade);add(`${i.nome} · lançado em`,i.embalagem?textoCaixas(i.embalagem):'unidades',j.embalagem?textoCaixas(j.embalagem):'unidades');add(`${i.nome} · bonificação`,i.brinde,j.brinde);add(`${i.nome} · peso`,i.pesoG,j.pesoG);add(`${i.nome} · preço original`,brl(i.precoOriginal),brl(j.precoOriginal));add(`${i.nome} · custo interno`,i.custoInterno,j.custoInterno); add(`${i.nome} · preço negociado`, brl(i.precoNegociado), brl(j.precoNegociado)); add(`${i.nome} · desconto`, `${i.desconto.modo}:${i.desconto.valor}`, `${j.desconto.modo}:${j.desconto.valor}`); } }
   for (const [id, j] of ib) if (!ia.has(id)) d.push({ campo: `Item ${j.nome}`, antes: 'ausente', depois: `${j.quantidade} un.` });
   for(const v of a.volumes){const j=b.volumes.find(x=>x.id===v.id);add(`Volume ${v.id} · caixa`,v.caixa,j?.caixa);add(`Volume ${v.id} · peso ajustado`,v.pesoAjustadoG,j?.pesoAjustadoG);add(`Volume ${v.id} · conferência`,v.confirmado,j?.confirmado);add(`Volume ${v.id} · distribuição`,v.conteudo.map(x=>`${a.itens.find(i=>i.id===x.itemId)?.nome??'Item'} × ${x.quantidade}`).join('; '),j?.conteudo.map(x=>`${b.itens.find(i=>i.id===x.itemId)?.nome??'Item'} × ${x.quantidade}`).join('; '));}for(const v of b.volumes)if(!a.volumes.some(x=>x.id===v.id))d.push({campo:`Volume · ${v.caixa}`,antes:'ausente',depois:'adicionado'});
   return d;
@@ -172,17 +173,18 @@ export function prepararDocumento(p: Pedido, papel: string, catalogo: Produto[],
     if (velho) {
       const cadastrado=velho.codigo.startsWith('BR:')?brindes.find(b=>b.id===velho.codigo.slice(3)):undefined;
       const envioSeparado=velho.brinde&&(velho.codigo===''||(velho.codigo.startsWith('BR:')&&(i.envioSeparado??velho.envioSeparado??cadastrado?.envioSeparado??false)));
-      return { ...i, nome: velho.nome, unidade: velho.unidade, tipo: velho.tipo, pesoG: velho.pesoG, precoOriginal: velho.precoOriginal, custoInterno: ehGestao(papel) ? i.custoInterno : velho.custoInterno, envioSeparado };
+      return conferirEmbalagem({ ...i, nome: velho.nome, unidade: velho.unidade, tipo: velho.tipo, pesoG: velho.pesoG, precoOriginal: velho.precoOriginal, custoInterno: ehGestao(papel) ? i.custoInterno : velho.custoInterno, envioSeparado });
     }
     if (i.codigo.startsWith('BR:')) {
       const b = brindes.find(b => b.id === i.codigo.slice(3) && b.ativo);
       if (!b || !i.brinde) throw new Error('Brinde indisponível.');
-      return { ...i, nome: b.nome, unidade: b.unidade, pesoG: b.pesoG, tipo: 'outro' as const, precoOriginal: 0, precoNegociado: 0, custoInterno: b.custoInterno, envioSeparado: i.envioSeparado ?? b.envioSeparado ?? false };
+      return semEmbalagem({ ...i, nome: b.nome, unidade: b.unidade, pesoG: b.pesoG, tipo: 'outro' as const, precoOriginal: 0, precoNegociado: 0, custoInterno: b.custoInterno, envioSeparado: i.envioSeparado ?? b.envioSeparado ?? false });
     }
-    if (!i.codigo && i.brinde) return { ...i, precoOriginal: 0, precoNegociado: 0, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: true };
+    if (!i.codigo && i.brinde) return semEmbalagem({ ...i, precoOriginal: 0, precoNegociado: 0, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: true });
     const produto = catalogo.find(x => x.codigo === i.codigo && x.ativo);
     if (!produto || produto.preco === null || produto.pesoG === null) throw new Error('Produto sem dados comerciais autorizados.');
-    return { ...i, nome: produto.nome, unidade: produto.unidade, tipo: produto.tipo, pesoG: produto.pesoG, precoOriginal: produto.preco, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: false };
+    // Embalagem (caixas P/G) só fica se fechar com a capacidade do cadastro; senão o item volta para Unidades.
+    return conferirEmbalagem({ ...i, nome: produto.nome, unidade: produto.unidade, tipo: produto.tipo, pesoG: produto.pesoG, precoOriginal: produto.preco, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: false }, produto);
   });
   const historica = anterior && anterior.pagamento.forma === p.pagamento.forma && anterior.pagamento.parcelas === p.pagamento.parcelas;
   const taxa = historica ? anterior.pagamento.taxaBps : taxas[p.pagamento.parcelas - 1];

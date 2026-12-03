@@ -237,6 +237,45 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     expect(calcularPedido(salvo).total).toBe(10206);
   });
 
+  it('lança itens em caixas P/G, mostra a conversão e reabre como caixas', async () => {
+    const user = userEvent.setup();
+    await montar('vendedor');
+    await user.click(screen.getByRole('button', { name: /Novo pedido/ }));
+    await escolher(user, 'Cliente / lead *', /Cliente Sintético/);
+    const tabela = screen.getByRole('table', { name: 'Itens do pedido' });
+    // Geleia não tem caixa P: o seletor só oferece Unidades e Caixa G.
+    const modoGeleia = within(tabela).getByRole('combobox', { name: /Lançar UN030/ }) as HTMLSelectElement;
+    expect(Array.from(modoGeleia.options).map((o) => o.textContent)).toEqual(['Un.', 'Cx G']);
+
+    await user.selectOptions(within(tabela).getByRole('combobox', { name: /Lançar DP001/ }), 'G');
+    const caixas = within(tabela).getByRole('textbox', { name: /Quantidade de DP001.* em caixas G/ }) as HTMLInputElement;
+    await user.type(caixas, '3');
+    const linha = caixas.closest('tr')!;
+    expect(linha.textContent).toContain('3 caixas G = 24 displays');
+    expect(within(linha).getAllByRole('cell').at(-1)?.textContent).toMatch(/1.360,80/);
+
+    // Misturinha em caixa P (8 unidades) e depois de volta para Unidades, mantendo a quantidade.
+    await user.selectOptions(within(tabela).getByRole('combobox', { name: /Lançar UN004/ }), 'P');
+    await user.type(within(tabela).getByRole('textbox', { name: /Quantidade de UN004.* em caixas P/ }), '1');
+    await user.selectOptions(within(tabela).getByRole('combobox', { name: /Lançar UN004/ }), 'U');
+    expect((within(tabela).getByRole('textbox', { name: /Quantidade de UN004/ }) as HTMLInputElement).value).toBe('8');
+
+    await user.click(screen.getByRole('button', { name: /Salvar pedido/ }));
+    await waitFor(() => expect(s.chamadas.some(c => c.fn === 'salvar')).toBe(true));
+    const salvo = s.chamadas.find(c => c.fn === 'salvar')!.data.pedido;
+    expect(salvo.itens.find((i: any) => i.codigo === 'M001')).toMatchObject({ quantidade: 24, embalagem: { tipo: 'G', caixas: 3 } });
+    const bolo = salvo.itens.find((i: any) => i.codigo === 'M004');
+    expect(bolo.quantidade).toBe(8);
+    expect(bolo).not.toHaveProperty('embalagem');
+
+    await abrirPedido(user, 1);
+    const reaberta = await screen.findByRole('table', { name: 'Itens do pedido' });
+    const reaberto = within(reaberta).getByRole('textbox', { name: /Quantidade de DP001.* em caixas G/ }) as HTMLInputElement;
+    expect(reaberto.value).toBe('3');
+    expect((within(reaberta).getByRole('combobox', { name: /Lançar DP001/ }) as HTMLSelectElement).value).toBe('G');
+    expect(reaberto.closest('tr')!.textContent).toContain('3 caixas G = 24 displays');
+  });
+
   it('navega entre as quantidades visíveis com Enter e as setas verticais', async () => {
     const user = userEvent.setup();
     await montar('vendedor');
