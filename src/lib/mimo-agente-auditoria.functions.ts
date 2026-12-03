@@ -21,7 +21,7 @@ export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
     const a = await exigirGestaoAgente(context.supabase, context.userId);
     const { candidatasAuditoriaAgente, iniciarRegistroAuditoria } =
       await import("./mimo-agente-auditoria.server");
-    const janela = await candidatasAuditoriaAgente(a.empresaId);
+    const janela = await candidatasAuditoriaAgente(context.supabase as unknown as SupabaseClient, a.empresaId);
     const auditoria = await iniciarRegistroAuditoria(a.empresaId, context.userId, {
       inicio: janela.inicio,
       fim: janela.fim,
@@ -46,7 +46,11 @@ export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
     const a = await exigirGestaoAgente(context.supabase, context.userId);
     const { auditarLoteAgente, registrarItensAuditoria } =
       await import("./mimo-agente-auditoria.server");
-    const itens = await auditarLoteAgente(a.empresaId, [...new Set(data.conversas)]);
+    const itens = await auditarLoteAgente(
+      context.supabase as unknown as SupabaseClient,
+      a.empresaId,
+      [...new Set(data.conversas)],
+    );
     const salvo = data.auditoria
       ? await registrarItensAuditoria(a.empresaId, context.userId, data.auditoria, itens)
       : false;

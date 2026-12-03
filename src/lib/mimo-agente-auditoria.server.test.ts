@@ -39,9 +39,13 @@ function consulta(tabela: string) {
   };
   return q;
 }
+// The service role has no SELECT on the agent tables in production: reads must use the session.
+const sessao = { from: (t: string) => consulta(t) } as never;
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
-    from: (t: string) => consulta(t),
+    from: (t: string) => {
+      throw new Error(`leitura de ${t} com service_role`);
+    },
     rpc: async (nome: string, args: Record<string, unknown>) => {
       rpcs.push({ nome, args });
       return rpcErro
@@ -170,7 +174,7 @@ beforeEach(() => {
 describe("auditoria do agente no servidor", () => {
   it("lista só conversas da empresa, sem piloto, com mensagem na janela", async () => {
     const { candidatasAuditoriaAgente } = await import("./mimo-agente-auditoria.server");
-    const r = await candidatasAuditoriaAgente(E, new Date("2026-12-03T15:00:00Z"));
+    const r = await candidatasAuditoriaAgente(sessao, E, new Date("2026-12-03T15:00:00Z"));
     expect(r.conversas).toEqual([id(3), id(2), id(1)]);
     expect(r.total).toBe(3);
     expect(r.leituraCompleta).toBe(true);
@@ -183,7 +187,7 @@ describe("auditoria do agente no servidor", () => {
         : "sem json",
     );
     const { auditarLoteAgente } = await import("./mimo-agente-auditoria.server");
-    const itens = await auditarLoteAgente(E, [id(1), id(2), id(3), id(4), id(5)]);
+    const itens = await auditarLoteAgente(sessao, E, [id(1), id(2), id(3), id(4), id(5)]);
     expect(itens.map((i) => i.conversaId)).toEqual([id(1), id(2), id(3)]);
     expect(gemini).toHaveBeenCalledTimes(2);
     expect(gemini.mock.calls[0][2]).toBeUndefined(); // default (same) model
@@ -212,7 +216,7 @@ describe("auditoria do agente no servidor", () => {
   it("falha do modelo não derruba o lote", async () => {
     gemini.mockRejectedValue(new Error("Limite de uso da API Gemini atingido."));
     const { auditarLoteAgente } = await import("./mimo-agente-auditoria.server");
-    const itens = await auditarLoteAgente(E, [id(1)]);
+    const itens = await auditarLoteAgente(sessao, E, [id(1)]);
     expect(itens[0]).toMatchObject({ avaliacao: "falha", oportunidade: "alta" });
   });
 
