@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +12,13 @@ import { Input } from "@/components/ui/input";
 import { Escolha } from "@/components/mimo-lead-editor";
 import { CampoNumero } from "@/components/mimo-pedido-logistica";
 import { codigoVendaMimo, codigosPorEmbalagemMimo } from "@/lib/mimo-codigos-produto";
-import { descontar, dinheiro, ehEnvioSeparado, type ItemPedido, type Produto } from "@/lib/mimo-pedido";
+import {
+  descontar,
+  dinheiro,
+  ehEnvioSeparado,
+  type ItemPedido,
+  type Produto,
+} from "@/lib/mimo-pedido";
 import {
   caixasDisponiveis,
   capacidadeCaixa,
@@ -104,80 +110,85 @@ function QuantidadeNaTabela({
       : null;
   return (
     <div className="flex flex-col items-center gap-0.5">
-      <Input
-        aria-label={`Quantidade de ${nome}${modo === "U" ? "" : ` em caixas ${modo}`}`}
-        aria-keyshortcuts="Enter ArrowDown ArrowUp"
-        aria-invalid={numero > maximo}
-        data-quantidade-produto
-        className="mx-auto h-9 min-w-0 max-w-14 border-amber-200 bg-white px-1 text-center text-xs font-medium tabular-nums text-slate-950 sm:h-8 sm:text-sm"
-        disabled={desabilitada}
-        inputMode="numeric"
-        maxLength={4}
-        placeholder="—"
-        title={
-          modo === "U"
-            ? "Até 1000 por linha. Digite 0 para remover. Use Enter, ↑ ou ↓ para navegar."
-            : `Número de caixas ${modo} (até ${maximo}). Digite 0 para remover. Use Enter, ↑ ou ↓ para navegar.`
-        }
-        value={valor}
-        onChange={(e) => {
-          const entrada = e.target.value;
-          if (!/^\d{0,4}$/.test(entrada)) return;
-          setTexto(entrada);
-          const n = Number(entrada);
-          if (n <= 0 || n > maximo) return;
-          if (modo === "U") {
-            if (n !== atual || embalagem) alterar(n);
-          } else if (n !== embalagem?.caixas || atual === undefined) {
-            alterar(n * capacidade, { tipo: modo, caixas: n });
-          }
-        }}
-        onBlur={() => {
-          if (texto !== null && /^0+$/.test(texto) && atual !== undefined) alterar(0);
-          setTexto(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-          if (e.key !== "Enter" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-          e.preventDefault();
-          const campo = e.currentTarget;
-          const tabela = campo.closest("tbody");
-          if (!tabela) return;
-          const campos = Array.from(
-            tabela.querySelectorAll<HTMLInputElement>("input[data-quantidade-produto]:not([disabled])"),
-          );
-          const passo = e.key === "ArrowUp" ? -1 : 1;
-          const destino = campos[campos.indexOf(campo) + passo];
-          if (destino) {
-            destino.focus();
-            destino.select();
-          } else if (e.key === "Enter") {
-            campo.blur();
-          }
-        }}
-      />
-      {opcoes.length > 0 && (
-        <select
-          aria-label={`Lançar ${nome} em`}
-          title="Lançar em unidades ou em caixas"
-          className="h-6 max-w-full rounded border border-amber-200 bg-white px-0.5 text-[10px] text-slate-800 disabled:opacity-50 sm:text-xs"
+      <div className="flex items-center justify-center gap-1">
+        <Input
+          aria-label={`Quantidade de ${nome}${modo === "U" ? "" : ` em caixas ${modo}`}`}
+          aria-keyshortcuts="Enter ArrowDown ArrowUp"
+          aria-invalid={numero > maximo}
+          data-quantidade-produto
+          className="h-8 min-w-0 max-w-14 border-amber-200 bg-white px-1 text-center text-xs font-medium tabular-nums text-slate-950 sm:h-7 sm:text-sm"
           disabled={desabilitada}
-          value={modo}
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="—"
+          title={
+            modo === "U"
+              ? "Até 1000 por linha. Digite 0 para remover. Use Enter, ↑ ou ↓ para navegar."
+              : `Número de caixas ${modo} (até ${maximo}). Digite 0 para remover. Use Enter, ↑ ou ↓ para navegar.`
+          }
+          value={valor}
           onChange={(e) => {
-            const novo = e.target.value as ModoLancamento;
-            setTexto(null);
-            setModoLocal(novo);
-            if (atual !== undefined) aoTrocarModo(novo);
+            const entrada = e.target.value;
+            if (!/^\d{0,4}$/.test(entrada)) return;
+            setTexto(entrada);
+            const n = Number(entrada);
+            if (n <= 0 || n > maximo) return;
+            if (modo === "U") {
+              if (n !== atual || embalagem) alterar(n);
+            } else if (n !== embalagem?.caixas || atual === undefined) {
+              alterar(n * capacidade, { tipo: modo, caixas: n });
+            }
           }}
-        >
-          <option value="U">Un.</option>
-          {opcoes.map((t) => (
-            <option key={t} value={t}>
-              Cx {t}
-            </option>
-          ))}
-        </select>
-      )}
+          onBlur={() => {
+            if (texto !== null && /^0+$/.test(texto) && atual !== undefined) alterar(0);
+            setTexto(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+              return;
+            if (e.key !== "Enter" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+            e.preventDefault();
+            const campo = e.currentTarget;
+            const tabela = campo.closest("tbody");
+            if (!tabela) return;
+            const campos = Array.from(
+              tabela.querySelectorAll<HTMLInputElement>(
+                "input[data-quantidade-produto]:not([disabled])",
+              ),
+            );
+            const passo = e.key === "ArrowUp" ? -1 : 1;
+            const destino = campos[campos.indexOf(campo) + passo];
+            if (destino) {
+              destino.focus();
+              destino.select();
+            } else if (e.key === "Enter") {
+              campo.blur();
+            }
+          }}
+        />
+        {opcoes.length > 0 && (
+          <select
+            aria-label={`Lançar ${nome} em`}
+            title="Lançar em unidades ou em caixas"
+            className="h-7 shrink-0 rounded border border-amber-200 bg-white px-0.5 text-[10px] text-slate-800 disabled:opacity-50 sm:text-xs"
+            disabled={desabilitada}
+            value={modo}
+            onChange={(e) => {
+              const novo = e.target.value as ModoLancamento;
+              setTexto(null);
+              setModoLocal(novo);
+              if (atual !== undefined) aoTrocarModo(novo);
+            }}
+          >
+            <option value="U">Un.</option>
+            {opcoes.map((t) => (
+              <option key={t} value={t}>
+                Cx {t}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
       {conversao && (
         <span className="text-[10px] leading-tight text-slate-600" aria-live="polite">
           {conversao}
@@ -205,6 +216,7 @@ export function TabelaProdutosPedido({
   onAdicionarProduto: (codigo: string, quantidade: number, embalagem?: Embalagem) => void;
 }) {
   const [busca, setBusca] = useState("");
+  const [soNoPedido, setSoNoPedido] = useState(false);
   const [ajusteId, setAjusteId] = useState<string | null>(null);
   const botaoAjustes = useRef<HTMLButtonElement | null>(null);
   const normalizar = (valor: string) =>
@@ -213,9 +225,15 @@ export function TabelaProdutosPedido({
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
   const buscaNormalizada = normalizar(busca.trim());
-  const linhas = linhasDoPedido(catalogo, itens, editavel).filter(({ produto, item }) => {
+  const catalogoPorCodigo = new Map(catalogo.map((produto) => [produto.codigo, produto]));
+  const categoriaDaLinha = ({ produto, item }: Linha) =>
+    item?.brinde
+      ? "Brindes"
+      : (produto ?? catalogoPorCodigo.get(item?.codigo ?? ""))?.categoria?.trim() || "Outros";
+  const filtradas = linhasDoPedido(catalogo, itens, editavel).filter(({ produto, item }) => {
     const produtoDaLinha = item ?? produto;
     if (!produtoDaLinha) return false;
+    if (soNoPedido && !item) return false;
     const embalagens = codigosPorEmbalagemMimo(produtoDaLinha.codigo);
     return [
       produtoDaLinha.nome,
@@ -225,8 +243,17 @@ export function TabelaProdutosPedido({
       embalagens?.unidade,
     ].some((valor) => valor && normalizar(valor).includes(buscaNormalizada));
   });
+  // Mantém a ordem do catálogo dentro de cada categoria; categorias na ordem em que aparecem.
+  const ordemCategorias = [...new Set(filtradas.map(categoriaDaLinha))];
+  const linhas = filtradas
+    .map((linha, i) => ({ linha, i, categoria: categoriaDaLinha(linha) }))
+    .sort(
+      (a, b) =>
+        ordemCategorias.indexOf(a.categoria) - ordemCategorias.indexOf(b.categoria) || a.i - b.i,
+    )
+    .map(({ linha, categoria }) => ({ ...linha, categoria }));
+  const mostrarCategorias = ordemCategorias.length > 1;
   const quantidadeTotal = itens.reduce((soma, item) => soma + item.quantidade, 0);
-  const catalogoPorCodigo = new Map(catalogo.map((produto) => [produto.codigo, produto]));
   const ajuste = itens.find((item) => item.id === ajusteId);
   const embalagensDoAjuste = ajuste && codigosPorEmbalagemMimo(ajuste.codigo);
   const alterarItem = (id: string, valores: Partial<ItemPedido>) =>
@@ -243,18 +270,46 @@ export function TabelaProdutosPedido({
       <header className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 px-3 py-3 text-white sm:px-4">
         <h2 className="text-sm font-semibold !text-white sm:text-base">Produtos do pedido</h2>
         {(editavel || itens.length > 0) && (
-          <div className="relative w-full sm:w-60">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-500"
-            />
-            <Input
-              aria-label="Buscar produto por código ou nome"
-              className="h-9 border-slate-300 bg-white pl-8 text-sm text-slate-950 placeholder:text-slate-500"
-              placeholder="Buscar por código ou nome"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div
+              role="group"
+              aria-label="Produtos exibidos"
+              className="flex rounded-md bg-slate-800 p-0.5 text-xs"
+            >
+              {(
+                [
+                  [false, "Todos"],
+                  [true, `Só no pedido (${itens.length})`],
+                ] as const
+              ).map(([valor, rotulo]) => (
+                <button
+                  key={rotulo}
+                  type="button"
+                  aria-pressed={soNoPedido === valor}
+                  onClick={() => setSoNoPedido(valor)}
+                  className={
+                    soNoPedido === valor
+                      ? "rounded bg-white px-2.5 py-1.5 font-semibold text-slate-950"
+                      : "rounded px-2.5 py-1.5 text-slate-200 hover:text-white"
+                  }
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-60">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-500"
+              />
+              <Input
+                aria-label="Buscar produto por código ou nome"
+                className="h-9 border-slate-300 bg-white pl-8 text-sm text-slate-950 placeholder:text-slate-500"
+                placeholder="Buscar por código ou nome"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+              />
+            </div>
           </div>
         )}
       </header>
@@ -271,16 +326,27 @@ export function TabelaProdutosPedido({
               >
                 Código
               </th>
-              <th scope="col" className="hidden w-24 border-b border-slate-300 px-2 py-2 text-right lg:table-cell">
+              <th
+                scope="col"
+                className="hidden w-24 border-b border-slate-300 px-2 py-2 text-right lg:table-cell"
+              >
                 Valor unit.
               </th>
               <th scope="col" className="border-b border-slate-300 px-2 py-2 sm:px-3">
                 Produto
               </th>
-              <th scope="col" className="hidden w-12 border-b border-slate-300 px-1 py-2 text-center lg:table-cell" title="Embalagens por caixa P">
+              <th
+                scope="col"
+                className="hidden w-12 border-b border-slate-300 px-1 py-2 text-center lg:table-cell"
+                title="Embalagens por caixa P"
+              >
                 Cx P
               </th>
-              <th scope="col" className="hidden w-12 border-b border-slate-300 px-1 py-2 text-center lg:table-cell" title="Embalagens por caixa G">
+              <th
+                scope="col"
+                className="hidden w-12 border-b border-slate-300 px-1 py-2 text-center lg:table-cell"
+                title="Embalagens por caixa G"
+              >
                 Cx G
               </th>
               <th
@@ -298,7 +364,7 @@ export function TabelaProdutosPedido({
               </th>
               <th
                 scope="col"
-                className="w-14 border-b border-slate-300 bg-amber-100 px-1 py-2 text-center sm:w-[6.5rem]"
+                className="w-14 border-b border-slate-300 bg-amber-100 px-1 py-2 text-center sm:w-[7.5rem]"
               >
                 Qtd.<span className="sr-only sm:not-sr-only"> pedido</span>
               </th>
@@ -311,7 +377,7 @@ export function TabelaProdutosPedido({
             </tr>
           </thead>
           <tbody>
-            {linhas.map(({ chave, produto, item }) => {
+            {linhas.map(({ chave, produto, item, categoria }, indice) => {
               const codigo = item?.codigo ?? produto?.codigo ?? "";
               const nome = item?.nome ?? produto?.nome ?? "";
               const unidade = item?.unidade ?? produto?.unidade;
@@ -325,102 +391,127 @@ export function TabelaProdutosPedido({
               const podeEditarLinha =
                 editavel &&
                 (!!item || (produto?.preco != null && produto.pesoG != null && !!produto.unidade));
+              const novaCategoria =
+                mostrarCategorias && categoria !== linhas[indice - 1]?.categoria;
               return (
-                <tr key={chave} className="group hover:bg-slate-50">
-                  <td className="hidden border-b border-slate-100 px-2 py-1 font-medium tabular-nums text-slate-600 sm:table-cell">
-                    {codigoVenda || "—"}
-                  </td>
-                  <td className="hidden border-b border-slate-100 px-2 py-1 text-right tabular-nums text-emerald-800 lg:table-cell">
-                    {valorUnitario}
-                  </td>
-                  <th
-                    scope="row"
-                    className="border-b border-slate-100 px-2 py-1 font-medium sm:px-3"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="min-w-0 break-words leading-tight">
-                        {nome}
-                        <span className="block text-[10px] font-normal text-slate-600 sm:text-xs">
-                          <span className="sm:hidden">{codigoVenda && `${codigoVenda} · `}</span>
-                          {item?.brinde ? `Brinde${ehEnvioSeparado(item) ? " · Envio separado" : ""}` : unidade || ""}
-                          <span className="tabular-nums lg:hidden">
-                            {" · "}Un. {valorUnitario} · Cx P{caixaP} G{caixaG}
+                <Fragment key={chave}>
+                  {novaCategoria && (
+                    <tr>
+                      <th
+                        scope="colgroup"
+                        colSpan={9}
+                        className="border-b border-slate-200 bg-slate-50 px-2 pb-1 pt-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:px-3"
+                      >
+                        {categoria}
+                      </th>
+                    </tr>
+                  )}
+                  <tr className="group hover:bg-slate-50">
+                    <td className="hidden border-b border-slate-100 px-2 py-0.5 font-medium tabular-nums text-slate-600 sm:table-cell">
+                      {codigoVenda || "—"}
+                    </td>
+                    <td className="hidden border-b border-slate-100 px-2 py-0.5 text-right tabular-nums text-emerald-800 lg:table-cell">
+                      {valorUnitario}
+                    </td>
+                    <th
+                      scope="row"
+                      className="border-b border-slate-100 px-2 py-0.5 font-medium sm:px-3"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="min-w-0 break-words leading-tight">
+                          {nome}
+                          <span className="block text-[10px] font-normal text-slate-600 sm:text-xs">
+                            <span className="sm:hidden">{codigoVenda && `${codigoVenda} · `}</span>
+                            {item?.brinde
+                              ? `Brinde${ehEnvioSeparado(item) ? " · Envio separado" : ""}`
+                              : unidade || ""}
+                            <span className="tabular-nums lg:hidden">
+                              {" · "}Un. {valorUnitario} · Cx P{caixaP} G{caixaG}
+                            </span>
                           </span>
-                        </span>
-                      </div>
-                      {item && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 shrink-0 text-slate-600 hover:text-slate-950"
-                          aria-label={`${editavel ? "Ajustar" : "Ver detalhes de"} ${nome}`}
-                          title={editavel ? "Ajustar item" : "Ver detalhes"}
-                          onClick={(e) => {
-                            botaoAjustes.current = e.currentTarget;
-                            setAjusteId(item.id);
-                          }}
-                        >
-                          <SlidersHorizontal />
-                        </Button>
-                      )}
-                    </div>
-                  </th>
-                  <td className="hidden border-b border-slate-100 px-1 py-1 text-center tabular-nums lg:table-cell">{caixaP}</td>
-                  <td className="hidden border-b border-slate-100 px-1 py-1 text-center tabular-nums lg:table-cell">{caixaG}</td>
-                  <td className="border-b border-slate-100 px-1 py-1 text-right tabular-nums text-emerald-800 [overflow-wrap:anywhere] sm:px-2">
-                    {preco == null ? "—" : dinheiro(preco)}
-                  </td>
-                  <td className="border-b border-slate-100 px-1 py-1 text-right tabular-nums text-slate-700 [overflow-wrap:anywhere] sm:px-2">
-                    {precoSugerido == null ? "—" : dinheiro(precoSugerido)}
-                  </td>
-                  <td className="border-b border-amber-100 bg-amber-50 px-1 py-1 text-center tabular-nums">
-                    {editavel ? (
-                      <QuantidadeNaTabela
-                        nome={codigoVenda ? `${codigoVenda} — ${nome}` : nome}
-                        atual={item?.quantidade}
-                        embalagem={item?.embalagem}
-                        unidade={unidade ?? ""}
-                        capacidades={item?.brinde ? undefined : cadastro}
-                        desabilitada={!podeEditarLinha}
-                        alterar={(quantidade, embalagem) => {
-                          if (item && quantidade === 0) remover(item.id);
-                          else if (item)
-                            substituirItem(
-                              item.id,
-                              embalagem
-                                ? comCaixas(item, cadastro, embalagem.tipo, embalagem.caixas)
-                                : semEmbalagem({ ...item, quantidade }),
-                            );
-                          else if (produto && quantidade > 0)
-                            onAdicionarProduto(produto.codigo, quantidade, embalagem);
-                        }}
-                        trocarModo={(modo) => {
-                          if (item) substituirItem(item.id, trocarModo(item, cadastro, modo));
-                        }}
-                      />
-                    ) : (
-                      <>
-                        {item?.quantidade}
-                        {item?.embalagem && (
-                          <span className="block text-[10px] leading-tight text-slate-600">
-                            {textoCaixas(item.embalagem)}
-                          </span>
+                        </div>
+                        {item && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0 text-slate-600 hover:text-slate-950"
+                            aria-label={`${editavel ? "Ajustar" : "Ver detalhes de"} ${nome}`}
+                            title={editavel ? "Ajustar item" : "Ver detalhes"}
+                            onClick={(e) => {
+                              botaoAjustes.current = e.currentTarget;
+                              setAjusteId(item.id);
+                            }}
+                          >
+                            <SlidersHorizontal />
+                          </Button>
                         )}
-                      </>
-                    )}
-                  </td>
-                  <td className="border-b border-slate-100 px-1 py-1 text-right font-medium tabular-nums [overflow-wrap:anywhere] sm:px-2">
-                    {totalDaLinha(item)}
-                  </td>
-                </tr>
+                      </div>
+                    </th>
+                    <td className="hidden border-b border-slate-100 px-1 py-0.5 text-center tabular-nums lg:table-cell">
+                      {caixaP}
+                    </td>
+                    <td className="hidden border-b border-slate-100 px-1 py-0.5 text-center tabular-nums lg:table-cell">
+                      {caixaG}
+                    </td>
+                    <td className="border-b border-slate-100 px-1 py-0.5 text-right tabular-nums text-emerald-800 [overflow-wrap:anywhere] sm:px-2">
+                      {preco == null ? "—" : dinheiro(preco)}
+                    </td>
+                    <td className="border-b border-slate-100 px-1 py-0.5 text-right tabular-nums text-slate-700 [overflow-wrap:anywhere] sm:px-2">
+                      {precoSugerido == null ? "—" : dinheiro(precoSugerido)}
+                    </td>
+                    <td className="border-b border-amber-100 bg-amber-50 px-1 py-0.5 text-center tabular-nums">
+                      {editavel ? (
+                        <QuantidadeNaTabela
+                          nome={codigoVenda ? `${codigoVenda} — ${nome}` : nome}
+                          atual={item?.quantidade}
+                          embalagem={item?.embalagem}
+                          unidade={unidade ?? ""}
+                          capacidades={item?.brinde ? undefined : cadastro}
+                          desabilitada={!podeEditarLinha}
+                          alterar={(quantidade, embalagem) => {
+                            if (item && quantidade === 0) remover(item.id);
+                            else if (item)
+                              substituirItem(
+                                item.id,
+                                embalagem
+                                  ? comCaixas(item, cadastro, embalagem.tipo, embalagem.caixas)
+                                  : semEmbalagem({ ...item, quantidade }),
+                              );
+                            else if (produto && quantidade > 0)
+                              onAdicionarProduto(produto.codigo, quantidade, embalagem);
+                          }}
+                          trocarModo={(modo) => {
+                            if (item) substituirItem(item.id, trocarModo(item, cadastro, modo));
+                          }}
+                        />
+                      ) : (
+                        <>
+                          {item?.quantidade}
+                          {item?.embalagem && (
+                            <span className="block text-[10px] leading-tight text-slate-600">
+                              {textoCaixas(item.embalagem)}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td className="border-b border-slate-100 px-1 py-0.5 text-right font-medium tabular-nums [overflow-wrap:anywhere] sm:px-2">
+                      {totalDaLinha(item)}
+                    </td>
+                  </tr>
+                </Fragment>
               );
             })}
           </tbody>
         </table>
         {!linhas.length && (
           <p className="px-4 py-5 text-sm text-slate-600">
-            {buscaNormalizada ? "Nenhum produto encontrado." : "Nenhum produto no pedido."}
+            {buscaNormalizada
+              ? "Nenhum produto encontrado."
+              : soNoPedido && editavel
+                ? "Nenhum produto no pedido ainda. Escolha em Todos."
+                : "Nenhum produto no pedido."}
           </p>
         )}
       </div>
@@ -501,14 +592,19 @@ export function TabelaProdutosPedido({
                         type="checkbox"
                         className="mt-1 accent-primary"
                         checked={ajuste.envioSeparado === true}
-                        onChange={(e) => alterarItem(ajuste.id, { envioSeparado: e.target.checked })}
+                        onChange={(e) =>
+                          alterarItem(ajuste.id, { envioSeparado: e.target.checked })
+                        }
                       />
-                      <span>Envio separado (fora das caixas, pesos e frete da remessa principal)</span>
+                      <span>
+                        Envio separado (fora das caixas, pesos e frete da remessa principal)
+                      </span>
                     </label>
                   )}
                   {ehEnvioSeparado(ajuste) ? (
                     <p className="text-sm text-muted-foreground sm:col-span-2">
-                      Envio separado: este brinde não entra em caixas, pesos ou no frete da remessa principal.
+                      Envio separado: este brinde não entra em caixas, pesos ou no frete da remessa
+                      principal.
                     </p>
                   ) : (
                     <CampoNumero
