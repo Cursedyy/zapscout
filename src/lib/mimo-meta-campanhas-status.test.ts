@@ -72,9 +72,10 @@ it("pede todas as situações, segue páginas e não expõe a chave", async () =
     { id: "11", nome: "Antiga", situacao: "desativada" },
   ]);
   const campanhas = new URL(String(requisitar.mock.calls[0][0]));
-  expect(JSON.parse(campanhas.searchParams.get("effective_status")!)).toEqual(
-    expect.arrayContaining(["ACTIVE", "PAUSED", "ARCHIVED", "DELETED"]),
-  );
+  const filtro = JSON.parse(campanhas.searchParams.get("effective_status")!);
+  expect(filtro).toEqual(expect.arrayContaining(["ACTIVE", "PAUSED", "ARCHIVED"]));
+  // O Meta recusa a listagem inteira quando o filtro pede campanhas excluídas.
+  expect(filtro).not.toContain("DELETED");
   const anuncios = requisitar.mock.calls
     .map(([u]) => new URL(String(u)))
     .find((u) => u.pathname.endsWith("/ads"))!;
