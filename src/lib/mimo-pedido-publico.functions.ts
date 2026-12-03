@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
-import { produtoSchema } from './mimo-pedido';
+import { modeloSchema, produtoSchema } from './mimo-pedido';
+import { PEDIDO_MINIMO_LINK, quantidadesDoKit, type ItemCatalogoLink, type KitLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
   const bytes = new TextEncoder().encode(token);
@@ -34,17 +35,24 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
     if (r.error || !r.data) throw new Error('Este link é inválido, expirou ou já foi utilizado.');
     const row = Array.isArray(r.data) ? r.data[0] : r.data;
     if (!row || row.usado_em || new Date(row.expira_em).getTime() <= Date.now()) throw new Error('Este link expirou ou já foi utilizado.');
-    return { leadId: row.lead_id, leadNome: row.lead_nome, catalogo: z.array(produtoSchema).parse(row.catalogo).filter((p) => p.ativo && p.preco !== null).map(({ codigo, nome, unidade, preco }) => ({ codigo, nome, unidade, preco })) };
+    const catalogo: ItemCatalogoLink[] = z.array(produtoSchema).parse(row.catalogo).filter((p) => p.ativo && p.preco !== null).map(({ codigo, nome, unidade, preco, categoria }) => ({ codigo, nome, unidade, preco: preco as number, categoria }));
+    // Kits prontos (modelos do Tira-pedido): só códigos e quantidades, nunca custos.
+    const cfg = await tiraClient(supabaseAdmin).from('mimo_tira_config').select('modelos').eq('empresa_id', row.empresa_id).maybeSingle();
+    const modelos = z.array(modeloSchema).safeParse(cfg.data?.modelos ?? []);
+    const kits: KitLink[] = (modelos.success ? modelos.data : [])
+      .map((m) => ({ id: m.id, nome: m.nome.replace(/^PDV\s+/i, 'Kit '), itens: Object.entries(quantidadesDoKit(m, catalogo)).map(([codigo, quantidade]) => ({ codigo, quantidade })) }))
+      .filter((k) => k.itens.length > 0);
+    return { leadNome: String(row.lead_nome ?? ''), catalogo, kits, minimo: PEDIDO_MINIMO_LINK };
   });
 
 export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
   .inputValidator((v) => z.object({ token: tokenSchema, quantidades: z.record(z.string().max(30), z.number().int().min(0).max(1000)) }).parse(v))
   .handler(async ({ data }) => {
-    const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: 150000 });
+    const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
     if (r.error) {
       if (r.error.message.includes('mínimo')) throw new Error('O pedido mínimo é de R$ 1.500,00.');
       if (r.error.message.includes('link')) throw new Error('Este link expirou ou já foi utilizado.');
       throw new Error('Não foi possível enviar o pedido. Tente novamente.');
     }
-    return { recebido: true };
+    return { recebido: true, numero: (r.data as { numero?: number } | null)?.numero ?? null };
   });
