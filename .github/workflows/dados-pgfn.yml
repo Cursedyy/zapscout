@@ -1,0 +1,48 @@
+name: Dados PGFN (dívida ativa)
+# Base trimestral da dívida ativa da União (dados abertos da PGFN) por raiz de CNPJ, lida pela
+# consulta antes da venda da Análise de crédito. Publicada na branch dados-pgfn (recriada a cada
+# trimestre, sem histórico). Só CNPJ e totais; nenhum nome nem CPF.
+on:
+  schedule:
+    - cron: '0 9 10 * *' # dia 10 de cada mês; só publica quando sai trimestre novo
+  workflow_dispatch:
+    inputs:
+      trimestre:
+        description: 'Ex.: 2026_trimestre_03 (vazio = o mais recente publicado)'
+        required: false
+      forcar:
+        description: 'Gerar de novo mesmo se a branch já tiver o trimestre'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: dados-pgfn
+  cancel-in-progress: false
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Gerar base
+        id: gerar
+        env:
+          TRIMESTRE: ${{ inputs.trimestre }}
+          FORCAR: ${{ inputs.forcar && '1' || '' }}
+        run: node --max-old-space-size=8192 scripts/gerar-pgfn-divida-ativa.mjs "$RUNNER_TEMP/pgfn" "$TRIMESTRE"
+      - name: Publicar na branch dados-pgfn
+        if: steps.gerar.outputs.pular != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/pgfn/saida"
+          git init -q -b dados-pgfn
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Dívida ativa PGFN $(jq -r .trimestre manifesto.json)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dados-pgfn
