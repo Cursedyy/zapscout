@@ -5,8 +5,9 @@ import type { SituacaoCampanhaMeta } from "@/lib/mimo-meta-campanhas-status";
 const API = "https://graph.facebook.com/v27.0";
 const TEMPO_LIMITE_MS = 20_000;
 const MAX_PAGINAS = 20;
-// O Meta só devolve campanhas arquivadas ou excluídas quando o filtro as pede.
-const TODOS_STATUS = ["ACTIVE", "PAUSED", "ARCHIVED", "DELETED", "IN_PROCESS", "WITH_ISSUES"];
+// O Meta só devolve campanhas arquivadas quando o filtro as pede. DELETED não pode entrar:
+// desde dez/2026 o endpoint recusa o pedido inteiro (erro 100, subcódigo 1815001).
+const TODOS_STATUS = ["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES"];
 
 type CampanhaApi = { id?: string; name?: string; effective_status?: string; stop_time?: string };
 type AnuncioApi = { campaign_id?: string; adset?: { end_time?: string } };
