@@ -22,7 +22,7 @@ import { ConfigTira } from "@/components/mimo-tira-config";
 import { MimoCarregando } from "@/components/mimo-carregando";
 import { MimoAviso, MimoCabecalho } from "@/components/mimo-ui";
 import { carregarTiraMimo, listarPedidosMimo } from "@/lib/mimo-pedido.functions";
-import { criarLinkPedidoMimo } from "@/lib/mimo-pedido-publico.functions";
+import { BotaoLinkPedidoLead } from "@/components/mimo-link-pedido-botao";
 import { dinheiro, indicadoresPedidos, STATUS, type PedidoSalvo } from "@/lib/mimo-pedido";
 export { tiraOptions } from "@/lib/mimo-tira.queries";
 
@@ -47,7 +47,6 @@ export function MimoTiraPage({ search = {} }: { search?: { lead?: string; busca?
   const [ordem, setOrdem] = useState<FiltroPedidos["ordem"]>("atualizado_desc");
   const [porPagina, setPorPagina] = useState(25);
   const listar = useServerFn(listarPedidosMimo);
-  const criarLink = useServerFn(criarLinkPedidoMimo);
   const buscaDebounced = useMimoDebounce(busca);
   const filtro = filtroPedidosSchema.parse({
     busca: buscaDebounced,
@@ -129,7 +128,7 @@ export function MimoTiraPage({ search = {} }: { search?: { lead?: string; busca?
                   ? "Continuar rascunho"
                   : "Novo pedido"}
               </Button>
-              {search.lead && <Button variant="outline" onClick={async () => { const r = await criarLink({ data: { leadId: search.lead! } }); await navigator.clipboard.writeText(`${window.location.origin}/mimo/pedido-publico?token=${r.token}`); setSalvo({ id: '', novo: false }); }}>Gerar link de pedido</Button>}
+              {search.lead && <BotaoLinkPedidoLead leadId={search.lead} />}
             </MimoCabecalho>
             {!c.disponivel && (
               <MimoAviso tom="atencao" className="mt-6">
