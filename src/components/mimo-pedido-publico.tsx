@@ -308,7 +308,7 @@ export function PedidoPublicoMimo() {
           <h2 id="kits-titulo" className="px-4 text-lg font-bold">
             Com pressa? Comece com um kit
           </h2>
-          <div className="mt-2 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+          <div className="mt-2 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {kits.map((k) => {
               const total = resumoPedido(
                 q.data.catalogo,
@@ -344,7 +344,7 @@ export function PedidoPublicoMimo() {
           aria-label="Categorias"
           className="sticky top-0 z-10 mt-4 border-b bg-background/95 backdrop-blur"
         >
-          <div className="flex gap-2 overflow-x-auto px-4 py-2">
+          <div className="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {grupos.map((g) => (
               <button
                 key={g.categoria}
