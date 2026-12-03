@@ -1,3 +1,4 @@
+// Página pública: o próprio lead monta o pedido pelo link (mobile first).
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
