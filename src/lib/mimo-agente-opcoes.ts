@@ -26,8 +26,16 @@ export const OUTRO_ASSUNTO_AGENTE = "Outro assunto";
 // working; only the button labels describe who the lead is. WhatsApp caps button titles at 20 chars.
 const distribuir = { id: "mimo_quero_distribuir", rotulo: "Distribuidor(a)", resposta: "Quero distribuir" };
 
+/** "Quero ser distribuidor MiMo no Sul", "quero distribuir no Sudeste", "Quero a tabela de distribuidor":
+ * the ready-made openings of the distributor ads already say what the lead is. */
+const declaraDistribuicao =
+  /\b(?:quero|queria|gostaria de|pretendo|tenho interesse em)\b[^.!?\n]{0,45}\b(?:ser (?:um |uma |o |a )?distribuidora?|distribuir|tabela (?:de |para |do |da )?distribuidor(?:a|es)?)\b/;
+const negaDistribuicao = /\bnao\b[^.!?\n]{0,25}\b(?:quero|queria|gostaria|pretendo|tenho interesse)\b/;
+
 export function querDistribuirAgente(texto: string) {
-  return texto.trim().replace(/[!.]+$/, "").toLowerCase() === distribuir.resposta.toLowerCase();
+  if (texto.trim().replace(/[!.]+$/, "").toLowerCase() === distribuir.resposta.toLowerCase()) return true;
+  const t = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return t.length <= 200 && declaraDistribuicao.test(t) && !negaDistribuicao.test(t);
 }
 
 const revenda = { id: "mimo_revenda", rotulo: "Quero revender" };

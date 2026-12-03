@@ -870,6 +870,11 @@ function declaraRevendaInformal(texto: string) {
     !/\b(?:voces?|eles|elas) (?:querem|podem|conseguem|costumam)\b/.test(texto);
 }
 
+/** "Sou de uma loja Mundo Verde e quero os produtos MiMo", "Tenho um empório e quero os produtos MiMo":
+ * the ready-made openings of the store ads are a business asking to stock MiMo. */
+const lojaQuerProdutosAgente =
+  /\b(?:sou de|tenho|trabalho (?:em|n[ao]|com)|minha|meu)\b[^.!?\n]{0,30}\b(?:loja|emporio|mercado|mercearia|farmacia|padaria|distribuidora)\b[^.!?\n]{0,50}\bquero\b[^.!?\n]{0,20}\b(?:os |seus |esses )?produtos\b/;
+
 function evidenciaRevendaAgente(mensagens: MensagemAgente[]) {
   let evidencia: string | undefined;
   let pergunta = false;
@@ -880,7 +885,7 @@ function evidenciaRevendaAgente(mensagens: MensagemAgente[]) {
       continue;
     }
     if (/\b(?:nao (?:tenho interesse|quero (?:revender|distribuir)|vou (?:revender|distribuir))|sem interesse)\b/.test(t)) evidencia = undefined;
-    else if (querDistribuirAgente(m.content) || declaraRevendaInformal(t) || /^(?:revenda[!. ]*|produtos para revenda\b.*)$/.test(t.trim()) || (pergunta && aceiteCurtoAgente(m.content)) ||
+    else if (querDistribuirAgente(m.content) || declaraRevendaInformal(t) || lojaQuerProdutosAgente.test(t) || /^(?:revenda[!. ]*|produtos para revenda\b.*)$/.test(t.trim()) || (pergunta && aceiteCurtoAgente(m.content)) ||
       /\b(?:quero|gostaria de|pretendo|interesse em|trabalho com|sou)\b[^.!?\n]{0,40}\b(?:revender|revenda|revendedor[ae]?)\b|\brev(?:endo|endemos)\b/.test(t)) {
       const trecho = m.content.trim();
       if (trecho.length <= 200) evidencia = trecho;
