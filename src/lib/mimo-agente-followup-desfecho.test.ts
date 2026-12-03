@@ -1,0 +1,341 @@
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { describe, expect, it } from "vitest";
+import {
+  followupNoPrazoAgente,
+  ultimaRespostaPermitidaAgente,
+  configAgenteSchema,
+} from "./mimo-agente";
+import {
+  lembreteAgente,
+  perguntaPendenteAgente,
+  semLembretesComPerguntaAgente,
+  textoLembreteAgente,
+} from "./mimo-agente-lembretes";
+import {
+  opcoesPerguntaAgente,
+  PERGUNTA_ASSUNTO_AGENTE,
+  PERGUNTA_RAMO_AGENTE,
+} from "./mimo-agente-opcoes";
+
+type M = { role: "user" | "assistant"; content: string };
+const u = (content: string): M => ({ role: "user", content });
+const a = (content: string): M => ({ role: "assistant", content });
+
+describe("lembretes até o desfecho (texto)", () => {
+  it("repete a pergunta de qualificação pendente, com os mesmos botões", () => {
+    const mensagens = [u("Oi, quero revender"), a(`Que bom! ${PERGUNTA_RAMO_AGENTE}`)];
+    expect(perguntaPendenteAgente(mensagens)).toBe(PERGUNTA_RAMO_AGENTE);
+    for (const etapa of [1, 2, 3, 4, 5]) {
+      const texto = textoLembreteAgente({ etapa, mensagens, nome: "Ana Souza", revenda: true });
+      expect(texto.startsWith("Olá, Ana! ")).toBe(true);
+      expect(texto.endsWith(`\n\n${PERGUNTA_RAMO_AGENTE}`)).toBe(true);
+      expect(opcoesPerguntaAgente(texto)).toEqual(opcoesPerguntaAgente(PERGUNTA_RAMO_AGENTE));
+      expect(lembreteAgente(texto)).toBe(true);
+    }
+    expect(textoLembreteAgente({ etapa: 5, mensagens, revenda: true })).toContain(
+      "vou encerrar seu atendimento",
+    );
+  });
+
+  it("o menu de perfil sem resposta volta com os botões", () => {
+    const mensagens = [
+      u("Oi"),
+      a(`Olá! Sou a assistente virtual da MiMo. ${PERGUNTA_ASSUNTO_AGENTE}`),
+    ];
+    const texto = textoLembreteAgente({ etapa: 1, mensagens, revenda: false });
+    expect(texto.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
+    expect(opcoesPerguntaAgente(texto)?.length).toBeGreaterThan(0);
+  });
+
+  it("pedido de dados do encaminhamento volta inteiro; sem pergunta, lembrete genérico", () => {
+    const pedido = "Para encaminhar seu atendimento, preciso de seu estado. Pode me informar?";
+    expect(perguntaPendenteAgente([u("Sou a Ana, tenho um mercado"), a(pedido)])).toBe(pedido);
+    const semPergunta = [u("Quero comprar pra mim"), a("Você pode comprar direto no nosso site.")];
+    expect(perguntaPendenteAgente(semPergunta)).toBeUndefined();
+    expect(textoLembreteAgente({ etapa: 4, mensagens: semPergunta, revenda: false })).toBe(
+      "Olá! Ainda posso te ajudar com algo da MiMo? É só responder por aqui.",
+    );
+    expect(textoLembreteAgente({ etapa: 3, mensagens: semPergunta, revenda: true })).toBe(
+      "Olá! Passando para saber se você ainda pensa na revenda MiMo. Quando quiser, é só responder que seguimos de onde paramos.",
+    );
+  });
+
+  it("a pergunta pendente é a da resposta ao último recado do lead, mesmo após lembretes", () => {
+    const original = [u("Quero revender"), a(`Certo! ${PERGUNTA_RAMO_AGENTE}`)];
+    const l1 = textoLembreteAgente({ etapa: 1, mensagens: original, revenda: true });
+    const generico = "Olá! Ficou alguma dúvida sobre a revenda? Podemos retomar de onde paramos.";
+    const historico = [...original, a(l1), a(generico)];
+    expect(perguntaPendenteAgente(historico)).toBe(PERGUNTA_RAMO_AGENTE);
+    // The reminder that repeated the question disappears: the answer goes to the original question.
+    expect(
+      semLembretesComPerguntaAgente([...historico, u("Mercado")]).map((m) => m.content),
+    ).toEqual([...original.map((m) => m.content), generico, "Mercado"]);
+  });
+
+  it("lembretes não contam no limite de mensagens do agente", () => {
+    const c = configAgenteSchema.parse({ maxMensagens: 3 });
+    const base = [u("Oi"), a(`Olá! ${PERGUNTA_ASSUNTO_AGENTE}`)];
+    const lembretes = [1, 2, 3, 4].map((etapa) =>
+      a(textoLembreteAgente({ etapa, mensagens: base, revenda: false })),
+    );
+    expect(ultimaRespostaPermitidaAgente(c, [...base, ...lembretes])).toBe(false);
+    expect(ultimaRespostaPermitidaAgente(c, [...base, u("?"), a("Pode me contar mais?")])).toBe(
+      true,
+    );
+  });
+
+  it("prazos de 4 e 7 dias", () => {
+    const ancora = "2026-12-01T12:00:00.000Z";
+    const em = (h: number) => new Date(Date.parse(ancora) + h * 3_600_000);
+    expect(followupNoPrazoAgente(4, ancora, em(95.9))).toBe(false);
+    expect(followupNoPrazoAgente(4, ancora, em(96))).toBe(true);
+    expect(followupNoPrazoAgente(5, ancora, em(167.9))).toBe(false);
+    expect(followupNoPrazoAgente(5, ancora, em(168))).toBe(true);
+    expect(followupNoPrazoAgente(6, ancora, em(500))).toBe(false);
+  });
+});
+
+const ancora = "2026-12-04T12:00:00.000Z";
+const LIMITE = `(SELECT coalesce(sum(geracoes),0) FROM public.mimo_agente_fila WHERE conversa_id=c.id)>=coalesce((v->>'maxMensagens')::int,16)`;
+
+async function banco() {
+  const db = new PGlite();
+  await db.exec(`CREATE TABLE teste_relogio(t timestamptz);INSERT INTO teste_relogio VALUES('${ancora}');
+    CREATE FUNCTION teste_agora() RETURNS timestamptz LANGUAGE sql AS $$SELECT t FROM teste_relogio$$;`);
+  // Minimal synthetic tables with only the columns the scheduler reads; the 0070 shape of the reminders table.
+  await db.exec(`
+    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+    CREATE TABLE mimo_agente_config(empresa_id uuid PRIMARY KEY,modo text,publicada int,vinculo_id uuid);
+    CREATE TABLE mimo_agente_followup_config(empresa_id uuid,ativo boolean,inicio_em timestamptz);
+    CREATE TABLE mimo_agente_conversas(id uuid PRIMARY KEY,empresa_id uuid,lead_id uuid,vinculo_id uuid,estado text,motivo text,piloto boolean,followup_bloqueado boolean,sequencia int,created_at timestamptz DEFAULT teste_agora(),updated_at timestamptz);
+    CREATE TABLE mimo_agente_followup_envios(conversa_id uuid,empresa_id uuid,fila_id uuid,origem_id uuid,etapa smallint NOT NULL DEFAULT 1 CHECK(etapa IN (1,2,3)),entrada_id uuid,silencio_em timestamptz,duas_etapas boolean DEFAULT true,PRIMARY KEY(conversa_id,etapa));
+    CREATE TABLE mimo_agente_fila(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,conversa_id uuid,sequencia int,versao int,estado text DEFAULT 'pendente',solicitado_por uuid,resultado jsonb,message_id text,executar_em timestamptz,motivo text,geracoes int DEFAULT 0,UNIQUE(conversa_id,sequencia));
+    CREATE TABLE mimo_whatsapp_eventos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,lead_id uuid,vinculo_id uuid,direcao text,message_id text,created_at timestamptz);
+    CREATE TABLE mimo_agente_alertas(empresa_id uuid,lead_id uuid,tipo text,estado text);
+    CREATE TABLE mimo_leads(id uuid,empresa_id uuid,etapa text,qualificacao text,motivo_perda_codigo text,motivo_perda text NOT NULL DEFAULT '');
+    CREATE TABLE mimo_lead_followups(empresa_id uuid,lead_id uuid,estado text,origem text);
+    CREATE TABLE mimo_agente_historico(empresa_id uuid,conversa_id uuid,acao text,dados jsonb);
+    CREATE FUNCTION mimo_agente_worker(_acao text,_p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $w$
+    DECLARE c mimo_agente_conversas; v jsonb;
+    BEGIN
+     IF ${LIMITE} THEN RETURN 'null'; END IF;
+     RETURN 'true';
+    END $w$;`);
+  await db.exec(
+    readFileSync(
+      "drizzle/migrations/0081_mimo_agente_followup_ate_desfecho.sql",
+      "utf8",
+    ).replaceAll("clock_timestamp()", "public.teste_agora()"),
+  );
+  const e = crypto.randomUUID(),
+    v = crypto.randomUUID(),
+    l = crypto.randomUUID(),
+    c = crypto.randomUUID();
+  await db.query("INSERT INTO mimo_agente_config VALUES($1,'ativo',1,$2)", [e, v]);
+  await db.query(
+    "INSERT INTO mimo_agente_followup_config VALUES($1,true,teste_agora()-interval '1 day')",
+    [e],
+  );
+  await db.query(
+    "INSERT INTO mimo_leads(id,empresa_id,etapa,qualificacao) VALUES($1,$2,'novo','pendente')",
+    [l, e],
+  );
+  await db.query(
+    "INSERT INTO mimo_agente_conversas(id,empresa_id,lead_id,vinculo_id,estado,piloto,followup_bloqueado,sequencia) VALUES($1,$2,$3,$4,'agente',false,false,1)",
+    [c, e, l, v],
+  );
+  let n = 0;
+  const recebida = async () => {
+    const id = crypto.randomUUID();
+    // Webhook shape: the event is stored first and linked to the lead afterwards (fires the triggers).
+    await db.query(
+      "INSERT INTO mimo_whatsapp_eventos(id,empresa_id,vinculo_id,direcao,message_id,created_at) VALUES($1,$2,$3,'recebida',$4,teste_agora())",
+      [id, e, v, `in${++n}`],
+    );
+    await db.query("UPDATE mimo_whatsapp_eventos SET lead_id=$1 WHERE id=$2", [l, id]);
+  };
+  const resposta = async () => {
+    const s = (
+      await db.query<{ s: number }>("SELECT sequencia s FROM mimo_agente_conversas WHERE id=$1", [
+        c,
+      ])
+    ).rows[0]!.s;
+    const id = `out${s}-${++n}`;
+    await db.query(
+      "INSERT INTO mimo_agente_fila(empresa_id,conversa_id,sequencia,versao,estado,resultado,message_id) VALUES($1,$2,$3,1,'enviada','{\"estado\":\"agente\"}',$4) ON CONFLICT DO NOTHING",
+      [e, c, s, id],
+    );
+    await db.query(
+      "UPDATE mimo_agente_fila SET estado='enviada',resultado='{\"estado\":\"agente\"}',message_id=$3 WHERE conversa_id=$1 AND sequencia=$2",
+      [c, s, id],
+    );
+    await db.query(
+      "INSERT INTO mimo_whatsapp_eventos(empresa_id,lead_id,vinculo_id,direcao,message_id,created_at) VALUES($1,$2,$3,'enviada',$4,teste_agora()+interval '1 second')",
+      [e, l, v, id],
+    );
+  };
+  const agendar = async () =>
+    (await db.query<{ n: number }>("SELECT mimo_agente_followup_agendar() n")).rows[0]!.n;
+  const relogio = (x: string) =>
+    db.exec(`UPDATE teste_relogio SET t='${ancora}'::timestamptz+interval '${x}'`);
+  const lead = async () =>
+    (
+      await db.query<{ etapa: string; qualificacao: string; motivo_perda_codigo: string | null }>(
+        "SELECT etapa,qualificacao,motivo_perda_codigo FROM mimo_leads WHERE id=$1",
+        [l],
+      )
+    ).rows[0]!;
+  const conversa = async () =>
+    (
+      await db.query<{ estado: string; motivo: string | null; followup_bloqueado: boolean }>(
+        "SELECT estado,motivo,followup_bloqueado FROM mimo_agente_conversas WHERE id=$1",
+        [c],
+      )
+    ).rows[0]!;
+  return { db, e, l, c, recebida, resposta, agendar, relogio, lead, conversa };
+}
+
+describe("agendador 0081: segue até qualificar ou desqualificar", () => {
+  it("5 lembretes (1h, 3h, 2, 4 e 7 dias) e desqualificação aos 10 dias; volta se o lead escrever", async () => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    const passos: [string, number][] = [
+      ["59 minutes", 0],
+      ["1 hour 1 second", 1],
+      ["3 hours 1 second", 1],
+      ["47 hours", 0],
+      ["48 hours 1 second", 1],
+      ["95 hours", 0],
+      ["96 hours 1 second", 1],
+      ["167 hours", 0],
+      ["168 hours 1 second", 1],
+    ];
+    for (const [quando, esperado] of passos) {
+      await t.relogio(quando);
+      expect(await t.agendar(), quando).toBe(esperado);
+      if (esperado) await t.resposta(); // the worker sent the reminder
+    }
+    const etapas = (
+      await t.db.query<{ etapa: number }>(
+        "SELECT etapa FROM mimo_agente_followup_envios ORDER BY etapa",
+      )
+    ).rows;
+    expect(etapas.map((x) => x.etapa)).toEqual([1, 2, 3, 4, 5]);
+    await t.relogio("200 hours");
+    expect(await t.agendar()).toBe(0); // never a 6th reminder
+    await t.relogio("239 hours 59 minutes");
+    expect(await t.agendar()).toBe(0);
+    expect((await t.lead()).qualificacao).toBe("pendente");
+    await t.relogio("240 hours 1 second");
+    expect(await t.agendar()).toBe(1);
+    expect(await t.lead()).toEqual({
+      etapa: "perdido",
+      qualificacao: "nao_qualificado",
+      motivo_perda_codigo: "sem_resposta",
+    });
+    expect(await t.conversa()).toEqual({
+      estado: "pausada",
+      motivo: "sem_resposta",
+      followup_bloqueado: true,
+    });
+    expect(await t.agendar()).toBe(0);
+
+    // The lead comes back: lead and conversation reopen and a new cycle of reminders starts.
+    await t.relogio("300 hours");
+    await t.recebida();
+    expect(await t.lead()).toEqual({
+      etapa: "contato_realizado",
+      qualificacao: "pendente",
+      motivo_perda_codigo: null,
+    });
+    expect(await t.conversa()).toEqual({
+      estado: "agente",
+      motivo: "retomada_lead",
+      followup_bloqueado: false,
+    });
+    await t.resposta();
+    await t.relogio("301 hours 1 second");
+    expect(await t.agendar()).toBe(1);
+    await t.db.close();
+  });
+
+  it("lead que respondeu no meio do ciclo ganha um ciclo novo (antes ficava sem lembrete para sempre)", async () => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("1 hour 1 second");
+    expect(await t.agendar()).toBe(1);
+    await t.resposta();
+    await t.relogio("2 hours");
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("2 hours 59 minutes");
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("3 hours 1 second");
+    expect(await t.agendar()).toBe(1);
+    const e = (
+      await t.db.query<{ etapa: number }>(
+        "SELECT etapa FROM mimo_agente_followup_envios ORDER BY silencio_em,etapa",
+      )
+    ).rows;
+    expect(e.map((x) => x.etapa)).toEqual([1, 1]);
+    await t.db.close();
+  });
+
+  it("não desqualifica silêncio anterior à migração, alerta de encaminhamento nem tarefa de pessoa", async () => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    // Lembretes suprimidos pelo worker: nenhum enviado. Silêncio começou antes do novo desfecho.
+    await t.db.exec(
+      "UPDATE mimo_agente_followup_config SET desfecho_desde=teste_agora()+interval '1 minute'",
+    );
+    await t.relogio("11 days");
+    expect(await t.agendar()).toBe(0);
+    await t.db.exec(
+      "UPDATE mimo_agente_followup_config SET desfecho_desde=teste_agora()-interval '30 days'",
+    );
+    await t.db.query("INSERT INTO mimo_lead_followups VALUES($1,$2,'pendente','manual')", [
+      t.e,
+      t.l,
+    ]);
+    expect(await t.agendar()).toBe(0);
+    await t.db.exec("UPDATE mimo_lead_followups SET origem='ia'");
+    await t.db.query("INSERT INTO mimo_agente_alertas VALUES($1,$2,'lead','pendente')", [t.e, t.l]);
+    expect(await t.agendar()).toBe(0);
+    await t.db.exec("DELETE FROM mimo_agente_alertas");
+    expect(await t.agendar()).toBe(1);
+    expect((await t.lead()).motivo_perda_codigo).toBe("sem_resposta");
+    await t.db.close();
+  });
+
+  it("lead mexido à mão depois do desfecho não é reaberto pelo agente", async () => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("11 days");
+    expect(await t.agendar()).toBe(1);
+    await t.db.exec("UPDATE mimo_leads SET motivo_perda_codigo='preco'");
+    await t.relogio("12 days");
+    await t.recebida();
+    expect((await t.conversa()).estado).toBe("pausada");
+    expect((await t.lead()).etapa).toBe("perdido");
+    await t.db.close();
+  });
+
+  it("lembretes não consomem o limite de mensagens no banco", async () => {
+    const t = await banco();
+    const def = (
+      await t.db.query<{ d: string }>(
+        "SELECT pg_get_functiondef('mimo_agente_worker(text,jsonb)'::regprocedure) d",
+      )
+    ).rows[0]!.d;
+    expect(def).not.toContain(LIMITE);
+    expect(def).toContain(
+      "NOT EXISTS(SELECT 1 FROM public.mimo_agente_followup_envios s WHERE s.fila_id=q.id)",
+    );
+    await t.db.close();
+  });
+});

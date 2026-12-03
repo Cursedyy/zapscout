@@ -268,9 +268,10 @@ it("o lembrete em conversa com catálogo antigo retoma a revenda", async () => {
   await executarAgenteMimo();
 });
 
-it.each([[1, "Olá, Raiane! Ficou alguma dúvida? É só responder por aqui que eu te ajudo."],
-  [2, "Olá, Raiane! Se quiser continuar nossa conversa, estou por aqui para ajudar."]] as const)(
-  "o lembrete %i de quem parou no menu de perfil não fala de revenda (caso real)", async (etapa, esperado) => {
+// Since 03/12/2026 the reminder repeats the unanswered profile menu (with its buttons).
+it.each([[1, "Olá, Raiane! Para seguir com o seu atendimento, só preciso desta resposta:\n\nO que melhor descreve você?"],
+  [2, "Olá, Raiane! Assim que puder, me responda para eu continuar te ajudando:\n\nO que melhor descreve você?"]] as const)(
+  "o lembrete %i de quem parou no menu de perfil repete o menu e não fala de revenda (caso real)", async (etapa, esperado) => {
   f.fila.mockResolvedValue({
     ...tarefa,
     followup: true,

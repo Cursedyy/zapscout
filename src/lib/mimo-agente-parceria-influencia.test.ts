@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { PERGUNTA_MARKETING_AGENTE, PERGUNTA_PARCERIA_AGENTE, configInicialAgente, esclarecimentoMarketingPendenteAgente, parceriaInfluenciaAgente, respostaDeterministicaAgente } from "./mimo-agente";
 import { FORMULARIO_INFLUENCER_AGENTE } from "./mimo-agente-formularios";
+import { textoLembreteAgente } from "./mimo-agente-lembretes";
+import { opcoesPerguntaAgente, PERGUNTA_MARKETING_LEMBRETE_AGENTE } from "./mimo-agente-opcoes";
 const f = vi.hoisted(() => ({
   fila: vi.fn(), ficha: vi.fn(), modelo: vi.fn(), perfil: vi.fn(), processar: vi.fn(),
   remetente: vi.fn(), enviarTexto: vi.fn(), enviarMedia: vi.fn(),
@@ -83,14 +85,16 @@ it("mistura de influência com revenda na mesma mensagem preserva a intenção c
   expect(parceriaInfluenciaAgente([{ role: "user", content: "Sou influencer e quero revender seus produtos" }], {})).toBeNull();
 });
 
-it("silêncio após a pergunta mantém triagem e suspende lembretes de revenda", async () => {
+it("silêncio após a pergunta mantém triagem; o lembrete repete a pergunta, sem falar de revenda", () => {
   const m = [...conversa, { role: "assistant" as const, content: PERGUNTA_MARKETING_AGENTE }];
   expect(esclarecimentoMarketingPendenteAgente(m)).toBe(true);
   expect(parceriaInfluenciaAgente(m, {})).toBeNull();
-  f.fila.mockResolvedValue({ ...tarefa, mensagens: m, followup: true, followupEtapa: 1 });
-  f.processar.mockImplementation(async (d) => { expect(await d.gerar()).toBeNull(); });
-  await executarAgenteMimo();
-  expect(f.enviarTexto).not.toHaveBeenCalled();
+  for (const etapa of [1, 2, 3, 4, 5]) {
+    const texto = textoLembreteAgente({ etapa, mensagens: m, revenda: false });
+    expect(texto.endsWith(PERGUNTA_MARKETING_LEMBRETE_AGENTE)).toBe(true);
+    expect(texto).not.toMatch(/revenda/i);
+    expect(opcoesPerguntaAgente(texto)).toEqual(opcoesPerguntaAgente(PERGUNTA_MARKETING_AGENTE));
+  }
 });
 
 it("worker pergunta o assunto ao marketing genérico sem modelo e sem desqualificar", async () => {

@@ -18,6 +18,9 @@ export const PERGUNTA_MARKETING_AGENTE =
   "Claro! Seu contato com o marketing é sobre parceria como influenciador(a) ou sobre outro assunto?";
 export const PERGUNTA_PARCERIA_AGENTE =
   "Entendi que você quer saber sobre parceria com a MiMo. Você pensa em divulgar a marca ou tem outro formato em mente?";
+/** The marketing question as repeated by a follow-up reminder (without the opening "Claro!"). */
+export const PERGUNTA_MARKETING_LEMBRETE_AGENTE =
+  "Seu contato com o marketing é sobre parceria como influenciador(a) ou sobre outro assunto?";
 export const OUTRO_ASSUNTO_AGENTE = "Outro assunto";
 // Internal answer texts stay stable ("Quero revender", "Quero distribuir"...) so the agent rules keep
 // working; only the button labels describe who the lead is. WhatsApp caps button titles at 20 chars.
@@ -57,6 +60,7 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_ramo_outro", rotulo: "Outro", resposta: "Outro ramo" },
   ] },
   { pergunta: PERGUNTA_MARKETING_AGENTE, opcoes: [influencia, outro] },
+  { pergunta: PERGUNTA_MARKETING_LEMBRETE_AGENTE, opcoes: [influencia, outro] },
   { pergunta: PERGUNTA_PARCERIA_AGENTE, opcoes: [influencia, outro] },
 ];
 
@@ -66,6 +70,11 @@ const respostas = new Map(menus.flatMap(({ opcoes }) =>
 
 export function textoOpcaoAgente(id: unknown) {
   return typeof id === "string" ? respostas.get(id) : undefined;
+}
+
+/** The button question `texto` ends with, if any (the text the buttons answer). */
+export function perguntaMenuFinalAgente(texto: string) {
+  return menus.find(({ pergunta }) => texto.trim().endsWith(pergunta))?.pergunta;
 }
 
 export function opcoesPerguntaAgente(texto: string) {
