@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Search } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { History, Loader2, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -114,7 +115,9 @@ export function MimoCreditoConsulta() {
   const consultar = useServerFn(consultarCreditoMimo);
   const [documento, setDocumento] = useState("");
   const [erro, setErro] = useState("");
-  const consulta = useMutation({ mutationFn: (d: string) => consultar({ data: { documento: d } }) });
+  const consulta = useMutation({
+    mutationFn: (d: string) => consultar({ data: { documento: d } }),
+  });
   const d = consulta.data;
   return (
     <section className={cn(mimoCartao, "space-y-4")} aria-labelledby="credito-titulo">
@@ -181,6 +184,18 @@ export function MimoCreditoConsulta() {
       ) : d ? (
         <Resultado r={d.resultado} />
       ) : null}
+      {consulta.isSuccess && consulta.variables && (
+        <p className="text-sm">
+          <Link
+            to="/mimo/analise-credito"
+            search={{ documento: consulta.variables }}
+            className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+          >
+            <History aria-hidden="true" className="size-4" />
+            Ver histórico de análises de crédito deste CNPJ/CPF
+          </Link>
+        </p>
+      )}
     </section>
   );
 }

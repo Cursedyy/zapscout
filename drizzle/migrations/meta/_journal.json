@@ -535,6 +535,13 @@
       "breakpoints": true
     },
     {
+      "idx": 77,
+      "version": "7",
+      "when": 1796220000016,
+      "tag": "0077_mimo_analise_credito",
+      "breakpoints": true
+    },
+    {
       "idx": 78,
       "version": "7",
       "when": 1796220000017,

@@ -55,6 +55,7 @@ import { Route as ParaEnergiaSolarRouteImport } from './routes/para.energia-sola
 import { Route as ParaSegurosRouteImport } from './routes/para.seguros'
 import { Route as AuthenticatedMimoIndexRouteImport } from './routes/_authenticated/mimo.index'
 import { Route as AuthenticatedMimoAgenteRouteImport } from './routes/_authenticated/mimo.agente'
+import { Route as AuthenticatedMimoAnaliseCreditoRouteImport } from './routes/_authenticated/mimo.analise-credito'
 import { Route as AuthenticatedMimoArvoreComercialRouteImport } from './routes/_authenticated/mimo.arvore-comercial'
 import { Route as AuthenticatedMimoAutomacoesRouteImport } from './routes/_authenticated/mimo.automacoes'
 import { Route as AuthenticatedMimoCampanhaDesenhosRouteImport } from './routes/_authenticated/mimo.campanha-desenhos'
@@ -330,6 +331,12 @@ const AuthenticatedMimoAgenteRoute = AuthenticatedMimoAgenteRouteImport.update({
   path: '/agente',
   getParentRoute: () => AuthenticatedMimoRoute,
 } as any)
+const AuthenticatedMimoAnaliseCreditoRoute =
+  AuthenticatedMimoAnaliseCreditoRouteImport.update({
+    id: '/analise-credito',
+    path: '/analise-credito',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoArvoreComercialRoute =
   AuthenticatedMimoArvoreComercialRouteImport.update({
     id: '/arvore-comercial',
@@ -635,6 +642,7 @@ export interface FileRoutesByFullPath {
   '/para/seguros': typeof ParaSegurosRoute
   '/app/': typeof AppIndexRoute
   '/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/mimo/analise-credito': typeof AuthenticatedMimoAnaliseCreditoRoute
   '/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
   '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
@@ -725,6 +733,7 @@ export interface FileRoutesByTo {
   '/para/seguros': typeof ParaSegurosRoute
   '/app': typeof AppIndexRoute
   '/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/mimo/analise-credito': typeof AuthenticatedMimoAnaliseCreditoRoute
   '/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
   '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
@@ -819,6 +828,7 @@ export interface FileRoutesById {
   '/para/seguros': typeof ParaSegurosRoute
   '/app/': typeof AppIndexRoute
   '/_authenticated/mimo/agente': typeof AuthenticatedMimoAgenteRoute
+  '/_authenticated/mimo/analise-credito': typeof AuthenticatedMimoAnaliseCreditoRoute
   '/_authenticated/mimo/arvore-comercial': typeof AuthenticatedMimoArvoreComercialRoute
   '/_authenticated/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/_authenticated/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
@@ -913,6 +923,7 @@ export interface FileRouteTypes {
     | '/para/seguros'
     | '/app/'
     | '/mimo/agente'
+    | '/mimo/analise-credito'
     | '/mimo/arvore-comercial'
     | '/mimo/automacoes'
     | '/mimo/campanha-desenhos'
@@ -1003,6 +1014,7 @@ export interface FileRouteTypes {
     | '/para/seguros'
     | '/app'
     | '/mimo/agente'
+    | '/mimo/analise-credito'
     | '/mimo/arvore-comercial'
     | '/mimo/automacoes'
     | '/mimo/campanha-desenhos'
@@ -1096,6 +1108,7 @@ export interface FileRouteTypes {
     | '/para/seguros'
     | '/app/'
     | '/_authenticated/mimo/agente'
+    | '/_authenticated/mimo/analise-credito'
     | '/_authenticated/mimo/arvore-comercial'
     | '/_authenticated/mimo/automacoes'
     | '/_authenticated/mimo/campanha-desenhos'
@@ -1514,6 +1527,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoAgenteRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/analise-credito': {
+      id: '/_authenticated/mimo/analise-credito'
+      path: '/analise-credito'
+      fullPath: '/mimo/analise-credito'
+      preLoaderRoute: typeof AuthenticatedMimoAnaliseCreditoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/arvore-comercial': {
       id: '/_authenticated/mimo/arvore-comercial'
       path: '/arvore-comercial'
@@ -1834,6 +1854,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoAgenteRoute: typeof AuthenticatedMimoAgenteRoute
+  AuthenticatedMimoAnaliseCreditoRoute: typeof AuthenticatedMimoAnaliseCreditoRoute
   AuthenticatedMimoArvoreComercialRoute: typeof AuthenticatedMimoArvoreComercialRoute
   AuthenticatedMimoAutomacoesRoute: typeof AuthenticatedMimoAutomacoesRoute
   AuthenticatedMimoCampanhaDesenhosRoute: typeof AuthenticatedMimoCampanhaDesenhosRoute
@@ -1863,6 +1884,7 @@ interface AuthenticatedMimoRouteChildren {
 
 const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoAgenteRoute: AuthenticatedMimoAgenteRoute,
+  AuthenticatedMimoAnaliseCreditoRoute: AuthenticatedMimoAnaliseCreditoRoute,
   AuthenticatedMimoArvoreComercialRoute: AuthenticatedMimoArvoreComercialRoute,
   AuthenticatedMimoAutomacoesRoute: AuthenticatedMimoAutomacoesRoute,
   AuthenticatedMimoCampanhaDesenhosRoute:

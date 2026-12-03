@@ -174,3 +174,14 @@ it("volta ao visual anterior, sem tema, logo ou fonte da marca, com a chave desl
   expect(screen.getByText("Esse Pode!")).toBeTruthy();
   expect(Route.options.head!({} as never)).toMatchObject({ links: [] });
 });
+
+it("mostra Análise de crédito em Gestão para vendedor e administrativo, nunca para marketing", () => {
+  for (const papel of ["vendedor", "administrativo"] as const) {
+    const menu = renderMenu(papel, "/mimo/analise-credito");
+    expect(grupo(menu, "Gestão").getAttribute("aria-expanded")).toBe("true");
+    expect(menu.getByRole("link", { name: "Análise de crédito" }).getAttribute("href")).toBe("/mimo/analise-credito");
+    cleanup();
+  }
+  const menu = renderMenu("marketing", "/mimo/meta-ads");
+  expect(menu.queryByRole("link", { name: "Análise de crédito" })).toBeNull();
+});
