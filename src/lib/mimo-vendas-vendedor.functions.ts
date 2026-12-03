@@ -20,7 +20,9 @@ export const PAPEIS_CONFIG_COMISSAO = ["administrador", "gestor"] as const;
 
 /** Sales per responsible member for management and billing, with the internal team's commission
  * by payment method. Orders are read through the caller-scoped safe view (RLS decides visibility);
- * only totals, status, payment method, creation date and owner are used. */
+ * only the products value, status, payment method, creation date and owner are used. Every amount
+ * (sold, billed, goal and commission) is the order's stored `produtos`: non-gift items after item and
+ * general discounts, without customer freight and without the card fee passed to the customer. */
 export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) =>
@@ -47,7 +49,7 @@ export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
       const r = await db
         .from("mimo_tira_pedidos_seguros")
         .select(
-          "id,total,status,created_at,forma:documento->pagamento->>forma,responsavel:documento->>responsavelId,responsavelPedido:documento->>responsavelPedidoId",
+          "id,produtos,status,created_at,forma:documento->pagamento->>forma,responsavel:documento->>responsavelId,responsavelPedido:documento->>responsavelPedidoId",
         )
         .eq("empresa_id", a.empresaId)
         .gte("created_at", `${buscarDe}T00:00:00-03:00`)
@@ -56,7 +58,7 @@ export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
         .range(de, de + 999);
       if (r.error) throw Error("Não foi possível carregar as vendas.");
       const linhas = (r.data ?? []) as unknown as {
-        total: number | null;
+        produtos: number | null;
         status: string;
         created_at: string;
         forma: string | null;
@@ -66,7 +68,7 @@ export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
       for (const p of linhas) {
         const dia = diaEmSaoPaulo(p.created_at);
         pedidos.push({
-          total: Number(p.total ?? 0),
+          total: Number(p.produtos ?? 0),
           status: p.status,
           responsavelId: p.responsavelPedido || p.responsavel || null,
           forma: p.forma,

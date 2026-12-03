@@ -110,7 +110,8 @@ export function MimoVendasVendedor() {
           <p className="mt-1 text-xs text-muted-foreground">
             Pedidos do Tira-pedido criados no período, por responsável, com o faturado separado por
             forma de pagamento e a comissão do time comercial. Rascunhos e cancelados não contam
-            como venda; faturado inclui enviados e entregues.
+            como venda; faturado inclui enviados e entregues. Valores só de produtos, sem frete nem
+            taxa do cartão.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -264,8 +265,10 @@ export function MimoVendasVendedor() {
         <MimoRecolhivel titulo="Como é calculado">
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             <li>
-              Valor de cada pedido: o total do pedido como aparece no Tira-pedido (produtos + frete
-              cobrado do cliente; no cartão, já com a taxa repassada ao cliente).
+              Valor de cada pedido: só os produtos, ou seja, os itens vendidos (sem brindes) já com
+              os descontos do item e o desconto geral. Não entram o frete cobrado do cliente nem a
+              taxa do cartão repassada ao cliente. Vale para "Valor vendido", faturado, meta e
+              comissão.
             </li>
             <li>
               Comissão: sobre o faturado (faturado, enviado ou entregue), com a taxa da forma de

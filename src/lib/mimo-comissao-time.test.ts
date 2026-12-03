@@ -163,5 +163,6 @@ describe("CSV", () => {
     expect(csv).toContain("1234,56");
     expect(csv).toContain("37,04");
     expect(csv).not.toContain(A);
+    expect(csv).toContain("Valores só de produtos");
   });
 });
