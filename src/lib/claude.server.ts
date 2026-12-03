@@ -17,18 +17,28 @@ export type CategoriaErroClaude =
 
 export class ErroClaude extends Error {
   readonly categoria: CategoriaErroClaude;
-  constructor(categoria: CategoriaErroClaude, mensagem: string) {
+  /** HTTP status returned by the API, when the request reached it. */
+  readonly status?: number;
+  /** The API's own validation text for a 400, cut to 200 characters; never the request body. */
+  readonly detalhe?: string;
+  constructor(categoria: CategoriaErroClaude, mensagem: string, extra: { status?: number; detalhe?: string } = {}) {
     super(mensagem);
     this.name = "ErroClaude";
     this.categoria = categoria;
+    this.status = extra.status;
+    this.detalhe = extra.detalhe;
   }
 }
 
-/** Failures that another provider may still answer: quota, overload, timeout, network and 5xx. */
-export function erroTransitorioClaude(erro: unknown): erro is ErroClaude {
+/**
+ * Failures another provider may still answer. Besides quota, overload, timeout, network and 5xx,
+ * an invalid request (400) or a refused key (401/403) is a systematic setup problem that would
+ * otherwise drop every reply into the fallback text. A refusal or an empty reply is not retried.
+ */
+export function erroComFallbackClaude(erro: unknown): erro is ErroClaude {
   return (
     erro instanceof ErroClaude &&
-    ["limite", "sobrecarga", "servidor", "tempo", "conexao"].includes(erro.categoria)
+    ["limite", "sobrecarga", "servidor", "tempo", "conexao", "requisicao", "chave"].includes(erro.categoria)
   );
 }
 
@@ -79,25 +89,34 @@ export function mensagensClaude(mensagens: MensagemGemini[]): Anthropic.MessageP
   return convertidas;
 }
 
+/** The API's validation message (e.g. a schema it cannot compile), never the request itself. */
+function detalheErroApi(erro: InstanceType<typeof Anthropic.APIError>): string {
+  const corpo = erro.error as { error?: { message?: unknown } } | undefined;
+  const texto = typeof corpo?.error?.message === "string" ? corpo.error.message : erro.message;
+  return texto.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
 function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
   if (erro instanceof ErroClaude) return erro;
   if (erro instanceof Anthropic.APIConnectionTimeoutError)
     return new ErroClaude("tempo", "Tempo esgotado na API Claude.");
   if (erro instanceof Anthropic.APIConnectionError)
     return new ErroClaude("conexao", "Falha de conexão com a API Claude.");
+  const status = erro instanceof Anthropic.APIError ? erro.status : undefined;
   if (erro instanceof Anthropic.RateLimitError)
-    return new ErroClaude("limite", "Limite de uso da API Claude atingido.");
+    return new ErroClaude("limite", "Limite de uso da API Claude atingido.", { status });
   if (erro instanceof Anthropic.AuthenticationError || erro instanceof Anthropic.PermissionDeniedError)
-    return new ErroClaude("chave", "A chave da API Claude foi recusada.");
+    return new ErroClaude("chave", "A chave da API Claude foi recusada.", { status });
   if (erro instanceof Anthropic.InternalServerError || (erro instanceof Anthropic.APIError && (erro.status ?? 0) >= 500))
-    return new ErroClaude(erro.status === 529 ? "sobrecarga" : "servidor", "API Claude sobrecarregada.");
+    return new ErroClaude(erro.status === 529 ? "sobrecarga" : "servidor", "API Claude sobrecarregada.", { status });
   if (erro instanceof Anthropic.BadRequestError)
     return new ErroClaude(
       "requisicao",
       temImagem ? "Erro IA (400) ao analisar imagem." : "A API Claude recusou a requisição (400).",
+      { status, detalhe: detalheErroApi(erro) },
     );
   if (erro instanceof Anthropic.APIError)
-    return new ErroClaude("requisicao", "Erro na API Claude (" + (erro.status ?? "sem status") + ").");
+    return new ErroClaude("requisicao", "Erro na API Claude (" + (erro.status ?? "sem status") + ").", { status });
   return erro;
 }
 

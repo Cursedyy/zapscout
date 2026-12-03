@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { chamarGemini, type MensagemGemini } from "./gemini.server";
-import { chamarClaude, erroTransitorioClaude, MODELO_CLAUDE_AGENTE } from "./claude.server";
+import { chamarClaude, ErroClaude, erroComFallbackClaude, MODELO_CLAUDE_AGENTE } from "./claude.server";
 import type { ImagemWhatsApp } from "./uazapi.server";
 import {contextoAprendizadoAgente} from './mimo-agente-aprendizado';
 import {
@@ -48,9 +48,21 @@ export const SCHEMA_RESPOSTA_AGENTE: Record<string, unknown> = {
 export type ProvedorAgente = "claude" | "gemini";
 export type RespostaModeloAgente = { texto: string; provedor: ProvedorAgente };
 
+/** Log fields for a Claude failure: category, status and the API's 400 text, never conversation content. */
+function registroErroClaude(erro: ErroClaude) {
+  return {
+    provedor: "claude",
+    categoria: erro.categoria,
+    ...(erro.status ? { status: erro.status } : {}),
+    ...(erro.detalhe ? { detalhe: erro.detalhe } : {}),
+  };
+}
+
 /**
- * Claude Haiku answers when ANTHROPIC_API_KEY is set; otherwise Gemini, as before. A transient
- * Claude failure (quota, overload, timeout, network, 5xx) gets one Gemini attempt when its key exists.
+ * Claude Haiku answers when ANTHROPIC_API_KEY is set; otherwise Gemini, as before.
+ * - 400 with the structured-output schema: one more Claude attempt without it (the prompt also asks for JSON).
+ * - Quota, overload, timeout, network, 5xx, 400 and a refused key (401/403): one Gemini attempt when its key exists.
+ * - A refusal or an empty reply is not retried; the caller keeps its fallback text.
  */
 export async function chamarModeloAgente(
   systemPrompt: string,
@@ -61,23 +73,33 @@ export async function chamarModeloAgente(
     texto: await chamarGemini(systemPrompt, mensagens, undefined, { timeoutMs: opcoes.timeoutMs }),
     provedor: "gemini",
   });
+  const claude = async (schema?: Record<string, unknown>): Promise<RespostaModeloAgente> => ({
+    texto: await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, { timeoutMs: opcoes.timeoutMs, schema }),
+    provedor: "claude",
+  });
   if (!process.env.ANTHROPIC_API_KEY || opcoes.somenteGemini) return gemini();
+  let falha: unknown;
   try {
-    const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, {
-      timeoutMs: opcoes.timeoutMs,
-      schema: SCHEMA_RESPOSTA_AGENTE,
-    });
-    return { texto, provedor: "claude" };
+    return await claude(SCHEMA_RESPOSTA_AGENTE);
   } catch (erro) {
-    if (!erroTransitorioClaude(erro) || !process.env.GEMINI_API_KEY) throw erro;
-    // Category only: never the conversation, the prompt or the provider body.
-    console.warn("[mimo-agente] Claude indisponível, tentando Gemini", {
-      provedor: "claude",
-      categoria: erro.categoria,
-      fallback: "gemini",
-    });
-    return gemini();
+    falha = erro;
   }
+  if (falha instanceof ErroClaude && falha.categoria === "requisicao" && falha.status === 400) {
+    console.warn("[mimo-agente] Claude recusou a requisição com schema; tentando sem saída estruturada", registroErroClaude(falha));
+    try {
+      return await claude();
+    } catch (erro) {
+      falha = erro;
+    }
+  }
+  if (!erroComFallbackClaude(falha) || !process.env.GEMINI_API_KEY) throw falha;
+  console.warn(
+    falha.categoria === "chave"
+      ? "[mimo-agente] Chave da API Claude recusada (verifique ANTHROPIC_API_KEY); usando Gemini"
+      : "[mimo-agente] Claude indisponível, tentando Gemini",
+    { ...registroErroClaude(falha), fallback: "gemini" },
+  );
+  return gemini();
 }
 
 export async function gerarRespostaAgente(
