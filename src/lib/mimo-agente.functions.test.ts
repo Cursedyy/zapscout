@@ -23,7 +23,7 @@ it.each(["vendedor", "marketing", "administrativo"])("%s nao acessa nenhum endpo
 it.each(["administrador", "gestor"])("%s preserva o acesso ao painel", async papel => {
   f.exigir.mockResolvedValue({ empresaId: "empresa", papel });
   f.operar.mockResolvedValue({ vinculos: [] });
-  expect(await executar(painelAgenteMimo)).toEqual({ painel: { vinculos: [] }, vinculos: [] });
+  expect(await executar(painelAgenteMimo)).toEqual({ painel: { vinculos: [] }, vinculos: [], chaveAnthropic: false });
   expect(f.operar).toHaveBeenCalledWith("empresa", "ator-verificado", "painel");
 });
 

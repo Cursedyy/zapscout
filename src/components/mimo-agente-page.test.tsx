@@ -20,7 +20,7 @@ vi.mock("@/lib/mimo-agente.functions", () => ({
   enviarMaterialAgenteMimo: api.material,
   desativarMaterialAgenteMimo: api.desativar,
 }));
-import { MimoAgentePage } from "./mimo-agente-page";
+import { MimoAgentePage, textoProvedorSimulacao } from "./mimo-agente-page";
 let client: QueryClient;
 const config = {
   revisao: 1,
@@ -149,4 +149,56 @@ it("simulador é separado dos envios", async () => {
   await screen.findByText(/Qual o nome do empório/);
   expect(api.responder).not.toHaveBeenCalled();
   expect(api.alterar).not.toHaveBeenCalled();
+});
+
+const abrirSimulador = async () => {
+  abrir();
+  await screen.findByRole("heading", { name: "Agente de atendimento" });
+  await userEvent.click(screen.getByRole("tab", { name: /Simulador e publicação/ }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Mensagem de teste" }), "Tenho um empório");
+  await userEvent.click(screen.getByRole("button", { name: "Simular" }));
+};
+
+it("mostra o modelo em uso e, sob cada resposta, quem respondeu", async () => {
+  api.painel.mockResolvedValue({
+    painel: { gestor: true, config, versoes: [], historico: [], conversas: [], materiais: [] },
+    vinculos: [],
+    chaveAnthropic: true,
+  });
+  api.simular.mockResolvedValue({
+    resposta: "Qual o nome do empório?",
+    dados: {},
+    resumo: "Coleta incompleta.",
+    estado: "agente",
+    motivo: "",
+    diagnostico: {
+      chaveAnthropic: true,
+      provedor: "gemini",
+      falhaClaude: { categoria: "credito", rotulo: "crédito insuficiente na Anthropic", status: 400 },
+    },
+  });
+  await abrirSimulador();
+  await screen.findByText(/Qual o nome do empório/);
+  expect(screen.getByText(/Modelo: Claude Haiku 5\.5 \(chave configurada\)/)).toBeTruthy();
+  expect(
+    screen.getByText("Respondido por Gemini · Claude falhou: crédito insuficiente na Anthropic (400)"),
+  ).toBeTruthy();
+});
+
+it("erro da simulação aparece na tela e a mensagem volta para a caixa de texto", async () => {
+  api.simular.mockRejectedValue(new Error("Claude: chave recusada (401) · Gemini: limite de uso"));
+  await abrirSimulador();
+  const alerta = await screen.findByRole("alert");
+  expect(alerta.textContent).toContain("Claude: chave recusada (401) · Gemini: limite de uso");
+  expect((screen.getByRole("textbox", { name: "Mensagem de teste" }) as HTMLTextAreaElement).value).toBe(
+    "Tenho um empório",
+  );
+});
+
+it("texto do provedor cobre Claude, Gemini sem chave e resposta sem IA", () => {
+  expect(textoProvedorSimulacao({ chaveAnthropic: true, provedor: "claude" })).toBe("Respondido por Claude Haiku 5.5");
+  expect(textoProvedorSimulacao({ chaveAnthropic: false, provedor: "gemini" })).toBe(
+    "Respondido por Gemini · sem ANTHROPIC_API_KEY",
+  );
+  expect(textoProvedorSimulacao({ chaveAnthropic: true })).toBe("Resposta pronta do agente (sem chamar a IA)");
 });

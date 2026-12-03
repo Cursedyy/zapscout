@@ -6,6 +6,7 @@ export const MODELO_CLAUDE_AGENTE = "claude-haiku-5-5";
 /** Why a Claude call failed, without any provider body (it can echo private conversation content). */
 export type CategoriaErroClaude =
   | "chave"
+  | "credito"
   | "limite"
   | "sobrecarga"
   | "servidor"
@@ -30,15 +31,30 @@ export class ErroClaude extends Error {
   }
 }
 
+/** Short Portuguese label for diagnostics shown to management (never provider text). */
+export const ROTULOS_ERRO_CLAUDE: Record<CategoriaErroClaude, string> = {
+  chave: "chave recusada",
+  credito: "crédito insuficiente na Anthropic",
+  limite: "limite de uso",
+  sobrecarga: "API sobrecarregada",
+  servidor: "erro no servidor da Anthropic",
+  tempo: "tempo esgotado",
+  conexao: "falha de conexão",
+  requisicao: "requisição recusada",
+  recusa: "a IA recusou a mensagem",
+  resposta: "resposta vazia",
+};
+
 /**
  * Failures another provider may still answer. Besides quota, overload, timeout, network and 5xx,
  * an invalid request (400) or a refused key (401/403) is a systematic setup problem that would
- * otherwise drop every reply into the fallback text. A refusal or an empty reply is not retried.
+ * otherwise drop every reply into the fallback text, and so is a 400 for an exhausted Anthropic
+ * credit balance ("credito"). A refusal or an empty reply is not retried.
  */
 export function erroComFallbackClaude(erro: unknown): erro is ErroClaude {
   return (
     erro instanceof ErroClaude &&
-    ["limite", "sobrecarga", "servidor", "tempo", "conexao", "requisicao", "chave"].includes(erro.categoria)
+    ["limite", "sobrecarga", "servidor", "tempo", "conexao", "requisicao", "chave", "credito"].includes(erro.categoria)
   );
 }
 
@@ -109,12 +125,17 @@ function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
     return new ErroClaude("chave", "A chave da API Claude foi recusada.", { status });
   if (erro instanceof Anthropic.InternalServerError || (erro instanceof Anthropic.APIError && (erro.status ?? 0) >= 500))
     return new ErroClaude(erro.status === 529 ? "sobrecarga" : "servidor", "API Claude sobrecarregada.", { status });
-  if (erro instanceof Anthropic.BadRequestError)
+  if (erro instanceof Anthropic.BadRequestError) {
+    const detalhe = detalheErroApi(erro);
+    // An exhausted balance is a 400 too, but a billing setup problem rather than a bad request.
+    if (/credit balance/i.test(detalhe))
+      return new ErroClaude("credito", "Crédito insuficiente na Anthropic.", { status, detalhe });
     return new ErroClaude(
       "requisicao",
       temImagem ? "Erro IA (400) ao analisar imagem." : "A API Claude recusou a requisição (400).",
-      { status, detalhe: detalheErroApi(erro) },
+      { status, detalhe },
     );
+  }
   if (erro instanceof Anthropic.APIError)
     return new ErroClaude("requisicao", "Erro na API Claude (" + (erro.status ?? "sem status") + ").", { status });
   return erro;

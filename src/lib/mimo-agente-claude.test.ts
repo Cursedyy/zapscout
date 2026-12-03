@@ -21,7 +21,12 @@ vi.mock("./gemini.server", () => ({ chamarGemini: gemini }));
 
 import Anthropic from "@anthropic-ai/sdk";
 import { chamarClaude, ErroClaude, INICIO_CONVERSA_CLAUDE, mensagensClaude, SEM_RESPOSTA_CLAUDE } from "./claude.server";
-import { chamarModeloAgente, gerarRespostaAgente, SCHEMA_RESPOSTA_AGENTE } from "./mimo-agente-modelo.server";
+import {
+  chamarModeloAgente,
+  gerarRespostaAgente,
+  novoDiagnosticoModeloAgente,
+  SCHEMA_RESPOSTA_AGENTE,
+} from "./mimo-agente-modelo.server";
 import { configInicialAgente, resultadoAgenteSchema } from "./mimo-agente";
 
 const respostaTexto = (texto: string, extra: Partial<Anthropic.Message> = {}) => ({
@@ -270,4 +275,91 @@ it("o schema de saída estruturada aceita só o formato que o servidor valida", 
   );
   expect(props.situacao.enum).toContain("oferta_terceiros");
   expect(JSON.stringify(SCHEMA_RESPOSTA_AGENTE)).not.toMatch(/minLength|maxLength|minimum|maximum/);
+});
+
+const saldoBaixo = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.";
+const limiteGemini = () => Object.assign(new Error("Limite de uso da API Gemini atingido."), { status: 429 });
+const simular = async (diagnostico = novoDiagnosticoModeloAgente()) => {
+  const mensagens = [{ role: "user" as const, content: "Quero conhecer a marca." }];
+  try {
+    const r = await gerarRespostaAgente(configInicialAgente, mensagens, {}, undefined, false, null, diagnostico);
+    return { r, erro: undefined as unknown, diagnostico };
+  } catch (erro) {
+    return { r: undefined, erro, diagnostico };
+  }
+};
+
+it("400 de saldo esgotado vira categoria crédito e cai direto no Gemini, sem repetir sem schema", async () => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erro400(saldoBaixo));
+  const falha = await chamarClaude("p", conversa).catch((e: unknown) => e);
+  expect(falha).toMatchObject({ categoria: "credito", status: 400, message: "Crédito insuficiente na Anthropic." });
+  create.mockReset();
+  create.mockRejectedValue(erro400(saldoBaixo));
+  gemini.mockResolvedValue(aprovado);
+  await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(aviso).toHaveBeenCalledWith(expect.stringContaining("Crédito insuficiente"), expect.objectContaining({ categoria: "credito", status: 400 }));
+});
+
+it("diagnóstico do simulador: Claude respondeu", async () => {
+  create.mockResolvedValue(respostaTexto(aprovado));
+  const { r, diagnostico } = await simular();
+  expect(r).toMatchObject({ estado: "agente" });
+  expect(diagnostico).toEqual({ chaveAnthropic: true, provedor: "claude" });
+  expect(gemini).not.toHaveBeenCalled();
+});
+
+it("diagnóstico do simulador: Claude 401 cai no Gemini e registra categoria e status, sem a chave", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erroApi(401));
+  gemini.mockResolvedValue(aprovado);
+  const { r, diagnostico } = await simular();
+  expect(r).toMatchObject({ estado: "agente" });
+  expect(diagnostico).toEqual({
+    chaveAnthropic: true,
+    provedor: "gemini",
+    falhaClaude: { categoria: "chave", rotulo: "chave recusada", status: 401 },
+  });
+  expect(JSON.stringify(diagnostico)).not.toMatch(/chave-sintetica|conhecer a marca|corpo privado/);
+});
+
+it("diagnóstico do simulador: crédito esgotado no Claude e limite no Gemini geram erro que cita os dois", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erro400(saldoBaixo + " " + "x".repeat(300)));
+  gemini.mockRejectedValue(limiteGemini());
+  const { erro, diagnostico } = await simular();
+  expect((erro as Error).message).toBe("Claude: crédito insuficiente na Anthropic (400) · Gemini: limite de uso");
+  expect(diagnostico.falhaClaude).toMatchObject({ categoria: "credito", status: 400 });
+  expect(diagnostico.falhaClaude?.detalhe?.startsWith("Your credit balance is too low")).toBe(true);
+  expect(diagnostico.falhaClaude?.detalhe).toHaveLength(200);
+  expect(diagnostico.provedor).toBeUndefined();
+});
+
+it("diagnóstico do simulador: sem ANTHROPIC_API_KEY usa o Gemini e, se ele falhar, o erro diz que falta a chave", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  gemini.mockResolvedValue(aprovado);
+  const ok = await simular();
+  expect(ok.diagnostico).toEqual({ chaveAnthropic: false, provedor: "gemini" });
+  expect(create).not.toHaveBeenCalled();
+
+  gemini.mockReset();
+  gemini.mockRejectedValue(limiteGemini());
+  const { erro } = await simular();
+  expect((erro as Error).message).toBe("Claude: sem ANTHROPIC_API_KEY · Gemini: limite de uso");
+});
+
+it("diagnóstico do simulador: Claude com falha e Gemini sem chave também citam os dois", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubEnv("GEMINI_API_KEY", "");
+  create.mockRejectedValue(erroApi(401));
+  const { erro } = await simular();
+  expect((erro as Error).message).toBe("Claude: chave recusada (401) · Gemini: sem GEMINI_API_KEY");
+});
+
+it("sem coletor (worker), o erro do Gemini continua o original, com status para o backoff", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erroApi(401));
+  gemini.mockRejectedValue(limiteGemini());
+  await expect(chamarModeloAgente("p", conversa)).rejects.toMatchObject({ message: "Limite de uso da API Gemini atingido.", status: 429 });
 });

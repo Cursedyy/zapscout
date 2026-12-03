@@ -32,6 +32,24 @@ import {
   painelAgenteMimo,
   simularAgenteMimo,
 } from "@/lib/mimo-agente.functions";
+type DiagnosticoSimulacao = Awaited<ReturnType<typeof simularAgenteMimo>>["diagnostico"];
+type MensagemSimulada = MensagemAgente & { nota?: string };
+
+/** One line under each simulated reply saying which model answered and why Claude was skipped. */
+export function textoProvedorSimulacao(d: DiagnosticoSimulacao | undefined): string {
+  if (!d?.provedor) return "Resposta pronta do agente (sem chamar a IA)";
+  if (d.provedor === "claude") return "Respondido por Claude Haiku 5.5";
+  if (!d.chaveAnthropic) return "Respondido por Gemini · sem ANTHROPIC_API_KEY";
+  const f = d.falhaClaude;
+  if (!f) return "Respondido por Gemini";
+  return (
+    "Respondido por Gemini · Claude falhou: " +
+    f.rotulo +
+    (f.status ? " (" + f.status + ")" : "") +
+    (f.detalhe ? " · " + f.detalhe : "")
+  );
+}
+
 export function MimoAgentePage() {
   const q = useQuery({
     queryKey: ["mimo-agente"],
@@ -49,20 +67,29 @@ export function MimoAgentePage() {
         <Button onClick={() => q.refetch()}>Tentar novamente</Button>
       </div>
     );
-  return <EditorAgente painel={q.data!.painel as unknown as Painel} vinculos={q.data!.vinculos} />;
+  return (
+    <EditorAgente
+      painel={q.data!.painel as unknown as Painel}
+      vinculos={q.data!.vinculos}
+      chaveAnthropic={(q.data as { chaveAnthropic?: boolean }).chaveAnthropic}
+    />
+  );
 }
 function EditorAgente({
   painel: p,
   vinculos,
+  chaveAnthropic,
 }: {
   painel: Painel;
   vinculos: { id: string; numero_comercial: string; ativo: boolean }[];
+  chaveAnthropic?: boolean;
 }) {
   const qc = useQueryClient();
   const [rascunho, setRascunho] = useState<ConfigAgente | null>(null),
     [vinculo, setVinculo] = useState("");
   const [rascunhoRevisao, setRascunhoRevisao] = useState<number | null>(null);
-  const [sim, setSim] = useState<MensagemAgente[]>([]),
+  const [erroSim, setErroSim] = useState("");
+  const [sim, setSim] = useState<MensagemSimulada[]>([]),
     [dados, setDados] = useState<DadosAgente>({}),
     [entrada, setEntrada] = useState("");
   const [resumo, setResumo] = useState("");
@@ -106,15 +133,29 @@ function EditorAgente({
     });
   const simulador = useMutation({
     mutationFn: simularAgenteMimo,
+    onMutate: () => setErroSim(""),
     onSuccess: (r) => {
-      setSim((s) => [...s, { role: "assistant", content: r.resposta }]);
+      setSim((s) => [
+        ...s,
+        { role: "assistant", content: r.resposta, nota: textoProvedorSimulacao(r.diagnostico) },
+      ]);
       setDados(r.dados);
       setResumo(r.resumo + " · " + r.estado + " · " + r.motivo);
       atualizar();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      // Keep the failure on screen and give the unanswered message back so "Simular" retries it.
+      const enviada = sim[sim.length - 1];
+      if (enviada?.role === "user") {
+        setSim(sim.slice(0, -1));
+        setEntrada((atual) => atual || enviada.content);
+      }
+      setErroSim(e.message || "A simulação falhou sem mensagem de erro.");
+      toast.error(e.message || "A simulação falhou.");
+    },
   });
   useEffect(() => {
+    setErroSim("");
     setSim([]);
     setDados({});
     setResumo("");
@@ -124,7 +165,13 @@ function EditorAgente({
     const mensagens = [...sim, { role: "user" as const, content: entrada.trim() }];
     setSim(mensagens);
     setEntrada("");
-    simulador.mutate({ data: { revisao: p.config.revisao, mensagens, dados } });
+    simulador.mutate({
+      data: {
+        revisao: p.config.revisao,
+        mensagens: mensagens.map(({ role, content }) => ({ role, content })),
+        dados,
+      },
+    });
   };
   const texto = (
     k:
@@ -506,13 +553,28 @@ function EditorAgente({
                     Usa o rascunho salvo e o mesmo processamento da operação. Consome IA. Salve
                     alterações antes de testar.
                   </p>
+                  {chaveAnthropic !== undefined && (
+                    <p className="text-xs text-muted-foreground">
+                      {chaveAnthropic
+                        ? "Modelo: Claude Haiku 5.5 (chave configurada), com Gemini de reserva"
+                        : "Modelo: Gemini (sem ANTHROPIC_API_KEY)"}
+                    </p>
+                  )}
                   <div aria-live="polite" className="max-h-96 space-y-3 overflow-auto">
                     {sim.map((m, i) => (
-                      <p key={i} className="rounded-lg bg-muted p-3 text-sm">
-                        <strong>{m.role === "user" ? "Lead" : "Agente"}:</strong> {m.content}
-                      </p>
+                      <div key={i} className="rounded-lg bg-muted p-3 text-sm">
+                        <p>
+                          <strong>{m.role === "user" ? "Lead" : "Agente"}:</strong> {m.content}
+                        </p>
+                        {m.nota && <p className="mt-1 text-xs text-muted-foreground">{m.nota}</p>}
+                      </div>
                     ))}
                   </div>
+                  {erroSim && (
+                    <MimoAviso tom="erro" role="alert">
+                      Simulação falhou: {erroSim}
+                    </MimoAviso>
+                  )}
                   <Textarea
                     aria-label="Mensagem de teste"
                     value={entrada}
@@ -535,6 +597,7 @@ function EditorAgente({
                         setSim([]);
                         setDados({});
                         setResumo("");
+                        setErroSim("");
                       }}
                     >
                       Nova conversa
