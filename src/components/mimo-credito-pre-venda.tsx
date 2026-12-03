@@ -21,9 +21,10 @@ import { reais } from "@/lib/mimo-inadimplencia";
 import { mascararDocumento } from "@/lib/mimo-credito";
 import { documentoAnaliseSchema } from "@/lib/mimo-credito-historico";
 import {
+  PRECO_DOSSIE_BIRO,
   ROTULO_NIVEL_RISCO,
   consultasManuais,
-  sancaoVigente,
+  type DossieBiro,
   type FonteConsulta,
   type NivelRisco,
   type NivelSinal,
@@ -80,20 +81,152 @@ function CartaoFonte({
   );
 }
 
+/** Birô de crédito (consulta paga): botão com confirmação, resultado ou aviso. */
+function CartaoBiro({
+  r,
+  consultando,
+  erro,
+  onConsultar,
+}: {
+  r: ResultadoPreVenda;
+  consultando: boolean;
+  erro: string;
+  onConsultar: () => void;
+}) {
+  const [confirmar, setConfirmar] = useState(false);
+  const preco = reais(PRECO_DOSSIE_BIRO);
+  const b: FonteConsulta<DossieBiro> | null = r.biro;
+  return (
+    <section className={cn(mimoCartao, "space-y-3 lg:col-span-2")} aria-label="Birô de crédito">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-medium">Birô de crédito (score, negativações e protestos)</h3>
+        <span className="text-xs text-muted-foreground">Direct Data · QUOD</span>
+      </div>
+      {b?.estado === "ok" ? (
+        <>
+          <dl className="grid gap-2 text-sm sm:grid-cols-4">
+            <Campo rotulo="Score (0 a 1000)">
+              <span className="font-display text-2xl tabular-nums">{b.dados.score ?? "—"}</span>
+            </Campo>
+            <div className="sm:col-span-3">
+              <Campo rotulo="Faixa">{b.dados.faixaScore || "—"}</Campo>
+            </div>
+            <Campo rotulo="Negativações">{b.dados.negativacoes.length || "Nada consta"}</Campo>
+            <Campo rotulo="Protestos">
+              {b.dados.protestos.quantidade
+                ? `${b.dados.protestos.quantidade}${b.dados.protestos.valor ? ` · ${reais(b.dados.protestos.valor)}` : ""}`
+                : "Nada consta"}
+            </Campo>
+            <Campo rotulo="Cheques sem fundo">{b.dados.chequesSemFundo || "Nada consta"}</Campo>
+            <Campo rotulo="Ações / falência">
+              {b.dados.acoesJudiciais} / {b.dados.recuperacaoFalencia}
+            </Campo>
+          </dl>
+          {b.dados.motivosScore.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Motivos do score: {b.dados.motivosScore.join("; ")}
+            </p>
+          )}
+          {b.dados.negativacoes.length > 0 && (
+            <ul className="divide-y divide-border text-sm">
+              {b.dados.negativacoes.map((n, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2 py-1.5">
+                  <span>
+                    {n.credor}
+                    {n.motivo && <span className="text-muted-foreground"> · {n.motivo}</span>}
+                  </span>
+                  <span className="tabular-nums">
+                    {n.valor === null ? "—" : reais(n.valor)} · {dataBr(n.data)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {b.dados.protestos.cartorios.length > 0 && (
+            <ul className="space-y-1 text-sm">
+              {b.dados.protestos.cartorios.map((c, i) => (
+                <li key={i}>
+                  {c.cartorio}
+                  {c.cidade && ` (${c.cidade})`}
+                  {c.quantidade !== null && ` · ${c.quantidade} protesto(s)`}
+                  {c.valor !== null && ` · ${reais(c.valor)}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <>
+          {b && (
+            <MimoAviso tom={b.estado === "erro" ? "erro" : "atencao"}>
+              Não consultado: {b.motivo}
+            </MimoAviso>
+          )}
+          {erro && (
+            <MimoAviso tom="erro" role="alert">
+              {erro}
+            </MimoAviso>
+          )}
+          {!r.podeConsultarBiro ? (
+            <p className="text-sm text-muted-foreground">
+              Score, negativações e protestos são consultados pela administração, gestão ou
+              administrativo (consulta paga).
+            </p>
+          ) : !r.biroConfigurado ? (
+            <p className="text-sm text-muted-foreground">
+              Para ver score, negativações e protestos, cadastre o token da Direct Data no Lovable
+              (segredo <code>MIMO_DIRECTD_TOKEN</code>) e publique.
+            </p>
+          ) : confirmar ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm">
+                A consulta custa <strong>{preco}</strong> dos créditos da Direct Data. Confirmar?
+              </p>
+              <Button
+                size="sm"
+                disabled={consultando}
+                onClick={() => {
+                  setConfirmar(false);
+                  onConsultar();
+                }}
+              >
+                Confirmar consulta paga
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setConfirmar(false)}>
+                Cancelar
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" disabled={consultando} onClick={() => setConfirmar(true)}>
+              {consultando ? (
+                <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
+              ) : (
+                <Search aria-hidden="true" />
+              )}
+              {consultando ? "Consultando birô…" : `Consultar birô · ${preco}`}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Resultado({
   r,
   onSalvar,
   onHistorico,
   salvando,
+  biro,
 }: {
   r: ResultadoPreVenda;
   onSalvar: () => void;
   onHistorico: () => void;
   salvando: boolean;
+  biro: { consultando: boolean; erro: string; onConsultar: () => void };
 }) {
   const p = r.parecer;
   const empresa = r.receita?.estado === "ok" ? r.receita.dados : null;
-  const hoje = r.consultadoEm.slice(0, 10);
   return (
     <div className="space-y-4" aria-live="polite">
       <section
@@ -143,10 +276,7 @@ function Resultado({
             );
           })}
         </ul>
-        <p className="text-xs text-muted-foreground">
-          Informativo: não bloqueia pedido. Score, protestos e negativações dependem de consulta de
-          birô (veja as consultas manuais abaixo).
-        </p>
+        <p className="text-xs text-muted-foreground">Informativo: não bloqueia pedido.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={onSalvar} disabled={salvando}>
             {salvando ? (
@@ -163,6 +293,7 @@ function Resultado({
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <CartaoBiro r={r} {...biro} />
         {r.receita && (
           <CartaoFonte titulo="Receita Federal" fonte={r.receita}>
             {empresa && (
@@ -243,30 +374,6 @@ function Resultado({
             )}
           </CartaoFonte>
         )}
-
-        <CartaoFonte titulo="Sanções federais (CEIS e CNEP)" fonte={r.sancoes}>
-          {r.sancoes.estado === "ok" &&
-            (r.sancoes.dados.length === 0 ? (
-              <p className="text-sm">
-                Nenhum registro no Cadastro de Empresas Inidôneas e Suspensas (CEIS) nem no Cadastro
-                Nacional de Empresas Punidas (CNEP).
-              </p>
-            ) : (
-              <ul className="space-y-2 text-sm">
-                {r.sancoes.dados.map((s, i) => (
-                  <li key={i} className="border-l-2 border-border pl-3">
-                    <MimoSelo tom={sancaoVigente(s, hoje) ? "erro" : "neutro"}>
-                      {s.cadastro} · {sancaoVigente(s, hoje) ? "vigente" : "encerrada"}
-                    </MimoSelo>
-                    <p className="mt-1">{s.tipo}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.orgao} · de {dataBr(s.inicio)} a {dataBr(s.fim)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ))}
-        </CartaoFonte>
 
         {r.omie && (
           <CartaoFonte titulo="Omie" fonte={r.omie}>
@@ -368,7 +475,8 @@ function Resultado({
 }
 
 /**
- * Consulta antes da venda: junta Receita Federal, sanções, Omie e pedidos do painel num parecer.
+ * Consulta antes da venda: junta Receita Federal, Omie, pedidos do painel e (pago, sob pedido) o
+ * birô de crédito num parecer.
  * "Salvar no histórico" gera um PDF e abre o registro de análise já com o arquivo.
  */
 export function MimoCreditoPreVenda({
@@ -383,9 +491,22 @@ export function MimoCreditoPreVenda({
   const [valor, setValor] = useState("");
   const [cep, setCep] = useState("");
   const [erro, setErro] = useState("");
+  type Entrada = {
+    documento: string;
+    valor: number | null;
+    cepEntrega: string | null;
+    biro: boolean;
+  };
+  const [r, setR] = useState<ResultadoPreVenda | null>(null);
   const consulta = useMutation({
-    mutationFn: (dados: { documento: string; valor: number | null; cepEntrega: string | null }) =>
-      consultar({ data: dados }),
+    mutationFn: (dados: Entrada) => consultar({ data: dados }),
+    onMutate: () => setR(null),
+    onSuccess: setR,
+  });
+  // Birô: refaz a consulta com o mesmo documento, valor e CEP, sem apagar o resultado na tela.
+  const biro = useMutation({
+    mutationFn: (dados: Entrada) => consultar({ data: { ...dados, biro: true } }),
+    onSuccess: setR,
   });
   const pdf = useMutation({
     mutationFn: async (r: ResultadoPreVenda) => {
@@ -404,7 +525,6 @@ export function MimoCreditoPreVenda({
       });
     },
   });
-  const r = consulta.data;
   return (
     <section className="space-y-4" aria-labelledby="pre-venda-titulo">
       <form
@@ -423,7 +543,8 @@ export function MimoCreditoPreVenda({
           if (v !== null && v <= 0) return setErro("Informe um valor de pedido maior que zero.");
           const c = cep.replace(/\D/g, "");
           if (c && c.length !== 8) return setErro("O CEP de entrega precisa ter 8 dígitos.");
-          consulta.mutate({ documento: doc.data, valor: v, cepEntrega: c || null });
+          biro.reset();
+          consulta.mutate({ documento: doc.data, valor: v, cepEntrega: c || null, biro: false });
         }}
       >
         <div>
@@ -431,9 +552,9 @@ export function MimoCreditoPreVenda({
             Consulta antes da venda
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Receita Federal, sanções federais, Omie e pedidos do painel num parecer só. Informe o
-            valor e o CEP de entrega para o parecer comparar com o capital social e o endereço do
-            CNPJ.
+            Receita Federal, Omie e pedidos do painel num parecer só (grátis). Score, negativações e
+            protestos vêm do birô, consultado à parte. Informe o valor e o CEP de entrega para o
+            parecer comparar com o capital social e o endereço do CNPJ.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
@@ -494,6 +615,18 @@ export function MimoCreditoPreVenda({
           salvando={pdf.isPending}
           onSalvar={() => pdf.mutate(r)}
           onHistorico={() => onHistorico(r.documento)}
+          biro={{
+            consultando: biro.isPending,
+            erro: biro.isError
+              ? biro.error instanceof Error && biro.error.message
+                ? biro.error.message
+                : "Não foi possível consultar o birô."
+              : "",
+            onConsultar: () => {
+              const ultima = consulta.variables;
+              if (ultima && ultima.documento === r.documento) biro.mutate(ultima);
+            },
+          }}
         />
       )}
     </section>

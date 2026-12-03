@@ -160,7 +160,9 @@ it("consulta antes da venda mostra o parecer e leva o PDF para o registro da an�
     documento: CNPJ,
     consultadoEm: "2026-12-03T15:00:00.000Z",
     receita: { estado: "erro", motivo: "CNPJ não encontrado na Receita Federal." },
-    sancoes: { estado: "indisponivel", motivo: "falta a chave." },
+    biro: null,
+    podeConsultarBiro: true,
+    biroConfigurado: true,
     omie: null,
     painel: {
       estado: "ok",
@@ -187,7 +189,7 @@ it("consulta antes da venda mostra o parecer e leva o PDF para o registro da an�
   await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
   await waitFor(() =>
     expect(api.preVenda).toHaveBeenCalledWith({
-      data: { documento: CNPJ, valor: 350000, cepEntrega: null },
+      data: { documento: CNPJ, valor: 350000, cepEntrega: null, biro: false },
     }),
   );
   expect(await screen.findByText("Vender só com Pix ou cartão")).toBeTruthy();
@@ -210,4 +212,57 @@ it("consulta antes da venda recusa CEP incompleto sem chamar o servidor", async 
   await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
   expect(await screen.findByText(/CEP de entrega precisa ter 8 dígitos/)).toBeTruthy();
   expect(api.preVenda).not.toHaveBeenCalled();
+});
+
+it("birô só é consultado depois de confirmar a consulta paga, com o mesmo pedido", async () => {
+  api.listar.mockResolvedValue({ pendente: false, podeDecidir: true, clientes: [] });
+  const base = {
+    documento: CNPJ,
+    consultadoEm: "2026-12-03T15:00:00.000Z",
+    receita: null,
+    omie: null,
+    painel: { estado: "erro", motivo: "sintético" },
+    biro: null,
+    podeConsultarBiro: true,
+    biroConfigurado: true,
+    parecer: {
+      nivel: "baixo",
+      primeiraCompra: null,
+      sinais: [],
+      recomendacao: { titulo: "Consulte o birô antes de liberar boleto", texto: "Texto." },
+    },
+  };
+  api.preVenda.mockReset();
+  api.preVenda.mockResolvedValueOnce(base).mockResolvedValueOnce({
+    ...base,
+    biro: {
+      estado: "ok",
+      dados: {
+        fonte: "Direct Data · QUOD",
+        score: 432,
+        faixaScore: "Alto índice de inadimplência",
+        motivosScore: [],
+        totalPendencias: null,
+        negativacoes: [{ credor: "CREDOR SINTETICO", motivo: "", valor: 10_000, data: null }],
+        protestos: { quantidade: 0, valor: null, cartorios: [] },
+        acoesJudiciais: 0,
+        recuperacaoFalencia: 0,
+        chequesSemFundo: 0,
+      },
+    },
+  });
+  const user = userEvent.setup();
+  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  await user.type(await screen.findByLabelText("CNPJ ou CPF"), CNPJ);
+  await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
+  await user.click(await screen.findByRole("button", { name: /Consultar birô · R\$\s*6,99/ }));
+  expect(api.preVenda).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Confirmar consulta paga" }));
+  await waitFor(() =>
+    expect(api.preVenda).toHaveBeenLastCalledWith({
+      data: { documento: CNPJ, valor: null, cepEntrega: null, biro: true },
+    }),
+  );
+  expect(await screen.findByText("432")).toBeTruthy();
+  expect(screen.getByText(/CREDOR SINTETICO/)).toBeTruthy();
 });

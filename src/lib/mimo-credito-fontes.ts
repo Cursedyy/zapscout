@@ -4,10 +4,10 @@ import { diasEntre } from "./mimo-inadimplencia";
 
 /**
  * Consulta antes da venda (Análise de crédito): dados públicos do CNPJ (Receita Federal via
- * BrasilAPI, com ReceitaWS de reserva), sanções federais (CEIS/CNEP do Portal da Transparência),
- * pedidos do próprio painel e a situação no Omie, resumidos num parecer automático.
- * Módulo puro, sem rede. O parecer só informa: nunca bloqueia pedido nem substitui birô de
- * crédito (score, protestos e negativações não têm fonte pública e não aparecem aqui).
+ * BrasilAPI, com ReceitaWS de reserva), pedidos do próprio painel, a situação no Omie e, só
+ * quando alguém pede (consulta paga), o birô de crédito (Direct Data · Dossiê QUOD Completo:
+ * score, negativações, protestos, cheques sem fundo, ações e recuperação/falência), resumidos
+ * num parecer automático. Módulo puro, sem rede. O parecer só informa: nunca bloqueia pedido.
  */
 
 export type FonteConsulta<T> =
@@ -249,56 +249,162 @@ export function empresaDaReceitaWs(json: unknown): EmpresaReceita | null {
   };
 }
 
-// ---------------------------------------------------------------- Sanções (CEIS/CNEP)
+// ---------------------------------------------------------------- Birô (Direct Data · Dossiê QUOD)
 
-export type CadastroSancao = "CEIS" | "CNEP";
-export type Sancao = {
-  cadastro: CadastroSancao;
-  tipo: string;
-  orgao: string;
+/** Preço publicado do Dossiê QUOD Completo na Direct Data (pré-pago), em centavos. */
+export const PRECO_DOSSIE_BIRO = 699;
+
+export type Negativacao = {
+  credor: string;
+  motivo: string;
+  /** Centavos. */
+  valor: number | null;
   /** AAAA-MM-DD */
-  inicio: string | null;
-  fim: string | null;
+  data: string | null;
+};
+export type ProtestoCartorio = {
+  cartorio: string;
+  cidade: string;
+  quantidade: number | null;
+  valor: number | null;
+};
+export type DossieBiro = {
+  fonte: "Direct Data · QUOD";
+  score: number | null;
+  faixaScore: string;
+  motivosScore: string[];
+  /** Centavos; `null` quando o birô não informa. */
+  totalPendencias: number | null;
+  negativacoes: Negativacao[];
+  protestos: { quantidade: number; valor: number | null; cartorios: ProtestoCartorio[] };
+  acoesJudiciais: number;
+  recuperacaoFalencia: number;
+  chequesSemFundo: number;
 };
 
-const dataTransparencia = (v: string) => dataBr(v) ?? dataIso(v.slice(0, 10));
-const sancaoSchema = z.object({
-  tipoSancao: z.object({ descricaoResumida: texto, descricaoPortal: texto }).nullish().catch(null),
-  orgaoSancionador: z.object({ nome: texto }).nullish().catch(null),
-  dataInicioSancao: texto,
-  dataFimSancao: texto,
-  sancionado: z.object({ codigoFormatado: texto }).nullish().catch(null),
-});
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null;
+const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown) =>
+  typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "";
+const inteiroOuNulo = (v: unknown) => {
+  const n = typeof v === "number" ? v : Number(str(v).replace(/\D/g, "") || NaN);
+  return Number.isFinite(n) ? Math.round(n) : null;
+};
 
-/** Registros do Portal da Transparência; com CNPJ completo visível, só vale o documento idêntico. */
-export function sancoesDaTransparencia(
-  cadastro: CadastroSancao,
-  json: unknown,
-  documento: string,
-): Sancao[] {
-  if (!Array.isArray(json))
-    throw Error(`O Portal da Transparência respondeu ${cadastro} num formato inesperado.`);
-  return json.flatMap((bruto) => {
-    const r = sancaoSchema.safeParse(bruto);
-    if (!r.success) return [];
-    const codigo = apenasDigitos(r.data.sancionado?.codigoFormatado ?? "");
-    if (codigo.length === 14 && codigo !== documento) return [];
-    return [
-      {
-        cadastro,
-        tipo:
-          r.data.tipoSancao?.descricaoResumida ||
-          r.data.tipoSancao?.descricaoPortal ||
-          "Sanção sem descrição",
-        orgao: r.data.orgaoSancionador?.nome || "Órgão não informado",
-        inicio: dataTransparencia(r.data.dataInicioSancao),
-        fim: dataTransparencia(r.data.dataFimSancao),
-      },
-    ];
-  });
+/** Valor do birô (número em reais ou texto "R$ 1.234,56") para centavos. */
+export function centavosDoBiro(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? Math.round(v * 100) : null;
+  const t = str(v)
+    .replace(/^R\$\s*/i, "")
+    .replace(/\s/g, "");
+  if (!t) return null;
+  return capitalEmCentavos(t);
+}
+const dataDoBiro = (v: unknown) => {
+  const t = str(v);
+  return dataBr(t.slice(0, 10)) ?? dataIso(t.slice(0, 10));
+};
+
+/** Primeiro score numérico dentro de scoreEntidade(s), seja objeto ou lista. */
+function scoreDe(v: unknown, prof = 0): { score: number; faixa: string; motivos: string[] } | null {
+  if (prof > 3) return null;
+  for (const item of Array.isArray(v) ? v : [v]) {
+    const o = obj(item);
+    if (!o) continue;
+    const n = typeof o.score === "number" ? o.score : Number(str(o.score) || NaN);
+    if (Number.isFinite(n))
+      return {
+        score: Math.round(n),
+        faixa: str(o.faixaScore) || str(o.faixa) || str(o.classificacao),
+        motivos: lista(o.motivos)
+          .map((m) => str(m) || str(obj(m)?.descricao) || str(obj(m)?.motivo))
+          .filter(Boolean),
+      };
+    for (const filho of Object.values(o)) {
+      const achado = scoreDe(filho, prof + 1);
+      if (achado) return achado;
+    }
+  }
+  return null;
 }
 
-export const sancaoVigente = (s: Sancao, hoje: string) => !s.fim || s.fim >= hoje;
+/** Faixas publicadas do score QUOD (0–1000). */
+export function faixaQuod(score: number) {
+  return score <= 600
+    ? "Alto índice de inadimplência"
+    : score <= 700
+      ? "Médio índice de inadimplência"
+      : "Baixo índice de inadimplência";
+}
+
+/**
+ * Lê o retorno do Dossiê QUOD Completo (Direct Data). Tolerante: campo ausente vira vazio,
+ * nunca um "nada consta" inventado — sem `retorno` a leitura falha com a mensagem do birô.
+ */
+export function dossieDaDirectData(json: unknown, documento: string): DossieBiro {
+  const raiz = obj(json);
+  const retorno = obj(raiz?.retorno);
+  if (!retorno)
+    throw Error(
+      str(obj(raiz?.metaDados)?.mensagem) || "o birô não devolveu o dossiê deste documento.",
+    );
+  const ordem =
+    documento.length === 14
+      ? [retorno.entidadeJuridica, retorno.entidadeFisica]
+      : [retorno.entidadeFisica, retorno.entidadeJuridica];
+  const ent = ordem.map(obj).find(Boolean);
+  if (!ent) throw Error("o birô devolveu o dossiê sem os dados da pessoa ou empresa.");
+  const sc = scoreDe(ent.scoreEntidades ?? ent.scoreEntidade);
+  const pend = obj(ent.pendenciaFinanceira) ?? {};
+  const negativacoes = lista(pend.negativacoes)
+    .map(obj)
+    .filter((n): n is Obj => !!n)
+    .map((n) => ({
+      credor: str(n.nomeEmpresa) || str(n.credor) || "Credor não informado",
+      motivo: str(n.motivo),
+      valor: centavosDoBiro(n.valor),
+      data: dataDoBiro(n.dataOcorrencia) ?? dataDoBiro(n.dataInclusao),
+    }))
+    .filter((n) => (n.valor ?? 0) > 0 || n.credor !== "Credor não informado");
+  const cartorios: ProtestoCartorio[] = [];
+  let valorProtestos: number | null = null;
+  for (const p of lista(pend.protestos).map(obj)) {
+    if (!p) continue;
+    const v = centavosDoBiro(p.valorTotal);
+    if (v !== null) valorProtestos = (valorProtestos ?? 0) + v;
+    for (const c of lista(p.cartorios).map(obj)) {
+      if (!c) continue;
+      cartorios.push({
+        cartorio: str(c.nome) || "Cartório não informado",
+        cidade: str(c.cidade),
+        quantidade: inteiroOuNulo(c.quantidadeProtestos),
+        valor: centavosDoBiro(c.valorProtestado),
+      });
+    }
+  }
+  const qtdProtestos = cartorios.reduce((s, c) => s + (c.quantidade ?? 1), 0);
+  const cheques = lista(pend.chequesSemFundo)
+    .map(obj)
+    .reduce((s, c) => s + (c ? (inteiroOuNulo(c.quantidadeOcorrencia) ?? 1) : 0), 0);
+  return {
+    fonte: "Direct Data · QUOD",
+    score: sc?.score ?? null,
+    faixaScore: sc ? sc.faixa || faixaQuod(sc.score) : "",
+    motivosScore: sc?.motivos ?? [],
+    totalPendencias: centavosDoBiro(pend.totalPendencia),
+    negativacoes,
+    protestos: {
+      quantidade: qtdProtestos || ((valorProtestos ?? 0) > 0 ? 1 : 0),
+      valor: valorProtestos,
+      cartorios,
+    },
+    acoesJudiciais: lista(pend.acoesJudiciais).length,
+    recuperacaoFalencia: lista(pend.recuperacoesJudiciaisFalencia).length,
+    chequesSemFundo: cheques,
+  };
+}
 
 // ---------------------------------------------------------------- Pedidos do painel
 
@@ -379,9 +485,10 @@ export type EntradaParecer = {
   /** AAAA-MM-DD, fuso de São Paulo. */
   hoje: string;
   receita: FonteConsulta<EmpresaReceita> | null;
-  sancoes: FonteConsulta<Sancao[]>;
   omie: FonteConsulta<RespostaOmieFonte> | null;
   painel: FonteConsulta<HistoricoPainel>;
+  /** `null` quando o birô (consulta paga) não foi pedido. */
+  biro: FonteConsulta<DossieBiro> | null;
 };
 
 /** Divisões CNAE de quem revende ou usa alimentos: indústria (10, 11), atacado (46), varejo (47), alimentação (56). */
@@ -401,11 +508,11 @@ export function parecerCredito(e: EntradaParecer): Parecer {
   const add = (nivel: NivelSinal, fonte: string, t: string) =>
     sinais.push({ nivel, fonte, texto: t });
 
-  if (e.documento.length === 11)
+  if (e.documento.length === 11 && !e.biro)
     add(
       "info",
       "CPF",
-      "Pessoa física: não há consulta pública de crédito para CPF. Anexe a consulta de birô (Serasa, Boa Vista ou a do Omie) antes de liberar boleto.",
+      "Pessoa física: não há dado público de crédito para CPF. Consulte o birô antes de liberar boleto.",
     );
 
   // Receita Federal
@@ -459,21 +566,41 @@ export function parecerCredito(e: EntradaParecer): Parecer {
     add("info", "Receita Federal", `Não consultada: ${r.motivo}`);
   }
 
-  // Sanções
-  if (e.sancoes.estado === "ok") {
-    const vigentes = e.sancoes.dados.filter((s) => sancaoVigente(s, e.hoje));
-    const encerradas = e.sancoes.dados.length - vigentes.length;
-    if (vigentes.length)
+  // Birô de crédito (consulta paga, só quando pedida)
+  if (e.biro?.estado === "ok") {
+    const b = e.biro.dados;
+    const F = "Birô (QUOD)";
+    if (b.score !== null) {
+      const t = `Score ${b.score} de 1000${b.faixaScore ? ` (${b.faixaScore})` : ""}.`;
+      add(b.score <= 600 ? "alto" : b.score <= 700 ? "atencao" : "ok", F, t);
+    } else add("info", F, "O birô não informou score para este documento.");
+    if (b.negativacoes.length) {
+      const total = b.negativacoes.reduce((s, n) => s + (n.valor ?? 0), 0);
       add(
         "alto",
-        "Sanções federais",
-        `${vigentes.length} sanção(ões) vigente(s) no ${[...new Set(vigentes.map((s) => s.cadastro))].join("/")}.`,
+        F,
+        `${b.negativacoes.length} negativação(ões)${total ? ` somando ${brl(total)}` : ""}.`,
       );
-    if (encerradas)
-      add("atencao", "Sanções federais", `${encerradas} sanção(ões) já encerrada(s) no CEIS/CNEP.`);
-    if (!e.sancoes.dados.length) add("ok", "Sanções federais", "Nada no CEIS nem no CNEP.");
-  } else {
-    add("info", "Sanções federais", `Não consultadas: ${e.sancoes.motivo}`);
+    }
+    if (b.protestos.quantidade)
+      add(
+        "alto",
+        F,
+        `${b.protestos.quantidade} protesto(s) em cartório${b.protestos.valor ? ` (${brl(b.protestos.valor)})` : ""}.`,
+      );
+    if (b.chequesSemFundo)
+      add("alto", F, `${b.chequesSemFundo} ocorrência(s) de cheque sem fundo.`);
+    if (b.recuperacaoFalencia) add("alto", F, "Recuperação judicial ou falência registrada.");
+    if (b.acoesJudiciais) add("atencao", F, `${b.acoesJudiciais} ação(ões) judicial(is).`);
+    if (
+      !b.negativacoes.length &&
+      !b.protestos.quantidade &&
+      !b.chequesSemFundo &&
+      !b.recuperacaoFalencia
+    )
+      add("ok", F, "Nada consta em negativações, protestos, cheques sem fundo nem falência.");
+  } else if (e.biro) {
+    add("info", "Birô (QUOD)", `Não consultado: ${e.biro.motivo}`);
   }
 
   // Omie
@@ -537,7 +664,8 @@ export function parecerCredito(e: EntradaParecer): Parecer {
     : sinais.some((s) => s.nivel === "atencao")
       ? "atencao"
       : "baixo";
-  const semBiro = e.documento.length === 11 || primeiraCompra !== false;
+  const precisaBiro = e.documento.length === 11 || primeiraCompra !== false;
+  const biroOk = e.biro?.estado === "ok";
   const recomendacao =
     nivel === "alto"
       ? {
@@ -548,20 +676,27 @@ export function parecerCredito(e: EntradaParecer): Parecer {
       : nivel === "atencao"
         ? {
             titulo: "Preferir Pix ou cartão",
-            texto:
-              "Boleto só com aprovação do Financeiro, depois de conferir os pontos de atenção e anexar uma consulta de birô (Serasa ou Boa Vista).",
+            texto: biroOk
+              ? "Boleto só com aprovação do Financeiro, depois de conferir os pontos de atenção."
+              : "Boleto só com aprovação do Financeiro, depois de conferir os pontos de atenção e consultar o birô.",
           }
-        : semBiro
+        : precisaBiro && !biroOk
           ? {
-              titulo: "Boleto possível com aprovação do Financeiro",
+              titulo: "Consulte o birô antes de liberar boleto",
               texto:
-                "Nada de errado nas fontes públicas. Na primeira compra o boleto exige cadastro completo e aprovação do Financeiro: anexe a consulta de birô para definir o limite.",
+                "Nada de errado nas fontes gratuitas. Na primeira compra, veja score, negativações e protestos no birô; o boleto exige cadastro completo e aprovação do Financeiro.",
             }
-          : {
-              titulo: "Boleto liberado pela política",
-              texto:
-                "Cliente com compras anteriores e sem pendências. O boleto segue a política (cadastro completo).",
-            };
+          : precisaBiro
+            ? {
+                titulo: "Boleto possível com aprovação do Financeiro",
+                texto:
+                  "Fontes gratuitas e birô sem restrições. Na primeira compra o boleto exige cadastro completo e aprovação do Financeiro.",
+              }
+            : {
+                titulo: "Boleto liberado pela política",
+                texto:
+                  "Cliente com compras anteriores e sem pendências. O boleto segue a política (cadastro completo).",
+              };
   return { nivel, primeiraCompra, sinais, recomendacao };
 }
 
@@ -586,12 +721,6 @@ export function consultasManuais(documento: string) {
       url: pj
         ? "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir"
         : "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PF/Emitir",
-    },
-    {
-      titulo: "Consulta de crédito no Omie (birô)",
-      descricao:
-        "Score, protestos e negativações pela Boa Vista/Quod, paga por consulta na tela do Omie.",
-      url: "https://app.omie.com.br/",
     },
     {
       titulo: "Protestos em cartório (CENPROT)",

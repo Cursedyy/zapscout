@@ -3,12 +3,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { documentoAnaliseSchema } from "./mimo-credito-historico";
 import type {
+  DossieBiro,
   EmpresaReceita,
   FonteConsulta,
   HistoricoPainel,
   Parecer,
   RespostaOmieFonte,
-  Sancao,
 } from "./mimo-credito-fontes";
 
 export const consultaPreVendaSchema = z.object({
@@ -24,24 +24,30 @@ export const consultaPreVendaSchema = z.object({
     .transform((v) => v || null)
     .nullable()
     .default(null),
+  /** Inclui o birô de crédito (consulta paga). Só administração, gestão e administrativo. */
+  biro: z.boolean().default(false),
 });
 
 export type ResultadoPreVenda = {
   documento: string;
   consultadoEm: string;
   receita: FonteConsulta<EmpresaReceita> | null;
-  sancoes: FonteConsulta<Sancao[]>;
   omie: FonteConsulta<RespostaOmieFonte> | null;
   painel: FonteConsulta<HistoricoPainel>;
+  /** `null` quando o birô não foi pedido nesta consulta. */
+  biro: FonteConsulta<DossieBiro> | null;
+  /** O papel pode pedir o birô e o token está configurado no servidor. */
+  podeConsultarBiro: boolean;
+  biroConfigurado: boolean;
   parecer: Parecer;
 };
 
 const MAX_PEDIDOS_LIDOS = 2000;
 
 /**
- * Consulta antes da venda: Receita (CNPJ), sanções CEIS/CNEP, pedidos do painel e, para
- * administração/gestão/administrativo, a situação no Omie. Somente leitura; nada é gravado.
- * Vendedores veem as fontes públicas e os pedidos (mesma visão compartilhada do painel), sem Omie.
+ * Consulta antes da venda: Receita (CNPJ), pedidos do painel e, para administração/gestão/
+ * administrativo, a situação no Omie e — só quando pedido — o birô (Direct Data, pago por
+ * consulta). Somente leitura; nada é gravado. Vendedores veem Receita e pedidos.
  */
 export const consultarPreVendaMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -52,7 +58,10 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
     const { veAnaliseCredito, veFinanceiroOmie } = await import("./mimo-acesso");
     if (!veAnaliseCredito(acesso.papel))
       throw Error("Acesso exclusivo à administração, gestão, administrativo e vendedores.");
-    const { consultarReceita, consultarSancoes } = await import("./mimo-credito-fontes.server");
+    if (data.biro && !veFinanceiroOmie(acesso.papel))
+      throw Error("Só administração, gestão e administrativo consultam o birô (consulta paga).");
+    const { biroConfigurado, consultarBiro, consultarReceita } =
+      await import("./mimo-credito-fontes.server");
     const { historicoPedidosDoDocumento, parecerCredito } = await import("./mimo-credito-fontes");
     const { hojeSaoPaulo } = await import("./mimo-inadimplencia");
     const agora = new Date();
@@ -87,11 +96,11 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       }
     })();
 
-    const [receita, sancoes, pedidos, situacaoOmie] = await Promise.all([
+    const [receita, pedidos, situacaoOmie, biro] = await Promise.all([
       doc.length === 14 ? consultarReceita(doc) : Promise.resolve(null),
-      consultarSancoes(doc),
       painel,
       omie,
+      data.biro ? consultarBiro(doc) : Promise.resolve(null),
     ]);
     const parecer = parecerCredito({
       documento: doc,
@@ -99,17 +108,19 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
       cepEntrega: data.cepEntrega,
       hoje: hojeSaoPaulo(agora),
       receita,
-      sancoes,
       omie: situacaoOmie,
       painel: pedidos,
+      biro,
     });
     return {
       documento: doc,
       consultadoEm: agora.toISOString(),
       receita,
-      sancoes,
       omie: situacaoOmie,
       painel: pedidos,
+      biro,
+      podeConsultarBiro: veFinanceiroOmie(acesso.papel),
+      biroConfigurado: biroConfigurado(),
       parecer,
     };
   });

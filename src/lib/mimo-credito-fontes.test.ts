@@ -7,16 +7,20 @@ import {
   formatoCnae,
   historicoPedidosDoDocumento,
   parecerCredito,
-  sancoesDaTransparencia,
+  dossieDaDirectData,
+  centavosDoBiro,
+  faixaQuod,
   type EmpresaReceita,
   type EntradaParecer,
 } from "./mimo-credito-fontes";
 import {
-  MENSAGEM_TRANSPARENCIA_SEM_CHAVE,
+  MENSAGEM_BIRO_SEM_TOKEN,
+  URL_DOSSIE_DIRECTD,
+  biroConfigurado,
   URL_BRASILAPI,
   URL_RECEITAWS,
   consultarReceita,
-  consultarSancoes,
+  consultarBiro,
 } from "./mimo-credito-fontes.server";
 import type { ResultadoCredito } from "./mimo-credito";
 
@@ -113,11 +117,72 @@ const entrada = (mudar: Partial<EntradaParecer> = {}): EntradaParecer => ({
   cepEntrega: null,
   hoje: "2026-12-03",
   receita: { estado: "ok", dados: empresa() },
-  sancoes: { estado: "ok", dados: [] },
   omie: { estado: "ok", dados: { encontrado: false } },
   painel: painelVazio,
+  biro: null,
   ...mudar,
 });
+
+// Formato documentado do Dossiê QUOD Completo (Direct Data); valores sintéticos.
+const dossieLimpo = {
+  metaDados: { resultado: "Sucesso", mensagem: "Sucesso" },
+  retorno: {
+    documentoConsultado: CNPJ,
+    entidadeJuridica: {
+      scoreEntidades: {
+        score: 812,
+        faixaScore: "Baixo índice de inadimplência",
+        motivos: ["Bom histórico"],
+      },
+      pendenciaFinanceira: {
+        status: "NADA CONSTA",
+        totalPendencia: 0,
+        protestos: [],
+        acoesJudiciais: [],
+        negativacoes: [],
+        recuperacoesJudiciaisFalencia: [],
+        chequesSemFundo: [],
+      },
+    },
+  },
+};
+const dossieSujo = {
+  metaDados: { resultado: "Sucesso" },
+  retorno: {
+    entidadeJuridica: {
+      scoreEntidades: [{ score: "420" }],
+      pendenciaFinanceira: {
+        totalPendencia: "R$ 3.450,00",
+        negativacoes: [
+          {
+            nomeEmpresa: "BANCO SINTETICO SA",
+            motivo: "Financiamento",
+            valor: 1200.5,
+            dataOcorrencia: "10/05/2026",
+          },
+          { nomeEmpresa: "", valor: 0 },
+        ],
+        protestos: [
+          {
+            situacao: "CONSTA",
+            valorTotal: "R$ 2.249,50",
+            cartorios: [
+              {
+                nome: "1º Tabelionato Sintético",
+                cidade: "Canoas",
+                quantidadeProtestos: 2,
+                valorProtestado: "2.249,50",
+              },
+            ],
+          },
+        ],
+        acoesJudiciais: [{}],
+        recuperacoesJudiciaisFalencia: [],
+        chequesSemFundo: [{ quantidadeOcorrencia: 3 }],
+      },
+    },
+  },
+};
 
 describe("leitura da Receita", () => {
   it("lê a BrasilAPI", () => {
@@ -178,35 +243,59 @@ describe("leitura da Receita", () => {
   });
 });
 
-describe("sanções", () => {
-  const registro = (codigo: string, fim = "") => ({
-    tipoSancao: { descricaoResumida: "Impedimento de licitar" },
-    orgaoSancionador: { nome: "Prefeitura X" },
-    dataInicioSancao: "01/02/2025",
-    dataFimSancao: fim,
-    sancionado: { codigoFormatado: codigo },
+describe("birô (Direct Data · Dossiê QUOD)", () => {
+  it("lê dossiê sem restrições", () => {
+    expect(dossieDaDirectData(dossieLimpo, CNPJ)).toEqual({
+      fonte: "Direct Data · QUOD",
+      score: 812,
+      faixaScore: "Baixo índice de inadimplência",
+      motivosScore: ["Bom histórico"],
+      totalPendencias: 0,
+      negativacoes: [],
+      protestos: { quantidade: 0, valor: null, cartorios: [] },
+      acoesJudiciais: 0,
+      recuperacaoFalencia: 0,
+      chequesSemFundo: 0,
+    });
   });
-  it("só aceita o CNPJ idêntico quando ele vem completo", () => {
-    const lista = sancoesDaTransparencia(
-      "CEIS",
-      [registro("11.222.333/0001-81", "01/02/2026"), registro("11.222.333/0002-62")],
-      CNPJ,
-    );
-    expect(lista).toEqual([
-      {
-        cadastro: "CEIS",
-        tipo: "Impedimento de licitar",
-        orgao: "Prefeitura X",
-        inicio: "2025-02-01",
-        fim: "2026-02-01",
-      },
+
+  it("lê negativações, protestos, cheques e ações, com valores em reais ou texto", () => {
+    const d = dossieDaDirectData(dossieSujo, CNPJ);
+    expect(d.score).toBe(420);
+    expect(d.faixaScore).toBe("Alto índice de inadimplência");
+    expect(d.totalPendencias).toBe(345_000);
+    expect(d.negativacoes).toEqual([
+      { credor: "BANCO SINTETICO SA", motivo: "Financiamento", valor: 120_050, data: "2026-05-10" },
     ]);
+    expect(d.protestos).toEqual({
+      quantidade: 2,
+      valor: 224_950,
+      cartorios: [
+        { cartorio: "1º Tabelionato Sintético", cidade: "Canoas", quantidade: 2, valor: 224_950 },
+      ],
+    });
+    expect(d).toMatchObject({ acoesJudiciais: 1, recuperacaoFalencia: 0, chequesSemFundo: 3 });
   });
-  it("aceita documento mascarado (CPF) e recusa formato inesperado", () => {
-    expect(
-      sancoesDaTransparencia("CNEP", [registro("***.456.789-**")], "12345678909"),
-    ).toHaveLength(1);
-    expect(() => sancoesDaTransparencia("CEIS", { erro: 1 }, CNPJ)).toThrow(/formato inesperado/);
+
+  it("CPF lê a entidade física; sem retorno falha com a mensagem do birô", () => {
+    const pf = { retorno: { entidadeFisica: { scoreEntidade: { score: 650 } } } };
+    expect(dossieDaDirectData(pf, "12345678909")).toMatchObject({
+      score: 650,
+      faixaScore: "Médio índice de inadimplência",
+      negativacoes: [],
+    });
+    expect(() =>
+      dossieDaDirectData({ metaDados: { mensagem: "Saldo insuficiente" } }, CNPJ),
+    ).toThrow("Saldo insuficiente");
+    expect(() => dossieDaDirectData({ retorno: {} }, CNPJ)).toThrow(/sem os dados/);
+  });
+
+  it("converte valores e faixas", () => {
+    expect(centavosDoBiro(10.5)).toBe(1050);
+    expect(centavosDoBiro("R$ 1.234,56")).toBe(123456);
+    expect(centavosDoBiro("")).toBeNull();
+    expect(faixaQuod(600)).toMatch(/Alto/);
+    expect(faixaQuod(701)).toMatch(/Baixo/);
   });
 });
 
@@ -243,11 +332,50 @@ describe("pedidos do painel", () => {
 });
 
 describe("parecer", () => {
-  it("risco baixo na primeira compra pede aprovação do Financeiro", () => {
+  it("primeira compra sem birô pede a consulta do birô; com birô limpo, aprovação do Financeiro", () => {
     const p = parecerCredito(entrada());
     expect(p.nivel).toBe("baixo");
     expect(p.primeiraCompra).toBe(true);
-    expect(p.recomendacao.titulo).toMatch(/aprovação do Financeiro/);
+    expect(p.recomendacao.titulo).toBe("Consulte o birô antes de liberar boleto");
+    const comBiro = parecerCredito(
+      entrada({ biro: { estado: "ok", dados: dossieDaDirectData(dossieLimpo, CNPJ) } }),
+    );
+    expect(comBiro.nivel).toBe("baixo");
+    expect(comBiro.recomendacao.titulo).toBe("Boleto possível com aprovação do Financeiro");
+    expect(comBiro.sinais.some((s) => s.nivel === "ok" && /Score 812/.test(s.texto))).toBe(true);
+    expect(comBiro.sinais.some((s) => /Nada consta/.test(s.texto))).toBe(true);
+  });
+
+  it("birô com negativação, protesto ou cheque é risco alto; score médio é atenção", () => {
+    const sujo = parecerCredito(
+      entrada({ biro: { estado: "ok", dados: dossieDaDirectData(dossieSujo, CNPJ) } }),
+    );
+    expect(sujo.nivel).toBe("alto");
+    const textos = sujo.sinais
+      .filter((s) => s.nivel === "alto")
+      .map((s) => s.texto)
+      .join(" | ");
+    expect(textos).toMatch(/Score 420/);
+    expect(textos).toMatch(/1 negativação/);
+    expect(textos).toMatch(/2 protesto/);
+    expect(textos).toMatch(/cheque sem fundo/);
+    expect(sujo.sinais.some((s) => s.nivel === "atencao" && /ação/.test(s.texto))).toBe(true);
+    const medio = parecerCredito(
+      entrada({
+        biro: {
+          estado: "ok",
+          dados: { ...dossieDaDirectData(dossieLimpo, CNPJ), score: 650, faixaScore: "" },
+        },
+      }),
+    );
+    expect(medio.nivel).toBe("atencao");
+  });
+
+  it("birô fora do ar vira informação, sem inventar risco", () => {
+    const p = parecerCredito(entrada({ biro: { estado: "erro", motivo: "sem saldo" } }));
+    expect(p.nivel).toBe("baixo");
+    expect(p.sinais.some((s) => s.nivel === "info" && /sem saldo/.test(s.texto))).toBe(true);
+    expect(p.recomendacao.titulo).toBe("Consulte o birô antes de liberar boleto");
   });
 
   it("cliente recorrente sem pendência tem boleto liberado pela política", () => {
@@ -264,7 +392,7 @@ describe("parecer", () => {
     expect(p.recomendacao.titulo).toBe("Boleto liberado pela política");
   });
 
-  it("empresa inativa, nova, com sanção vigente ou atraso no Omie é risco alto", () => {
+  it("empresa inativa, nova ou com atraso no Omie é risco alto", () => {
     expect(
       parecerCredito(
         entrada({
@@ -277,16 +405,6 @@ describe("parecer", () => {
         entrada({ receita: { estado: "ok", dados: empresa({ abertura: "2026-10-01" }) } }),
       ).nivel,
     ).toBe("alto");
-    const sancao = {
-      cadastro: "CEIS" as const,
-      tipo: "x",
-      orgao: "y",
-      inicio: "2025-01-01",
-      fim: null,
-    };
-    expect(parecerCredito(entrada({ sancoes: { estado: "ok", dados: [sancao] } })).nivel).toBe(
-      "alto",
-    );
     const atraso = omieResultado({
       vencido: 10_000,
       titulosVencidos: 1,
@@ -363,7 +481,6 @@ describe("parecer", () => {
       entrada({
         documento: "12345678909",
         receita: null,
-        sancoes: { estado: "indisponivel", motivo: "sem chave" },
         omie: null,
         painel: { estado: "erro", motivo: "falhou" },
       }),
@@ -426,37 +543,57 @@ describe("consultas no servidor", () => {
       expect(r.motivo).toMatch(/BrasilAPI: sem resposta.*ReceitaWS: limite de consultas/);
   });
 
-  it("sanções sem chave não chamam a rede; com chave enviam o cabeçalho", async () => {
-    const fetcher = vi.fn(async () => resposta(200, []));
+  it("birô sem token não chama a rede", async () => {
+    const fetcher = vi.fn(async () => resposta(200, dossieLimpo));
     expect(
-      await consultarSancoes(CNPJ, { fetcher: fetcher as unknown as typeof fetch, env: {} }),
+      await consultarBiro(CNPJ, { fetcher: fetcher as unknown as typeof fetch, env: {} }),
     ).toEqual({
       estado: "indisponivel",
-      motivo: MENSAGEM_TRANSPARENCIA_SEM_CHAVE,
+      motivo: MENSAGEM_BIRO_SEM_TOKEN,
     });
     expect(fetcher).not.toHaveBeenCalled();
-
-    const r = await consultarSancoes(CNPJ, {
-      fetcher: fetcher as unknown as typeof fetch,
-      env: { MIMO_TRANSPARENCIA_TOKEN: " chave " },
-    });
-    expect(r).toEqual({ estado: "ok", dados: [] });
-    const urls = fetcher.mock.calls.map((c) => (c as unknown as [string])[0]);
-    expect(urls).toEqual([
-      `https://api.portaldatransparencia.gov.br/api-de-dados/ceis?codigoSancionado=${CNPJ}&pagina=1`,
-      `https://api.portaldatransparencia.gov.br/api-de-dados/cnep?codigoSancionado=${CNPJ}&pagina=1`,
-    ]);
-    const init = (fetcher.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect((init.headers as Record<string, string>)["chave-api-dados"]).toBe("chave");
+    expect(biroConfigurado({})).toBe(false);
+    expect(biroConfigurado({ MIMO_DIRECTD_TOKEN: " t " })).toBe(true);
   });
 
-  it("chave recusada vira indisponível", async () => {
-    const fetcher = vi.fn(async () => resposta(401, {}));
-    const r = await consultarSancoes(CNPJ, {
-      fetcher: fetcher as unknown as typeof fetch,
-      env: { MIMO_TRANSPARENCIA_TOKEN: "x" },
+  it("birô com token: token no cabeçalho, nunca na URL; CNPJ ou CPF no parâmetro certo", async () => {
+    const fetcher = vi.fn(async () => resposta(200, dossieLimpo));
+    const env = { MIMO_DIRECTD_TOKEN: " segredo " };
+    const r = await consultarBiro(CNPJ, { fetcher: fetcher as unknown as typeof fetch, env });
+    expect(r).toMatchObject({ estado: "ok", dados: { score: 812 } });
+    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${URL_DOSSIE_DIRECTD}?CNPJ=${CNPJ}`);
+    expect(url).not.toMatch(/segredo|TOKEN/i);
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer segredo");
+    expect(init.redirect).toBe("manual");
+    await consultarBiro("12345678909", { fetcher: fetcher as unknown as typeof fetch, env });
+    expect((fetcher.mock.calls[1] as unknown as [string])[0]).toBe(
+      `${URL_DOSSIE_DIRECTD}?CPF=12345678909`,
+    );
+  });
+
+  it("birô traduz token recusado, sem saldo e falhas", async () => {
+    const env = { MIMO_DIRECTD_TOKEN: "x" };
+    const com = (status: number) =>
+      consultarBiro(CNPJ, {
+        fetcher: (async () => resposta(status, {})) as unknown as typeof fetch,
+        env,
+      });
+    expect(await com(401)).toMatchObject({ estado: "indisponivel", motivo: /recusou o token/ });
+    expect(await com(402)).toMatchObject({ estado: "erro", motivo: /sem saldo/ });
+    expect(await com(404)).toMatchObject({ estado: "erro", motivo: /não encontrou/ });
+    expect(await com(500)).toMatchObject({
+      estado: "erro",
+      motivo: /Direct Data: o serviço respondeu 500/,
     });
-    expect(r).toMatchObject({ estado: "indisponivel" });
+    const semRetorno = await consultarBiro(CNPJ, {
+      fetcher: (async () =>
+        resposta(200, {
+          metaDados: { mensagem: "Saldo insuficiente" },
+        })) as unknown as typeof fetch,
+      env,
+    });
+    expect(semRetorno).toEqual({ estado: "erro", motivo: "Direct Data: Saldo insuficiente" });
   });
 });
 
@@ -476,9 +613,11 @@ describe("PDF da consulta", () => {
         documento: CNPJ,
         consultadoEm: "2026-12-03T15:00:00.000Z",
         receita: e.receita,
-        sancoes: { estado: "ok", dados: [] },
         omie: e.omie,
         painel: e.painel,
+        biro: { estado: "ok", dados: dossieDaDirectData(dossieSujo, CNPJ) },
+        podeConsultarBiro: true,
+        biroConfigurado: true,
         parecer: parecerCredito(e),
       },
       { valor: 350_000, cepEntrega: "96010000" },

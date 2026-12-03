@@ -1,11 +1,10 @@
 import {
+  dossieDaDirectData,
   empresaDaBrasilApi,
   empresaDaReceitaWs,
-  sancoesDaTransparencia,
-  type CadastroSancao,
+  type DossieBiro,
   type EmpresaReceita,
   type FonteConsulta,
-  type Sancao,
 } from "./mimo-credito-fontes";
 
 /**
@@ -15,10 +14,16 @@ import {
 const TEMPO_MS = 12_000;
 export const URL_BRASILAPI = "https://brasilapi.com.br/api/cnpj/v1/";
 export const URL_RECEITAWS = "https://receitaws.com.br/v1/cnpj/";
-export const URL_TRANSPARENCIA = "https://api.portaldatransparencia.gov.br/api-de-dados/";
+export const URL_DOSSIE_DIRECTD = "https://apiv3.directd.com.br/api/DossieCreditoCompleto";
+/** O dossiê junta várias fontes do birô: mais tempo que as consultas gratuitas. */
+const TEMPO_BIRO_MS = 30_000;
 
-export const MENSAGEM_TRANSPARENCIA_SEM_CHAVE =
-  "falta a chave gratuita do Portal da Transparência (segredo MIMO_TRANSPARENCIA_TOKEN).";
+export const MENSAGEM_BIRO_SEM_TOKEN =
+  "falta o token da Direct Data (segredo MIMO_DIRECTD_TOKEN no Lovable).";
+
+/** Token da Direct Data só no servidor; nunca vai ao navegador. */
+export const biroConfigurado = (env: Record<string, string | undefined> = process.env) =>
+  !!env.MIMO_DIRECTD_TOKEN?.trim();
 
 export type DependenciasFontes = {
   fetcher?: typeof fetch;
@@ -31,13 +36,18 @@ class RespostaHttp extends Error {
   }
 }
 
-async function lerJson(fetcher: typeof fetch, url: string, headers: Record<string, string> = {}) {
+async function lerJson(
+  fetcher: typeof fetch,
+  url: string,
+  headers: Record<string, string> = {},
+  tempo = TEMPO_MS,
+) {
   let res: Response;
   try {
     res = await fetcher(url, {
       headers: { accept: "application/json", ...headers },
       redirect: "manual",
-      signal: AbortSignal.timeout(TEMPO_MS),
+      signal: AbortSignal.timeout(tempo),
     });
   } catch {
     throw Error("sem resposta (tempo esgotado ou falha de rede)");
@@ -87,36 +97,41 @@ export async function consultarReceita(
   }
 }
 
-/** CEIS e CNEP (Portal da Transparência), primeira página de cada; exige chave gratuita. */
-export async function consultarSancoes(
+/**
+ * Dossiê QUOD Completo da Direct Data (consulta paga, R$ 6,99 publicados). Chamado só quando
+ * alguém da gestão pede; o token vai no cabeçalho, nunca na URL.
+ */
+export async function consultarBiro(
   documento: string,
   deps: DependenciasFontes = {},
-): Promise<FonteConsulta<Sancao[]>> {
-  const chave = (deps.env ?? process.env).MIMO_TRANSPARENCIA_TOKEN?.trim();
-  if (!chave) return { estado: "indisponivel", motivo: MENSAGEM_TRANSPARENCIA_SEM_CHAVE };
+): Promise<FonteConsulta<DossieBiro>> {
+  const token = (deps.env ?? process.env).MIMO_DIRECTD_TOKEN?.trim();
+  if (!token) return { estado: "indisponivel", motivo: MENSAGEM_BIRO_SEM_TOKEN };
   const fetcher = deps.fetcher ?? fetch;
-  const cadastros: CadastroSancao[] = ["CEIS", "CNEP"];
+  const campo = documento.length === 14 ? "CNPJ" : "CPF";
   try {
-    const listas = await Promise.all(
-      cadastros.map(async (cadastro) =>
-        sancoesDaTransparencia(
-          cadastro,
-          await lerJson(
-            fetcher,
-            `${URL_TRANSPARENCIA}${cadastro.toLowerCase()}?codigoSancionado=${documento}&pagina=1`,
-            { "chave-api-dados": chave },
-          ),
-          documento,
-        ),
-      ),
+    const json = await lerJson(
+      fetcher,
+      `${URL_DOSSIE_DIRECTD}?${campo}=${documento}`,
+      { authorization: `Bearer ${token}` },
+      TEMPO_BIRO_MS,
     );
-    return { estado: "ok", dados: listas.flat() };
+    return { estado: "ok", dados: dossieDaDirectData(json, documento) };
   } catch (erro) {
-    if (erro instanceof RespostaHttp && (erro.status === 401 || erro.status === 403))
-      return {
-        estado: "indisponivel",
-        motivo: "o Portal da Transparência recusou a chave (MIMO_TRANSPARENCIA_TOKEN).",
-      };
-    return { estado: "erro", motivo: `Portal da Transparência: ${motivo(erro)}.` };
+    if (erro instanceof RespostaHttp) {
+      if (erro.status === 401 || erro.status === 403)
+        return {
+          estado: "indisponivel",
+          motivo:
+            "a Direct Data recusou o token (confira MIMO_DIRECTD_TOKEN e se há restrição de IP na conta).",
+        };
+      if (erro.status === 402)
+        return { estado: "erro", motivo: "sem saldo na Direct Data. Recarregue os créditos." };
+      if (erro.status === 404)
+        return { estado: "erro", motivo: "o birô não encontrou dados para este documento." };
+      if (erro.status === 400)
+        return { estado: "erro", motivo: "a Direct Data recusou o documento consultado." };
+    }
+    return { estado: "erro", motivo: `Direct Data: ${motivo(erro)}` };
   }
 }
