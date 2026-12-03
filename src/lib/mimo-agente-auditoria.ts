@@ -6,12 +6,37 @@ import { TEXTO_MAIS_OPCOES } from "./mimo-agente-opcoes";
  * model classification for conversations nobody from the team acted on. Client-safe (no server imports).
  */
 export const DIAS_AUDITORIA_AGENTE = 7;
-/** Most conversations audited per run; the rest is reported as left out. */
-export const TETO_AUDITORIA_AGENTE = 150;
-/** Conversations evaluated per server request (keeps each request short). */
-export const LOTE_AUDITORIA_AGENTE = 8;
-/** Model calls in parallel inside one batch. */
+/**
+ * Safety cap of conversations per run (one week had ~270). Also the PostgREST row cap of the
+ * saved items read, so it must stay at most 1000.
+ */
+export const TETO_AUDITORIA_AGENTE = 1000;
+/**
+ * Model calls per run (cost guard). Conversations past it still enter with the signal priority,
+ * marked "pendente_ia", and can be sent to the model later with "Reavaliar com IA".
+ */
+export const TETO_IA_AUDITORIA_AGENTE = 300;
+/** Conversations per server request while the model is in use (each one may wait the pace). */
+export const LOTE_AUDITORIA_AGENTE = 4;
+/** Conversations per server request when the model is not called (also the RPC's 20-item cap). */
+export const LOTE_SEM_IA_AUDITORIA_AGENTE = 20;
+/** Parallel database reads inside one batch (the model is never called in parallel). */
 export const CONCORRENCIA_AUDITORIA_AGENTE = 4;
+/**
+ * Pace of the audit's model calls. The attendance agent uses the SAME Gemini key, so the audit
+ * runs one call at a time and at most 6 per minute (one call started every 10 s, measured on the
+ * server inside a request and by the client between requests). On a 429 the batch stops calling
+ * the model, the client waits (Retry-After, clamped) and resumes; after a few consecutive waits
+ * without progress it finishes with the signal priority. Bursts never take the agent's quota.
+ */
+export const RITMO_IA_AUDITORIA_POR_MINUTO = 6;
+export const INTERVALO_IA_AUDITORIA_MS = Math.ceil(60_000 / RITMO_IA_AUDITORIA_POR_MINUTO);
+/** Wait after a 429 when the provider does not say how long (and bounds for when it does). */
+export const ESPERA_LIMITE_AUDITORIA_S = 45;
+export const ESPERA_LIMITE_MIN_AUDITORIA_S = 30;
+export const ESPERA_LIMITE_MAX_AUDITORIA_S = 120;
+/** Consecutive waits on the usage limit without any evaluation before giving up the model. */
+export const MAX_ESPERAS_LIMITE_AUDITORIA = 3;
 /** Latest messages read per conversation. */
 export const MENSAGENS_AUDITORIA_AGENTE = 60;
 
@@ -231,6 +256,64 @@ export function lerAvaliacaoAuditoria(bruto: string): AvaliacaoAuditoria | null 
   }
 }
 
+/**
+ * Why the model did not evaluate a conversation it should have (stored in sem_modelo_por, at most
+ * 40 chars, with avaliacao 'falha'): a short category, never the provider's message.
+ * "pendente_ia" means not tried yet (per-run cap, stopped run or kept for a later retry).
+ */
+export const FALHAS_IA_AUDITORIA = [
+  "limite_uso",
+  "tempo_esgotado",
+  "resposta_invalida",
+  "erro",
+  "pendente_ia",
+] as const;
+export type FalhaIaAuditoria = (typeof FALHAS_IA_AUDITORIA)[number];
+export type SemIaPorAuditoria = Extract<FalhaIaAuditoria, "pendente_ia" | "limite_uso">;
+
+export const ROTULOS_FALHA_IA_AUDITORIA: Record<FalhaIaAuditoria, string> = {
+  limite_uso: "limite de uso da IA",
+  tempo_esgotado: "a IA demorou demais para responder",
+  resposta_invalida: "a IA respondeu num formato ilegível",
+  erro: "erro ao chamar a IA",
+  pendente_ia: "ainda não enviada à IA (use “Reavaliar com IA”)",
+};
+
+/** Raised by the audit itself when the reply is not the expected JSON. */
+export const ERRO_RESPOSTA_INVALIDA_AUDITORIA = "avaliacao_invalida";
+
+/** Maps a model error to its category without keeping provider details. */
+export function categoriaFalhaIaAuditoria(erro: unknown): Exclude<FalhaIaAuditoria, "pendente_ia"> {
+  const e = (erro ?? {}) as { name?: unknown; message?: unknown; status?: unknown };
+  const nome = typeof e.name === "string" ? e.name : "";
+  const msg = typeof e.message === "string" ? normal(e.message) : "";
+  if (e.status === 429 || msg.includes("limite de uso") || /\b429\b/.test(msg)) return "limite_uso";
+  if (nome === "TimeoutError" || nome === "AbortError" || /timed? ?out|timeout|abort/.test(msg))
+    return "tempo_esgotado";
+  if (
+    msg === ERRO_RESPOSTA_INVALIDA_AUDITORIA ||
+    msg.includes("resposta invalida") ||
+    msg.includes("nao retornou texto")
+  )
+    return "resposta_invalida";
+  return "erro";
+}
+
+/** Seconds to wait after a 429: the provider's hint when present, clamped; otherwise the default. */
+export function esperaLimiteAuditoria(sugeridaS?: number | null) {
+  if (!sugeridaS || !Number.isFinite(sugeridaS) || sugeridaS <= 0) return ESPERA_LIMITE_AUDITORIA_S;
+  return Math.min(
+    ESPERA_LIMITE_MAX_AUDITORIA_S,
+    Math.max(ESPERA_LIMITE_MIN_AUDITORIA_S, Math.ceil(sugeridaS)),
+  );
+}
+
+/** The provider's suggested wait carried by the error (gemini.server attaches retryAfterS). */
+export function retryAfterAuditoria(erro: unknown): number | null {
+  const s = (erro as { retryAfterS?: unknown } | null)?.retryAfterS;
+  return typeof s === "number" && Number.isFinite(s) && s > 0 ? s : null;
+}
+
 export type ItemAuditoria = {
   conversaId: string;
   leadId: string | null;
@@ -241,6 +324,7 @@ export type ItemAuditoria = {
   etapa: string | null;
   sinais: SinalAuditoria[];
   avaliacao: "modelo" | "sem_modelo" | "falha";
+  /** sem_modelo: rule that skipped the model; falha: FalhaIaAuditoria ("" in runs before it existed). */
   semModeloPor?: string;
   oportunidade: OportunidadeAuditoria | null;
   motivo: string;
@@ -248,6 +332,9 @@ export type ItemAuditoria = {
   ultimaMensagemEm: string | null;
   mensagens: MensagemAuditoria[];
 };
+
+/** Items the model should still evaluate ("Reavaliar com IA as que faltaram"). */
+export const faltaIaAuditoria = (i: Pick<ItemAuditoria, "avaliacao">) => i.avaliacao === "falha";
 
 /** Deterministic fallback when the model failed: technical stops and unanswered interest stay visible. */
 export function oportunidadeSemModeloAuditoria(
@@ -278,9 +365,26 @@ export const comOportunidadeAuditoria = (i: Pick<ItemAuditoria, "oportunidade">)
   i.oportunidade === "alta" || i.oportunidade === "media";
 
 export function resumoAuditoria(
-  itens: Pick<ItemAuditoria, "oportunidade" | "estado" | "avaliacao">[],
+  itens: (Pick<ItemAuditoria, "oportunidade" | "estado" | "avaliacao"> & {
+    semModeloPor?: string | null;
+  })[],
 ) {
   const oportunidades = itens.filter(comOportunidadeAuditoria);
+  const falhasPor: Record<FalhaIaAuditoria | "sem_categoria", number> = {
+    limite_uso: 0,
+    tempo_esgotado: 0,
+    resposta_invalida: 0,
+    erro: 0,
+    pendente_ia: 0,
+    sem_categoria: 0,
+  };
+  for (const i of itens) {
+    if (i.avaliacao !== "falha") continue;
+    const c = (FALHAS_IA_AUDITORIA as readonly string[]).includes(i.semModeloPor ?? "")
+      ? (i.semModeloPor as FalhaIaAuditoria)
+      : "sem_categoria";
+    falhasPor[c]++;
+  }
   return {
     auditadas: itens.length,
     comOportunidade: oportunidades.length,
@@ -288,16 +392,39 @@ export function resumoAuditoria(
     escaladas: oportunidades.filter((i) => i.estado === "humano").length,
     avaliadasModelo: itens.filter((i) => i.avaliacao === "modelo").length,
     falhas: itens.filter((i) => i.avaliacao === "falha").length,
+    falhasPor,
   };
+}
+
+/** "12 falharam por limite de uso · 3 pendentes de IA": the summary line of the model failures. */
+export function textoFalhasAuditoria(falhasPor: ReturnType<typeof resumoAuditoria>["falhasPor"]) {
+  const partes: [number, string][] = [
+    [falhasPor.limite_uso, "por limite de uso"],
+    [falhasPor.tempo_esgotado, "por tempo esgotado"],
+    [falhasPor.resposta_invalida, "por resposta ilegível"],
+    [falhasPor.erro, "por erro da IA"],
+    [falhasPor.sem_categoria, "sem motivo registrado"],
+  ];
+  const textos = partes
+    .filter(([n]) => n > 0)
+    .map(([n, t]) => `${n} ${n === 1 ? "falhou" : "falharam"} ${t}`);
+  if (falhasPor.pendente_ia)
+    textos.push(
+      `${falhasPor.pendente_ia} ${falhasPor.pendente_ia === 1 ? "ficou pendente" : "ficaram pendentes"} de IA`,
+    );
+  return textos.join(" · ");
 }
 
 /** "+55 11 •••••-1234": enough to recognize the contact without exposing the whole number. */
 export function mascararTelefoneAuditoria(telefone: string) {
   const d = telefone.replace(/\D/g, "");
   if (d.length < 8) return "•••";
-  const ddi = d.length > 11 ? d.slice(0, d.length - 11) : "";
-  const ddd = d.length >= 10 ? d.slice(ddi.length, ddi.length + 2) : "";
-  return [ddi && `+${ddi}`, ddd, `•••••-${d.slice(-4)}`].filter(Boolean).join(" ");
+  const final = `•••••-${d.slice(-4)}`;
+  // Brazilian numbers: 55 + area code (2) + 8 or 9 digits.
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13))
+    return `+55 ${d.slice(2, 4)} ${final}`;
+  if (d.length === 10 || d.length === 11) return `${d.slice(0, 2)} ${final}`;
+  return final;
 }
 
 /** Runs `fn` over `itens` with at most `limite` in flight, preserving order. */
@@ -316,4 +443,111 @@ export async function comLimiteAuditoria<T, R>(
   };
   await Promise.all(Array.from({ length: Math.min(limite, itens.length) }, trabalhar));
   return saida;
+}
+
+/** One server request of a run. `iaMaximo` 0 means: do not call the model, record `semIaPor`. */
+export type PedidoLoteAuditoria = {
+  conversas: string[];
+  iaMaximo: number;
+  semIaPor: SemIaPorAuditoria;
+};
+export type RespostaLoteAuditoria = {
+  /** Final items, already appended to the run record when there is one. */
+  itens: ItemAuditoria[];
+  /** Conversations the model did not reach (usage limit or per-request cap): not recorded yet. */
+  adiadas: string[];
+  chamadasModelo: number;
+  /** Set when the model answered 429: the batch stopped calling it. */
+  limite: { esperarS: number | null } | null;
+  salvo: boolean;
+};
+export type AndamentoAuditoria = {
+  feitas: number;
+  total: number;
+  avaliadasIa: number;
+  /** While waiting for the usage limit to clear. */
+  aguardandoLimite: { segundos: number; tentativa: number } | null;
+};
+
+/**
+ * Drives a run from the client: batches, pace between requests, waits on the usage limit and
+ * resumes, then records whatever the model did not reach with the signal priority. Pure (the
+ * server call and the clock are injected) so the behavior is testable.
+ */
+export async function conduzirAuditoriaAgente(o: {
+  conversas: string[];
+  chamarLote: (p: PedidoLoteAuditoria) => Promise<RespostaLoteAuditoria>;
+  esperar: (ms: number) => Promise<void>;
+  aoAvancar?: (a: AndamentoAuditoria) => void;
+  /** Every final item so far, after each batch (progressive display). */
+  aoItens?: (itens: ItemAuditoria[]) => void;
+  parar?: () => boolean;
+  tetoIa?: number;
+}) {
+  const tetoIa = o.tetoIa ?? TETO_IA_AUDITORIA_AGENTE;
+  const itens: ItemAuditoria[] = [];
+  let fila = [...new Set(o.conversas)];
+  const total = fila.length;
+  let chamadas = 0,
+    esperas = 0,
+    salvo = true,
+    semIa: SemIaPorAuditoria | null = null,
+    desistiuPorLimite = false,
+    parada = false;
+  const avancar = (aguardandoLimite: AndamentoAuditoria["aguardandoLimite"] = null) =>
+    o.aoAvancar?.({
+      feitas: itens.length,
+      total,
+      avaliadasIa: itens.filter((i) => i.avaliacao === "modelo").length,
+      aguardandoLimite,
+    });
+  avancar();
+  while (fila.length) {
+    if (!semIa && o.parar?.()) {
+      semIa = "pendente_ia";
+      parada = true;
+    }
+    const iaMaximo = semIa ? 0 : Math.max(0, Math.min(LOTE_AUDITORIA_AGENTE, tetoIa - chamadas));
+    const lote = fila.slice(0, iaMaximo ? LOTE_AUDITORIA_AGENTE : LOTE_SEM_IA_AUDITORIA_AGENTE);
+    const pedido: PedidoLoteAuditoria = {
+      conversas: lote,
+      iaMaximo,
+      semIaPor: semIa ?? "pendente_ia",
+    };
+    // One retry per request; a second failure stops and keeps what was already audited.
+    const r = await o.chamarLote(pedido).catch(() => o.chamarLote(pedido));
+    chamadas += r.chamadasModelo;
+    itens.push(...r.itens);
+    if (r.itens.length) o.aoItens?.([...itens]);
+    if (!r.salvo) salvo = false;
+    const feitas = new Set(r.itens.map((i) => i.conversaId));
+    // Without the model nothing can be postponed; anything not returned is dropped (never loops).
+    const adiadas = iaMaximo ? lote.filter((id) => r.adiadas.includes(id) && !feitas.has(id)) : [];
+    fila = [...adiadas, ...fila.slice(lote.length)];
+    if (adiadas.length === lote.length && !r.chamadasModelo && !r.limite) semIa = "pendente_ia";
+    if (r.limite) {
+      esperas = r.itens.some((i) => i.avaliacao === "modelo") ? 1 : esperas + 1;
+      if (esperas > MAX_ESPERAS_LIMITE_AUDITORIA) {
+        semIa = "limite_uso";
+        desistiuPorLimite = true;
+        avancar();
+        continue;
+      }
+      const segundos = esperaLimiteAuditoria(r.limite.esperarS);
+      avancar({ segundos, tentativa: esperas });
+      await o.esperar(segundos * 1000);
+      avancar();
+      continue;
+    }
+    if (r.chamadasModelo) esperas = 0;
+    avancar();
+    // The next request's first call starts at least one interval after this one's last call.
+    if (r.chamadasModelo && fila.length && !semIa) await o.esperar(INTERVALO_IA_AUDITORIA_MS);
+  }
+  return { itens, salvo, chamadasModelo: chamadas, desistiuPorLimite, parada };
+}
+
+/** Rough minutes left: every remaining conversation may need one paced model call. */
+export function minutosRestantesAuditoria(restantes: number) {
+  return Math.max(1, Math.ceil((restantes * INTERVALO_IA_AUDITORIA_MS) / 60_000));
 }

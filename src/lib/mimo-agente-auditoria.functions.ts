@@ -3,7 +3,12 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { podeAbrirPagina } from "./mimo-acesso";
-import { LOTE_AUDITORIA_AGENTE } from "./mimo-agente-auditoria";
+import {
+  DIAS_AUDITORIA_AGENTE,
+  LOTE_AUDITORIA_AGENTE,
+  LOTE_SEM_IA_AUDITORIA_AGENTE,
+  TETO_AUDITORIA_AGENTE,
+} from "./mimo-agente-auditoria";
 
 /** Same rule as the agent: only active administrador/gestor, rechecked on every call. */
 async function exigirGestaoAgente(supabase: unknown, userId: string) {
@@ -14,14 +19,51 @@ async function exigirGestaoAgente(supabase: unknown, userId: string) {
   return a;
 }
 
-/** Lists the conversations of the last 7 days and opens the run record (when 0079 exists). */
+const reavaliacaoSchema = z
+  .object({
+    conversas: z.array(z.string().uuid()).min(1).max(TETO_AUDITORIA_AGENTE),
+    inicio: z.string().datetime({ offset: true }),
+    fim: z.string().datetime({ offset: true }),
+  })
+  .refine((r) => {
+    const inicio = Date.parse(r.inicio),
+      fim = Date.parse(r.fim);
+    return (
+      fim > inicio &&
+      fim <= Date.now() + 60_000 &&
+      fim - inicio <= (DIAS_AUDITORIA_AGENTE + 1) * 86_400_000
+    );
+  }, "Período inválido.");
+
+/**
+ * Lists the conversations of the last 7 days and opens the run record (when 0079 exists).
+ * With `reavaliar`, opens a NEW run (the record is append-only) for the given conversations of a
+ * previous run's period, so the model can evaluate the ones it did not reach.
+ */
 export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((v) => z.object({ reavaliar: reavaliacaoSchema.optional() }).parse(v ?? {}))
+  .handler(async ({ context, data }) => {
     const a = await exigirGestaoAgente(context.supabase, context.userId);
-    const { candidatasAuditoriaAgente, iniciarRegistroAuditoria } =
+    const { candidatasAuditoriaAgente, conversasDaEmpresaAuditoria, iniciarRegistroAuditoria } =
       await import("./mimo-agente-auditoria.server");
-    const janela = await candidatasAuditoriaAgente(context.supabase as unknown as SupabaseClient, a.empresaId);
+    const leitor = context.supabase as unknown as SupabaseClient;
+    const janela = data.reavaliar
+      ? await (async () => {
+          const conversas = await conversasDaEmpresaAuditoria(
+            leitor,
+            a.empresaId,
+            data.reavaliar!.conversas,
+          );
+          return {
+            inicio: new Date(data.reavaliar!.inicio).toISOString(),
+            fim: new Date(data.reavaliar!.fim).toISOString(),
+            total: conversas.length,
+            conversas,
+            leituraCompleta: true,
+          };
+        })()
+      : await candidatasAuditoriaAgente(leitor, a.empresaId);
     const auditoria = await iniciarRegistroAuditoria(a.empresaId, context.userId, {
       inicio: janela.inicio,
       fim: janela.fim,
@@ -31,30 +73,41 @@ export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
     return { ...janela, auditoria, historico: auditoria !== null };
   });
 
-/** Audits one batch; read-only except for appending the items to the caller's own run. */
+/**
+ * Audits one batch; read-only except for appending the final items to the caller's own run.
+ * `iaMaximo` caps the model calls of this request (0: none, pending ones recorded as `semIaPor`).
+ */
 export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) =>
     z
       .object({
-        conversas: z.array(z.string().uuid()).min(1).max(LOTE_AUDITORIA_AGENTE),
+        conversas: z.array(z.string().uuid()).min(1).max(LOTE_SEM_IA_AUDITORIA_AGENTE),
         auditoria: z.string().uuid().nullable(),
+        iaMaximo: z.number().int().min(0).max(LOTE_AUDITORIA_AGENTE),
+        semIaPor: z.enum(["pendente_ia", "limite_uso"]).default("pendente_ia"),
       })
+      .refine(
+        (d) => d.iaMaximo === 0 || d.conversas.length <= LOTE_AUDITORIA_AGENTE,
+        "Lote grande demais para avaliar com IA.",
+      )
       .parse(v),
   )
   .handler(async ({ context, data }) => {
     const a = await exigirGestaoAgente(context.supabase, context.userId);
     const { auditarLoteAgente, registrarItensAuditoria } =
       await import("./mimo-agente-auditoria.server");
-    const itens = await auditarLoteAgente(
+    const r = await auditarLoteAgente(
       context.supabase as unknown as SupabaseClient,
       a.empresaId,
       [...new Set(data.conversas)],
+      { iaMaximo: data.iaMaximo, semIaPor: data.semIaPor },
     );
+    // Postponed conversations are not recorded now: the same run retries them.
     const salvo = data.auditoria
-      ? await registrarItensAuditoria(a.empresaId, context.userId, data.auditoria, itens)
+      ? await registrarItensAuditoria(a.empresaId, context.userId, data.auditoria, r.itens)
       : false;
-    return { itens, salvo };
+    return { ...r, salvo };
   });
 
 export const historicoAuditoriaAgenteMimo = createServerFn({ method: "GET" })

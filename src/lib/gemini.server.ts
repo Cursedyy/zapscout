@@ -1,6 +1,5 @@
 export type ParteMensagemGemini =
-  | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } };
+  { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 export type MensagemGemini =
   | { role: "user" | "assistant"; content: string }
@@ -21,6 +20,25 @@ function partesGemini(content: string | ParteMensagemGemini[]) {
     const match = part.image_url.url.match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
     if (!match) throw new Error("A imagem da conversa está em formato inválido.");
     return { inlineData: { mimeType: match[1], data: match[2] } };
+  });
+}
+
+/**
+ * 429 keeps the same message; `status` and the suggested wait (Retry-After header or the
+ * google.rpc.RetryInfo "retryDelay") ride along so callers can back off without parsing text.
+ */
+function erroLimiteGemini(res: Response, data: GeminiResposta | undefined) {
+  let segundos: number | undefined;
+  const cabecalho = Number(res.headers?.get?.("retry-after"));
+  if (Number.isFinite(cabecalho) && cabecalho > 0) segundos = cabecalho;
+  const detalhes = (data?.error as { details?: { retryDelay?: unknown }[] } | undefined)?.details;
+  for (const d of Array.isArray(detalhes) ? detalhes : []) {
+    const m = typeof d?.retryDelay === "string" ? d.retryDelay.match(/^(\d+(?:\.\d+)?)s$/) : null;
+    if (m && segundos === undefined) segundos = Number(m[1]);
+  }
+  return Object.assign(new Error("Limite de uso da API Gemini atingido."), {
+    status: 429,
+    ...(segundos !== undefined ? { retryAfterS: Math.ceil(segundos) } : {}),
   });
 }
 
@@ -63,10 +81,11 @@ export async function chamarGemini(
   try {
     data = (await res.json()) as GeminiResposta;
   } catch {
+    if (res.status === 429) throw erroLimiteGemini(res, undefined);
     throw new Error("A API Gemini retornou uma resposta inválida.");
   }
   if (!res.ok) {
-    if (res.status === 429) throw new Error("Limite de uso da API Gemini atingido.");
+    if (res.status === 429) throw erroLimiteGemini(res, data);
     if (res.status === 401 || res.status === 403)
       throw new Error("A chave da API Gemini foi recusada.");
     if (res.status === 400 && temImagem)
@@ -86,9 +105,7 @@ export async function chamarGemini(
   if (!texto) {
     throw new Error(
       "A API Gemini não retornou texto" +
-        (data.candidates?.[0]?.finishReason
-          ? " (" + data.candidates[0].finishReason + ")"
-          : "."),
+        (data.candidates?.[0]?.finishReason ? " (" + data.candidates[0].finishReason + ")" : "."),
     );
   }
   return texto;

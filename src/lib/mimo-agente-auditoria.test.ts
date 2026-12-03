@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  INTERVALO_IA_AUDITORIA_MS,
+  LOTE_AUDITORIA_AGENTE,
+  categoriaFalhaIaAuditoria,
+  conduzirAuditoriaAgente,
+  esperaLimiteAuditoria,
+  textoFalhasAuditoria,
+  type ItemAuditoria,
+  type PedidoLoteAuditoria,
   classificarMensagensAuditoria,
   comLimiteAuditoria,
   decisaoModeloAuditoria,
@@ -234,6 +242,13 @@ describe("auditoria do agente: utilidades", () => {
 
   it("mascara o telefone", () => {
     expect(mascararTelefoneAuditoria("5511900001234")).toBe("+55 11 •••••-1234");
+    // 55 + DDD + 9 digits (13) and 55 + DDD + 8 digits (12).
+    expect(mascararTelefoneAuditoria("5594900001939")).toBe("+55 94 •••••-1939");
+    expect(mascararTelefoneAuditoria("559490004407")).toBe("+55 94 •••••-4407");
+    expect(mascararTelefoneAuditoria("+55 (58) 9 0000-4407")).toBe("+55 58 •••••-4407");
+    expect(mascararTelefoneAuditoria("94900001939")).toBe("94 •••••-1939");
+    expect(mascararTelefoneAuditoria("14155550123")).toBe("14 •••••-0123");
+    expect(mascararTelefoneAuditoria("447700900123")).toBe("•••••-0123");
     expect(mascararTelefoneAuditoria("123")).toBe("•••");
   });
 
@@ -249,5 +264,172 @@ describe("auditoria do agente: utilidades", () => {
     });
     expect(r).toEqual([2, 4, 6, 8, 10, 12, 14]);
     expect(maximo).toBe(3);
+  });
+});
+
+describe("auditoria do agente: falhas e ritmo da IA", () => {
+  it("classifica a falha da IA numa categoria curta", () => {
+    expect(categoriaFalhaIaAuditoria(new Error("Limite de uso da API Gemini atingido."))).toBe(
+      "limite_uso",
+    );
+    expect(categoriaFalhaIaAuditoria(Object.assign(new Error("x"), { status: 429 }))).toBe(
+      "limite_uso",
+    );
+    expect(
+      categoriaFalhaIaAuditoria(
+        Object.assign(new Error("signal timed out"), { name: "TimeoutError" }),
+      ),
+    ).toBe("tempo_esgotado");
+    expect(
+      categoriaFalhaIaAuditoria(Object.assign(new Error("aborted"), { name: "AbortError" })),
+    ).toBe("tempo_esgotado");
+    expect(categoriaFalhaIaAuditoria(new Error("avaliacao_invalida"))).toBe("resposta_invalida");
+    expect(categoriaFalhaIaAuditoria(new Error("A API Gemini não retornou texto (SAFETY)"))).toBe(
+      "resposta_invalida",
+    );
+    expect(categoriaFalhaIaAuditoria(new Error("A chave da API Gemini foi recusada."))).toBe(
+      "erro",
+    );
+    expect(categoriaFalhaIaAuditoria("qualquer coisa")).toBe("erro");
+    expect(categoriaFalhaIaAuditoria(null)).toBe("erro");
+  });
+
+  it("espera do limite: sugestão do provedor limitada entre 30 e 120 s", () => {
+    expect(esperaLimiteAuditoria()).toBe(45);
+    expect(esperaLimiteAuditoria(5)).toBe(30);
+    expect(esperaLimiteAuditoria(57.2)).toBe(58);
+    expect(esperaLimiteAuditoria(3600)).toBe(120);
+    expect(INTERVALO_IA_AUDITORIA_MS).toBe(10_000); // 6 por minuto
+  });
+
+  it("resume as falhas por motivo", () => {
+    const base = { oportunidade: null, estado: "agente", avaliacao: "falha" as const };
+    const r = resumoAuditoria([
+      { ...base, semModeloPor: "limite_uso" },
+      { ...base, semModeloPor: "limite_uso" },
+      { ...base, semModeloPor: "pendente_ia" },
+      { ...base, semModeloPor: "tempo_esgotado" },
+      { ...base, semModeloPor: "" },
+      { ...base, avaliacao: "modelo" as const },
+    ]);
+    expect(r.falhas).toBe(5);
+    expect(textoFalhasAuditoria(r.falhasPor)).toBe(
+      "2 falharam por limite de uso · 1 falhou por tempo esgotado · 1 falhou sem motivo registrado · 1 ficou pendente de IA",
+    );
+  });
+
+  // Fake server: every conversation needs the model; `respostas` scripts each request.
+  const item = (conversaId: string, avaliacao: ItemAuditoria["avaliacao"], por?: string) =>
+    ({
+      conversaId,
+      avaliacao,
+      semModeloPor: por,
+      oportunidade: null,
+      sinais: [],
+    }) as unknown as ItemAuditoria;
+  const servidor = (limiteNaChamada: Set<number>) => {
+    const pedidos: PedidoLoteAuditoria[] = [];
+    let chamada = 0;
+    return {
+      pedidos,
+      chamarLote: async (p: PedidoLoteAuditoria) => {
+        pedidos.push(p);
+        if (!p.iaMaximo)
+          return {
+            itens: p.conversas.map((c) => item(c, "falha", p.semIaPor)),
+            adiadas: [],
+            chamadasModelo: 0,
+            limite: null,
+            salvo: true,
+          };
+        const itens: ItemAuditoria[] = [];
+        const adiadas: string[] = [];
+        let limite = null as { esperarS: number | null } | null;
+        let chamadas = 0;
+        for (const c of p.conversas) {
+          if (limite || chamadas >= p.iaMaximo) {
+            adiadas.push(c);
+            continue;
+          }
+          chamadas++;
+          if (limiteNaChamada.has(++chamada)) {
+            limite = { esperarS: 60 };
+            adiadas.push(c);
+          } else itens.push(item(c, "modelo"));
+        }
+        return { itens, adiadas, chamadasModelo: chamadas, limite, salvo: true };
+      },
+    };
+  };
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `c${i + 1}`);
+
+  it("conduz em lotes, espaça as chamadas e retoma depois do limite", async () => {
+    const s = servidor(new Set([3]));
+    const esperas: number[] = [];
+    const r = await conduzirAuditoriaAgente({
+      conversas: ids(6),
+      chamarLote: s.chamarLote,
+      esperar: async (ms) => void esperas.push(ms),
+    });
+    expect(r.itens.map((i) => i.conversaId).sort()).toEqual(ids(6));
+    expect(r.itens.every((i) => i.avaliacao === "modelo")).toBe(true);
+    expect(s.pedidos.map((p) => p.conversas)).toEqual([
+      ["c1", "c2", "c3", "c4"],
+      ["c3", "c4", "c5", "c6"],
+    ]);
+    expect(s.pedidos[0].conversas).toHaveLength(LOTE_AUDITORIA_AGENTE);
+    expect(esperas).toEqual([60_000]);
+  });
+
+  it("teto de IA por execução: o restante entra pelos sinais como pendente de IA", async () => {
+    const s = servidor(new Set());
+    const r = await conduzirAuditoriaAgente({
+      conversas: ids(7),
+      chamarLote: s.chamarLote,
+      esperar: async () => {},
+      tetoIa: 5,
+    });
+    expect(r.chamadasModelo).toBe(5);
+    expect(r.itens.filter((i) => i.avaliacao === "modelo")).toHaveLength(5);
+    expect(
+      r.itens.filter((i) => i.semModeloPor === "pendente_ia").map((i) => i.conversaId),
+    ).toEqual(["c6", "c7"]);
+    expect(s.pedidos.map((p) => p.iaMaximo)).toEqual([4, 1, 0]);
+  });
+
+  it("parar no meio registra o que falta como pendente de IA, sem chamar o modelo", async () => {
+    const s = servidor(new Set());
+    let parar = false;
+    const r = await conduzirAuditoriaAgente({
+      conversas: ids(10),
+      chamarLote: async (p) => {
+        const resposta = await s.chamarLote(p);
+        parar = true;
+        return resposta;
+      },
+      esperar: async () => {},
+      parar: () => parar,
+    });
+    expect(r.parada).toBe(true);
+    expect(r.itens).toHaveLength(10);
+    expect(s.pedidos.slice(1).every((p) => p.iaMaximo === 0)).toBe(true);
+    expect(r.itens.filter((i) => i.semModeloPor === "pendente_ia")).toHaveLength(6);
+  });
+
+  it("repete uma vez o pedido que falhou na rede", async () => {
+    const s = servidor(new Set());
+    let falhou = false;
+    const r = await conduzirAuditoriaAgente({
+      conversas: ids(2),
+      chamarLote: async (p) => {
+        if (!falhou) {
+          falhou = true;
+          throw new Error("rede");
+        }
+        return s.chamarLote(p);
+      },
+      esperar: async () => {},
+    });
+    expect(r.itens).toHaveLength(2);
   });
 });

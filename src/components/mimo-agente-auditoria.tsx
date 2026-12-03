@@ -1,16 +1,24 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  LOTE_AUDITORIA_AGENTE,
+  RITMO_IA_AUDITORIA_POR_MINUTO,
+  ROTULOS_FALHA_IA_AUDITORIA,
   ROTULOS_SINAIS_AUDITORIA,
   TETO_AUDITORIA_AGENTE,
+  TETO_IA_AUDITORIA_AGENTE,
   comOportunidadeAuditoria,
+  conduzirAuditoriaAgente,
+  faltaIaAuditoria,
+  minutosRestantesAuditoria,
   ordenarItensAuditoria,
   resumoAuditoria,
+  textoFalhasAuditoria,
+  type AndamentoAuditoria,
+  type FalhaIaAuditoria,
   type ItemAuditoria,
 } from "@/lib/mimo-agente-auditoria";
 import {
@@ -45,6 +53,7 @@ const SEM_MODELO: Record<string, string> = {
   sem_mensagens_cliente: "o cliente não escreveu",
   bloqueada: "conversa bloqueada",
   pedido_fechado: "pedido já fechado",
+  ...ROTULOS_FALHA_IA_AUDITORIA,
 };
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -54,6 +63,8 @@ type Resultado = {
   itens: ItemAuditoria[];
   total?: number;
   aviso?: string;
+  /** Period of the run, needed to open a re-evaluation run. */
+  periodo?: { inicio: string; fim: string };
 };
 
 export function AuditoriaAgente({
@@ -65,27 +76,65 @@ export function AuditoriaAgente({
 }) {
   const qc = useQueryClient();
   const [executando, setExecutando] = useState(false);
-  const [progresso, setProgresso] = useState<{ feitas: number; total: number } | null>(null);
+  const [andamento, setAndamento] = useState<AndamentoAuditoria | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [erro, setErro] = useState("");
   const [todas, setTodas] = useState(false);
+  const [parando, setParando] = useState(false);
+  const parar = useRef(false);
   const historico = useQuery({
     queryKey: ["mimo-agente-auditorias"],
     queryFn: () => historicoAuditoriaAgenteMimo(),
   });
 
-  const auditar = async () => {
+  // A run can take tens of minutes at the audit's pace: warn before closing the tab.
+  useEffect(() => {
+    if (!executando) return;
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [executando]);
+
+  /** Sleeps in short steps so "Parar" does not wait for a whole pause. */
+  const esperar = async (ms: number) => {
+    const fim = Date.now() + ms;
+    while (Date.now() < fim && !parar.current)
+      await new Promise((ok) => setTimeout(ok, Math.min(500, fim - Date.now())));
+  };
+
+  /**
+   * Runs the audit over `reavaliar` (conversations of a previous result) or over every conversation
+   * of the last 7 days; `anteriores` are the items of the previous result, replaced by the new ones.
+   */
+  const executar = async (reavaliar?: {
+    conversas: string[];
+    periodo: { inicio: string; fim: string };
+    anteriores: ItemAuditoria[];
+  }) => {
     setExecutando(true);
     setErro("");
-    setResultado(null);
     setTodas(false);
-    const itens: ItemAuditoria[] = [];
+    setParando(false);
+    parar.current = false;
+    if (!reavaliar) setResultado(null);
+    let parciais: ItemAuditoria[] = [];
+    let periodo: Resultado["periodo"] = reavaliar?.periodo;
+    const juntar = (novos: ItemAuditoria[]) => {
+      if (!reavaliar) return novos;
+      const porId = new Map(novos.map((i) => [i.conversaId, i]));
+      return reavaliar.anteriores.map((i) => porId.get(i.conversaId) ?? i);
+    };
     try {
-      const inicio = await iniciarAuditoriaAgenteMimo();
+      const inicio = await iniciarAuditoriaAgenteMimo({
+        data: reavaliar
+          ? { reavaliar: { conversas: reavaliar.conversas, ...reavaliar.periodo } }
+          : {},
+      });
+      periodo = { inicio: inicio.inicio, fim: inicio.fim };
       const avisos: string[] = [];
       if (inicio.total > inicio.conversas.length)
         avisos.push(
-          `${inicio.total - inicio.conversas.length} conversa(s) ficaram de fora (limite de ${TETO_AUDITORIA_AGENTE} por auditoria; entram as mais recentes).`,
+          `${inicio.total - inicio.conversas.length} conversa(s) ficaram de fora (limite de segurança de ${TETO_AUDITORIA_AGENTE} por auditoria; entram as mais recentes).`,
         );
       if (!inicio.leituraCompleta)
         avisos.push(
@@ -95,48 +144,68 @@ export function AuditoriaAgente({
         avisos.push(
           "O histórico de auditorias só fica salvo depois que a migração 0079 for aplicada; este resultado vale só para agora.",
         );
-      let salvou = inicio.historico;
-      setProgresso({ feitas: 0, total: inicio.conversas.length });
-      for (let i = 0; i < inicio.conversas.length; i += LOTE_AUDITORIA_AGENTE) {
-        const lote = inicio.conversas.slice(i, i + LOTE_AUDITORIA_AGENTE);
-        const chamar = () =>
-          auditarLoteAgenteMimo({ data: { conversas: lote, auditoria: inicio.auditoria } });
-        // One retry per batch; a second failure stops and keeps what was already audited.
-        const r = await chamar().catch(() => chamar());
-        itens.push(...r.itens);
-        if (!r.salvo) salvou = false;
-        setProgresso({
-          feitas: Math.min(i + lote.length, inicio.conversas.length),
-          total: inicio.conversas.length,
-        });
-        setResultado({ titulo: "Auditoria em andamento", itens: [...itens], total: inicio.total });
-      }
-      if (inicio.historico && !salvou)
+      const titulo = reavaliar ? "Reavaliação em andamento" : "Auditoria em andamento";
+      const r = await conduzirAuditoriaAgente({
+        conversas: inicio.conversas,
+        chamarLote: (p) => auditarLoteAgenteMimo({ data: { ...p, auditoria: inicio.auditoria } }),
+        esperar,
+        parar: () => parar.current,
+        aoAvancar: (a) => setAndamento(a),
+        aoItens: (lista) => {
+          parciais = lista;
+          setResultado({ titulo, itens: juntar(lista), total: inicio.total, periodo });
+        },
+      });
+      if (inicio.historico && !r.salvo)
         avisos.push("Parte do resultado não foi salva no histórico.");
+      if (r.desistiuPorLimite)
+        avisos.push(
+          "A IA continuou no limite de uso depois de várias esperas; as conversas que faltaram entraram pela prioridade dos sinais. Use “Reavaliar com IA as que faltaram” mais tarde.",
+        );
+      else if (r.parada)
+        avisos.push(
+          "Auditoria parada: as conversas que faltaram entraram pela prioridade dos sinais e podem ser reavaliadas com IA.",
+        );
+      if (r.chamadasModelo >= TETO_IA_AUDITORIA_AGENTE && r.itens.some(faltaIaAuditoria))
+        avisos.push(
+          `Esta auditoria usou o máximo de ${TETO_IA_AUDITORIA_AGENTE} avaliações de IA; o restante ficou pendente de IA.`,
+        );
       setResultado({
-        titulo: `Auditoria de ${dataHora(inicio.fim)} · desde ${dataHora(inicio.inicio)}`,
-        itens,
-        total: inicio.total,
+        titulo: reavaliar
+          ? `Reavaliação de ${dataHora(new Date().toISOString())} · período desde ${dataHora(inicio.inicio)}`
+          : `Auditoria de ${dataHora(inicio.fim)} · desde ${dataHora(inicio.inicio)}`,
+        itens: juntar(r.itens),
+        total: reavaliar ? undefined : inicio.total,
         aviso: avisos.join(" "),
+        periodo,
       });
       qc.invalidateQueries({ queryKey: ["mimo-agente-auditorias"] });
     } catch (e) {
       setErro(
-        `${e instanceof Error ? e.message : "A auditoria falhou."}${itens.length ? ` Resultado parcial: ${itens.length} conversa(s) auditadas.` : ""}`,
+        `${e instanceof Error ? e.message : "A auditoria falhou."}${parciais.length ? ` Resultado parcial: ${parciais.length} conversa(s) auditadas.` : ""}`,
       );
-      if (itens.length) setResultado({ titulo: "Auditoria interrompida (parcial)", itens });
+      if (parciais.length)
+        setResultado({
+          titulo: reavaliar
+            ? "Reavaliação interrompida (parcial)"
+            : "Auditoria interrompida (parcial)",
+          itens: juntar(parciais),
+          periodo,
+        });
+      qc.invalidateQueries({ queryKey: ["mimo-agente-auditorias"] });
     } finally {
       setExecutando(false);
-      setProgresso(null);
+      setAndamento(null);
+      setParando(false);
     }
   };
 
-  const abrirExecucao = async (id: string, criadaEm: string) => {
+  const abrirExecucao = async (id: string, criadaEm: string, periodo: Resultado["periodo"]) => {
     setErro("");
     setTodas(false);
     try {
       const itens = await itensAuditoriaAgenteMimo({ data: { auditoria: id } });
-      setResultado({ titulo: `Auditoria salva de ${dataHora(criadaEm)}`, itens });
+      setResultado({ titulo: `Auditoria salva de ${dataHora(criadaEm)}`, itens, periodo });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível abrir a auditoria.");
     }
@@ -145,6 +214,8 @@ export function AuditoriaAgente({
   const itens = resultado ? ordenarItensAuditoria(resultado.itens) : [];
   const resumo = resumoAuditoria(itens);
   const visiveis = todas ? itens : itens.filter(comOportunidadeAuditoria);
+  const faltam = resultado?.itens.filter(faltaIaAuditoria) ?? [];
+  const falhasTexto = textoFalhasAuditoria(resumo.falhasPor);
 
   return (
     <section className={cn(mimoCartao, "space-y-4")} aria-labelledby="auditoria-agente-titulo">
@@ -158,17 +229,52 @@ export function AuditoriaAgente({
             Revisa todas as conversas com mensagem nos últimos 7 dias (horário de São Paulo) e
             aponta leads com chance de venda que ficaram sem atendimento da equipe. Só leitura: não
             muda conversas nem leads e não envia mensagens. Consome IA (uma avaliação por conversa
-            sem resposta da equipe, até {TETO_AUDITORIA_AGENTE} conversas).
+            sem resposta da equipe, até {TETO_IA_AUDITORIA_AGENTE} por auditoria), no máximo{" "}
+            {RITMO_IA_AUDITORIA_POR_MINUTO} por minuto para não tirar a cota do agente de
+            atendimento: com muitas conversas leva dezenas de minutos. Mantenha a aba aberta.
           </p>
         </div>
-        <Button disabled={executando} onClick={auditar}>
-          {executando ? "Auditando…" : "Auditar últimos 7 dias"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {executando ? (
+            <Button
+              variant="outline"
+              disabled={parando}
+              onClick={() => {
+                parar.current = true;
+                setParando(true);
+              }}
+            >
+              {parando ? "Parando…" : "Parar"}
+            </Button>
+          ) : null}
+          <Button disabled={executando} onClick={() => executar()}>
+            {executando ? "Auditando…" : "Auditar últimos 7 dias"}
+          </Button>
+        </div>
       </div>
-      {progresso && (
-        <p role="status" className="text-sm">
-          Auditando {progresso.feitas} de {progresso.total} conversas…
-        </p>
+      {andamento && (
+        <div role="status" className="space-y-1 text-sm">
+          <p>
+            Auditando {andamento.feitas} de {andamento.total} conversas · avaliadas pela IA:{" "}
+            {andamento.avaliadasIa}
+            {andamento.total > andamento.feitas
+              ? ` · cerca de ${minutosRestantesAuditoria(andamento.total - andamento.feitas)} min restantes`
+              : ""}
+            …
+          </p>
+          {andamento.aguardandoLimite && (
+            <p className="text-muted-foreground">
+              IA no limite de uso, aguardando para continuar… (retoma em cerca de{" "}
+              {andamento.aguardandoLimite.segundos} s; espera {andamento.aguardandoLimite.tentativa}
+              )
+            </p>
+          )}
+          {parando && (
+            <p className="text-muted-foreground">
+              Parando: as conversas que faltam entram pela prioridade dos sinais.
+            </p>
+          )}
+        </div>
       )}
       {erro && (
         <MimoAviso tom="erro" role="alert">
@@ -188,11 +294,26 @@ export function AuditoriaAgente({
           <p className="text-xs text-muted-foreground">
             Avaliadas pela IA: {resumo.avaliadasModelo}
             {resumo.falhas
-              ? ` · ${resumo.falhas} sem avaliação da IA (prioridade pelos sinais)`
+              ? ` · ${resumo.falhas} sem avaliação da IA (prioridade pelos sinais)${falhasTexto ? `: ${falhasTexto}` : ""}`
               : ""}
             . “Já com a equipe” conta as oportunidades encaminhadas em que ninguém respondeu depois
             da última mensagem do cliente.
           </p>
+          {faltam.length > 0 && resultado.periodo && (
+            <Button
+              variant="outline"
+              disabled={executando}
+              onClick={() =>
+                executar({
+                  conversas: faltam.map((i) => i.conversaId),
+                  periodo: resultado.periodo!,
+                  anteriores: resultado.itens,
+                })
+              }
+            >
+              Reavaliar com IA as que faltaram ({faltam.length})
+            </Button>
+          )}
           {!visiveis.length && (
             <p className="text-sm text-muted-foreground">
               {itens.length
@@ -226,8 +347,16 @@ export function AuditoriaAgente({
             <span>
               {dataHora(e.criadaEm)} · {e.resumo.auditadas} auditadas · {e.resumo.comOportunidade}{" "}
               com oportunidade ({e.resumo.altas} alta)
+              {e.resumo.falhas ? ` · ${e.resumo.falhas} sem IA` : ""}
             </span>
-            <Button size="sm" variant="ghost" onClick={() => abrirExecucao(e.id, e.criadaEm)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={executando}
+              onClick={() =>
+                abrirExecucao(e.id, e.criadaEm, { inicio: e.periodoInicio, fim: e.periodoFim })
+              }
+            >
               Ver
             </Button>
           </p>
@@ -277,9 +406,13 @@ function ItemAuditoriaCartao({
           <strong>Próxima ação:</strong> {i.proximaAcao}
         </p>
       )}
-      {i.semModeloPor && (
+      {(i.semModeloPor || i.avaliacao === "falha") && (
         <p className="text-sm text-muted-foreground">
-          Não avaliada pela IA: {SEM_MODELO[i.semModeloPor] ?? i.semModeloPor}.
+          Não avaliada pela IA:{" "}
+          {i.semModeloPor
+            ? (SEM_MODELO[i.semModeloPor] ?? i.semModeloPor)
+            : "motivo não registrado (auditoria anterior a esta versão)"}
+          .
         </p>
       )}
       {i.sinais.length > 0 && (
