@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { configAgenteSchema, dadosAgenteSchema } from "./mimo-agente";
 import { podeAbrirPagina } from "./mimo-acesso";
+import type { DiagnosticoModeloAgente } from "./mimo-agente-modelo.server";
 export const acaoAgenteSchema = z.object({
   acao: z.enum([
     "salvar",
@@ -45,8 +46,11 @@ export const painelAgenteMimo = createServerFn({ method: "GET" })
     const vinculos =
       (painel as { vinculos?: { id: string; numero_comercial: string; ativo: boolean }[] })
         ?.vinculos ?? [];
-    if (!painel.conversas) return { painel, vinculos };
+    // Only whether the key exists (never its value), for the "Modelo" line in the simulator tab.
+    const chaveAnthropic = !!process.env.ANTHROPIC_API_KEY;
+    if (!painel.conversas) return { painel, vinculos, chaveAnthropic };
     return {
+      chaveAnthropic,
       painel: {
         ...painel,
         conversas: conversas.map((c) => ({
@@ -194,11 +198,17 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
     await operarAgente(a.empresaId, context.userId, "simulacao_reservar", {
       revisao: data.revisao,
     });
+    // Management-only diagnostics: provider, key presence (never its value) and Claude's failure category.
+    const diagnostico: DiagnosticoModeloAgente = { chaveAnthropic: !!process.env.ANTHROPIC_API_KEY };
     const r = await gerarRespostaAgente(
       configAgenteSchema.parse(painel.config.rascunho),
       data.mensagens,
       data.dados,
+      undefined,
+      false,
+      null,
+      diagnostico,
     );
     await operarAgente(a.empresaId, context.userId, "simulacao", { revisao: data.revisao });
-    return r;
+    return { ...r, diagnostico };
   });
