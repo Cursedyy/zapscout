@@ -87,11 +87,24 @@ export async function pdfConsultaPreVenda(
       linha(`Sócios: ${e.socios.map((s) => `${s.nome} (${s.qualificacao})`).join("; ")}`);
   }
 
-  if (r.sancoes.estado === "ok") {
-    titulo("Sanções federais (CEIS/CNEP)");
-    if (!r.sancoes.dados.length) linha("Nenhum registro.");
-    for (const s of r.sancoes.dados)
-      linha(`${s.cadastro}: ${s.tipo} — ${s.orgao} — de ${dataBr(s.inicio)} a ${dataBr(s.fim)}`);
+  if (r.biro?.estado === "ok") {
+    const b = r.biro.dados;
+    titulo(`Birô de crédito (${b.fonte})`);
+    linha(
+      `Score: ${b.score ?? "não informado"}${b.faixaScore ? ` (${b.faixaScore})` : ""}${b.totalPendencias ? ` · Total de pendências: ${brl(b.totalPendencias)}` : ""}`,
+    );
+    if (b.motivosScore.length) linha(`Motivos do score: ${b.motivosScore.join("; ")}`);
+    linha(
+      `Negativações: ${b.negativacoes.length || "nada consta"} · Protestos: ${b.protestos.quantidade || "nada consta"}${b.protestos.valor ? ` (${brl(b.protestos.valor)})` : ""} · Cheques sem fundo: ${b.chequesSemFundo || "nada consta"} · Ações judiciais: ${b.acoesJudiciais} · Recuperação/falência: ${b.recuperacaoFalencia}`,
+    );
+    for (const n of b.negativacoes)
+      linha(
+        `Negativação: ${n.credor}${n.motivo ? ` — ${n.motivo}` : ""} — ${n.valor === null ? "valor não informado" : brl(n.valor)} — ${dataBr(n.data)}`,
+      );
+    for (const c of b.protestos.cartorios)
+      linha(
+        `Protesto: ${c.cartorio}${c.cidade ? ` (${c.cidade})` : ""}${c.quantidade !== null ? ` — ${c.quantidade} protesto(s)` : ""}${c.valor !== null ? ` — ${brl(c.valor)}` : ""}`,
+      );
   }
 
   if (r.omie?.estado === "ok") {
@@ -117,7 +130,9 @@ export async function pdfConsultaPreVenda(
 
   y += 4;
   linha(
-    "Parecer automático e informativo, com base em fontes públicas, no Omie e no painel. Não inclui score, protestos nem negativações de birô.",
+    r.biro?.estado === "ok"
+      ? "Parecer automático e informativo, com base em fontes públicas, no Omie, no painel e no birô de crédito."
+      : "Parecer automático e informativo, com base em fontes públicas, no Omie e no painel. O birô de crédito não foi consultado.",
     8,
   );
   return doc.output("blob");

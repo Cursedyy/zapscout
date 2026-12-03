@@ -21,11 +21,12 @@ describe("entrada da consulta antes da venda", () => {
         valor: 350000,
         cepEntrega: "96010-000",
       }),
-    ).toEqual({ documento: "11222333000181", valor: 350000, cepEntrega: "96010000" });
+    ).toEqual({ documento: "11222333000181", valor: 350000, cepEntrega: "96010000", biro: false });
     expect(consultaPreVendaSchema.parse({ documento: "11222333000181" })).toEqual({
       documento: "11222333000181",
       valor: null,
       cepEntrega: null,
+      biro: false,
     });
     expect(
       consultaPreVendaSchema.parse({ documento: "11222333000181", cepEntrega: "" }).cepEntrega,

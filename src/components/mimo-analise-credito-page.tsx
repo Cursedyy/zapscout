@@ -554,7 +554,7 @@ export function MimoAnaliseCreditoPage({
         faixa="Financeiro"
         titulo="Análise de crédito"
         icon={ShieldCheck}
-        descricao="Consulte o cliente antes de vender (Receita Federal, sanções, Omie e pedidos do painel) e guarde no histórico por CNPJ/CPF as consultas e as decisões. Nada é apagado: uma nova decisão entra na linha do tempo e uma análise errada é anulada com motivo."
+        descricao="Consulte o cliente antes de vender (Receita Federal, Omie, pedidos do painel e birô de crédito) e guarde no histórico por CNPJ/CPF as consultas e as decisões. Nada é apagado: uma nova decisão entra na linha do tempo e uma análise errada é anulada com motivo."
       >
         {d && !d.pendente && !nova && (
           <Button onClick={() => setNova({ documento: documento ?? "", nome: "" })}>
