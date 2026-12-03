@@ -2,11 +2,13 @@ import { Buffer } from "node:buffer";
 import { chamarGemini, type MensagemGemini } from "./gemini.server";
 import {
   chamarClaude,
+  chamarClaudeComFallback,
   ErroClaude,
-  erroComFallbackClaude,
   MODELO_CLAUDE_AGENTE,
   ROTULOS_ERRO_CLAUDE,
+  textoPromptSistema,
   type CategoriaErroClaude,
+  type PromptSistema,
 } from "./claude.server";
 import type { ImagemWhatsApp } from "./uazapi.server";
 import {contextoAprendizadoAgente} from './mimo-agente-aprendizado';
@@ -17,7 +19,7 @@ import {
   respostaDeterministicaAgente,
   contextoCriativoAgente,
   type AssuntoCriativoAgente,
-  promptAgente,
+  promptAgentePartes,
   revisaoRespostaAgente,
   type ConfigAgente,
   type DadosAgente,
@@ -90,24 +92,15 @@ function erroDosDoisProvedores(d: DiagnosticoModeloAgente, gemini: string): Erro
   return new Error("Claude: " + resumoFalhaClaude(d) + " · Gemini: " + gemini);
 }
 
-/** Log fields for a Claude failure: category, status and the API's 400 text, never conversation content. */
-function registroErroClaude(erro: ErroClaude) {
-  return {
-    provedor: "claude",
-    categoria: erro.categoria,
-    ...(erro.status ? { status: erro.status } : {}),
-    ...(erro.detalhe ? { detalhe: erro.detalhe } : {}),
-  };
-}
-
 /**
  * Claude Haiku answers when ANTHROPIC_API_KEY is set; otherwise Gemini, as before.
  * - 400 with the structured-output schema: one more Claude attempt without it (the prompt also asks for JSON).
  * - Quota, overload, timeout, network, 5xx, 400 and a refused key (401/403): one Gemini attempt when its key exists.
  * - A refusal or an empty reply is not retried; the caller keeps its fallback text.
+ * The prompt may come split (PromptSistema): Claude caches the stable part; Gemini gets both joined.
  */
 export async function chamarModeloAgente(
-  systemPrompt: string,
+  systemPrompt: PromptSistema,
   mensagens: MensagemGemini[],
   opcoes: { timeoutMs?: number; somenteGemini?: boolean; diagnostico?: DiagnosticoModeloAgente } = {},
 ): Promise<RespostaModeloAgente> {
@@ -115,7 +108,7 @@ export async function chamarModeloAgente(
   const gemini = async (): Promise<RespostaModeloAgente> => {
     let texto: string;
     try {
-      texto = await chamarGemini(systemPrompt, mensagens, undefined, { timeoutMs: opcoes.timeoutMs });
+      texto = await chamarGemini(textoPromptSistema(systemPrompt), mensagens, undefined, { timeoutMs: opcoes.timeoutMs });
     } catch (erro) {
       // Production keeps Gemini's own error (its status drives retries); only the simulator rewrites it.
       throw diag ? erroDosDoisProvedores(diag, resumoFalhaGemini(erro)) : erro;
@@ -123,50 +116,31 @@ export async function chamarModeloAgente(
     if (diag) diag.provedor = "gemini";
     return { texto, provedor: "gemini" };
   };
-  const claude = async (schema?: Record<string, unknown>): Promise<RespostaModeloAgente> => {
-    const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, { timeoutMs: opcoes.timeoutMs, schema });
-    if (diag) {
-      diag.provedor = "claude";
-      delete diag.falhaClaude;
-    }
-    return { texto, provedor: "claude" };
-  };
   if (diag) diag.chaveAnthropic = !!process.env.ANTHROPIC_API_KEY;
   if (!process.env.ANTHROPIC_API_KEY || opcoes.somenteGemini) return gemini();
-  let falha: unknown;
-  try {
-    return await claude(SCHEMA_RESPOSTA_AGENTE);
-  } catch (erro) {
-    falha = erro;
-  }
-  if (falha instanceof ErroClaude && falha.categoria === "requisicao" && falha.status === 400) {
-    console.warn("[mimo-agente] Claude recusou a requisição com schema; tentando sem saída estruturada", registroErroClaude(falha));
-    try {
-      return await claude();
-    } catch (erro) {
-      falha = erro;
-    }
-  }
-  if (diag && falha instanceof ErroClaude) {
-    diag.falhaClaude = {
-      categoria: falha.categoria,
-      rotulo: ROTULOS_ERRO_CLAUDE[falha.categoria],
-      ...(falha.status ? { status: falha.status } : {}),
-      ...(falha.detalhe ? { detalhe: falha.detalhe.slice(0, 200) } : {}),
-    };
-  }
-  if (diag && erroComFallbackClaude(falha) && !process.env.GEMINI_API_KEY)
-    throw erroDosDoisProvedores(diag, "sem GEMINI_API_KEY");
-  if (!erroComFallbackClaude(falha) || !process.env.GEMINI_API_KEY) throw falha;
-  console.warn(
-    falha.categoria === "chave"
-      ? "[mimo-agente] Chave da API Claude recusada (verifique ANTHROPIC_API_KEY); usando Gemini"
-      : falha.categoria === "credito"
-        ? "[mimo-agente] Crédito insuficiente na Anthropic; usando Gemini"
-        : "[mimo-agente] Claude indisponível, tentando Gemini",
-    { ...registroErroClaude(falha), fallback: "gemini" },
-  );
-  return gemini();
+  return chamarClaudeComFallback<RespostaModeloAgente>({
+    rotulo: "[mimo-agente]",
+    schema: SCHEMA_RESPOSTA_AGENTE,
+    claude: async (schema) => {
+      const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, { timeoutMs: opcoes.timeoutMs, schema });
+      if (diag) {
+        diag.provedor = "claude";
+        delete diag.falhaClaude;
+      }
+      return { texto, provedor: "claude" };
+    },
+    gemini,
+    aoFalharClaude: (falha) => {
+      if (diag && falha instanceof ErroClaude)
+        diag.falhaClaude = {
+          categoria: falha.categoria,
+          rotulo: ROTULOS_ERRO_CLAUDE[falha.categoria],
+          ...(falha.status ? { status: falha.status } : {}),
+          ...(falha.detalhe ? { detalhe: falha.detalhe.slice(0, 200) } : {}),
+        };
+    },
+    semChaveGemini: (falha) => (diag ? erroDosDoisProvedores(diag, "sem GEMINI_API_KEY") : falha),
+  });
 }
 
 export async function gerarRespostaAgente(
@@ -204,13 +178,20 @@ export async function gerarRespostaAgente(
       ],
     };
   });
-  const prompt = promptAgente(config, dados)+contextoCriativoAgente(criativo)+contextoAprendizadoAgente(aprendizado);
+  // Stable first (cached by Claude on every turn of every lead with the same configuration and
+  // style profile); this lead's data, the ad subject and the revision note go after it.
+  const partes = promptAgentePartes(config, dados);
+  const estavel = partes.estavel + contextoAprendizadoAgente(aprendizado);
+  const variavel = partes.variavel + contextoCriativoAgente(criativo);
   let somenteGemini = false;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     const modelo = await chamarModeloAgente(
-      tentativa === 0
-        ? `${prompt}\n${instrucoesRevisao()}`
-        : `${prompt}\nA tentativa anterior foi rejeitada pela validação do servidor. Reformule de forma curta, sem links, valores ou condições comerciais, inclusive ao mencioná-los como exemplos ou ressalvas. Não afirme que enviou ou vai anexar um arquivo. Retome do último passo da conversa e peça apenas o próximo dado básico que ainda faltar. Não antecipe informações de pagamento ou entrega. ${instrucoesRevisao()}`,
+      {
+        estavel,
+        variavel: tentativa === 0
+          ? `${variavel}\n${instrucoesRevisao()}`
+          : `${variavel}\nA tentativa anterior foi rejeitada pela validação do servidor. Reformule de forma curta, sem links, valores ou condições comerciais, inclusive ao mencioná-los como exemplos ou ressalvas. Não afirme que enviou ou vai anexar um arquivo. Retome do último passo da conversa e peça apenas o próximo dado básico que ainda faltar. Não antecipe informações de pagamento ou entrega. ${instrucoesRevisao()}`,
+      },
       mensagensGemini,
       { somenteGemini, diagnostico },
     );

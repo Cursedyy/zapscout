@@ -22,12 +22,19 @@ export class ErroClaude extends Error {
   readonly status?: number;
   /** The API's own validation text for a 400, cut to 200 characters; never the request body. */
   readonly detalhe?: string;
-  constructor(categoria: CategoriaErroClaude, mensagem: string, extra: { status?: number; detalhe?: string } = {}) {
+  /** Seconds the API asked to wait (Retry-After of a 429), when it said so. */
+  readonly retryAfterS?: number;
+  constructor(
+    categoria: CategoriaErroClaude,
+    mensagem: string,
+    extra: { status?: number; detalhe?: string; retryAfterS?: number } = {},
+  ) {
     super(mensagem);
     this.name = "ErroClaude";
     this.categoria = categoria;
     this.status = extra.status;
     this.detalhe = extra.detalhe;
+    if (extra.retryAfterS) this.retryAfterS = extra.retryAfterS;
   }
 }
 
@@ -119,8 +126,13 @@ function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
   if (erro instanceof Anthropic.APIConnectionError)
     return new ErroClaude("conexao", "Falha de conexão com a API Claude.");
   const status = erro instanceof Anthropic.APIError ? erro.status : undefined;
-  if (erro instanceof Anthropic.RateLimitError)
-    return new ErroClaude("limite", "Limite de uso da API Claude atingido.", { status });
+  if (erro instanceof Anthropic.RateLimitError) {
+    const retryAfterS = Number(erro.headers?.get?.("retry-after"));
+    return new ErroClaude("limite", "Limite de uso da API Claude atingido.", {
+      status,
+      ...(Number.isFinite(retryAfterS) && retryAfterS > 0 ? { retryAfterS: Math.ceil(retryAfterS) } : {}),
+    });
+  }
   if (erro instanceof Anthropic.AuthenticationError || erro instanceof Anthropic.PermissionDeniedError)
     return new ErroClaude("chave", "A chave da API Claude foi recusada.", { status });
   if (erro instanceof Anthropic.InternalServerError || (erro instanceof Anthropic.APIError && (erro.status ?? 0) >= 500))
@@ -141,8 +153,31 @@ function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
   return erro;
 }
 
+/**
+ * A system prompt as one text or split in two for prompt caching: `estavel` (identity, approved
+ * configuration and rules, identical on every turn) is sent first with cache_control, `variavel`
+ * (this lead's data and per-turn instructions) after it without. The cache is a prefix match, so
+ * anything that changes per turn must stay in `variavel` or it invalidates the cached prompt.
+ */
+export type PromptSistema = string | { estavel: string; variavel?: string };
+
+/** The same prompt as one text (Gemini and logs): the stable part, then the variable one. */
+export function textoPromptSistema(prompt: PromptSistema): string {
+  if (typeof prompt === "string") return prompt;
+  return prompt.variavel ? `${prompt.estavel}\n${prompt.variavel}` : prompt.estavel;
+}
+
+export function blocosSistemaClaude(prompt: PromptSistema): Anthropic.TextBlockParam[] {
+  const estavel = typeof prompt === "string" ? prompt : prompt.estavel;
+  const variavel = typeof prompt === "string" ? "" : (prompt.variavel ?? "");
+  return [
+    { type: "text", text: estavel, cache_control: { type: "ephemeral" } },
+    ...(variavel.trim() ? [{ type: "text" as const, text: variavel }] : []),
+  ];
+}
+
 export async function chamarClaude(
-  systemPrompt: string,
+  systemPrompt: PromptSistema,
   mensagens: MensagemGemini[],
   model = MODELO_CLAUDE_AGENTE,
   opcoes: OpcoesClaude = {},
@@ -160,7 +195,7 @@ export async function chamarClaude(
     resposta = await client.messages.create({
       model,
       max_tokens: opcoes.maxTokens ?? 4000,
-      system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
+      system: blocosSistemaClaude(systemPrompt),
       messages,
       output_config: {
         effort: opcoes.effort ?? "low",
@@ -183,4 +218,62 @@ export async function chamarClaude(
     throw new ErroClaude("resposta", "A API Claude não retornou texto (" + resposta.stop_reason + ").");
   }
   return texto;
+}
+
+/** Log fields for a Claude failure: category, status and the API's 400 text, never conversation content. */
+export function registroErroClaude(erro: ErroClaude) {
+  return {
+    provedor: "claude",
+    categoria: erro.categoria,
+    ...(erro.status ? { status: erro.status } : {}),
+    ...(erro.detalhe ? { detalhe: erro.detalhe } : {}),
+  };
+}
+
+/**
+ * Claude first, Gemini as the fallback (shared by the attendance agent and the conversation audit):
+ * - 400 with the structured-output schema: one more Claude attempt without it (the prompt also asks for JSON).
+ * - A failure erroComFallbackClaude accepts (and `permitirFallback` does not veto): one Gemini attempt
+ *   when GEMINI_API_KEY exists; without the key, `semChaveGemini` decides what is thrown.
+ * - A refusal or an empty reply is not retried: the Claude failure is thrown.
+ */
+export async function chamarClaudeComFallback<T>(o: {
+  /** Log prefix, e.g. "[mimo-agente]". */
+  rotulo: string;
+  schema?: Record<string, unknown>;
+  claude: (schema?: Record<string, unknown>) => Promise<T>;
+  gemini: () => Promise<T>;
+  /** Claude's final failure, before the fallback decision (diagnostics). */
+  aoFalharClaude?: (falha: unknown) => void;
+  /** Extra veto on the fallback, e.g. the audit keeps a Claude 429 to itself. */
+  permitirFallback?: (falha: ErroClaude) => boolean;
+  /** Error to throw when the fallback applies but GEMINI_API_KEY is missing (default: the Claude failure). */
+  semChaveGemini?: (falha: ErroClaude) => unknown;
+}): Promise<T> {
+  let falha: unknown;
+  try {
+    return await o.claude(o.schema);
+  } catch (erro) {
+    falha = erro;
+  }
+  if (o.schema && falha instanceof ErroClaude && falha.categoria === "requisicao" && falha.status === 400) {
+    console.warn(`${o.rotulo} Claude recusou a requisição com schema; tentando sem saída estruturada`, registroErroClaude(falha));
+    try {
+      return await o.claude();
+    } catch (erro) {
+      falha = erro;
+    }
+  }
+  o.aoFalharClaude?.(falha);
+  if (!erroComFallbackClaude(falha) || (o.permitirFallback && !o.permitirFallback(falha))) throw falha;
+  if (!process.env.GEMINI_API_KEY) throw o.semChaveGemini ? o.semChaveGemini(falha) : falha;
+  console.warn(
+    falha.categoria === "chave"
+      ? `${o.rotulo} Chave da API Claude recusada (verifique ANTHROPIC_API_KEY); usando Gemini`
+      : falha.categoria === "credito"
+        ? `${o.rotulo} Crédito insuficiente na Anthropic; usando Gemini`
+        : `${o.rotulo} Claude indisponível, tentando Gemini`,
+    { ...registroErroClaude(falha), fallback: "gemini" },
+  );
+  return o.gemini();
 }
