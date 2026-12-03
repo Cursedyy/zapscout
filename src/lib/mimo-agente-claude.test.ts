@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { MensagemGemini } from "./gemini.server";
+
+const create = vi.hoisted(() => vi.fn());
+const opcoesCliente = vi.hoisted(() => vi.fn());
+const gemini = vi.hoisted(() => vi.fn());
+
+// Only the HTTP surface is replaced: the SDK's real error classes stay in use.
+vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@anthropic-ai/sdk")>();
+  class AnthropicFalsa extends real.default {
+    constructor(opcoes: ConstructorParameters<typeof real.default>[0]) {
+      super(opcoes);
+      opcoesCliente(opcoes);
+      this.messages = { create } as unknown as typeof this.messages;
+    }
+  }
+  return { ...real, default: AnthropicFalsa };
+});
+vi.mock("./gemini.server", () => ({ chamarGemini: gemini }));
+
+import Anthropic from "@anthropic-ai/sdk";
+import { chamarClaude, ErroClaude, INICIO_CONVERSA_CLAUDE, mensagensClaude, SEM_RESPOSTA_CLAUDE } from "./claude.server";
+import { chamarModeloAgente, gerarRespostaAgente, SCHEMA_RESPOSTA_AGENTE } from "./mimo-agente-modelo.server";
+import { configInicialAgente, resultadoAgenteSchema } from "./mimo-agente";
+
+const respostaTexto = (texto: string, extra: Partial<Anthropic.Message> = {}) => ({
+  id: "msg_sintetica",
+  type: "message",
+  role: "assistant",
+  model: "claude-haiku-5-5",
+  content: [{ type: "text", text: texto }],
+  stop_reason: "end_turn",
+  stop_details: null,
+  usage: { input_tokens: 1, output_tokens: 1 },
+  ...extra,
+});
+const erroApi = (status: number) => Anthropic.APIError.generate(status, { type: "error" }, "corpo privado", new Headers());
+const conversa: MensagemGemini[] = [{ role: "user", content: "Quero conhecer a marca." }];
+const aprovado = JSON.stringify({
+  resposta: "Claro! Você já tem uma loja ou está começando agora?",
+  dados: {},
+  encaminhar: false,
+  motivo: "",
+  situacao: "indefinido",
+});
+
+beforeEach(() => {
+  create.mockReset();
+  opcoesCliente.mockReset();
+  gemini.mockReset();
+  vi.stubEnv("ANTHROPIC_API_KEY", "chave-sintetica");
+  vi.stubEnv("GEMINI_API_KEY", "chave-gemini-sintetica");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+it("converte imagens data URL em blocos base64 e garante que a conversa abre e fecha com a cliente", () => {
+  const convertidas = mensagensClaude([
+    { role: "assistant", content: "Oi! Conheça a nova linha MiMo." },
+    { role: "user", content: "" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "É esse?" },
+        { type: "image_url", image_url: { url: "data:image/jpg;base64,AAAA" } },
+      ],
+    },
+    { role: "assistant", content: "Pode me contar mais?" },
+  ]);
+  expect(convertidas).toEqual([
+    { role: "user", content: INICIO_CONVERSA_CLAUDE },
+    { role: "assistant", content: "Oi! Conheça a nova linha MiMo." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "É esse?" },
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+      ],
+    },
+    { role: "assistant", content: "Pode me contar mais?" },
+    { role: "user", content: SEM_RESPOSTA_CLAUDE },
+  ]);
+  expect(() =>
+    mensagensClaude([{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/heic;base64,AA" } }] }]),
+  ).toThrow("A imagem da conversa está em formato inválido.");
+  expect(() => mensagensClaude([{ role: "user", content: " " }])).toThrow(ErroClaude);
+});
+
+it("envia o Haiku 5.5 com cache do prompt, esforço baixo e sem amostragem, prefill ou orçamento de pensamento", async () => {
+  create.mockResolvedValue(respostaTexto("ok"));
+  await chamarClaude("prompt grande", conversa, undefined, { schema: SCHEMA_RESPOSTA_AGENTE });
+  expect(opcoesCliente).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "chave-sintetica", timeout: 45000, maxRetries: 1 }));
+  const corpo = create.mock.calls[0][0];
+  expect(corpo).toEqual({
+    model: "claude-haiku-5-5",
+    max_tokens: 4000,
+    system: [{ type: "text", text: "prompt grande", cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: "Quero conhecer a marca." }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_RESPOSTA_AGENTE } },
+  });
+  for (const proibido of ["temperature", "top_p", "top_k", "thinking"]) expect(corpo).not.toHaveProperty(proibido);
+  expect(corpo.messages.at(-1).role).toBe("user");
+});
+
+it("lê só os blocos de texto, ignorando o pensamento que vem antes", async () => {
+  create.mockResolvedValue(
+    respostaTexto("", {
+      content: [
+        { type: "thinking", thinking: "", signature: "sig" },
+        { type: "text", text: '{"resposta":' },
+        { type: "text", text: '"oi"}' },
+      ] as Anthropic.ContentBlock[],
+    }),
+  );
+  await expect(chamarClaude("p", conversa)).resolves.toBe('{"resposta":"oi"}');
+});
+
+it("trata recusa e limite de tokens sem texto como erro", async () => {
+  create.mockResolvedValueOnce(respostaTexto("", { content: [], stop_reason: "refusal" }));
+  await expect(chamarClaude("p", conversa)).rejects.toThrow(/^A IA recusou a mensagem\.$/);
+  create.mockResolvedValueOnce(
+    respostaTexto("", { content: [{ type: "thinking", thinking: "", signature: "s" }] as Anthropic.ContentBlock[], stop_reason: "max_tokens" }),
+  );
+  await expect(chamarClaude("p", conversa)).rejects.toMatchObject({ categoria: "resposta" });
+});
+
+it("mapeia os erros tipados do SDK em mensagens curtas, sem o corpo do provedor", async () => {
+  const casos: Array<[unknown, string, string]> = [
+    [erroApi(429), "limite", "Limite de uso da API Claude atingido."],
+    [erroApi(401), "chave", "A chave da API Claude foi recusada."],
+    [erroApi(403), "chave", "A chave da API Claude foi recusada."],
+    [erroApi(529), "sobrecarga", "API Claude sobrecarregada."],
+    [erroApi(500), "servidor", "API Claude sobrecarregada."],
+    [new Anthropic.APIConnectionTimeoutError(), "tempo", "Tempo esgotado na API Claude."],
+    [erroApi(400), "requisicao", "A API Claude recusou a requisição (400)."],
+  ];
+  for (const [erro, categoria, mensagem] of casos) {
+    create.mockRejectedValueOnce(erro);
+    const falha = await chamarClaude("p", conversa).catch((e: unknown) => e);
+    expect(falha).toBeInstanceOf(ErroClaude);
+    expect(falha).toMatchObject({ categoria, message: mensagem });
+    expect((falha as Error).message).not.toContain("corpo privado");
+  }
+  expect(erroApi(429)).toBeInstanceOf(Anthropic.RateLimitError);
+});
+
+it("exige a chave da Anthropic no servidor", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  await expect(chamarClaude("p", conversa)).rejects.toThrow("ANTHROPIC_API_KEY não configurada no servidor.");
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("usa o Claude com a chave e continua no Gemini sem ela", async () => {
+  create.mockResolvedValue(respostaTexto(aprovado));
+  await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "claude" });
+  expect(gemini).not.toHaveBeenCalled();
+
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  gemini.mockResolvedValue(aprovado);
+  await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(gemini).toHaveBeenCalledWith("p", conversa, undefined, { timeoutMs: undefined });
+});
+
+it("recorre ao Gemini uma vez em falha transitória e registra só provedor e categoria", async () => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erroApi(429));
+  gemini.mockResolvedValue(aprovado);
+  await expect(chamarModeloAgente("prompt privado", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(gemini).toHaveBeenCalledTimes(1);
+  expect(aviso).toHaveBeenCalledWith(expect.any(String), { provedor: "claude", categoria: "limite", fallback: "gemini" });
+  expect(JSON.stringify(aviso.mock.calls)).not.toMatch(/privado|conhecer a marca/);
+});
+
+it("não recorre ao Gemini sem a chave dele nem em erros que não são transitórios", async () => {
+  create.mockRejectedValue(erroApi(529));
+  vi.stubEnv("GEMINI_API_KEY", "");
+  await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("API Claude sobrecarregada.");
+  vi.stubEnv("GEMINI_API_KEY", "chave-gemini-sintetica");
+  create.mockReset();
+  create.mockRejectedValue(erroApi(401));
+  await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("A chave da API Claude foi recusada.");
+  create.mockReset();
+  create.mockResolvedValue(respostaTexto("", { content: [], stop_reason: "refusal" }));
+  await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("A IA recusou a mensagem.");
+  expect(gemini).not.toHaveBeenCalled();
+});
+
+it("gera a resposta do agente pelo Claude e mantém a segunda tentativa no Gemini após o fallback", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockResolvedValueOnce(respostaTexto(aprovado));
+  const r = await gerarRespostaAgente(configInicialAgente, [{ role: "user", content: "Quero conhecer a marca." }], {});
+  expect(r).toMatchObject({ estado: "agente", resposta: expect.stringContaining("loja") });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create.mock.calls[0][0].output_config.format.schema).toBe(SCHEMA_RESPOSTA_AGENTE);
+
+  create.mockReset();
+  create.mockRejectedValue(new Anthropic.APIConnectionTimeoutError());
+  const rejeitado = JSON.stringify({ resposta: "Temos frete grátis!", dados: {}, encaminhar: false, motivo: "", situacao: "indefinido" });
+  gemini.mockResolvedValueOnce(rejeitado).mockResolvedValueOnce(aprovado);
+  const segunda = await gerarRespostaAgente(configInicialAgente, [{ role: "user", content: "Quero conhecer a marca." }], {});
+  expect(segunda.resposta).not.toContain("grátis");
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(gemini).toHaveBeenCalledTimes(2);
+});
+
+it("o schema de saída estruturada aceita só o formato que o servidor valida", () => {
+  const exemplo = {
+    resposta: "Oi",
+    dados: { nome: { valor: "Ana", evidencia: "Sou Ana" } },
+    encaminhar: false,
+    motivo: "",
+    situacao: "revenda",
+  };
+  expect(resultadoAgenteSchema.parse(exemplo)).toMatchObject(exemplo);
+  const props = SCHEMA_RESPOSTA_AGENTE.properties as Record<string, { properties?: object; enum?: string[] }>;
+  expect(Object.keys(props.dados.properties ?? {})).toEqual(
+    Object.keys(resultadoAgenteSchema.shape.dados.shape).filter((k) => k !== "minimo_revenda"),
+  );
+  expect(props.situacao.enum).toContain("oferta_terceiros");
+  expect(JSON.stringify(SCHEMA_RESPOSTA_AGENTE)).not.toMatch(/minLength|maxLength|minimum|maximum/);
+});

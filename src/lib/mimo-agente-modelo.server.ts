@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { chamarGemini, type MensagemGemini } from "./gemini.server";
+import { chamarClaude, erroTransitorioClaude, MODELO_CLAUDE_AGENTE } from "./claude.server";
 import type { ImagemWhatsApp } from "./uazapi.server";
 import {contextoAprendizadoAgente} from './mimo-agente-aprendizado';
 import {
@@ -14,8 +15,70 @@ import {
   type ConfigAgente,
   type DadosAgente,
   type MensagemAgente,
+  camposAgente,
+  camposSondagemAgente,
+  situacoesAgente,
 } from "./mimo-agente";
 export type MensagemAgenteComImagem = MensagemAgente & { imagem?: ImagemWhatsApp };
+
+const evidenciaJson = {
+  type: "object",
+  properties: { valor: { type: "string" }, evidencia: { type: "string" } },
+  required: ["valor", "evidencia"],
+  additionalProperties: false,
+};
+/** Structured-output shape of resultadoAgenteSchema; lengths and evidence stay validated by the server. */
+export const SCHEMA_RESPOSTA_AGENTE: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    resposta: { type: "string" },
+    dados: {
+      type: "object",
+      properties: Object.fromEntries([...camposAgente, ...camposSondagemAgente].map((k) => [k, evidenciaJson])),
+      additionalProperties: false,
+    },
+    encaminhar: { type: "boolean" },
+    motivo: { type: "string" },
+    situacao: { type: "string", enum: [...situacoesAgente] },
+  },
+  required: ["resposta", "dados", "encaminhar", "motivo", "situacao"],
+  additionalProperties: false,
+};
+
+export type ProvedorAgente = "claude" | "gemini";
+export type RespostaModeloAgente = { texto: string; provedor: ProvedorAgente };
+
+/**
+ * Claude Haiku answers when ANTHROPIC_API_KEY is set; otherwise Gemini, as before. A transient
+ * Claude failure (quota, overload, timeout, network, 5xx) gets one Gemini attempt when its key exists.
+ */
+export async function chamarModeloAgente(
+  systemPrompt: string,
+  mensagens: MensagemGemini[],
+  opcoes: { timeoutMs?: number; somenteGemini?: boolean } = {},
+): Promise<RespostaModeloAgente> {
+  const gemini = async (): Promise<RespostaModeloAgente> => ({
+    texto: await chamarGemini(systemPrompt, mensagens, undefined, { timeoutMs: opcoes.timeoutMs }),
+    provedor: "gemini",
+  });
+  if (!process.env.ANTHROPIC_API_KEY || opcoes.somenteGemini) return gemini();
+  try {
+    const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, {
+      timeoutMs: opcoes.timeoutMs,
+      schema: SCHEMA_RESPOSTA_AGENTE,
+    });
+    return { texto, provedor: "claude" };
+  } catch (erro) {
+    if (!erroTransitorioClaude(erro) || !process.env.GEMINI_API_KEY) throw erro;
+    // Category only: never the conversation, the prompt or the provider body.
+    console.warn("[mimo-agente] Claude indisponível, tentando Gemini", {
+      provedor: "claude",
+      categoria: erro.categoria,
+      fallback: "gemini",
+    });
+    return gemini();
+  }
+}
 
 export async function gerarRespostaAgente(
   config: ConfigAgente,
@@ -51,13 +114,18 @@ export async function gerarRespostaAgente(
     };
   });
   const prompt = promptAgente(config, dados)+contextoCriativoAgente(criativo)+contextoAprendizadoAgente(aprendizado);
+  let somenteGemini = false;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
-    const bruto = await chamarGemini(
+    const modelo = await chamarModeloAgente(
       tentativa === 0
         ? `${prompt}\n${instrucoesRevisao()}`
         : `${prompt}\nA tentativa anterior foi rejeitada pela validação do servidor. Reformule de forma curta, sem links, valores ou condições comerciais, inclusive ao mencioná-los como exemplos ou ressalvas. Não afirme que enviou ou vai anexar um arquivo. Retome do último passo da conversa e peça apenas o próximo dado básico que ainda faltar. Não antecipe informações de pagamento ou entrega. ${instrucoesRevisao()}`,
       mensagensGemini,
+      { somenteGemini },
     );
+    // After a fallback the second attempt stays on Gemini instead of waiting on Claude again.
+    somenteGemini = modelo.provedor === "gemini";
+    const bruto = modelo.texto;
     try {
       const resultado = finalizarResultadoAgente(
         config,

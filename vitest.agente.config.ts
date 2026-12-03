@@ -17,5 +17,7 @@ export default defineConfig({
       "src/components/mimo-agente*.test.tsx",
     ],
     testTimeout: 30000,
+    // A key in the developer's shell must never send test conversations to the real Claude API.
+    env: { ANTHROPIC_API_KEY: "" },
   },
 });
