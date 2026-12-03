@@ -533,6 +533,13 @@
       "when": 1796220000014,
       "tag": "0075_mimo_lider_marketing_gestor",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796220000017,
+      "tag": "0078_mimo_comissao_time",
+      "breakpoints": true
     }
   ]
 }
