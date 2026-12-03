@@ -72,3 +72,11 @@ export const vePainelGeral = (papel: string) => ["administrador", "gestor"].incl
 export const podeImportarMeta = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);
 /** Contas a receber e relatórios de faturamento do Omie: gestão e Administrativo. Custos e margens seguem só com a gestão. */
 export const veFinanceiroOmie = (papel: string) => ["administrador", "gestor", "administrativo"].includes(papel);
+/** Histórico de análise de crédito: vendedor também consulta e anexa (migração 0077). */
+export const PAPEIS_ANALISE_CREDITO = ["administrador", "gestor", "administrativo", "vendedor"] as const;
+export const veAnaliseCredito = (papel: string) => (PAPEIS_ANALISE_CREDITO as readonly string[]).includes(papel);
+/** Só quem decide crédito registra decisão, limite ou anulação; a análise do vendedor nasce aguardando decisão. */
+export const decideAnaliseCredito = (papel: string) => ["administrador", "gestor", "administrativo"].includes(papel);
+for (const papel of PAPEIS_ANALISE_CREDITO) {
+  PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/analise-credito"];
+}
