@@ -78,16 +78,19 @@ it("recusa o salvamento a perfis sem acesso e informa conflitos de edição", as
   await expect(editar()).rejects.toThrow("Outra pessoa");
 });
 
-it("soma no realizado os pedidos do mês pela data de Brasília, fora rascunhos e cancelados", async () => {
+it("soma no realizado os pedidos do mês pela data de Brasília, sem frete, fora rascunhos e cancelados", async () => {
   vi.useFakeTimers(); vi.setSystemTime(Date.parse("2026-12-02T15:00:00Z"));
   f.acesso.mockResolvedValue({ papel: "gestor", empresaId: "empresa" });
   query.limit.mockResolvedValue({ data: [mes("2026-12-01", 4_000_000)], error: null });
   pedidosQuery.range.mockResolvedValueOnce({ data: [
     { total: 30359, status: "confirmado", created_at: "2026-12-02T13:00:00Z" },
     { total: 1506282, status: "confirmado", created_at: "2026-12-03T01:30:00Z" }, // 22h30 de 02/12 em Brasília
+    { total: 112000, frete: 12000, fretePagador: "cliente", status: "confirmado", created_at: "2026-12-02T14:00:00Z" },
+    { total: 50000, frete: 9000, fretePagador: "mimo", status: "confirmado", created_at: "2026-12-02T15:00:00Z" },
   ], error: null });
   const r = await ler() as { semanas: { dias: { data: string; pedidos: number; realizado: number }[] }[] };
-  expect(r.semanas[0].dias.find((d) => d.data === "2026-12-02")).toMatchObject({ pedidos: 1536641, realizado: 1536641 });
+  // O frete pago pelo cliente sai; o pago pela MiMo nunca esteve no total.
+  expect(r.semanas[0].dias.find((d) => d.data === "2026-12-02")).toMatchObject({ pedidos: 1686641, realizado: 1686641 });
   expect(pedidosQuery.not).toHaveBeenCalledWith("status", "in", "(rascunho,cancelado)");
   expect(pedidosQuery.gte).toHaveBeenCalledWith("created_at", "2026-12-01T00:00:00-03:00");
   expect(pedidosQuery.lte).toHaveBeenCalledWith("created_at", "2026-12-31T23:59:59.999-03:00");
