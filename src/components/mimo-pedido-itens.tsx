@@ -16,6 +16,7 @@ import {
   descontar,
   dinheiro,
   ehEnvioSeparado,
+  produtoSemEstoque,
   type ItemPedido,
   type Produto,
 } from "@/lib/mimo-pedido";
@@ -388,9 +389,15 @@ export function TabelaProdutosPedido({
               const valorUnitario = precoPorUnidade(preco, unidade);
               const caixaP = cadastro?.caixaP ?? "—";
               const caixaG = cadastro?.caixaG ?? "—";
+              // Sem estoque: não entra como item novo; um item já gravado no pedido continua editável.
+              const esgotado = !!cadastro && produtoSemEstoque(cadastro);
               const podeEditarLinha =
                 editavel &&
-                (!!item || (produto?.preco != null && produto.pesoG != null && !!produto.unidade));
+                (!!item ||
+                  (!esgotado &&
+                    produto?.preco != null &&
+                    produto.pesoG != null &&
+                    !!produto.unidade));
               const novaCategoria =
                 mostrarCategorias && categoria !== linhas[indice - 1]?.categoria;
               return (
@@ -406,7 +413,9 @@ export function TabelaProdutosPedido({
                       </th>
                     </tr>
                   )}
-                  <tr className="group hover:bg-slate-50">
+                  <tr
+                    className={`group hover:bg-slate-50 ${esgotado && !item ? "opacity-60" : ""}`}
+                  >
                     <td className="hidden border-b border-slate-100 px-2 py-0.5 font-medium tabular-nums text-slate-600 sm:table-cell">
                       {codigoVenda || "—"}
                     </td>
@@ -420,6 +429,11 @@ export function TabelaProdutosPedido({
                       <div className="flex items-center justify-between gap-1">
                         <div className="min-w-0 break-words leading-tight">
                           {nome}
+                          {esgotado && !item?.brinde && (
+                            <span className="ml-1.5 inline-block rounded-full bg-red-100 px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-red-800">
+                              Sem estoque
+                            </span>
+                          )}
                           <span className="block text-[10px] font-normal text-slate-600 sm:text-xs">
                             <span className="sm:hidden">{codigoVenda && `${codigoVenda} · `}</span>
                             {item?.brinde
@@ -461,7 +475,14 @@ export function TabelaProdutosPedido({
                       {precoSugerido == null ? "—" : dinheiro(precoSugerido)}
                     </td>
                     <td className="border-b border-amber-100 bg-amber-50 px-1 py-0.5 text-center tabular-nums">
-                      {editavel ? (
+                      {editavel && esgotado && !item ? (
+                        <span
+                          className="text-[10px] font-medium text-red-800 sm:text-xs"
+                          title="Produto marcado como sem estoque nas configurações do Tira-pedido."
+                        >
+                          Indisponível
+                        </span>
+                      ) : editavel ? (
                         <QuantidadeNaTabela
                           nome={codigoVenda ? `${codigoVenda} — ${nome}` : nome}
                           atual={item?.quantidade}

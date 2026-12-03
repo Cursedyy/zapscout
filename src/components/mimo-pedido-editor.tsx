@@ -41,6 +41,8 @@ import {
   DIA_BOLETO_MAXIMO,
   dinheiro,
   itemDeProduto,
+  produtoVendavel,
+  produtosSemEstoqueDoModelo,
   LIMITES_FATURAMENTO,
   novoPedidoComercial,
   PARCELAS_SEM_JUROS,
@@ -537,6 +539,11 @@ export function EditorPedido({
                           try {
                             alterar({ itens: carregarModelo(m, contexto.catalogo), volumes: [] });
                             setModelo(codigo);
+                            const esgotados = produtosSemEstoqueDoModelo(m, contexto.catalogo);
+                            if (esgotados.length)
+                              setErro(
+                                `Ficaram fora do pedido por falta de estoque: ${esgotados.join(", ")}.`,
+                              );
                           } catch (e) {
                             setErro(e instanceof Error ? e.message : "Modelo indisponivel.");
                           }
@@ -602,7 +609,7 @@ export function EditorPedido({
                               "": "Escolher produto",
                               ...Object.fromEntries(
                                 contexto.catalogo
-                                  .filter((p) => p.ativo)
+                                  .filter(produtoVendavel)
                                   .map((p) => [p.codigo, p.nome]),
                               ),
                             }}
@@ -693,7 +700,7 @@ export function EditorPedido({
                             "": "Escolher produto",
                             ...Object.fromEntries(
                               contexto.catalogo
-                                .filter((p) => p.ativo)
+                                .filter(produtoVendavel)
                                 .map((p) => [p.codigo, `${p.nome} · ${dinheiro(p.preco ?? 0)}`]),
                             ),
                           }}

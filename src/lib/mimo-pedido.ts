@@ -8,8 +8,13 @@ export const produtoSchema = z.object({
   pesoG: inteiro.nullable(), preco: inteiro.nullable(), ativo: z.boolean(),
   caixaP: z.number().int().min(1).max(1000).nullish(),
   caixaG: z.number().int().min(1).max(1000).nullish(),
+  /** Marcado pela gestão: o produto continua no catálogo, mas não entra em pedidos novos. */
+  semEstoque: z.boolean().optional(),
 }).superRefine((p,c)=>{if(p.ativo&&(p.preco===null||p.pesoG===null||!p.unidade.trim()))c.addIssue({code:'custom',message:'Confirme preço, unidade e peso antes de ativar.'});});
 export type Produto = z.infer<typeof produtoSchema>;
+export const produtoSemEstoque = (p: Pick<Produto, 'semEstoque'>) => p.semEstoque === true;
+/** Ativo, com dados comerciais e com estoque: pode entrar num pedido novo (venda ou bonificação). */
+export const produtoVendavel = (p: Produto) => p.ativo && !produtoSemEstoque(p);
 const iniciais: Array<[string,string,number,'display'|'misturinha']> = [
   ['M001','Barrinha Banana e Cacau',5670,'display'],['M002','Barrinha Maçã e Mamão',5910,'display'],['M003','Barrinha Tâmara e Maçã',5280,'display'],
   ['M004','Bolo Chocolate 300 g',1017,'misturinha'],['M006','Bolo Laranja 300 g',933,'misturinha'],['M007','Bolo Cenoura 300 g',982,'misturinha'],['M014','Bolo Rose Velvet 300 g',1538,'misturinha'],['M015','Bolo Milho 300 g',910,'misturinha'],
@@ -193,8 +198,10 @@ export function calcularPedido(p:Pedido){
   if(!Number.isSafeInteger(total)||total>100_000_000)throw new Error('Total fora do limite permitido.');
   return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,semJuros,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
 }
-export function itemDeProduto(p:Produto,quantidade=1,brinde=false):ItemPedido{if(!p.ativo||p.preco===null||p.pesoG===null||!p.unidade)throw new Error('Produto sem dados comerciais confirmados.');return {id:crypto.randomUUID(),codigo:p.codigo,nome:p.nome,unidade:p.unidade,tipo:p.tipo,quantidade,precoOriginal:p.preco,precoNegociado:p.preco,desconto:{...SEM_DESCONTO},brinde,custoInterno:null,pesoG:p.pesoG};}
-export function carregarModelo(m:Modelo,catalogo:Produto[]){return m.itens.map(i=>{const p=catalogo.find(p=>p.codigo===i.codigo);if(!p)throw new Error(`Produto ${i.codigo} indisponível.`);return itemDeProduto(p,i.quantidade);});}
+export function itemDeProduto(p:Produto,quantidade=1,brinde=false):ItemPedido{if(produtoSemEstoque(p))throw new Error(`${p.nome} está sem estoque.`);if(!p.ativo||p.preco===null||p.pesoG===null||!p.unidade)throw new Error('Produto sem dados comerciais confirmados.');return {id:crypto.randomUUID(),codigo:p.codigo,nome:p.nome,unidade:p.unidade,tipo:p.tipo,quantidade,precoOriginal:p.preco,precoNegociado:p.preco,desconto:{...SEM_DESCONTO},brinde,custoInterno:null,pesoG:p.pesoG};}
+/** Itens do modelo; produtos sem estoque ficam de fora (veja produtosSemEstoqueDoModelo). */
+export function carregarModelo(m:Modelo,catalogo:Produto[]){return m.itens.flatMap(i=>{const p=catalogo.find(p=>p.codigo===i.codigo);if(!p)throw new Error(`Produto ${i.codigo} indisponível.`);return produtoSemEstoque(p)?[]:[itemDeProduto(p,i.quantidade)];});}
+export function produtosSemEstoqueDoModelo(m:Modelo,catalogo:Produto[]){return m.itens.flatMap(i=>{const p=catalogo.find(p=>p.codigo===i.codigo);return p&&produtoSemEstoque(p)?[p.nome]:[];});}
 export function avaliarVolume(v:Volume,itens:ItemPedido[]){
   let displays=0,misturinhas=0,geleias=0,temperinhos=0,outros=0,peso=0,desconhecido=false;
   for(const c of v.conteudo){const i=itens.find(i=>i.id===c.itemId);if(!i)throw new Error('Item não encontrado no volume.');if(ehEnvioSeparado(i))continue;if(i.tipo==='display')displays+=c.quantidade;else if(i.tipo==='misturinha')misturinhas+=c.quantidade;else if(ehGeleia(i))geleias+=c.quantidade;else if(ehTemperinho(i))temperinhos+=c.quantidade;else outros+=c.quantidade;if(i.pesoG===null)desconhecido=true;else peso+=i.pesoG*c.quantidade;}

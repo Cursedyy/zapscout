@@ -72,7 +72,7 @@ export function ConfigTira({
   const gravar = useServerFn(configurarTiraMimo);
   // O servidor só aceita administrador e gestor (configurarTiraMimo).
   const permitido = ehGestao(contexto.papel);
-  async function salvar(cat = catalogo) {
+  async function salvar(cat = catalogo, mensagem?: string) {
     setBusy(true);
     setErro("");
     try {
@@ -80,7 +80,9 @@ export function ConfigTira({
         data: { versao: contexto.configVersao, catalogo: cat, modelos, taxas, brindes, caixas },
       });
       refresh();
-      setErro(cadastroDireto ? "Produto salvo no catálogo MiMo." : "Configurações salvas.");
+      setErro(
+        mensagem ?? (cadastroDireto ? "Produto salvo no catálogo MiMo." : "Configurações salvas."),
+      );
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
@@ -199,6 +201,14 @@ export function ConfigTira({
                   />
                   Ativo para venda
                 </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!!edit.semEstoque}
+                    onChange={(e) => setEdit({ ...edit, semEstoque: e.target.checked })}
+                  />
+                  Sem estoque (não pode ser escolhido em pedidos novos)
+                </label>
               </div>
               <Button
                 onClick={() => {
@@ -250,9 +260,36 @@ export function ConfigTira({
                       {p.preco === null ? "A confirmar" : dinheiro(p.preco)}
                     </td>
                     <td className="pr-3">
-                      <MimoSelo tom={p.ativo ? "ativo" : "neutro"}>
-                        {p.ativo ? "Comercial" : "Inativo"}
-                      </MimoSelo>
+                      <div className="flex flex-col items-start gap-1">
+                        <MimoSelo tom={p.ativo ? "ativo" : "neutro"}>
+                          {p.ativo ? "Comercial" : "Inativo"}
+                        </MimoSelo>
+                        {p.semEstoque && <MimoSelo tom="erro">Sem estoque</MimoSelo>}
+                        {permitido && p.ativo && (
+                          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+                            <input
+                              type="checkbox"
+                              checked={!!p.semEstoque}
+                              disabled={busy || !contexto.disponivel}
+                              onChange={(e) => {
+                                const marcado = e.target.checked;
+                                const novo = catalogo.map((x) =>
+                                  x.codigo === p.codigo ? { ...x, semEstoque: marcado } : x,
+                                );
+                                setCatalogo(novo);
+                                // Grava na hora: estoque muda no dia a dia, sem passar pelo "Salvar configurações".
+                                void salvar(
+                                  novo,
+                                  marcado
+                                    ? `${p.nome} marcado como sem estoque: não pode mais ser escolhido no Tira-pedido.`
+                                    : `${p.nome} voltou a ter estoque e pode ser escolhido no Tira-pedido.`,
+                                );
+                              }}
+                            />
+                            Sem estoque
+                          </label>
+                        )}
+                      </div>
                     </td>
                     <td>
                       {permitido && (
@@ -378,8 +415,8 @@ export function ConfigTira({
         <>
           <h3 className="text-sm">Taxas da maquininha · cartão</h3>
           <p className="text-xs text-muted-foreground">
-            1x a {PARCELAS_SEM_JUROS}x sem juros: a MiMo absorve a taxa. {PARCELAS_SEM_JUROS + 1}x+ com juros: a
-            taxa é repassada ao cliente.
+            1x a {PARCELAS_SEM_JUROS}x sem juros: a MiMo absorve a taxa. {PARCELAS_SEM_JUROS + 1}x+
+            com juros: a taxa é repassada ao cliente.
           </p>
           <fieldset disabled={!permitido} className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {taxas.map((taxa, i) => (

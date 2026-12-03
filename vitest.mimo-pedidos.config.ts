@@ -14,6 +14,7 @@ export default defineConfig({
       "src/lib/mimo-faturar-omie*.test.ts",
       "src/components/mimo-faturar-omie.test.tsx",
       "src/components/mimo-tira-interface.test.tsx",
+      "src/components/mimo-pedidos-sem-estoque.test.tsx",
     ],
     testTimeout: 15000,
   },
