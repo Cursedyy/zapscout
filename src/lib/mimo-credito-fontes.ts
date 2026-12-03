@@ -496,8 +496,10 @@ const DIVISOES_ALIMENTOS = ["10", "11", "46", "47", "56"];
 const ligadaAAlimentos = (a: Atividade) =>
   DIVISOES_ALIMENTOS.includes(apenasDigitos(a.codigo).slice(0, 2));
 
-/** Teto anual do MEI (R$ 81 mil) dividido por 12, em centavos. */
-export const PEDIDO_ALTO_MEI = 675_000;
+/** Teto de faturamento anual do MEI (R$ 81 mil), em centavos. */
+export const TETO_ANUAL_MEI = 8_100_000;
+/** Teto anual do MEI dividido por 12, em centavos. */
+export const PEDIDO_ALTO_MEI = TETO_ANUAL_MEI / 12;
 
 const brl = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -546,6 +548,12 @@ export function parecerCredito(e: EntradaParecer): Parecer {
         "atencao",
         "Receita Federal",
         `MEI com pedido de ${brl(e.valor)}: acima do faturamento médio mensal permitido ao MEI (${brl(PEDIDO_ALTO_MEI)}).`,
+      );
+    if (emp.mei && emp.capitalSocial !== null && emp.capitalSocial > TETO_ANUAL_MEI)
+      add(
+        "atencao",
+        "Receita Federal",
+        `MEI declarando capital social de ${brl(emp.capitalSocial)}, acima do faturamento anual permitido ao MEI (${brl(TETO_ANUAL_MEI)}). Dado incoerente: confirme com o cliente se ainda é MEI e quem vai faturar.`,
       );
     const atividades = [emp.atividadePrincipal, ...emp.atividadesSecundarias].filter(
       (a): a is Atividade => !!a,
