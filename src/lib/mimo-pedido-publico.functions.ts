@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
-import { modeloSchema, produtoSchema } from './mimo-pedido';
+import { modeloSchema, produtoSchema, produtoSemEstoque } from './mimo-pedido';
 import { PEDIDO_MINIMO_LINK, quantidadesDoKit, type ItemCatalogoLink, type KitLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
@@ -12,6 +12,15 @@ const hashToken = async (token: string) => {
   return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
 };
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{40,160}$/);
+
+/** Lê o link pelo hash; recusa link inexistente, usado ou expirado. */
+async function linhaDoLink(token: string) {
+  const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_consultar', { _token_hash: await hashToken(token) });
+  if (r.error || !r.data) throw new Error('Este link é inválido, expirou ou já foi utilizado.');
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  if (!row || row.usado_em || new Date(row.expira_em).getTime() <= Date.now()) throw new Error('Este link expirou ou já foi utilizado.');
+  return row;
+}
 
 export const criarLinkPedidoMimo = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -31,15 +40,16 @@ export const criarLinkPedidoMimo = createServerFn({ method: 'POST' })
 export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
   .inputValidator((v) => z.object({ token: tokenSchema }).parse(v))
   .handler(async ({ data }) => {
-    const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_consultar', { _token_hash: await hashToken(data.token) });
-    if (r.error || !r.data) throw new Error('Este link é inválido, expirou ou já foi utilizado.');
-    const row = Array.isArray(r.data) ? r.data[0] : r.data;
-    if (!row || row.usado_em || new Date(row.expira_em).getTime() <= Date.now()) throw new Error('Este link expirou ou já foi utilizado.');
-    const catalogo: ItemCatalogoLink[] = z.array(produtoSchema).parse(row.catalogo).filter((p) => p.ativo && p.preco !== null).map(({ codigo, nome, unidade, preco, categoria }) => ({ codigo, nome, unidade, preco: preco as number, categoria }));
+    const row = await linhaDoLink(data.token);
+    const cadastro = z.array(produtoSchema).parse(row.catalogo);
+    // Produto sem estoque não aparece para o cliente, nem dentro de um kit.
+    const semEstoque = new Set(cadastro.filter(produtoSemEstoque).map((p) => p.codigo));
+    const catalogo: ItemCatalogoLink[] = cadastro.filter((p) => p.ativo && p.preco !== null && !semEstoque.has(p.codigo)).map(({ codigo, nome, unidade, preco, categoria }) => ({ codigo, nome, unidade, preco: preco as number, categoria }));
     // Kits prontos (modelos do Tira-pedido): só códigos e quantidades, nunca custos.
     const cfg = await tiraClient(supabaseAdmin).from('mimo_tira_config').select('modelos').eq('empresa_id', row.empresa_id).maybeSingle();
     const modelos = z.array(modeloSchema).safeParse(cfg.data?.modelos ?? []);
     const kits: KitLink[] = (modelos.success ? modelos.data : [])
+      .filter((m) => !m.itens.some((i) => semEstoque.has(i.codigo)))
       .map((m) => ({ id: m.id, nome: m.nome.replace(/^PDV\s+/i, 'Kit '), itens: Object.entries(quantidadesDoKit(m, catalogo)).map(([codigo, quantidade]) => ({ codigo, quantidade })) }))
       .filter((k) => k.itens.length > 0);
     return { leadNome: String(row.lead_nome ?? ''), catalogo, kits, minimo: PEDIDO_MINIMO_LINK };
@@ -48,6 +58,10 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
 export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
   .inputValidator((v) => z.object({ token: tokenSchema, quantidades: z.record(z.string().max(30), z.number().int().min(0).max(1000)) }).parse(v))
   .handler(async ({ data }) => {
+    // O banco só confere ativo e preço: o estoque é conferido aqui, logo antes de enviar.
+    const row = await linhaDoLink(data.token);
+    const esgotados = z.array(produtoSchema).parse(row.catalogo).filter((p) => produtoSemEstoque(p) && (data.quantidades[p.codigo] ?? 0) > 0);
+    if (esgotados.length) throw new Error(`Sem estoque no momento: ${esgotados.map((p) => p.nome).join(', ')}. Retire do pedido e envie de novo.`);
     const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
     if (r.error) {
       if (r.error.message.includes('mínimo')) throw new Error('O pedido mínimo é de R$ 1.500,00.');

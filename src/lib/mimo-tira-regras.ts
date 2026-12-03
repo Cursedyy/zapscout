@@ -183,6 +183,8 @@ export function prepararDocumento(p: Pedido, papel: string, catalogo: Produto[],
     if (!i.codigo && i.brinde) return semEmbalagem({ ...i, precoOriginal: 0, precoNegociado: 0, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: true });
     const produto = catalogo.find(x => x.codigo === i.codigo && x.ativo);
     if (!produto || produto.preco === null || produto.pesoG === null) throw new Error('Produto sem dados comerciais autorizados.');
+    // Sem estoque: não entra como item novo; o que já estava gravado no pedido segue pelo caminho acima.
+    if (produto.semEstoque) throw new Error(`${produto.nome} está sem estoque e não pode ser adicionado ao pedido.`);
     // Embalagem (caixas P/G) só fica se fechar com a capacidade do cadastro; senão o item volta para Unidades.
     return conferirEmbalagem({ ...i, nome: produto.nome, unidade: produto.unidade, tipo: produto.tipo, pesoG: produto.pesoG, precoOriginal: produto.preco, custoInterno: ehGestao(papel) ? i.custoInterno : null, envioSeparado: false }, produto);
   });
