@@ -170,22 +170,70 @@ it("recorre ao Gemini uma vez em falha transitória e registra só provedor e ca
   create.mockRejectedValue(erroApi(429));
   gemini.mockResolvedValue(aprovado);
   await expect(chamarModeloAgente("prompt privado", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(create).toHaveBeenCalledTimes(1);
   expect(gemini).toHaveBeenCalledTimes(1);
-  expect(aviso).toHaveBeenCalledWith(expect.any(String), { provedor: "claude", categoria: "limite", fallback: "gemini" });
+  expect(aviso).toHaveBeenCalledWith(expect.any(String), { provedor: "claude", categoria: "limite", status: 429, fallback: "gemini" });
   expect(JSON.stringify(aviso.mock.calls)).not.toMatch(/privado|conhecer a marca/);
 });
 
-it("não recorre ao Gemini sem a chave dele nem em erros que não são transitórios", async () => {
+const erro400 = (mensagem: string) =>
+  Anthropic.APIError.generate(400, { type: "error", error: { type: "invalid_request_error", message: mensagem } }, undefined, new Headers());
+
+it("depois de um 400 com schema tenta o Claude uma vez sem saída estruturada", async () => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValueOnce(erro400("output_config.format.schema: unsupported keyword " + "x".repeat(300)));
+  create.mockResolvedValueOnce(respostaTexto(aprovado));
+  await expect(chamarModeloAgente("prompt privado", conversa)).resolves.toEqual({ texto: aprovado, provedor: "claude" });
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(create.mock.calls[0][0].output_config).toEqual({ effort: "low", format: { type: "json_schema", schema: SCHEMA_RESPOSTA_AGENTE } });
+  expect(create.mock.calls[1][0].output_config).toEqual({ effort: "low" });
+  expect(gemini).not.toHaveBeenCalled();
+  const registro = aviso.mock.calls[0][1] as { categoria: string; status: number; detalhe: string };
+  expect(registro).toMatchObject({ provedor: "claude", categoria: "requisicao", status: 400 });
+  expect(registro.detalhe.startsWith("output_config.format.schema: unsupported keyword")).toBe(true);
+  expect(registro.detalhe).toHaveLength(200);
+  expect(JSON.stringify(aviso.mock.calls)).not.toMatch(/privado|conhecer a marca/);
+});
+
+it("se o 400 continua sem o schema, vai para o Gemini com a categoria e o detalhe cortado", async () => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erro400("messages: invalid request"));
+  gemini.mockResolvedValue(aprovado);
+  await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(gemini).toHaveBeenCalledTimes(1);
+  expect(aviso).toHaveBeenLastCalledWith(expect.any(String), {
+    provedor: "claude", categoria: "requisicao", status: 400, detalhe: "messages: invalid request", fallback: "gemini",
+  });
+});
+
+it.each([401, 403])("chave recusada (%i) cai no Gemini com aviso claro, sem nova tentativa no Claude", async (status) => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  create.mockRejectedValue(erroApi(status));
+  gemini.mockResolvedValue(aprovado);
+  await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(aviso).toHaveBeenCalledWith(expect.stringContaining("ANTHROPIC_API_KEY"), {
+    provedor: "claude", categoria: "chave", status, fallback: "gemini",
+  });
+});
+
+it("não recorre ao Gemini sem a chave dele nem em recusa ou resposta vazia", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   create.mockRejectedValue(erroApi(529));
   vi.stubEnv("GEMINI_API_KEY", "");
   await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("API Claude sobrecarregada.");
-  vi.stubEnv("GEMINI_API_KEY", "chave-gemini-sintetica");
   create.mockReset();
-  create.mockRejectedValue(erroApi(401));
-  await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("A chave da API Claude foi recusada.");
+  create.mockRejectedValue(erro400("schema"));
+  await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("A API Claude recusou a requisição (400).");
+  vi.stubEnv("GEMINI_API_KEY", "chave-gemini-sintetica");
   create.mockReset();
   create.mockResolvedValue(respostaTexto("", { content: [], stop_reason: "refusal" }));
   await expect(chamarModeloAgente("p", conversa)).rejects.toThrow("A IA recusou a mensagem.");
+  expect(create).toHaveBeenCalledTimes(1);
+  create.mockReset();
+  create.mockResolvedValue(respostaTexto("", { content: [], stop_reason: "end_turn" }));
+  await expect(chamarModeloAgente("p", conversa)).rejects.toMatchObject({ categoria: "resposta" });
   expect(gemini).not.toHaveBeenCalled();
 });
 
