@@ -16,7 +16,10 @@ export const TETO_AUDITORIA_AGENTE = 1000;
  * marked "pendente_ia", and can be sent to the model later with "Reavaliar com IA".
  */
 export const TETO_IA_AUDITORIA_AGENTE = 300;
-/** Conversations per server request while the model is in use (each one may wait the pace). */
+/**
+ * Conversations per server request while Gemini is in use (each one may wait the pace); with
+ * Claude see RITMOS_IA_AUDITORIA.
+ */
 export const LOTE_AUDITORIA_AGENTE = 4;
 /** Conversations per server request when the model is not called (also the RPC's 20-item cap). */
 export const LOTE_SEM_IA_AUDITORIA_AGENTE = 20;
@@ -31,6 +34,53 @@ export const CONCORRENCIA_AUDITORIA_AGENTE = 4;
  */
 export const RITMO_IA_AUDITORIA_POR_MINUTO = 6;
 export const INTERVALO_IA_AUDITORIA_MS = Math.ceil(60_000 / RITMO_IA_AUDITORIA_POR_MINUTO);
+
+/**
+ * Which model evaluates the audit. With ANTHROPIC_API_KEY on the server it is Claude Haiku 5.5
+ * (the agent's own first choice), falling back to Gemini for the rest of the run when Claude is
+ * unavailable for a reason other than its usage limit; without the key, Gemini as before.
+ * The server tells the client which one is active so the client drives the matching pace.
+ */
+export const PROVEDORES_IA_AUDITORIA = ["claude", "gemini"] as const;
+export type ProvedorIaAuditoria = (typeof PROVEDORES_IA_AUDITORIA)[number];
+export const ROTULOS_PROVEDOR_IA_AUDITORIA: Record<ProvedorIaAuditoria, string> = {
+  claude: "Claude Haiku 5.5",
+  gemini: "Gemini",
+};
+
+export type RitmoIaAuditoria = {
+  /** Most model calls started per minute (one start every `intervaloMs`, on the server and between requests). */
+  porMinuto: number;
+  intervaloMs: number;
+  /** Model calls in flight at the same time inside one request. */
+  concorrencia: number;
+  /** Most model calls (and conversations) per server request while the model is in use. */
+  lote: number;
+};
+/**
+ * Pace per provider.
+ * - Gemini: unchanged (see RITMO_IA_AUDITORIA_POR_MINUTO): the agent's Gemini quota is small and
+ *   shared, so one call at a time, 6 per minute, 4 per request.
+ * - Claude Haiku 5.5: 3 calls in flight, at most 30 started per minute (one every 2 s), 9 per
+ *   request (3 rounds of 3, so a request still ends well inside the old Gemini worst case even if
+ *   every call hits its 25 s timeout). 30/min is half of the 60 that was considered: the lowest
+ *   Anthropic usage tier allows about 50 requests per minute for Haiku and the attendance agent
+ *   uses the SAME key, so the audit leaves it room; a 429 still stops the batch and waits.
+ *   About 270 conversations needing the model take at least 9 minutes (Gemini: 45).
+ */
+export const RITMOS_IA_AUDITORIA: Record<ProvedorIaAuditoria, RitmoIaAuditoria> = {
+  gemini: {
+    porMinuto: RITMO_IA_AUDITORIA_POR_MINUTO,
+    intervaloMs: INTERVALO_IA_AUDITORIA_MS,
+    concorrencia: 1,
+    lote: LOTE_AUDITORIA_AGENTE,
+  },
+  claude: { porMinuto: 30, intervaloMs: Math.ceil(60_000 / 30), concorrencia: 3, lote: 9 },
+};
+/** Largest per-request batch with the model, over every provider (request validation). */
+export const LOTE_MAXIMO_IA_AUDITORIA = Math.max(
+  ...PROVEDORES_IA_AUDITORIA.map((p) => RITMOS_IA_AUDITORIA[p].lote),
+);
 /** Wait after a 429 when the provider does not say how long (and bounds for when it does). */
 export const ESPERA_LIMITE_AUDITORIA_S = 45;
 export const ESPERA_LIMITE_MIN_AUDITORIA_S = 30;
@@ -242,6 +292,21 @@ const avaliacaoSchema = z.object({
 });
 export type AvaliacaoAuditoria = z.infer<typeof avaliacaoSchema>;
 
+/**
+ * Structured-output schema of the evaluation (Claude). Lengths are not constrained here: the
+ * reply is still parsed and cut by lerAvaliacaoAuditoria, as with Gemini.
+ */
+export const SCHEMA_AVALIACAO_AUDITORIA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    oportunidade: { type: "string", enum: [...OPORTUNIDADES_AUDITORIA] },
+    motivo: { type: "string" },
+    proxima_acao: { type: "string" },
+  },
+  required: ["oportunidade", "motivo", "proxima_acao"],
+  additionalProperties: false,
+};
+
 /** Parses the model's reply; null when it is not the expected JSON. */
 export function lerAvaliacaoAuditoria(bruto: string): AvaliacaoAuditoria | null {
   const texto = bruto.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
@@ -284,8 +349,18 @@ export const ERRO_RESPOSTA_INVALIDA_AUDITORIA = "avaliacao_invalida";
 
 /** Maps a model error to its category without keeping provider details. */
 export function categoriaFalhaIaAuditoria(erro: unknown): Exclude<FalhaIaAuditoria, "pendente_ia"> {
-  const e = (erro ?? {}) as { name?: unknown; message?: unknown; status?: unknown };
+  const e = (erro ?? {}) as { name?: unknown; message?: unknown; status?: unknown; categoria?: unknown };
   const nome = typeof e.name === "string" ? e.name : "";
+  // Claude's errors (claude.server ErroClaude, not imported: this module is client-safe) carry
+  // their own category. Credit, key, overload and the rest are a plain "erro".
+  if (nome === "ErroClaude")
+    return e.categoria === "limite"
+      ? "limite_uso"
+      : e.categoria === "tempo"
+        ? "tempo_esgotado"
+        : e.categoria === "resposta"
+          ? "resposta_invalida"
+          : "erro";
   const msg = typeof e.message === "string" ? normal(e.message) : "";
   if (e.status === 429 || msg.includes("limite de uso") || /\b429\b/.test(msg)) return "limite_uso";
   if (nome === "TimeoutError" || nome === "AbortError" || /timed? ?out|timeout|abort/.test(msg))
@@ -308,7 +383,7 @@ export function esperaLimiteAuditoria(sugeridaS?: number | null) {
   );
 }
 
-/** The provider's suggested wait carried by the error (gemini.server attaches retryAfterS). */
+/** The provider's suggested wait carried by the error (gemini.server and claude.server attach retryAfterS). */
 export function retryAfterAuditoria(erro: unknown): number | null {
   const s = (erro as { retryAfterS?: unknown } | null)?.retryAfterS;
   return typeof s === "number" && Number.isFinite(s) && s > 0 ? s : null;
@@ -450,6 +525,12 @@ export type PedidoLoteAuditoria = {
   conversas: string[];
   iaMaximo: number;
   semIaPor: SemIaPorAuditoria;
+  /**
+   * The pace the client is driving. "gemini" keeps the server on Gemini (after a fallback);
+   * "claude" lets it use Claude when its key exists. The server enforces the pace of the
+   * provider it actually uses, whatever the client asked.
+   */
+  provedor: ProvedorIaAuditoria;
 };
 export type RespostaLoteAuditoria = {
   /** Final items, already appended to the run record when there is one. */
@@ -460,6 +541,11 @@ export type RespostaLoteAuditoria = {
   /** Set when the model answered 429: the batch stopped calling it. */
   limite: { esperarS: number | null } | null;
   salvo: boolean;
+  /**
+   * Provider in use at the end of the batch: "gemini" after a Claude fallback, so the client
+   * continues the run at Gemini's pace. Absent in older responses (treated as the requested one).
+   */
+  provedor?: ProvedorIaAuditoria;
 };
 export type AndamentoAuditoria = {
   feitas: number;
@@ -467,6 +553,8 @@ export type AndamentoAuditoria = {
   avaliadasIa: number;
   /** While waiting for the usage limit to clear. */
   aguardandoLimite: { segundos: number; tentativa: number } | null;
+  /** Model evaluating the run now (may change from Claude to Gemini after a fallback). */
+  provedor: ProvedorIaAuditoria;
 };
 
 /**
@@ -483,8 +571,11 @@ export async function conduzirAuditoriaAgente(o: {
   aoItens?: (itens: ItemAuditoria[]) => void;
   parar?: () => boolean;
   tetoIa?: number;
+  /** Provider the server reported when the run started (default: Gemini's pace). */
+  provedor?: ProvedorIaAuditoria;
 }) {
   const tetoIa = o.tetoIa ?? TETO_IA_AUDITORIA_AGENTE;
+  let provedor: ProvedorIaAuditoria = o.provedor ?? "gemini";
   const itens: ItemAuditoria[] = [];
   let fila = [...new Set(o.conversas)];
   const total = fila.length;
@@ -500,6 +591,7 @@ export async function conduzirAuditoriaAgente(o: {
       total,
       avaliadasIa: itens.filter((i) => i.avaliacao === "modelo").length,
       aguardandoLimite,
+      provedor,
     });
   avancar();
   while (fila.length) {
@@ -507,15 +599,20 @@ export async function conduzirAuditoriaAgente(o: {
       semIa = "pendente_ia";
       parada = true;
     }
-    const iaMaximo = semIa ? 0 : Math.max(0, Math.min(LOTE_AUDITORIA_AGENTE, tetoIa - chamadas));
-    const lote = fila.slice(0, iaMaximo ? LOTE_AUDITORIA_AGENTE : LOTE_SEM_IA_AUDITORIA_AGENTE);
+    const ritmo = RITMOS_IA_AUDITORIA[provedor];
+    const iaMaximo = semIa ? 0 : Math.max(0, Math.min(ritmo.lote, tetoIa - chamadas));
+    const lote = fila.slice(0, iaMaximo ? ritmo.lote : LOTE_SEM_IA_AUDITORIA_AGENTE);
     const pedido: PedidoLoteAuditoria = {
       conversas: lote,
       iaMaximo,
       semIaPor: semIa ?? "pendente_ia",
+      provedor,
     };
     // One retry per request; a second failure stops and keeps what was already audited.
     const r = await o.chamarLote(pedido).catch(() => o.chamarLote(pedido));
+    // Only ever from Claude to Gemini: once Claude failed, the run does not go back to its pace.
+    const usado = r.provedor ?? provedor;
+    if (usado === "gemini") provedor = "gemini";
     chamadas += r.chamadasModelo;
     itens.push(...r.itens);
     if (r.itens.length) o.aoItens?.([...itens]);
@@ -541,13 +638,21 @@ export async function conduzirAuditoriaAgente(o: {
     }
     if (r.chamadasModelo) esperas = 0;
     avancar();
-    // The next request's first call starts at least one interval after this one's last call.
-    if (r.chamadasModelo && fila.length && !semIa) await o.esperar(INTERVALO_IA_AUDITORIA_MS);
+    // The next request's first call starts at least one interval (of the provider that made the
+    // last call) after this one's last call.
+    if (r.chamadasModelo && fila.length && !semIa)
+      await o.esperar(RITMOS_IA_AUDITORIA[usado].intervaloMs);
   }
-  return { itens, salvo, chamadasModelo: chamadas, desistiuPorLimite, parada };
+  return { itens, salvo, chamadasModelo: chamadas, desistiuPorLimite, parada, provedor };
 }
 
 /** Rough minutes left: every remaining conversation may need one paced model call. */
-export function minutosRestantesAuditoria(restantes: number) {
-  return Math.max(1, Math.ceil((restantes * INTERVALO_IA_AUDITORIA_MS) / 60_000));
+export function minutosRestantesAuditoria(
+  restantes: number,
+  provedor: ProvedorIaAuditoria = "gemini",
+) {
+  return Math.max(
+    1,
+    Math.ceil((restantes * RITMOS_IA_AUDITORIA[provedor].intervaloMs) / 60_000),
+  );
 }

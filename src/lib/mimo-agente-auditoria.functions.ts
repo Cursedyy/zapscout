@@ -5,8 +5,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { podeAbrirPagina } from "./mimo-acesso";
 import {
   DIAS_AUDITORIA_AGENTE,
-  LOTE_AUDITORIA_AGENTE,
+  LOTE_MAXIMO_IA_AUDITORIA,
   LOTE_SEM_IA_AUDITORIA_AGENTE,
+  PROVEDORES_IA_AUDITORIA,
+  RITMOS_IA_AUDITORIA,
   TETO_AUDITORIA_AGENTE,
 } from "./mimo-agente-auditoria";
 
@@ -45,8 +47,12 @@ export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
   .inputValidator((v) => z.object({ reavaliar: reavaliacaoSchema.optional() }).parse(v ?? {}))
   .handler(async ({ context, data }) => {
     const a = await exigirGestaoAgente(context.supabase, context.userId);
-    const { candidatasAuditoriaAgente, conversasDaEmpresaAuditoria, iniciarRegistroAuditoria } =
-      await import("./mimo-agente-auditoria.server");
+    const {
+      candidatasAuditoriaAgente,
+      conversasDaEmpresaAuditoria,
+      iniciarRegistroAuditoria,
+      provedorIaAuditoria,
+    } = await import("./mimo-agente-auditoria.server");
     const leitor = context.supabase as unknown as SupabaseClient;
     const janela = data.reavaliar
       ? await (async () => {
@@ -70,7 +76,8 @@ export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
       total: janela.total,
       auditadas: janela.conversas.length,
     });
-    return { ...janela, auditoria, historico: auditoria !== null };
+    // Which model will evaluate (the client drives that provider's pace); never the key itself.
+    return { ...janela, auditoria, historico: auditoria !== null, provedorIa: provedorIaAuditoria() };
   });
 
 /**
@@ -84,11 +91,15 @@ export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
       .object({
         conversas: z.array(z.string().uuid()).min(1).max(LOTE_SEM_IA_AUDITORIA_AGENTE),
         auditoria: z.string().uuid().nullable(),
-        iaMaximo: z.number().int().min(0).max(LOTE_AUDITORIA_AGENTE),
+        iaMaximo: z.number().int().min(0).max(LOTE_MAXIMO_IA_AUDITORIA),
         semIaPor: z.enum(["pendente_ia", "limite_uso"]).default("pendente_ia"),
+        // Older clients do not send it: Gemini's pace, the safe one.
+        provedor: z.enum(PROVEDORES_IA_AUDITORIA).default("gemini"),
       })
       .refine(
-        (d) => d.iaMaximo === 0 || d.conversas.length <= LOTE_AUDITORIA_AGENTE,
+        (d) =>
+          d.iaMaximo <= RITMOS_IA_AUDITORIA[d.provedor].lote &&
+          (d.iaMaximo === 0 || d.conversas.length <= RITMOS_IA_AUDITORIA[d.provedor].lote),
         "Lote grande demais para avaliar com IA.",
       )
       .parse(v),
@@ -101,7 +112,7 @@ export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
       context.supabase as unknown as SupabaseClient,
       a.empresaId,
       [...new Set(data.conversas)],
-      { iaMaximo: data.iaMaximo, semIaPor: data.semIaPor },
+      { iaMaximo: data.iaMaximo, semIaPor: data.semIaPor, provedor: data.provedor },
     );
     // Postponed conversations are not recorded now: the same run retries them.
     const salvo = data.auditoria
@@ -114,8 +125,13 @@ export const historicoAuditoriaAgenteMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const a = await exigirGestaoAgente(context.supabase, context.userId);
-    const { historicoAuditoriasAgente } = await import("./mimo-agente-auditoria.server");
-    return historicoAuditoriasAgente(context.supabase as unknown as SupabaseClient, a.empresaId);
+    const { historicoAuditoriasAgente, provedorIaAuditoria } =
+      await import("./mimo-agente-auditoria.server");
+    const historico = await historicoAuditoriasAgente(
+      context.supabase as unknown as SupabaseClient,
+      a.empresaId,
+    );
+    return { ...historico, provedorIa: provedorIaAuditoria() };
   });
 
 export const itensAuditoriaAgenteMimo = createServerFn({ method: "GET" })

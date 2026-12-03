@@ -5,8 +5,9 @@ import { SearchCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  RITMO_IA_AUDITORIA_POR_MINUTO,
+  RITMOS_IA_AUDITORIA,
   ROTULOS_FALHA_IA_AUDITORIA,
+  ROTULOS_PROVEDOR_IA_AUDITORIA,
   ROTULOS_SINAIS_AUDITORIA,
   TETO_AUDITORIA_AGENTE,
   TETO_IA_AUDITORIA_AGENTE,
@@ -20,6 +21,7 @@ import {
   type AndamentoAuditoria,
   type FalhaIaAuditoria,
   type ItemAuditoria,
+  type ProvedorIaAuditoria,
 } from "@/lib/mimo-agente-auditoria";
 import {
   auditarLoteAgenteMimo,
@@ -86,6 +88,10 @@ export function AuditoriaAgente({
     queryKey: ["mimo-agente-auditorias"],
     queryFn: () => historicoAuditoriaAgenteMimo(),
   });
+  // The server says which model is active (Claude when its key exists); during a run, the one in use.
+  const provedorIa: ProvedorIaAuditoria | null =
+    andamento?.provedor ?? historico.data?.provedorIa ?? null;
+  const ritmoIa = RITMOS_IA_AUDITORIA[provedorIa ?? "gemini"];
 
   // A run can take tens of minutes at the audit's pace: warn before closing the tab.
   useEffect(() => {
@@ -147,6 +153,7 @@ export function AuditoriaAgente({
       const titulo = reavaliar ? "Reavaliação em andamento" : "Auditoria em andamento";
       const r = await conduzirAuditoriaAgente({
         conversas: inicio.conversas,
+        provedor: inicio.provedorIa,
         chamarLote: (p) => auditarLoteAgenteMimo({ data: { ...p, auditoria: inicio.auditoria } }),
         esperar,
         parar: () => parar.current,
@@ -158,6 +165,10 @@ export function AuditoriaAgente({
       });
       if (inicio.historico && !r.salvo)
         avisos.push("Parte do resultado não foi salva no histórico.");
+      if (inicio.provedorIa === "claude" && r.provedor === "gemini")
+        avisos.push(
+          "O Claude ficou indisponível durante a auditoria; o restante foi avaliado pelo Gemini, no ritmo mais lento.",
+        );
       if (r.desistiuPorLimite)
         avisos.push(
           "A IA continuou no limite de uso depois de várias esperas; as conversas que faltaram entraram pela prioridade dos sinais. Use “Reavaliar com IA as que faltaram” mais tarde.",
@@ -230,9 +241,17 @@ export function AuditoriaAgente({
             aponta leads com chance de venda que ficaram sem atendimento da equipe. Só leitura: não
             muda conversas nem leads e não envia mensagens. Consome IA (uma avaliação por conversa
             sem resposta da equipe, até {TETO_IA_AUDITORIA_AGENTE} por auditoria), no máximo{" "}
-            {RITMO_IA_AUDITORIA_POR_MINUTO} por minuto para não tirar a cota do agente de
-            atendimento: com muitas conversas leva dezenas de minutos. Mantenha a aba aberta.
+            {ritmoIa.porMinuto} por minuto para não tirar a cota do agente de atendimento
+            {provedorIa === "claude"
+              ? ": com muitas conversas leva alguns minutos."
+              : ": com muitas conversas leva dezenas de minutos."}{" "}
+            Mantenha a aba aberta.
           </p>
+          {provedorIa && (
+            <p className="text-sm">
+              IA da auditoria: <strong>{ROTULOS_PROVEDOR_IA_AUDITORIA[provedorIa]}</strong>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {executando ? (
@@ -258,7 +277,7 @@ export function AuditoriaAgente({
             Auditando {andamento.feitas} de {andamento.total} conversas · avaliadas pela IA:{" "}
             {andamento.avaliadasIa}
             {andamento.total > andamento.feitas
-              ? ` · cerca de ${minutosRestantesAuditoria(andamento.total - andamento.feitas)} min restantes`
+              ? ` · cerca de ${minutosRestantesAuditoria(andamento.total - andamento.feitas, andamento.provedor)} min restantes`
               : ""}
             …
           </p>

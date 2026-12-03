@@ -2,11 +2,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { chamarGemini } from "./gemini.server";
 import {
+  chamarClaude,
+  chamarClaudeComFallback,
+  erroComFallbackClaude,
+  MODELO_CLAUDE_AGENTE,
+} from "./claude.server";
+import {
   CONCORRENCIA_AUDITORIA_AGENTE,
   ERRO_RESPOSTA_INVALIDA_AUDITORIA,
-  INTERVALO_IA_AUDITORIA_MS,
   MENSAGENS_AUDITORIA_AGENTE,
   PROMPT_AUDITORIA_AGENTE,
+  RITMOS_IA_AUDITORIA,
+  SCHEMA_AVALIACAO_AUDITORIA,
   TETO_AUDITORIA_AGENTE,
   categoriaFalhaIaAuditoria,
   classificarMensagensAuditoria,
@@ -24,6 +31,7 @@ import {
   type EventoAuditoria,
   type ItemAuditoria,
   type OportunidadeAuditoria,
+  type ProvedorIaAuditoria,
   type RespostaLoteAuditoria,
   type SemIaPorAuditoria,
   type SinalAuditoria,
@@ -118,18 +126,74 @@ export async function conversasDaEmpresaAuditoria(
   return [...new Set(ids)].filter((id) => existentes.has(id));
 }
 
-type Modelo = (prompt: string, conteudo: string) => Promise<string>;
-const modeloPadrao: Modelo = (prompt, conteudo) =>
-  // Same provider, key and default model as the attendance agent.
-  chamarGemini(prompt, [{ role: "user", content: conteudo }], undefined, { timeoutMs: 25_000 });
+/**
+ * Provider of the audit's model calls: Claude Haiku 5.5 when ANTHROPIC_API_KEY exists (as the
+ * attendance agent), unless the client already moved the run to Gemini after a fallback.
+ */
+export function provedorIaAuditoria(pedido?: ProvedorIaAuditoria): ProvedorIaAuditoria {
+  return pedido !== "gemini" && process.env.ANTHROPIC_API_KEY ? "claude" : "gemini";
+}
+
+const TEMPO_MODELO_AUDITORIA_MS = 25_000;
+
+type RespostaModeloAuditoria = { texto: string; provedor: ProvedorIaAuditoria };
+type Modelo = (
+  prompt: string,
+  conteudo: string,
+  contexto: {
+    provedor: ProvedorIaAuditoria;
+    /**
+     * Asked before falling back from Claude to Gemini: true only for the first fallback of the
+     * batch (it then moves the batch to Gemini), so concurrent Claude failures never burst the
+     * agent's Gemini quota.
+     */
+    reservarFallback: () => boolean;
+  },
+) => Promise<string | RespostaModeloAuditoria>;
+
+const geminiAuditoria = async (prompt: string, conteudo: string): Promise<RespostaModeloAuditoria> => ({
+  // Same Gemini key and default model as the attendance agent.
+  texto: await chamarGemini(prompt, [{ role: "user", content: conteudo }], undefined, {
+    timeoutMs: TEMPO_MODELO_AUDITORIA_MS,
+  }),
+  provedor: "gemini",
+});
+
+/**
+ * Claude: Haiku 5.5, low effort, structured output (retried once without the schema on a 400).
+ * Falls back to Gemini as the agent does, except on Claude's own usage limit (429): Gemini's quota
+ * is the agent's, so the audit waits instead (the 429 path stops the batch).
+ */
+const modeloPadrao: Modelo = async (prompt, conteudo, contexto) => {
+  if (contexto.provedor === "gemini") return geminiAuditoria(prompt, conteudo);
+  const mensagens = [{ role: "user" as const, content: conteudo }];
+  return chamarClaudeComFallback<RespostaModeloAuditoria>({
+    rotulo: "[mimo-auditoria]",
+    schema: SCHEMA_AVALIACAO_AUDITORIA,
+    claude: async (schema) => ({
+      texto: await chamarClaude(prompt, mensagens, MODELO_CLAUDE_AGENTE, {
+        timeoutMs: TEMPO_MODELO_AUDITORIA_MS,
+        effort: "low",
+        schema,
+      }),
+      provedor: "claude",
+    }),
+    gemini: () => geminiAuditoria(prompt, conteudo),
+    permitirFallback: (falha) => falha.categoria !== "limite" && contexto.reservarFallback(),
+  });
+};
 
 export type OpcoesLoteAuditoria = {
   /** Model calls allowed in this request; 0 records every pending item with `semIaPor`. */
   iaMaximo: number;
   semIaPor?: SemIaPorAuditoria;
   modelo?: Modelo;
-  /** Minimum gap between the starts of two model calls (the audit's pace). */
+  /** Pace the client is driving; the provider actually used is decided by provedorIaAuditoria. */
+  provedor?: ProvedorIaAuditoria;
+  /** Minimum gap between the starts of two model calls (default: the provider's pace). */
   intervaloMs?: number;
+  /** Model calls in flight at once (default: the provider's pace). */
+  concorrencia?: number;
   esperar?: (ms: number) => Promise<void>;
   agora?: () => number;
 };
@@ -144,20 +208,28 @@ type Preparada = {
 
 /**
  * Audits up to one batch of conversations of the company. Never writes to them.
- * Signals for every conversation first; then the model, one call at a time at the audit's pace.
+ * Signals for every conversation first; then the model at the pace of the provider in use
+ * (RITMOS_IA_AUDITORIA: Gemini one at a time; Claude a few in flight, starts spaced out).
  * On a 429 the batch stops calling the model: the rest goes back to the client as `adiadas`
  * (not recorded) together with the suggested wait, so the run can resume later.
+ * When Claude falls back to Gemini the batch stops starting calls too, and the response says
+ * "gemini" so the client continues the run at Gemini's pace.
  */
 export async function auditarLoteAgente(
   leitor: SupabaseClient,
   empresa: string,
   ids: string[],
   opcoes: OpcoesLoteAuditoria,
-): Promise<Omit<RespostaLoteAuditoria, "salvo">> {
-  const vazio = { itens: [], adiadas: [], chamadasModelo: 0, limite: null };
+): Promise<Omit<RespostaLoteAuditoria, "salvo"> & { provedor: ProvedorIaAuditoria }> {
+  const provedorInicial = provedorIaAuditoria(opcoes.provedor);
+  const ritmo = RITMOS_IA_AUDITORIA[provedorInicial];
+  const vazio = { itens: [], adiadas: [], chamadasModelo: 0, limite: null, provedor: provedorInicial };
   if (!ids.length) return vazio;
   const modelo = opcoes.modelo ?? modeloPadrao;
-  const intervalo = opcoes.intervaloMs ?? INTERVALO_IA_AUDITORIA_MS;
+  const intervalo = opcoes.intervaloMs ?? ritmo.intervaloMs;
+  const concorrencia = Math.max(1, opcoes.concorrencia ?? ritmo.concorrencia);
+  // The server enforces the cap of the provider it uses, whatever the client asked.
+  const maximo = Math.min(opcoes.iaMaximo, ritmo.lote);
   const esperar = opcoes.esperar ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const agora = opcoes.agora ?? Date.now;
   const conv = await leitor
@@ -210,7 +282,7 @@ export async function auditarLoteAgente(
   for (const f of (filaR.data ?? []) as { conversa_id: string; message_id: string }[])
     enviosAgente.set(f.conversa_id, [...(enviosAgente.get(f.conversa_id) ?? []), f.message_id]);
 
-  // Database reads may run in parallel; the model never does.
+  // Database reads may run in parallel; the model only up to the provider's concurrency.
   const preparadas = await comLimiteAuditoria(
     conversas,
     CONCORRENCIA_AUDITORIA_AGENTE,
@@ -268,10 +340,8 @@ export async function auditarLoteAgente(
   });
 
   const itens = new Map<string, ItemAuditoria>();
-  const adiadas: string[] = [];
-  let chamadasModelo = 0,
-    ultimaChamada = Number.NEGATIVE_INFINITY;
-  let limite: RespostaLoteAuditoria["limite"] = null;
+  const adiadas = new Set<string>();
+  const paraModelo: Preparada[] = [];
   for (const p of preparadas) {
     const decisao = decisaoModeloAuditoria(p.conversa);
     if (!decisao.avaliar) {
@@ -289,18 +359,40 @@ export async function auditarLoteAgente(
       itens.set(p.base.conversaId, semIa(p, opcoes.semIaPor ?? "pendente_ia"));
       continue;
     }
-    if (limite || chamadasModelo >= opcoes.iaMaximo) {
-      adiadas.push(p.base.conversaId);
-      continue;
-    }
-    const falta = ultimaChamada + intervalo - agora();
+    paraModelo.push(p);
+  }
+
+  let chamadasModelo = 0,
+    proximoInicio = Number.NEGATIVE_INFINITY;
+  let limite: RespostaLoteAuditoria["limite"] = null;
+  // Set by the first Claude -> Gemini fallback: no new calls in this batch (Gemini's pace differs).
+  let rebaixado = false;
+  const parado = () => !!limite || rebaixado || chamadasModelo >= maximo;
+  const reservarFallback = () => {
+    if (rebaixado) return false;
+    rebaixado = true;
+    return true;
+  };
+  /** Waits for this call's start slot: starts are at least `intervalo` apart, also in parallel. */
+  const aguardarVez = async () => {
+    const inicio = Math.max(agora(), proximoInicio);
+    proximoInicio = inicio + intervalo;
+    const falta = inicio - agora();
     if (falta > 0) await esperar(falta);
-    ultimaChamada = agora();
+  };
+  await comLimiteAuditoria(paraModelo, concorrencia, async (p) => {
+    if (parado()) return void adiadas.add(p.base.conversaId);
+    await aguardarVez();
+    // The limit or a fallback may have come while this one waited for its slot.
+    if (parado()) return void adiadas.add(p.base.conversaId);
     chamadasModelo++;
     try {
-      const avaliacao = lerAvaliacaoAuditoria(
-        await modelo(PROMPT_AUDITORIA_AGENTE, mensagemModeloAuditoria(p.conversa, p.base.sinais)),
+      const r = await modelo(
+        PROMPT_AUDITORIA_AGENTE,
+        mensagemModeloAuditoria(p.conversa, p.base.sinais),
+        { provedor: provedorInicial, reservarFallback },
       );
+      const avaliacao = lerAvaliacaoAuditoria(typeof r === "string" ? r : r.texto);
       if (!avaliacao) throw Error(ERRO_RESPOSTA_INVALIDA_AUDITORIA);
       itens.set(p.base.conversaId, {
         ...p.base,
@@ -313,18 +405,25 @@ export async function auditarLoteAgente(
       const categoria = categoriaFalhaIaAuditoria(e);
       if (categoria === "limite_uso") {
         // Stop calling the model in this batch: this one and the rest are retried by the client.
-        limite = { esperarS: retryAfterAuditoria(e) };
-        adiadas.push(p.base.conversaId);
-        continue;
+        limite ??= { esperarS: retryAfterAuditoria(e) };
+        adiadas.add(p.base.conversaId);
+        return;
+      }
+      // Claude failed while another call of the batch already took the Gemini fallback: retried
+      // by the client on Gemini instead of being recorded as a failure.
+      if (rebaixado && erroComFallbackClaude(e) && process.env.GEMINI_API_KEY) {
+        adiadas.add(p.base.conversaId);
+        return;
       }
       itens.set(p.base.conversaId, semIa(p, categoria));
     }
-  }
+  });
   return {
     itens: conversas.flatMap((c) => itens.get(c.id) ?? []),
-    adiadas,
+    adiadas: preparadas.map((p) => p.base.conversaId).filter((id) => adiadas.has(id)),
     chamadasModelo,
     limite,
+    provedor: rebaixado ? "gemini" : provedorInicial,
   };
 }
 
