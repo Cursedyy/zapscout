@@ -1,4 +1,5 @@
 import type { DadosAgente, MensagemAgente, ResultadoAgente } from "./mimo-agente";
+import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import {
   PERGUNTA_ASSUNTO_AGENTE,
   REINICIO_PERFIL_AGENTE,
@@ -12,7 +13,9 @@ import {
  * form right after the lead agreed to the resale minimum. Ask again for a single choice.
  *
  * Only fires on the turn a profile button arrives, so conversations already under way are not
- * reopened; the repeated menu becomes the new starting point for counting choices.
+ * reopened; the repeated menu becomes the new starting point for counting choices. So does the
+ * representative/influencer form: a resale button tapped after it is a new choice, not a second one
+ * (case 04/12/2026, the conversation is reopened by migration 0083).
  */
 export function escolhasDuplasAgente(
   mensagens: MensagemAgente[],
@@ -25,6 +28,10 @@ export function escolhasDuplasAgente(
     .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
     .lastIndexOf(true);
   if (menu < 0) return null;
+  const formulario = mensagens
+    .map((m) => m.role === "assistant" && [FORMULARIO_REPRESENTANTE_AGENTE, FORMULARIO_INFLUENCER_AGENTE].includes(m.content.trim()))
+    .lastIndexOf(true);
+  if (formulario > menu) return null;
   const ultimaResposta = doAgente.lastIndexOf(true);
   const escolhas: string[] = [];
   let chegouAgora = false;

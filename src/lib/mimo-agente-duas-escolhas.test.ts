@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { configInicialAgente, finalizarResultadoAgente, respostaDeterministicaAgente } from "./mimo-agente";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
-import { FORMULARIO_INFLUENCER_AGENTE } from "./mimo-agente-formularios";
+import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import {
   PERGUNTA_ASSUNTO_AGENTE,
   PERGUNTA_MARKETING_AGENTE,
@@ -77,6 +77,17 @@ it("não pergunta de novo sem uma segunda escolha de perfil", () => {
   expect(respostaDeterministicaAgente(configInicialAgente, marketing, {})).toMatchObject({ resposta: FORMULARIO_INFLUENCER_AGENTE });
   // Sem menu de perfil na conversa.
   expect(escolhasDuplasAgente([u(REVENDEDOR), u(INFLUENCIADOR)], {})).toBeNull();
+});
+
+it("Distribuidor(a) depois do formulário de representante é escolha nova, não dupla (caso 04/12)", () => {
+  const conversa = [...inicio, u("Quero ser representante"), a(FORMULARIO_REPRESENTANTE_AGENTE), u("Quero distribuir")];
+  expect(escolhasDuplasAgente(conversa, {})).toBeNull();
+  const r = respostaDeterministicaAgente(configInicialAgente, conversa, {});
+  expect(r?.resposta ?? "").not.toContain("Recebi mais de uma resposta");
+  expect(r?.resposta ?? "").not.toContain("representantes");
+  expect(r?.motivo ?? "").not.toBe("representacao");
+  // O mesmo vale depois do formulário de influenciador.
+  expect(escolhasDuplasAgente([...inicio, u(INFLUENCIADOR), a(FORMULARIO_INFLUENCER_AGENTE), u(REVENDEDOR)], {})).toBeNull();
 });
 
 it("conversa em andamento não é reaberta por duas escolhas antigas", () => {
