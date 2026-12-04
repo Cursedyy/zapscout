@@ -490,6 +490,22 @@ export function EditorPedido({
               opcoes={opcoesResponsavel}
               onChange={(v) => alterar({ responsavelPedidoId: v || null })}
             />
+            <Escolha
+              label="Canal da venda"
+              value={p.canalVenda}
+              disabled={!editavel}
+              opcoes={{
+                sem_canal: "Sem canal",
+                venda_direta: "Venda direta (supermercados e farmácias)",
+                venda_indireta: "Venda indireta (distribuidores)",
+                tele_vendas: "Tele vendas",
+                ecommerce: "E-commerce",
+                mercado_livre: "Mercado Livre",
+                tiktok: "Tiktok",
+                amazon: "Amazon",
+              }}
+              onChange={(v) => alterar({ canalVenda: v as typeof p.canalVenda })}
+            />
           </div>
           <AcoesPedido
             atual={atual}
