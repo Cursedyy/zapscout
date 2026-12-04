@@ -13,6 +13,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => null }));
 vi.mock("@/components/mimo-faturar-omie", () => ({ MimoFaturarOmie: () => null }));
+vi.mock("@/components/mimo-enviar-omie", () => ({ MimoEnviarOmie: () => null }));
 vi.mock("@/components/mimo-cobertura-pedidos", () => ({ MimoCoberturaPedidos: () => null }));
 vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({
   PAPEIS_VENDAS_VENDEDOR: ["administrador", "gestor", "administrativo"],
@@ -95,6 +96,7 @@ it("apresenta os dados canônicos e mantém vendedor sem ação de faturar", asy
   expect(screen.getByText("Responsável sintético")).toBeTruthy();
   expect(within(screen.getByRole("table")).getByText("Rascunho")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Faturar pedido/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /ao Omie/ })).toBeNull();
   expect(screen.getByText(/Página 1 de 3/)).toBeTruthy();
 });
 it("combina filtros no servidor, reinicia a paginação e permite limpar", async () => {
@@ -180,5 +182,6 @@ it("exibe o faturamento sem oferecer teste do Omie nos pedidos confirmados", asy
   f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
   montar();
   expect(await screen.findByRole("button", { name: "Faturar pedido 42" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Enviar pedido 42 ao Omie" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Testar no Omie" })).toBeNull();
 });
