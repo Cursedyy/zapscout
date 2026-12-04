@@ -22,6 +22,7 @@ import {
   anularAnaliseCreditoMimo,
   baixarAnexoCreditoMimo,
   decidirAnaliseCreditoMimo,
+  decidirEtapaCreditoMimo,
   historicoCreditoClienteMimo,
   listarAnalisesCreditoMimo,
   prepararAnexoCreditoMimo,
@@ -31,16 +32,20 @@ import {
   BUCKET_ANALISE_CREDITO,
   DECISOES_CREDITO,
   LIMITE_ANEXO_CREDITO_BYTES,
+  RESULTADOS_ETAPA,
   ROTULO_DECISAO_CREDITO,
   documentoAnaliseSchema,
+  etapaParaDecidir,
   filtrarClientes,
   formatoDocumento,
   mimeDoArquivo,
+  situacaoEtapas,
   type AnaliseComEventos,
   type DecisaoCredito,
   type EventoAnalise,
 } from "@/lib/mimo-credito-historico";
 import { MimoCreditoPreVenda } from "@/components/mimo-credito-pre-venda";
+import { EtapasAnalise, FluxoCredito } from "@/components/mimo-credito-etapas";
 
 const CHAVE = ["mimo-analise-credito"] as const;
 const TOM_DECISAO: Record<DecisaoCredito, MimoTom> = {
@@ -67,6 +72,10 @@ function SeloDecisao({ decisao, anulada }: { decisao: DecisaoCredito; anulada?: 
 
 /** Campos de decisão: decisão, limite (só aprovado) e condição/observação. */
 function CamposDecisao(p: {
+  /** Decisões oferecidas (etapas não têm "aguardando decisão"). */
+  opcoes?: readonly DecisaoCredito[];
+  /** Falso quando o limite não vale nesta decisão (etapa que não é a última). */
+  aceitaLimite?: boolean;
   decisao: DecisaoCredito;
   limite: string;
   condicao: string;
@@ -83,7 +92,7 @@ function CamposDecisao(p: {
           value={p.decisao}
           onChange={(e) => p.onDecisao(e.target.value as DecisaoCredito)}
         >
-          {DECISOES_CREDITO.map((d) => (
+          {(p.opcoes ?? DECISOES_CREDITO).map((d) => (
             <option key={d} value={d}>
               {ROTULO_DECISAO_CREDITO[d]}
             </option>
@@ -91,12 +100,14 @@ function CamposDecisao(p: {
         </select>
       </label>
       <label className="grid gap-1 text-sm">
-        Limite liberado (R$, opcional)
+        {p.aceitaLimite === false
+          ? "Limite (definido na última etapa)"
+          : "Limite liberado (R$, opcional)"}
         <Input
           inputMode="decimal"
           placeholder="Ex.: 5.000,00"
           value={p.limite}
-          disabled={!aceitaLimite(p.decisao)}
+          disabled={p.aceitaLimite === false || !aceitaLimite(p.decisao)}
           onChange={(e) => p.onLimite(e.target.value)}
         />
       </label>
@@ -116,7 +127,8 @@ function CamposDecisao(p: {
 }
 
 export function NovaAnalise({
-  podeDecidir,
+  podeDecidir: podeDecidirPapel,
+  etapasFluxo,
   documentoInicial,
   nomeInicial,
   arquivoInicial,
@@ -125,6 +137,8 @@ export function NovaAnalise({
   onCancelar,
 }: {
   podeDecidir: boolean;
+  /** Etapas vigentes: a análise nasce aguardando e segue por elas. */
+  etapasFluxo?: string[] | null;
   documentoInicial: string;
   nomeInicial: string;
   arquivoInicial?: File;
@@ -133,6 +147,7 @@ export function NovaAnalise({
   onCancelar: () => void;
 }) {
   const client = useQueryClient();
+  const podeDecidir = podeDecidirPapel && !etapasFluxo?.length;
   const preparar = useServerFn(prepararAnexoCreditoMimo);
   const registrar = useServerFn(registrarAnaliseCreditoMimo);
   const [documento, setDocumento] = useState(
@@ -241,6 +256,11 @@ export function NovaAnalise({
           onLimite={setLimite}
           onCondicao={setCondicao}
         />
+      ) : etapasFluxo?.length ? (
+        <MimoAviso>
+          A análise fica <strong>aguardando decisão</strong> e segue as etapas de aprovação:{" "}
+          <strong>{etapasFluxo.join(" → ")}</strong>. Cada aprovador decide na sua vez.
+        </MimoAviso>
       ) : (
         <MimoAviso>
           A análise fica <strong>aguardando decisão</strong>. Administração, gestão ou
@@ -269,8 +289,21 @@ export function NovaAnalise({
   );
 }
 
-function Evento({ e }: { e: EventoAnalise }) {
+function Evento({ e, etapa }: { e: EventoAnalise; etapa?: string }) {
   const quem = `${e.ator_nome} (${papel(e.ator_papel)})`;
+  if (e.etapa !== null && e.etapa_resultado)
+    return (
+      <li className="border-l-2 border-border pl-3">
+        <p className="text-xs text-muted-foreground">{dataHora(e.criado_em)}</p>
+        <p>
+          Etapa {e.etapa}
+          {etapa ? ` (${etapa})` : ""} por {quem}:{" "}
+          <strong>{ROTULO_DECISAO_CREDITO[e.etapa_resultado]}</strong>
+          {e.limite_centavos !== null && ` · limite ${reais(e.limite_centavos)}`}
+          {e.condicao && ` · ${e.condicao}`}
+        </p>
+      </li>
+    );
   return (
     <li className="border-l-2 border-border pl-3">
       <p className="text-xs text-muted-foreground">{dataHora(e.criado_em)}</p>
@@ -290,13 +323,27 @@ function Evento({ e }: { e: EventoAnalise }) {
   );
 }
 
-function AcoesAnalise({ a, documento }: { a: AnaliseComEventos; documento: string }) {
+function AcoesAnalise({
+  a,
+  documento,
+  usuarioId,
+}: {
+  a: AnaliseComEventos;
+  documento: string;
+  usuarioId?: string;
+}) {
   const client = useQueryClient();
   const decidir = useServerFn(decidirAnaliseCreditoMimo);
+  const decidirEtapa = useServerFn(decidirEtapaCreditoMimo);
+  const porEtapas = !!a.etapas?.length;
+  const situacao = situacaoEtapas(a.etapas, a.eventos);
+  const etapa = porEtapas ? etapaParaDecidir(a.etapas, situacao, usuarioId ?? "") : null;
+  const ultimaEtapa = etapa !== null && etapa === a.etapas?.length;
+  const nomeEtapa = etapa !== null ? a.etapas?.[etapa - 1]?.nome : undefined;
   const anular = useServerFn(anularAnaliseCreditoMimo);
   const [modo, setModo] = useState<"nada" | "decidir" | "anular">("nada");
   const [decisao, setDecisao] = useState<DecisaoCredito>(
-    a.decisao === "aguardando_decisao" ? "aprovado" : a.decisao,
+    porEtapas || a.decisao === "aguardando_decisao" ? "aprovado" : a.decisao,
   );
   const [limite, setLimite] = useState("");
   const [condicao, setCondicao] = useState("");
@@ -304,7 +351,18 @@ function AcoesAnalise({ a, documento }: { a: AnaliseComEventos; documento: strin
   const atualizar = () => client.invalidateQueries({ queryKey: [...CHAVE] });
   const acao = useMutation({
     mutationFn: async () => {
-      if (modo === "decidir")
+      if (modo === "decidir" && etapa !== null)
+        await decidirEtapa({
+          data: {
+            id: a.id,
+            versao: a.versao,
+            etapa,
+            resultado: decisao === "aguardando_decisao" ? "aprovado" : decisao,
+            limite: ultimaEtapa && aceitaLimite(decisao) ? limiteOuNulo(limite) : null,
+            condicao,
+          },
+        });
+      else if (modo === "decidir")
         await decidir({
           data: {
             id: a.id,
@@ -325,10 +383,18 @@ function AcoesAnalise({ a, documento }: { a: AnaliseComEventos; documento: strin
   if (modo === "nada")
     return (
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => setModo("decidir")}>
-          <ShieldCheck aria-hidden="true" />{" "}
-          {a.decisao === "aguardando_decisao" ? "Registrar decisão" : "Nova decisão"}
-        </Button>
+        {porEtapas ? (
+          etapa !== null && (
+            <Button size="sm" onClick={() => setModo("decidir")}>
+              <ShieldCheck aria-hidden="true" /> Decidir etapa {etapa} ({nomeEtapa})
+            </Button>
+          )
+        ) : (
+          <Button size="sm" onClick={() => setModo("decidir")}>
+            <ShieldCheck aria-hidden="true" />{" "}
+            {a.decisao === "aguardando_decisao" ? "Registrar decisão" : "Nova decisão"}
+          </Button>
+        )}
         <Button size="sm" variant="outline" onClick={() => setModo("anular")}>
           <Ban aria-hidden="true" /> Anular
         </Button>
@@ -344,6 +410,8 @@ function AcoesAnalise({ a, documento }: { a: AnaliseComEventos; documento: strin
     >
       {modo === "decidir" ? (
         <CamposDecisao
+          opcoes={porEtapas ? RESULTADOS_ETAPA : undefined}
+          aceitaLimite={porEtapas ? ultimaEtapa : undefined}
           decisao={decisao}
           limite={limite}
           condicao={condicao}
@@ -388,10 +456,13 @@ export function CartaoAnalise({
   a,
   podeDecidir,
   documento,
+  usuarioId,
 }: {
   a: AnaliseComEventos;
   podeDecidir: boolean;
   documento: string;
+  /** Quem vê: decide a etapa se for aprovador dela. */
+  usuarioId?: string;
 }) {
   const baixar = useServerFn(baixarAnexoCreditoMimo);
   const download = useMutation({
@@ -404,11 +475,19 @@ export function CartaoAnalise({
     },
   });
   const anulada = !!a.anulada_em;
+  const etapas = situacaoEtapas(a.etapas, a.eventos);
+  const parada =
+    !anulada && a.decisao === "aguardando_decisao" ? etapas.find((s) => s.atual) : undefined;
   return (
     <article className={cn(mimoCartao, "space-y-3", anulada && "opacity-75")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <SeloDecisao decisao={a.decisao} anulada={anulada} />
+          {parada && (
+            <span className="text-sm font-medium">
+              Parada em {parada.nome} ({parada.aprovadores.join(", ")})
+            </span>
+          )}
           <span className="text-sm text-muted-foreground">
             Anexada em {dataHora(a.registrado_em)}
           </span>
@@ -432,13 +511,16 @@ export function CartaoAnalise({
           {msg(download.error, "Não foi possível abrir o arquivo.")}
         </MimoAviso>
       )}
+      <EtapasAnalise etapas={etapas} anulada={anulada} />
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-xs text-muted-foreground">Registrada por</dt>
           <dd>{a.registrado_por_nome}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Decidida por</dt>
+          <dt className="text-xs text-muted-foreground">
+            {etapas.length ? "Decisão final por" : "Decidida por"}
+          </dt>
           <dd>
             {a.decidido_por_nome
               ? `${a.decidido_por_nome} em ${dataHora(a.decidido_em ?? "")}`
@@ -466,11 +548,17 @@ export function CartaoAnalise({
         </summary>
         <ol className="mt-2 space-y-2">
           {a.eventos.map((e) => (
-            <Evento key={e.versao} e={e} />
+            <Evento
+              key={e.versao}
+              e={e}
+              etapa={e.etapa !== null ? a.etapas?.[e.etapa - 1]?.nome : undefined}
+            />
           ))}
         </ol>
       </details>
-      {podeDecidir && !anulada && <AcoesAnalise a={a} documento={documento} />}
+      {podeDecidir && !anulada && (
+        <AcoesAnalise a={a} documento={documento} usuarioId={usuarioId} />
+      )}
     </article>
   );
 }
@@ -522,7 +610,13 @@ function HistoricoCliente({
         <MimoAviso>Nenhuma análise de crédito anexada para este CNPJ/CPF.</MimoAviso>
       ) : d ? (
         d.analises.map((a) => (
-          <CartaoAnalise key={a.id} a={a} podeDecidir={d.podeDecidir} documento={documento} />
+          <CartaoAnalise
+            key={a.id}
+            a={a}
+            podeDecidir={d.podeDecidir}
+            documento={documento}
+            usuarioId={d.usuarioId}
+          />
         ))
       ) : null}
     </section>
@@ -578,6 +672,7 @@ export function MimoAnaliseCreditoPage({
             <NovaAnalise
               key={`${nova.documento}-${nova.nome}`}
               podeDecidir={d.podeDecidir}
+              etapasFluxo={d.etapasFluxo}
               documentoInicial={nova.documento}
               nomeInicial={nova.nome}
               arquivoInicial={nova.arquivo}
@@ -589,6 +684,7 @@ export function MimoAnaliseCreditoPage({
               }}
             />
           )}
+          {!documento && !nova && <FluxoCredito />}
           {!documento && (
             <MimoCreditoPreVenda
               onHistorico={(doc) => onDocumento(doc)}
@@ -640,7 +736,12 @@ export function MimoAnaliseCreditoPage({
                             {c.analises === 1 ? "" : "s"} · última em {dataHora(c.ultimaAnaliseEm)}
                           </span>
                         </span>
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {c.ultima?.decisao === "aguardando_decisao" && c.ultima.paradaEm && (
+                            <span className="text-xs text-muted-foreground">
+                              Parada em {c.ultima.paradaEm}
+                            </span>
+                          )}
                           {c.ultima?.limite_centavos != null && (
                             <span className="text-sm tabular-nums">
                               {reais(c.ultima.limite_centavos)}

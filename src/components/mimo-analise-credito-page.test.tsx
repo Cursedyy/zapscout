@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -14,6 +14,15 @@ const api = vi.hoisted(() => ({
   historico: vi.fn(),
   consultar: vi.fn(),
   preVenda: vi.fn(),
+  fluxo: vi.fn(async (): Promise<unknown> => ({
+    disponivel: true,
+    podeEditar: false,
+    versao: 0,
+    etapas: [],
+    candidatos: [],
+  })),
+  salvarFluxo: vi.fn(async () => ({ ok: true })),
+  decidirEtapa: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
@@ -41,6 +50,9 @@ vi.mock("@/lib/mimo-credito-historico.functions", () => ({
   decidirAnaliseCreditoMimo: vi.fn(),
   anularAnaliseCreditoMimo: vi.fn(),
   baixarAnexoCreditoMimo: vi.fn(),
+  fluxoCreditoMimo: api.fluxo,
+  salvarFluxoCreditoMimo: api.salvarFluxo,
+  decidirEtapaCreditoMimo: api.decidirEtapa,
 }));
 
 const renderizar = (no: ReactNode) =>
@@ -267,4 +279,139 @@ it("birô só é consultado depois de confirmar a consulta paga, com o mesmo ped
   );
   expect(await screen.findByText("432")).toBeTruthy();
   expect(screen.getByText(/CREDOR SINTETICO/)).toBeTruthy();
+});
+
+// Etapas de aprovação: dados sintéticos.
+const U = (n: number) => `20000000-0000-4000-8000-00000000000${n}`;
+const etapas = [
+  { nome: "Administrativo", aprovadores: [{ id: U(1), nome: "Pessoa A" }] },
+  { nome: "Diretoria", aprovadores: [{ id: U(2), nome: "Pessoa B" }] },
+];
+const comEtapas = {
+  ...analise,
+  versao: 2,
+  etapas,
+  etapa_atual: 2,
+  eventos: [
+    {
+      analise_id: analise.id,
+      versao: 2,
+      tipo: "decisao",
+      decisao: "aguardando_decisao",
+      limite_centavos: null,
+      condicao: null,
+      motivo: null,
+      ator_nome: "Pessoa A",
+      ator_papel: "administrativo",
+      criado_em: "2026-12-02T13:00:00Z",
+      etapa: 1,
+      etapa_resultado: "aprovado",
+    },
+  ],
+};
+const historicoEtapas = (usuarioId: string, podeDecidir = true) =>
+  api.historico.mockResolvedValue({
+    pendente: false,
+    podeDecidir,
+    usuarioId,
+    etapasFluxo: ["Administrativo", "Diretoria"],
+    documento: CNPJ,
+    analises: [comEtapas],
+  });
+
+it("comercial vê cada etapa, quem aprovou e onde a análise está parada", async () => {
+  api.listar.mockResolvedValue({
+    pendente: false,
+    podeDecidir: false,
+    etapasFluxo: ["Administrativo", "Diretoria"],
+    clientes: [],
+  });
+  historicoEtapas(U(9), false);
+  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  expect(await screen.findByText(/Parada em Diretoria \(Pessoa B\)/)).toBeTruthy();
+  const etapa1 = screen.getByText("1. Administrativo").closest("li");
+  expect(etapa1?.textContent).toMatch(/Aprovado por Pessoa A/);
+  const etapa2 = screen.getByText("2. Diretoria").closest("li");
+  expect(etapa2?.getAttribute("aria-current")).toBe("step");
+  expect(etapa2?.textContent).toMatch(/Aguardando Pessoa B/);
+  expect(screen.queryByRole("button", { name: /Decidir etapa/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Anexar análise" }));
+  expect(screen.getByText(/Administrativo → Diretoria/)).toBeTruthy();
+  expect(screen.queryByLabelText("Decisão")).toBeNull();
+});
+
+it("só o aprovador da etapa da vez decide; o limite vale na última", async () => {
+  historicoEtapas(U(1));
+  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  await screen.findByText(/Parada em Diretoria/);
+  expect(screen.queryByRole("button", { name: /Decidir etapa|Registrar decisão/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /Anular/ })).toBeTruthy();
+
+  cleanup();
+  historicoEtapas(U(2));
+  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Decidir etapa 2 (Diretoria)" }));
+  const decisao = screen.getByLabelText("Decisão") as HTMLSelectElement;
+  expect([...decisao.options].map((o) => o.value)).toEqual([
+    "aprovado",
+    "aprovado_com_condicao",
+    "negado",
+  ]);
+  await userEvent.type(screen.getByLabelText(/Limite liberado/), "5.000,00");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar decisão" }));
+  await waitFor(() =>
+    expect(api.decidirEtapa).toHaveBeenCalledWith({
+      data: {
+        id: analise.id,
+        versao: 2,
+        etapa: 2,
+        resultado: "aprovado",
+        limite: 500000,
+        condicao: "",
+      },
+    }),
+  );
+});
+
+it("gestão configura as etapas escolhendo as pessoas", async () => {
+  api.listar.mockResolvedValue({
+    pendente: false,
+    podeDecidir: true,
+    etapasFluxo: null,
+    clientes: [],
+  });
+  api.fluxo.mockResolvedValue({
+    disponivel: true,
+    podeEditar: true,
+    versao: 0,
+    etapas: [],
+    candidatos: [
+      { id: U(1), nome: "Pessoa A", papel: "administrativo" },
+      { id: U(2), nome: "Pessoa B", papel: "administrador" },
+    ],
+  });
+  const user = userEvent.setup();
+  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  await user.click(await screen.findByRole("button", { name: "Configurar etapas" }));
+  const [adm, dir] = screen.getAllByRole("group");
+  expect(
+    (screen.getAllByLabelText("Nome da etapa") as HTMLInputElement[]).map((i) => i.value),
+  ).toEqual(["Administrativo", "Diretoria"]);
+  await user.click(screen.getByRole("button", { name: "Salvar etapas" }));
+  expect(await screen.findByText(/ao menos um aprovador/)).toBeTruthy();
+  expect(api.salvarFluxo).not.toHaveBeenCalled();
+  await user.click(within(adm).getByLabelText(/Pessoa A/));
+  await user.click(within(dir).getByLabelText(/Pessoa B/));
+  await user.click(screen.getByRole("button", { name: "Salvar etapas" }));
+  await waitFor(() =>
+    expect(api.salvarFluxo).toHaveBeenCalledWith({
+      data: {
+        versao: 0,
+        etapas: [
+          { nome: "Administrativo", aprovadores: [U(1)] },
+          { nome: "Diretoria", aprovadores: [U(2)] },
+        ],
+      },
+    }),
+  );
 });

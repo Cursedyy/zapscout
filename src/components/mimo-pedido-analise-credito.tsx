@@ -69,7 +69,12 @@ export function AnaliseCreditoDoPedido({
         <MimoAviso tom="atencao">{d.mensagem}</MimoAviso>
       ) : d && d.analises[0] ? (
         <>
-          <CartaoAnalise a={d.analises[0]} podeDecidir={d.podeDecidir} documento={valido} />
+          <CartaoAnalise
+            a={d.analises[0]}
+            podeDecidir={d.podeDecidir}
+            documento={valido}
+            usuarioId={d.usuarioId}
+          />
           {d.analises.length > 1 && (
             <Link
               to="/mimo/analise-credito"
@@ -88,6 +93,7 @@ export function AnaliseCreditoDoPedido({
       {anexando && valido && (
         <NovaAnalise
           podeDecidir={decideAnaliseCredito(papel)}
+          etapasFluxo={d && !d.pendente ? d.etapasFluxo : null}
           documentoInicial={valido}
           nomeInicial={nome}
           onRegistrada={() => setAnexando(false)}

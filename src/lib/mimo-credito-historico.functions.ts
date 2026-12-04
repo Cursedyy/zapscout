@@ -4,9 +4,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   anularAnaliseSchema,
   decidirAnaliseSchema,
+  decidirEtapaSchema,
   documentoAnaliseSchema,
   prepararAnexoSchema,
   registrarAnaliseSchema,
+  salvarFluxoSchema,
 } from "./mimo-credito-historico";
 
 /**
@@ -68,6 +70,29 @@ export const decidirAnaliseCreditoMimo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { acesso, admin, srv } = await contexto(context);
     return srv.decidirAnalise(admin, acesso, data);
+  });
+
+export const decidirEtapaCreditoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => decidirEtapaSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { acesso, admin, srv } = await contexto(context);
+    return srv.decidirEtapa(admin, acesso, data);
+  });
+
+export const fluxoCreditoMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { acesso, db, admin, srv } = await contexto(context);
+    return srv.fluxoCredito(db, admin, acesso);
+  });
+
+export const salvarFluxoCreditoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => salvarFluxoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { acesso, admin, srv } = await contexto(context);
+    return srv.salvarFluxo(admin, acesso, data);
   });
 
 export const anularAnaliseCreditoMimo = createServerFn({ method: "POST" })
