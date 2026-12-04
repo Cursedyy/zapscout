@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { detectarLeadQuente, textoAlertaQuente, type MensagemObservada } from "./mimo-agente-quentes";
 
 it('formata o modelo B com nome e local juntos, atuação abaixo e links completos', () => {
@@ -253,3 +254,14 @@ it('identifica nome como cadastral quando faltam relatos informativos',()=>{
  expect(textoAlertaQuente('Cadastro','5511999999999',{quente:true,motivos:[],evidencias:[{evento:'1',trecho:'Sim'}]})).toContain('*👤 Quem é*\nCadastro');
 });
 
+it('distribuidor que diz que queria ser representante não é lead quente (caso 04/12)',()=>{
+ const conversa=[rx('Olá! Quero ser distribuidor MiMo no Nordeste, Centro-Oeste e Norte.'),tx('Como você se chama?'),rx('Jailson'),tx('Em qual estado você pretende distribuir?'),rx('Sergipe'),tx('Qual é o ramo de atuação da sua distribuidora?')];
+ // Antes da virada, a revenda com estado e ramo continua quente.
+ expect(detectarLeadQuente(conversa).quente).toBe(true);
+ const virada=[...conversa,rx('Na verdade eu queria ser representante')];
+ expect(detectarLeadQuente(virada).quente).toBe(false);
+ const comFormulario=[...virada,tx(FORMULARIO_REPRESENTANTE_AGENTE)];
+ expect(detectarLeadQuente(comFormulario).quente).toBe(false);
+ // Tocou em Distribuidor(a) depois do formulário: volta a valer a revenda.
+ expect(detectarLeadQuente([...comFormulario,rx('Quero distribuir')]).quente).toBe(true);
+});
