@@ -89,9 +89,9 @@ BEGIN
   ON CONFLICT (empresa_id, chave) DO NOTHING;
   GET DIAGNOSTICS n = ROW_COUNT; novas := novas + n;
 
-  -- Pedido confirmado, faturado e cancelado (primeira versão em cada estado).
+  -- Pedido confirmado, faturado e cancelado (primeira versão em cada estado). total é em centavos; valor vai em reais.
   INSERT INTO public.mimo_meta_conversoes (empresa_id, lead_id, pedido_id, evento, chave, ocorrido_em, valor, ctwa_clid, anuncio_id)
-  SELECT _empresa, p.lead_id, p.id, f.evento, f.evento || ':' || p.id, f.em, p.total, left(m.ctwa_clid, 500), left(m.anuncio_id, 200)
+  SELECT _empresa, p.lead_id, p.id, f.evento, f.evento || ':' || p.id, f.em, round(p.total / 100.0, 2), left(m.ctwa_clid, 500), left(m.anuncio_id, 200)
     FROM public.mimo_tira_pedidos p
     JOIN _mimo_meta_leads m ON m.lead_id = p.lead_id
     CROSS JOIN LATERAL (
