@@ -91,9 +91,11 @@ it("silêncio após a pergunta mantém triagem; o lembrete repete a pergunta, se
   expect(parceriaInfluenciaAgente(m, {})).toBeNull();
   for (const etapa of [1, 2, 3, 4, 5]) {
     const texto = textoLembreteAgente({ etapa, mensagens: m, revenda: false });
-    expect(texto.endsWith(PERGUNTA_MARKETING_LEMBRETE_AGENTE)).toBe(true);
+    expect(texto).toContain(`\n\n${PERGUNTA_MARKETING_LEMBRETE_AGENTE}\n\n`);
     expect(texto).not.toMatch(/revenda/i);
-    expect(opcoesPerguntaAgente(texto)).toEqual(opcoesPerguntaAgente(PERGUNTA_MARKETING_AGENTE));
+    // Repeated as text with its options, never as a second button message.
+    expect(texto.endsWith("responder por escrito: Sou influenciador(a) ou Outro assunto.")).toBe(true);
+    expect(opcoesPerguntaAgente(texto)).toBeUndefined();
   }
 });
 

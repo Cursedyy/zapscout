@@ -268,9 +268,12 @@ it("o lembrete em conversa com catálogo antigo retoma a revenda", async () => {
   await executarAgenteMimo();
 });
 
-// Since 03/12/2026 the reminder repeats the unanswered profile menu (with its buttons).
-it.each([[1, "Olá, Raiane! Para seguir com o seu atendimento, só preciso desta resposta:\n\nO que melhor descreve você?"],
-  [2, "Olá, Raiane! Assim que puder, me responda para eu continuar te ajudando:\n\nO que melhor descreve você?"]] as const)(
+// Since 03/12/2026 the reminder repeats the unanswered profile menu; since 04/12/2026 as text with the
+// options, without sending the button menu again.
+const OPCOES_PERFIL_TEXTO = "\n\nÉ só tocar em uma das opções da mensagem acima ou responder por escrito: " +
+  "Revendedor(a), Distribuidor(a), Representante, Influenciador(a) ou Consumidor(a) final.";
+it.each([[1, `Olá, Raiane! Para seguir com o seu atendimento, só preciso desta resposta:\n\nO que melhor descreve você?${OPCOES_PERFIL_TEXTO}`],
+  [2, `Olá, Raiane! Assim que puder, me responda para eu continuar te ajudando:\n\nO que melhor descreve você?${OPCOES_PERFIL_TEXTO}`]] as const)(
   "o lembrete %i de quem parou no menu de perfil repete o menu e não fala de revenda (caso real)", async (etapa, esperado) => {
   f.fila.mockResolvedValue({
     ...tarefa,
