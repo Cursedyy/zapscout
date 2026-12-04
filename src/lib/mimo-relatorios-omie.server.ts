@@ -61,6 +61,20 @@ export async function consultarNotasLiquidasOmie(cfg:ConfigOmie, periodo:Periodo
   const totais=notas.reduce((a,n)=>({totalCentavos:a.totalCentavos+n.totalCentavos,freteCentavos:a.freteCentavos+n.freteCentavos,descontoCentavos:a.descontoCentavos+n.descontoCentavos,devolvidoCentavos:a.devolvidoCentavos+n.devolvidoCentavos,liquidoCentavos:a.liquidoCentavos+n.liquidoCentavos}),{totalCentavos:0,freteCentavos:0,descontoCentavos:0,devolvidoCentavos:0,liquidoCentavos:0});
   return {linhas:notas,parciais:notasParciais,totais,invalidas,limite:"Líquido = total da NF (vNF) − frete − devoluções. O desconto fiscal (vDesc) já vem abatido do total da NF e aparece só como informação; o Omie não expõe abatimento financeiro separado e nenhum é estimado."};
 }
+/**
+ * Vendas por canal: NFs de venda do período (mesmos filtros de Líquido por NF) com o vendedor de cada uma,
+ * mais o cadastro de vendedores para a tela de classificação. NF com devolução parcial sem valor no Omie
+ * fica de fora e é só contada.
+ */
+export async function consultarNotasCanaisOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
+  const c=ctx(cfg,deps);
+  const brutas=await listarNotas(c,periodo);
+  await c.esperar(LIMITES_RELATORIOS_OMIE.pausaMs);
+  const vendedoresRaw=await paginar(c,"geral/vendedores/","ListarVendedores","cadastro",{apenas_importado_api:"N"},paginaVendedores);
+  const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(brutas,periodo);
+  const vendedores=(vendedoresRaw as NonNullable<z.infer<typeof paginaVendedores>["cadastro"]>).filter((v)=>v.inativo!=="S").map(({codigo,nome})=>({codigo,nome}));
+  return {notas,parciaisSemValor:notasParciais.length,invalidas,vendedores};
+}
 export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
   const c=ctx(cfg,deps);
   // Em sequência, com pausa: três listagens em paralelo concorriam pelo limite de consumo do Omie.

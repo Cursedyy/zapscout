@@ -18,10 +18,99 @@ export const rotuloCanal = Object.fromEntries(CANAIS_VENDA) as Record<CanalVenda
  * que um pedido antigo tenha gravado. Os demais canais só recebem vendas por integração via API.
  */
 export const CANAL_DO_PAINEL = "tele_vendas" satisfies CanalVenda;
-/** Canais que dependem de integração via API (nenhuma conectada ainda), na ordem da tela. */
+/** Canais que dependem de integração via API, na ordem da tela. */
 export const CANAIS_POR_API = CANAIS_VENDA.filter(
   ([canal]) => canal !== CANAL_DO_PAINEL && canal !== "sem_canal",
 );
+/** Canais que já vêm do Omie (NF emitida, pelo vendedor da NF). Os demais seguem sem integração. */
+export const CANAIS_VIA_OMIE: readonly CanalVenda[] = ["venda_direta", "venda_indireta"];
+
+/**
+ * Canal de cada vendedor do Omie (decisão de 04/12/2026: o Omie não tem campo de canal).
+ * tele_vendas = pedidos que já entram pelo painel (não somam de novo); ignorar = vendedor fora destes canais.
+ */
+export const CANAIS_VENDEDOR_OMIE = [
+  ["venda_direta", "Venda direta"],
+  ["venda_indireta", "Venda indireta"],
+  ["tele_vendas", "Tele vendas (já conta pelo painel)"],
+  ["ignorar", "Fora destes canais"],
+] as const;
+export type CanalVendedorOmie = (typeof CANAIS_VENDEDOR_OMIE)[number][0];
+export const ehCanalVendedorOmie = (v: unknown): v is CanalVendedorOmie =>
+  CANAIS_VENDEDOR_OMIE.some(([c]) => c === v);
+
+/** NF de venda do Omie já filtrada (emitida, não cancelada, sem devolução total), valores em centavos. */
+export type NotaCanalOmie = {
+  id: number;
+  data: string;
+  clienteId: number;
+  cliente: string;
+  liquidoCentavos: number;
+  vendedorId?: number | null;
+};
+export type ResumoForaOmie = { nfs: number; valor: number };
+export type VendedorCanalOmie = { codigo: number; nome: string; canal: CanalVendedorOmie | null; nfs: number; valor: number };
+
+/**
+ * NFs do Omie por mês (data da NF) e canal do vendedor. Valor = líquido da NF (total − frete − devoluções),
+ * o mesmo de Líquido por NF. NF sem vendedor ou de vendedor sem canal entra em "Sem canal";
+ * vendedor de Tele vendas e "fora destes canais" não somam (ficam só no resumo).
+ */
+export function agregarNotasOmiePorCanal(
+  notas: NotaCanalOmie[],
+  canalDoVendedor: ReadonlyMap<number, CanalVendedorOmie>,
+  vendedores: { codigo: number; nome: string }[] = [],
+) {
+  const meses = new Map<string, VendaCanalMes>();
+  const clientes = new Map<string, ClienteVendaCanal>();
+  const fora = { teleVendas: { nfs: 0, valor: 0 }, ignoradas: { nfs: 0, valor: 0 }, semVendedor: { nfs: 0, valor: 0 }, vendedorSemCanal: { nfs: 0, valor: 0 } };
+  const porVendedor = new Map<number, { nfs: number; valor: number }>();
+  for (const nota of notas) {
+    const vendedor = nota.vendedorId ?? null;
+    const definido = vendedor === null ? undefined : canalDoVendedor.get(vendedor);
+    if (vendedor !== null) {
+      const v = porVendedor.get(vendedor) ?? { nfs: 0, valor: 0 };
+      v.nfs += 1; v.valor += nota.liquidoCentavos;
+      porVendedor.set(vendedor, v);
+    }
+    const somar = (r: ResumoForaOmie) => { r.nfs += 1; r.valor += nota.liquidoCentavos; };
+    if (definido === "tele_vendas") { somar(fora.teleVendas); continue; }
+    if (definido === "ignorar") { somar(fora.ignoradas); continue; }
+    if (vendedor === null) somar(fora.semVendedor);
+    else if (!definido) somar(fora.vendedorSemCanal);
+    const canal: CanalVenda = definido ?? "sem_canal";
+    const mes = nota.data.slice(0, 7);
+    const chave = `${mes}|${canal}`;
+    const atual = meses.get(chave) ?? { mes, canal, pedidos: 0, valor: 0 };
+    atual.pedidos += 1; atual.valor += nota.liquidoCentavos;
+    meses.set(chave, atual);
+    const clienteChave = `${mes}|${canal}|omie:${nota.clienteId}`;
+    const cliente = clientes.get(clienteChave) ?? { mes, canal, leadId: null, cliente: nota.cliente || `Cliente ${nota.clienteId}`, pedidos: 0, valor: 0 };
+    cliente.pedidos += 1; cliente.valor += nota.liquidoCentavos;
+    clientes.set(clienteChave, cliente);
+  }
+  // Vendedores do cadastro + os que só aparecem nas NFs (inativos, por exemplo).
+  const nomes = new Map(vendedores.map((v) => [v.codigo, v.nome]));
+  const codigos = new Set([...nomes.keys(), ...porVendedor.keys(), ...canalDoVendedor.keys()]);
+  const listaVendedores: VendedorCanalOmie[] = [...codigos].map((codigo) => ({
+    codigo,
+    nome: nomes.get(codigo) || `Vendedor ${codigo}`,
+    canal: canalDoVendedor.get(codigo) ?? null,
+    ...(porVendedor.get(codigo) ?? { nfs: 0, valor: 0 }),
+  })).sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome, "pt-BR"));
+  return {
+    meses: [...meses.values()].sort(ordemLinhas),
+    clientes: [...clientes.entries()],
+    fora,
+    vendedores: listaVendedores,
+  };
+}
+
+const ordemCanal = new Map(CANAIS_VENDA.map(([c], i) => [c, i]));
+const ordemLinhas = (a: VendaCanalMes, b: VendaCanalMes) =>
+  a.mes.localeCompare(b.mes) || (ordemCanal.get(a.canal) ?? 99) - (ordemCanal.get(b.canal) ?? 99);
+/** Junta as linhas do painel e do Omie numa tabela só (mês, depois a ordem dos canais na tela). */
+export const juntarLinhasCanal = (...grupos: VendaCanalMes[][]) => grupos.flat().sort(ordemLinhas);
 
 export type VendaCanalEntrada = {
   id: string;

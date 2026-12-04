@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Json } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMimo } from "./mimo-leads.server";
-import { agregarVendasPorCanal, type VendaCanalEntrada } from "./mimo-vendas-canal";
+import { agregarNotasOmiePorCanal, agregarVendasPorCanal, type VendaCanalEntrada } from "./mimo-vendas-canal";
 
 const entrada = z.object({ inicio: z.iso.date(), fim: z.iso.date() }).superRefine((v, c) => {
   if (v.inicio > v.fim) c.addIssue({ code: "custom", message: "Período inválido." });
@@ -26,4 +26,65 @@ export const consultarVendasPorCanal = createServerFn({ method: "GET" })
       return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: Number(p.total ?? 0), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra };
     });
     return agregarVendasPorCanal(vendas, data.inicio, data.fim);
+  });
+
+const ate93Dias = (v: { inicio: string; fim: string }) => (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 92;
+async function exigirGestao(context: { supabase: Parameters<typeof exigirMimo>[0]; userId: string }) {
+  const acesso = await exigirMimo(context.supabase, context.userId);
+  if (!(["administrador", "gestor"] as string[]).includes(acesso.papel)) throw Error("Acesso negado.");
+  return acesso;
+}
+
+/**
+ * Venda direta e indireta: NFs emitidas no Omie, pelo canal do vendedor da NF. Responde à parte das vendas
+ * do painel para a tabela não esperar o Omie; falha do Omie vira mensagem, não erro da página.
+ */
+export const consultarVendasOmiePorCanal = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth]).inputValidator((v: unknown) => entrada.parse(v))
+  .handler(async ({ context, data }) => {
+    const acesso = await exigirGestao(context);
+    const { configOmie } = await import("./mimo-omie.server");
+    const cfg = configOmie();
+    if (!cfg || cfg.empresaId !== acesso.empresaId)
+      return { disponivel: false as const, mensagem: "Integração Omie indisponível para esta empresa." };
+    const { lerCanaisVendedoresOmie } = await import("./mimo-vendas-canal-omie.server");
+    const { pendente, mapa } = await lerCanaisVendedoresOmie(context.supabase, acesso.empresaId);
+    if (!ate93Dias(data))
+      return { disponivel: false as const, mensagem: "Os canais do Omie consultam no máximo 93 dias. Reduza o período para vê-los." };
+    const { consultarNotasCanaisOmie } = await import("./mimo-relatorios-omie.server");
+    const { mensagemFalhaRelatorioOmie } = await import("./mimo-relatorios-omie.functions");
+    try {
+      const r = await consultarNotasCanaisOmie(cfg, data);
+      return {
+        disponivel: true as const,
+        migracaoPendente: pendente,
+        ...agregarNotasOmiePorCanal(r.notas, mapa, r.vendedores),
+        parciaisSemValor: r.parciaisSemValor,
+        invalidas: r.invalidas,
+      };
+    } catch (erro) {
+      console.error("[mimo-vendas-canal] Consulta ao Omie recusada");
+      return { disponivel: false as const, mensagem: mensagemFalhaRelatorioOmie(erro) };
+    }
+  });
+
+export const definirCanalVendedorOmie = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => z.object({
+    vendedor: z.number().int().positive(),
+    nome: z.string().max(200),
+    canal: z.enum(["venda_direta", "venda_indireta", "tele_vendas", "ignorar"]).nullable(),
+  }).strict().parse(v))
+  .handler(async ({ context, data }) => {
+    const acesso = await exigirGestao(context);
+    const { vendedorCanalDb, migracaoCanalAusente } = await import("./mimo-vendas-canal-omie.server");
+    const r = await vendedorCanalDb(context.supabase).rpc("mimo_omie_vendedor_canal_definir", {
+      _empresa: acesso.empresaId, _vendedor: data.vendedor, _nome: data.nome.trim(), _canal: data.canal,
+    });
+    if (r.error) {
+      if (migracaoCanalAusente(r.error)) throw Error("Falta aplicar a migração 0082 no banco para salvar o canal dos vendedores.");
+      if (r.error.code === "42501") throw Error("Acesso negado.");
+      throw Error("Não foi possível salvar o canal do vendedor.");
+    }
+    return { ok: true };
   });
