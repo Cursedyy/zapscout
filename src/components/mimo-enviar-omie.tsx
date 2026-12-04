@@ -52,8 +52,10 @@ export function MimoEnviarOmie({
   });
   const dados = previa.data?.disponivel ? previa.data : null;
   const [vendedor, setVendedor] = useState<string>("");
+  const [conferido, setConferido] = useState(false);
   useEffect(() => {
     if (dados) setVendedor(dados.vendedorSugerido ? String(dados.vendedorSugerido) : "");
+    setConferido(false);
   }, [dados]);
   const [resultado, setResultado] = useState<ResultadoEnvioOmie | null>(null);
   const enviar = useMutation({
@@ -63,6 +65,7 @@ export function MimoEnviarOmie({
           id: pedido!.id,
           versao: pedido!.versao,
           vendedor: vendedor ? Number(vendedor) : null,
+          conferido,
           confirmar: true,
         },
       }),
@@ -75,6 +78,7 @@ export function MimoEnviarOmie({
     onFechar();
   };
   const pronto = !!dados && !dados.enviado && !dados.bloqueios.length && !!dados.resumo;
+  const faltaConferir = !!dados?.exigeConferencia && !conferido;
 
   return (
     <Dialog open={!!pedido} onOpenChange={(aberto) => !aberto && fechar()}>
@@ -245,6 +249,41 @@ export function MimoEnviarOmie({
                       </p>
                     </div>
                   )}
+                  {dados.pedidosCliente.length > 0 && (
+                    <div className="grid gap-2">
+                      <h3 className="font-medium">
+                        Pedidos deste cliente no Omie (últimos 60 dias)
+                      </h3>
+                      <ul className="grid gap-1">
+                        {dados.pedidosCliente.map((p) => (
+                          <li key={p.numero} className="flex flex-wrap items-center gap-2">
+                            nº {p.numero} · {p.incluidoEm.split("-").reverse().join("/")} ·{" "}
+                            {dinheiro(p.total)} · {p.etapa}
+                            {p.suspeito && (
+                              <MimoSelo tom="atencao">
+                                {p.total === dados.resumo!.total ? "mesmo valor" : "em aberto"}
+                              </MimoSelo>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      {dados.exigeConferencia && (
+                        <label className="flex items-start gap-2 rounded-lg border border-border p-2">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={conferido}
+                            onChange={(e) => setConferido(e.target.checked)}
+                            disabled={enviar.isPending}
+                          />
+                          <span>
+                            Conferi: este pedido ainda não foi lançado à mão no Omie (não é nenhum
+                            dos pedidos marcados acima).
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  )}
                   <label className="grid gap-1">
                     <span className="font-medium">Vendedor no Omie</span>
                     <select
@@ -284,7 +323,7 @@ export function MimoEnviarOmie({
             Fechar
           </Button>
           {!resultado && pronto && (
-            <Button onClick={() => enviar.mutate()} disabled={enviar.isPending}>
+            <Button onClick={() => enviar.mutate()} disabled={enviar.isPending || faltaConferir}>
               {enviar.isPending ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
               ) : (

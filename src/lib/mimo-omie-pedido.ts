@@ -31,6 +31,8 @@ export const enviarPedidoOmieSchema = z
     versao: z.number().int().positive(),
     /** Código do vendedor no Omie; null = sem vendedor. */
     vendedor: z.number().int().positive().nullable(),
+    /** Marcado na tela quando o cliente já tem pedido em aberto (ou de mesmo valor) no Omie. */
+    conferido: z.boolean().optional(),
     confirmar: z.literal(true),
   })
   .strict();
@@ -43,6 +45,20 @@ export const integracaoPedidoOmie = (numero: number) => `MIMO-${numero}`;
 export const integracaoClienteOmie = (documento: string) => `MIMO-${documento}`;
 
 export const apenasDigitos = (v: string) => v.replace(/\D/g, "");
+
+/** Dias para trás em que se procura pedido do mesmo cliente já lançado à mão no Omie. */
+export const DIAS_PEDIDOS_CLIENTE = 60;
+
+/**
+ * Pedido do cliente que pode ser este mesmo pedido lançado à mão: não veio do painel (sem MIMO-) e
+ * ainda não foi faturado ou tem o mesmo total. A equipe confere antes de criar outro.
+ */
+export function suspeitoDeDuplicado(
+  p: { faturado: boolean; total: number; integracao: string },
+  totalPainel: number,
+) {
+  return !p.integracao.startsWith("MIMO-") && (!p.faturado || p.total === totalPainel);
+}
 
 /** Código do produto no Omie a partir do item do painel (M0xx). null = sem código correspondente. */
 export function codigoOmieDoItem(item: Pick<ItemPedido, "codigo" | "tipo" | "unidade">) {

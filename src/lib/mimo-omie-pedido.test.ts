@@ -18,6 +18,7 @@ import {
   montarPedidoOmie,
   parcelasOmie,
   repartir,
+  suspeitoDeDuplicado,
   textoBonificacao,
   vendedorPorNome,
   type ContextoOmie,
@@ -372,5 +373,17 @@ describe("cliente novo no Omie", () => {
       telefone1_ddd: "11",
       telefone1_numero: "988887777",
     });
+  });
+});
+
+describe("pedido já lançado à mão", () => {
+  it("marca pedido em aberto ou de mesmo valor que não veio do painel", () => {
+    const base = { faturado: true, total: 1000, integracao: "" };
+    expect(suspeitoDeDuplicado({ ...base, faturado: false }, 5000)).toBe(true);
+    expect(suspeitoDeDuplicado(base, 1000)).toBe(true);
+    expect(suspeitoDeDuplicado(base, 5000)).toBe(false);
+    expect(suspeitoDeDuplicado({ ...base, faturado: false, integracao: "MIMO-40" }, 1000)).toBe(
+      false,
+    );
   });
 });
