@@ -1,5 +1,10 @@
 import type { DadosAgente, MensagemAgente, ResultadoAgente } from "./mimo-agente";
-import { PERGUNTA_ASSUNTO_AGENTE, escolhaPerfilAgente, respondeOutroMenuAgente } from "./mimo-agente-opcoes";
+import {
+  PERGUNTA_ASSUNTO_AGENTE,
+  REINICIO_PERFIL_AGENTE,
+  escolhaPerfilAgente,
+  respondeOutroMenuAgente,
+} from "./mimo-agente-opcoes";
 
 /**
  * The lead tapped two different options of the profile menu ("Revendedor(a)" and then
@@ -9,7 +14,12 @@ import { PERGUNTA_ASSUNTO_AGENTE, escolhaPerfilAgente, respondeOutroMenuAgente }
  * Only fires on the turn a profile button arrives, so conversations already under way are not
  * reopened; the repeated menu becomes the new starting point for counting choices.
  */
-export function escolhasDuplasAgente(mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
+export function escolhasDuplasAgente(
+  mensagens: MensagemAgente[],
+  dados: DadosAgente,
+): ResultadoAgente | null {
+  const errada = escolhaErradaAgente(mensagens, dados);
+  if (errada) return errada;
   const doAgente = mensagens.map((m) => m.role === "assistant");
   const menu = mensagens
     .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
@@ -42,5 +52,59 @@ export function escolhasDuplasAgente(mensagens: MensagemAgente[], dados: DadosAg
     encaminhar: false,
     motivo: "",
     resumo: `Lead marcou mais de uma opção no menu de perfil (${lista}); pedida uma única escolha.`,
+  };
+}
+
+const normalizarTurno = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+// "Acho q apertei errado", "ops, cliquei no botão errado", "me enganei na opção", "escolhi errado".
+const prefixoErro = String.raw`(?:(?:ops|opa|eita|ih|oi|ola|desculp[ae]|perdao|foi mal|nossa|acho (?:que|q)|eu|sem querer)\s+)*`;
+const fraseErro = String.raw`(?:(?:apertei|cliquei|toquei|marquei|escolhi|selecionei)(?:\s+(?:n[oa]|[oa]|em))?(?:\s+(?:botao|opcao|resposta))?\s+errad[oa]|(?:apertei|cliquei|toquei|marquei|escolhi|selecionei)\s+(?:n[oa]|[oa])\s+(?:botao|opcao)\s+errad[oa]|(?:botao|opcao)\s+errad[oa]|me enganei(?:\s+n[oa]\s+(?:botao|opcao))?|errei(?:\s+[oa]\s+(?:botao|opcao))?)`;
+const turnoEscolhaErrada = new RegExp(
+  String.raw`^${prefixoErro}${fraseErro}(?:\s+(?:desculp[ae]|foi mal|sorry))?$`,
+);
+
+/**
+ * "Acho q apertei errado" right after a profile button: the lead picked the wrong option, not a
+ * contact by mistake. The answer was saved as the distributor branch and the lead was handed off
+ * (case 04/12/2026). Show the profile menu again; the new choice becomes the starting point.
+ * Without a profile button tapped since the last menu, the existing "contact by mistake" rule applies.
+ */
+export function escolhaErradaAgente(
+  mensagens: MensagemAgente[],
+  dados: DadosAgente,
+): ResultadoAgente | null {
+  const ultimaDoAgente = mensagens.map((m) => m.role === "assistant").lastIndexOf(true);
+  const turno = mensagens.slice(ultimaDoAgente + 1).filter((m) => m.role === "user");
+  if (!turno.length || !turno.every((m) => turnoEscolhaErrada.test(normalizarTurno(m.content))))
+    return null;
+  const menu = mensagens
+    .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
+    .lastIndexOf(true);
+  if (menu < 0) return null;
+  let perguntaAnterior = mensagens[menu].content;
+  const escolheu = mensagens.slice(menu + 1, ultimaDoAgente + 1).some((m) => {
+    if (m.role === "assistant") {
+      perguntaAnterior = m.content;
+      return false;
+    }
+    return m.content
+      .split("\n")
+      .some((l) => !!escolhaPerfilAgente(l) && !respondeOutroMenuAgente(perguntaAnterior, l));
+  });
+  if (!escolheu) return null;
+  return {
+    resposta: `Sem problemas! Vamos de novo.\n\n${PERGUNTA_ASSUNTO_AGENTE}`,
+    dados,
+    estado: "agente",
+    encaminhar: false,
+    motivo: "",
+    resumo: "Lead disse que escolheu a opção errada no menu de perfil; menu enviado de novo.",
   };
 }

@@ -1,6 +1,8 @@
 export const PERGUNTA_ASSUNTO_AGENTE = "O que melhor descreve você?";
 /** Text of the agent's follow-up button message carrying options 4+ (see uazSendMenu). */
 export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
+/** Opening of the profile menu sent again after "apertei errado" (mimo-agente-escolhas.ts). */
+export const REINICIO_PERFIL_AGENTE = "Sem problemas! Vamos de novo.";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
 export const PERGUNTA_MINIMO_REVENDA_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?";
 /** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
