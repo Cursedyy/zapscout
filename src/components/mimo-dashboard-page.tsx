@@ -441,7 +441,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
                         <Line
                           yAxisId="q"
                           dataKey="pedidos"
-                          name="Pedidos fechados"
+                          name={d.pedidosDoTira ? "Pedidos (Tira-pedido)" : "Pedidos fechados"}
                           stroke="var(--chart-3, var(--muted-foreground))"
                           dot={false}
                         />

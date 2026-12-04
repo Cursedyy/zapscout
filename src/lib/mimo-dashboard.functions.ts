@@ -81,7 +81,25 @@ export const dashboardMimo = createServerFn({ method: 'POST' })
           : 'Não foi possível carregar o retorno por campanha. Tente novamente.';
       }
     }
-    return { permitido: true as const, escopo: pessoal ? 'pessoal' as const : 'empresa' as const, ...calcularDashboard(data, leads, metricas), retorno, avisoRetorno };
+    const painel = calcularDashboard(data, leads, metricas);
+    // Linha "Pedidos fechados" do gráfico: pedidos reais do Tira-pedido por dia (gestão). Os indicadores
+    // de coorte continuam como estão; vendedor e marketing seguem com a contagem antiga.
+    let pedidosDoTira = false;
+    if (acesso.papel === 'administrador' || acesso.papel === 'gestor') {
+      try {
+        const { pedidosContadosPorDataMimo } = await import('./mimo-vendas-mensais.functions');
+        const porDia = await pedidosContadosPorDataMimo(context.supabase, acesso.empresaId, data.inicio, data.fim);
+        const porChave = new Map<string, number>();
+        const mensal = painel.granularidade === 'mes';
+        for (const [dia, n] of Object.entries(porDia)) {
+          const k = mensal ? dia.slice(0, 7) : dia;
+          porChave.set(k, (porChave.get(k) ?? 0) + n);
+        }
+        for (const p of painel.serie) p.pedidos = porChave.get(p.periodo) ?? 0;
+        pedidosDoTira = true;
+      } catch { /* sem os pedidos, fica a contagem dos leads */ }
+    }
+    return { permitido: true as const, escopo: pessoal ? 'pessoal' as const : 'empresa' as const, ...painel, pedidosDoTira, retorno, avisoRetorno };
   });
 
 /** Quantos meses fechados aparecem em miniatura no dashboard. */
