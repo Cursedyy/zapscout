@@ -143,33 +143,88 @@ export function negociacaoAgente(texto: string, politica?: PoliticaComercialAgen
     /\b(mudar|trocar|alterar).{0,30}\b(endereco|estado|entrega)\b/.test(t)
   );
 }
+// "Sul de Minas", "Triângulo de Minas": a region phrase that names Minas Gerais anywhere.
+const regiaoMinasAgente =
+  /\b(?:sul|norte|interior|oeste|leste|noroeste|nordeste|sudoeste|sudeste|centro(?:-oeste)?|triangulo|regiao) (?:de|do|das) minas\b/;
+// Lowercase two-letter words that are also UFs ("se", "tô", "cê", "pá", "má") never count as a state.
+const siglasAmbiguasAgente = new Set(["se", "to", "ce", "pa", "ma"]);
+const negacaoEstadoAgente = /\b(nao sou|nao moro|nao e|nao fica|talvez|se eu)\b/;
+/** UFs named in one text. respostaLocal (an answer to the state/location question, or the stored location
+ * field) also reads a bare "Minas" and lowercase UFs as words ("sp e mg"); elsewhere they stay ambiguous. */
+function ufsNoTextoAgente(texto: string, respostaLocal: boolean) {
+  const t = normal(texto);
+  return Object.entries(estados)
+    .filter(([uf, nome]) => {
+      // "para" alone is a preposition; accept the state name with its accent or an explicit location prefix.
+      const porNome =
+        uf === "PA"
+          ? /pará/i.test(texto) || /\b(?:estado do|sou do|moro no) para\b/.test(t)
+          : new RegExp(`\\b${nome}\\b${uf === "MT" ? "(?! do sul)" : ""}`).test(t);
+      const porSigla =
+        new RegExp(`\\b${uf}\\b`).test(texto) ||
+        t.trim() === uf.toLowerCase() ||
+        new RegExp(
+          `(?:estado (?:de|do)|sou (?:de|do)|moro (?:em|no)|entrega (?:em|no)|[-/,])\\s*${uf.toLowerCase()}\\b`,
+        ).test(t) ||
+        (respostaLocal && !siglasAmbiguasAgente.has(uf.toLowerCase()) &&
+          new RegExp(`(?<![\\p{L}\\p{M}])${uf.toLowerCase()}(?![\\p{L}\\p{M}])`, "u").test(t));
+      const minas = uf === "MG" && (regiaoMinasAgente.test(t) || (respostaLocal && /\bminas\b/.test(t)));
+      return porSigla || porNome || minas;
+    })
+    .map(([uf]) => uf);
+}
 // A state is taken only from explicit text/evidence; city, area code and partner name never imply it.
 export function estadoExplicitoAgente(mensagens: Mensagem[]) {
   const textos = mensagens.filter((m) => m.role === "user").map((m) => m.content);
   for (const texto of [...textos].reverse()) {
     const t = normal(texto);
-    const encontrados = Object.entries(estados)
-      .filter(([uf, nome]) => {
-        // "para" alone is a preposition; accept the state name with its accent or an explicit location prefix.
-        const porNome =
-          uf === "PA"
-            ? /pará/i.test(texto) || /\b(?:estado do|sou do|moro no) para\b/.test(t)
-            : new RegExp(`\\b${nome}\\b${uf === "MT" ? "(?! do sul)" : ""}`).test(t);
-        const porSigla =
-          new RegExp(`\\b${uf}\\b`).test(texto) ||
-          t.trim() === uf.toLowerCase() ||
-          new RegExp(
-            `(?:estado (?:de|do)|sou (?:de|do)|moro (?:em|no)|entrega (?:em|no)|[-/,])\\s*${uf.toLowerCase()}\\b`,
-          ).test(t);
-        return porSigla || porNome;
-      })
-      .map(([uf]) => uf);
+    const encontrados = ufsNoTextoAgente(texto, false);
     if (!encontrados.length) continue;
-    if (encontrados.length !== 1 || /\b(nao sou|nao moro|nao e|nao fica|talvez|se eu)\b/.test(t))
+    if (encontrados.length !== 1 || negacaoEstadoAgente.test(t))
       return null;
     return encontrados[0];
   }
   return null;
+}
+/** Every state explicitly named in one text: a distributor may serve several ("Interior de SP e sul de
+ * Minas"). Negation, doubt or a choice between states ("SP ou MG") yields none. Single-state readers
+ * (policy, freight) keep estadoExplicitoAgente. */
+export function estadosExplicitosAgente(texto: string, respostaLocal = false) {
+  const t = normal(texto);
+  const ufs = ufsNoTextoAgente(texto, respostaLocal);
+  if (negacaoEstadoAgente.test(t) || (ufs.length > 1 && /\bou\b/.test(t))) return [];
+  return ufs;
+}
+
+// Words a region answer may carry besides the states ("interior de", "uma micro região do sul de").
+const palavrasRegiaoAgente = new Set([
+  "de", "do", "da", "dos", "das", "e", "a", "o", "as", "os", "um", "uma", "no", "na", "nos", "nas", "em",
+  "pelo", "pela", "todo", "toda", "inteiro", "inteira", "parte", "algumas", "alguns", "cidades", "estado",
+  "regiao", "regioes", "microrregiao", "micro", "macro", "macrorregiao", "interior", "capital", "litoral",
+  "grande", "sul", "norte", "leste", "oeste", "centro", "centro-oeste", "nordeste", "sudeste", "noroeste",
+  "sudoeste", "baixada", "serra", "vale", "zona", "mata", "metropolitana", "pequena", "tambem", "mais",
+  "triangulo", "mineiro", "paulista", "fluminense",
+]);
+const escaparRegexAgente = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "Interior de São Paulo e uma micro região do sul de minas", "SP e MG", "Grande SP": an answer made only of
+ * explicit states and region words, kept as the lead wrote it. Two states need "e", a comma or a slash between
+ * them ("Santa Catarina Paraná" stays unread). */
+function regiaoDeclaradaAgente(texto: string, respostaLocal: boolean) {
+  const linha = texto.trim().replace(/[.!]+$/, "").trim();
+  const t = normal(linha);
+  if (!linha || linha.length > 120 || /[\n?]/.test(linha) ||
+    /\b(?:nao|nem|talvez|menos|exceto|corrigindo|quis dizer|quer dizer|ou|se)\b/.test(t)) return null;
+  const ufs = estadosExplicitosAgente(linha, respostaLocal);
+  if (!ufs.length) return null;
+  const termos = ufs.flatMap((uf) => [estados[uf], uf.toLowerCase(), ...(uf === "MG" ? ["minas"] : [])])
+    .sort((x, y) => y.length - x.length).map(escaparRegexAgente);
+  const tokens = t.replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:${termos.join("|")})(?![\\p{L}\\p{M}])`, "gu"), " # ")
+    .replace(/\s[-–]\s|[,;/&+]/g, " , ").split(/\s+/).filter(Boolean);
+  if (!tokens.every((p) => p === "#" || p === "," || palavrasRegiaoAgente.has(p))) return null;
+  const marcas = tokens.flatMap((p, i) => (p === "#" ? [i] : []));
+  if (marcas.some((i, k) => k > 0 && !tokens.slice(marcas[k - 1] + 1, i).some((p) => p === "e" || p === ",")))
+    return null;
+  return { valor: linha, evidencia: linha };
 }
 
 const prefixoLocalAgente = /^(?:(?:no |o )?estado (?:de|do|da)|(?:sou|moro) (?:de|em|no|na|do|da))\s+/iu;
@@ -203,7 +258,12 @@ function estadoComCidadeAgente(linha: string) {
   return { valor: linha.replace(prefixoLocalAgente, "").trim(), evidencia: linha };
 }
 
-export function estadoDeclaradoNaRespostaAgente(texto: string) {
+/** A short answer to the state question. respostaLocal marks the answer to that question, where a bare
+ * "Minas" or lowercase UFs also count; one or more explicit states with region words are accepted as written. */
+export function estadoDeclaradoNaRespostaAgente(texto: string, respostaLocal = false) {
+  return estadoUnicoNaRespostaAgente(texto) ?? regiaoDeclaradaAgente(texto, respostaLocal);
+}
+function estadoUnicoNaRespostaAgente(texto: string) {
   const linhas = texto.trim().split(/\n/).map(linha => linha.trim()).filter(Boolean);
   if (linhas.length > 2 || !linhas.every(linha => /^[\p{L}\p{M} -]{2,70}$/u.test(linha) ||
       (linhas.length === 1 && /^[\p{L}\p{M} –/,-]{4,70}$/u.test(linha))) ||
