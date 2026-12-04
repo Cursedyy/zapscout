@@ -44,6 +44,7 @@ import {
   produtoVendavel,
   produtosSemEstoqueDoModelo,
   LIMITES_FATURAMENTO,
+  modeloAmostra,
   novoPedidoComercial,
   PARCELAS_SEM_JUROS,
   pendenciasPedido,
@@ -490,21 +491,13 @@ export function EditorPedido({
               opcoes={opcoesResponsavel}
               onChange={(v) => alterar({ responsavelPedidoId: v || null })}
             />
+            {/* Decisão de 04/12/2026: pedido feito no painel é sempre Tele vendas; os outros canais vêm por API. */}
             <Escolha
               label="Canal da venda"
-              value={p.canalVenda}
-              disabled={!editavel}
-              opcoes={{
-                sem_canal: "Sem canal",
-                venda_direta: "Venda direta (supermercados e farmácias)",
-                venda_indireta: "Venda indireta (distribuidores)",
-                tele_vendas: "Tele vendas",
-                ecommerce: "E-commerce",
-                mercado_livre: "Mercado Livre",
-                tiktok: "Tiktok",
-                amazon: "Amazon",
-              }}
-              onChange={(v) => alterar({ canalVenda: v as typeof p.canalVenda })}
+              value="tele_vendas"
+              disabled
+              opcoes={{ tele_vendas: "Tele vendas (pedido do painel)" }}
+              onChange={() => {}}
             />
           </div>
           <AcoesPedido
@@ -553,7 +546,12 @@ export function EditorPedido({
                           )
                             return;
                           try {
-                            alterar({ itens: carregarModelo(m, contexto.catalogo), volumes: [] });
+                            alterar({
+                              itens: carregarModelo(m, contexto.catalogo),
+                              volumes: [],
+                              // Modelo de amostra marca o pedido como amostra (fora das vendas); outro modelo desmarca.
+                              amostra: modeloAmostra(m) || undefined,
+                            });
                             setModelo(codigo);
                             const esgotados = produtosSemEstoqueDoModelo(m, contexto.catalogo);
                             if (esgotados.length)
@@ -565,6 +563,14 @@ export function EditorPedido({
                           }
                         }}
                       />
+                      <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={p.amostra === true}
+                          onChange={(e) => alterar({ amostra: e.target.checked || undefined })}
+                        />
+                        Pedido de amostra · não soma nas vendas
+                      </label>
                     </div>
                     <TabelaProdutosPedido
                       catalogo={contexto.catalogo}

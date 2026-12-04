@@ -23,7 +23,7 @@ export const consultarVendasPorCanal = createServerFn({ method: "GET" })
     if (error) throw Error("Não foi possível carregar as vendas por canal.");
     const vendas: VendaCanalEntrada[] = (pedidos ?? []).map((p) => {
       const d = documento(p.documento);
-      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: Number(p.total ?? 0), createdAt: p.created_at ?? "", status: p.status ?? "", canalVenda: typeof d.canalVenda === "string" ? d.canalVenda : null };
+      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: Number(p.total ?? 0), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra };
     });
     return agregarVendasPorCanal(vendas, data.inicio, data.fim);
   });

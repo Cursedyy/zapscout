@@ -39,8 +39,13 @@ for (const [codigo, sabor, preco] of [
     caixaP: null, caixaG: 12, ativo: true, descricao: '',
   });
 }
-export const modeloSchema=z.object({id:z.string().min(1).max(80),nome:z.string().trim().min(2).max(120),itens:z.array(z.object({codigo:z.string().max(30),quantidade:z.number().int().min(1).max(1000)})).min(1).max(100)});
+export const modeloSchema=z.object({id:z.string().min(1).max(80),nome:z.string().trim().min(2).max(120),
+  // Modelo de amostra: o pedido montado com ele nasce marcado como amostra e não soma nas vendas. Sem a marca, vale o nome ("Amostra ...").
+  amostra:z.boolean().optional(),
+  itens:z.array(z.object({codigo:z.string().max(30),quantidade:z.number().int().min(1).max(1000)})).min(1).max(100)});
 export type Modelo=z.infer<typeof modeloSchema>;
+/** Modelo de amostra: marca explícita da configuração ou, sem ela, nome começando por "Amostra" (ex.: "Amostra Dist."). */
+export function modeloAmostra(m:Pick<Modelo,'nome'|'amostra'>){return m.amostra??/^\s*amostras?\b/i.test(m.nome);}
 const quantidades=[[2,2,1,2,2,2,2,2,2,1,1,2],[4,4,2,4,4,3,5,3,3,2,2,4],[6,6,4,6,6,6,6,6,5,5,5,5]];
 export const MODELOS:Modelo[]=['Compacto','Inicial','Completo'].map((nome,i)=>({id:nome.toLowerCase(),nome:`PDV ${nome}`,itens:iniciais.map(([codigo],j)=>({codigo,quantidade:quantidades[i]?.[j]??1}))}));
 export const descontoSchema=z.object({modo:z.enum(['percentual','fixo']),valor:inteiro}).superRefine((d,c)=>{if(d.modo==='percentual'&&d.valor>10000)c.addIssue({code:'custom',message:'Desconto máximo: 100%.'});});
@@ -133,9 +138,13 @@ export const pedidoSchema=z.object({
   fretePagoAntecipado:z.boolean().optional(),
   pagamento:pagamentoSchema,faturamento:faturamentoSchema.default(novoFaturamento),
   // Política de crédito: aprovação do Financeiro ou exceção da Diretoria (nunca vem do navegador).
-  credito:aprovacaoCreditoSchema.nullable().optional(),observacoes:z.string().max(10000),status:z.enum(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado']),
+  credito:aprovacaoCreditoSchema.nullable().optional(),
+  // Pedido de amostra (decisão de 04/12/2026): marcado ao montar com um modelo de amostra ou à mão; fica fora de todas as somas de vendas.
+  amostra:z.boolean().optional(),observacoes:z.string().max(10000),status:z.enum(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado']),
 }).superRefine((p,c)=>{if(new Set(p.itens.map(i=>i.id)).size!==p.itens.length)c.addIssue({code:'custom',message:'Itens repetidos.'});if(new Set(p.volumes.map(v=>v.id)).size!==p.volumes.length)c.addIssue({code:'custom',message:'Volumes repetidos.'});});
 export type Pedido=z.infer<typeof pedidoSchema>;
+/** Conta nas vendas? Recebe documento.amostra ou o campo lido do banco (documento->>amostra chega como texto "true"). */
+export function contaNasVendas(amostra:unknown){return amostra!==true&&amostra!=='true';}
 /** Quem responde pelo pedido: o responsável próprio, se a gestão definiu, senão o do cliente. */
 export function responsavelDoPedido(p:{responsavelId:string|null;responsavelPedidoId?:string|null|undefined}){return p.responsavelPedidoId??p.responsavelId;}
 export type Recebimento={confirmadoEm:string;usuarioId:string;valor:number}|null;
@@ -239,6 +248,7 @@ export function moverItem(volumes:Volume[],de:string,para:string,itemId:string,q
 export function assinaturaFrete(p:Pedido){return JSON.stringify({itens:itensRemessaPrincipal(p.itens).map(i=>({id:i.id,quantidade:i.quantidade,pesoG:i.pesoG,tipo:i.tipo,precoOriginal:i.precoOriginal,precoNegociado:i.precoNegociado,brinde:i.brinde,desconto:i.desconto})),descontoGeral:p.descontoGeral,volumes:volumesRemessaPrincipal(p.itens,p.volumes),origem:p.origemCep,destino:p.destinoCep,endereco:p.endereco,declarado:p.declarado,provisorio:p.declaradoProvisorio});}
 export function pendenciasPedido(p:Pedido,pix:Recebimento=null){const erros:string[]=[];if(!p.leadId)erros.push('Selecione um lead.');if(!p.itens.length)erros.push('Adicione ao menos um produto ou brinde.');if(!p.destinoCep||!p.endereco.trim())erros.push('Informe CEP e endereço de destino.');if(temRemessaPrincipal(p)){const volumes=volumesRemessaPrincipal(p.itens,p.volumes);if(!p.fretePagador)erros.push('Defina quem paga o frete.');if(!conferirDistribuicao(p.itens,volumes)||!volumes.length)erros.push('Distribua todos os itens nas caixas.');if(volumes.some(v=>!v.confirmado||avaliarVolume(v,p.itens).pesoCotacaoG===null||!v.conteudo.length))erros.push('Confirme os volumes e seus pesos.');const c=p.cotacoes.find(c=>c.id===p.cotacaoId);if(!c||c.assinatura!==assinaturaFrete(p))erros.push('Registre e selecione uma cotação atual.');}if(['faturado','enviado','entregue'].includes(p.status)){if(p.pagamento.forma==='pix'&&!pix)erros.push('Confirme o recebimento PIX antes de faturar ou enviar.');if(!p.pagamento.faturadoEm)erros.push('Registre a data de faturamento.');}return erros;}
 export function validarSalvar(p:Pedido,pix:Recebimento=null){pedidoSchema.parse(p);calcularPedido(p);if(!p.leadId||!p.itens.length)throw new Error('Selecione um lead e adicione itens.');if(p.status!=='rascunho'&&p.status!=='cancelado'){const e=pendenciasPedido(p,pix);if(e.length)throw new Error(e[0]);}return p;}
-export function indicadoresPedidos(pedidos:PedidoSalvo[]){const ativos=pedidos.filter(p=>p.status!=='cancelado');return {confirmados:ativos.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).length,faturados:ativos.filter(p=>['faturado','enviado','entregue'].includes(p.status)).length,receitaCobrada:ativos.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).reduce((s,p)=>s+p.total,0),recebidos:ativos.reduce((s,p)=>s+p.recebimentos.reduce((a,r)=>a+(r?.valor??0),0),0),fretes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+p.frete,0),bonificacoes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+calcularPedido(p.documento).bonificacoes,0)};}
+export function indicadoresPedidos(pedidos:PedidoSalvo[]){const ativos=pedidos.filter(p=>p.status!=='cancelado');// Amostras ficam fora das vendas (pedidos e receita); fretes, recebimentos e bonificações seguem contando.
+const vendas=ativos.filter(p=>contaNasVendas(p.documento.amostra));return {confirmados:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).length,faturados:vendas.filter(p=>['faturado','enviado','entregue'].includes(p.status)).length,receitaCobrada:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).reduce((s,p)=>s+p.total,0),recebidos:ativos.reduce((s,p)=>s+p.recebimentos.reduce((a,r)=>a+(r?.valor??0),0),0),fretes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+p.frete,0),bonificacoes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+calcularPedido(p.documento).bonificacoes,0)};}
 export function podeAcessarPedido(empresaAtiva:boolean,membro:{ativo:boolean;papel:string;usuarioId:string;empresaId:string}|null,pedido:{empresaId:string;responsavelId:string|null}){return !!(empresaAtiva&&membro?.ativo&&membro.empresaId===pedido.empresaId&&(['administrador','gestor','administrativo'].includes(membro.papel)||(membro.papel==='vendedor'&&membro.usuarioId===pedido.responsavelId)));}
 export function caixaDoVolume(v:Volume){ const caixa:CaixaCapacidade|null=v.tipoCaixa??(v.caixa==='P'?CAIXAS.P:v.caixa==='G'?CAIXAS.G:v.caixa==='GEL'?CAIXAS.GEL:null); if(!caixa)throw new Error('Tipo de caixa indisponível.');return caixa;}
