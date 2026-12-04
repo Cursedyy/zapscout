@@ -76,7 +76,7 @@ export function MimoWhatsAppPage() {
       setAviso("");
     } else if (q.data?.qrcode) setQr(q.data.qrcode);
   }, [q.data?.numero, q.data?.status, q.data?.qrcode]);
-  useEffect(() => { if (q.data?.papel === "administrador" || q.data?.papel === "gestor") void statusSecundaria({ data: { tipo: "secundaria" } }).then(setSecundaria).catch(() => undefined); }, [q.data?.papel]);
+  useEffect(() => { if (q.data?.papel === "administrador" || q.data?.papel === "gestor") void statusSecundaria().then(setSecundaria).catch(() => undefined); }, [q.data?.papel]);
   async function executar(fn: () => Promise<void>) {
     setErro("");
     setAviso("");
@@ -120,8 +120,8 @@ export function MimoWhatsAppPage() {
       {(d.papel === "administrador" || d.papel === "gestor") && (
         <div className={cn(mimoCartao, "space-y-3")}>
           <div><h2 className="text-lg">Seu WhatsApp para responder leads</h2><p className="text-sm text-muted-foreground">Conecte um número diferente da entrada da IA. As respostas humanas ficam bloqueadas até esta linha estar ativa.</p></div>
-          {secundaria.status === "connected" && secundaria.numero ? <p className="text-sm">Número próprio conectado: <strong>+{secundaria.numero}</strong></p> : <Button disabled={ocupado} onClick={() => void executar(async () => { const r = await criarSecundaria({ data: { tipo: "secundaria" } }); setSecundaria({ status: r.status, qrcode: r.qrcode, numero: null }); })}>Conectar WhatsApp próprio</Button>}
-          {secundaria.qrcode && <img src={secundaria.qrcode} alt="QR Code do WhatsApp próprio" className="size-56 rounded-lg border object-contain" onLoad={() => void statusSecundaria({ data: { tipo: "secundaria" } }).then(setSecundaria)} />}
+          {secundaria.status === "connected" && secundaria.numero ? <p className="text-sm">Número próprio conectado: <strong>+{secundaria.numero}</strong></p> : <Button disabled={ocupado} onClick={() => void executar(async () => { const r = await criarSecundaria(); setSecundaria({ status: r.status, qrcode: r.qrcode, numero: null }); })}>Conectar WhatsApp próprio</Button>}
+          {secundaria.qrcode && <img src={secundaria.qrcode} alt="QR Code do WhatsApp próprio" className="size-56 rounded-lg border object-contain" onLoad={() => void statusSecundaria().then(setSecundaria)} />}
           {secundaria.status === "connected" && secundaria.numero && <Button variant="outline" disabled={ocupado} onClick={() => void executar(async () => { await ativarSecundaria({ data: { numero: secundaria.numero! } }); setAviso("Número próprio confirmado para respostas humanas."); })}>Confirmar número para responder</Button>}
         </div>
       )}

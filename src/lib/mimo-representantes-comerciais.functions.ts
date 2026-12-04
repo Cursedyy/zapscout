@@ -133,7 +133,7 @@ async function carregarBase(supabase: SupabaseClient<Database>, empresaId: strin
     (de, ate) =>
       supabase
         .from("mimo_carteira_unidades")
-        .select("id,nome,cidade,uf")
+        .select("id,nome,cidade,uf,cnpj")
         .eq("empresa_id", empresaId)
         .order("id")
         .range(de, ate),
