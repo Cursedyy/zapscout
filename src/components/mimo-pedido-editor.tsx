@@ -70,6 +70,7 @@ import {
 import {
   opcoesStatus,
   podeEditarComercial,
+  podeEditarPedido,
   ehGestao,
   itemDeBrinde,
   podeConfirmarRecebimento,
@@ -132,7 +133,9 @@ export function EditorPedido({
     const t = setTimeout(() => setAviso(""), AVISO_MS);
     return () => clearTimeout(t);
   }, [aviso]);
-  const editavel = !atual || podeEditarComercial(atual.status);
+  const editavel = !atual || podeEditarPedido(contexto.papel, atual.status);
+  // Gestão editando pedido já faturado, enviado, entregue ou cancelado: o estado não muda.
+  const edicaoForaDoFluxo = !!atual && !podeEditarComercial(atual.status) && editavel;
   // Sem escolha, o pedido responde ao responsável do cliente; só a gestão define outro.
   const equipe = Object.fromEntries(contexto.responsaveis.map((r) => [r.id, r.nome]));
   const opcoesResponsavel = {
@@ -513,6 +516,13 @@ export function EditorPedido({
           {!editavel && (
             <p role="status" className="text-sm text-muted-foreground">
               Pedido {STATUS[p.status]}: edição comercial bloqueada.
+            </p>
+          )}
+          {edicaoForaDoFluxo && (
+            <p role="status" className="text-sm text-[var(--warning)]">
+              Pedido {STATUS[p.status]}: você pode editar (administração e gestão), e o estado
+              continua {STATUS[p.status]}. Cada alteração fica no histórico; confira NF e Omie se
+              mudar valores.
             </p>
           )}
           <div className="space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start xl:gap-6 xl:space-y-0">

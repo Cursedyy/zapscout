@@ -43,6 +43,7 @@ import { MimoFaturarOmie } from "@/components/mimo-faturar-omie";
 import { MimoEnviarOmie, type PedidoParaOmie } from "@/components/mimo-enviar-omie";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
+import { ESTADOS_ENVIO_OMIE } from "@/lib/mimo-omie-pedido";
 import {
   MimoAviso,
   MimoCabecalho,
@@ -401,7 +402,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                     </TableCell>
                     {podeFaturar && (
                       <TableCell className="sticky right-0 bg-card">
-                        {pedido.status === "confirmado" &&
+                        {ESTADOS_ENVIO_OMIE.includes(pedido.status) &&
                           pedido.empresa_id === tira?.empresaId && (
                             <div className="flex flex-wrap gap-2">
                               <Button
@@ -418,19 +419,21 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                               >
                                 <Send aria-hidden="true" /> Enviar ao Omie
                               </Button>
-                              <Button
-                                aria-label={`Faturar pedido ${pedido.numero}`}
-                                aria-haspopup="dialog"
-                                onClick={(event) => {
-                                  botaoOrigem.current = event.currentTarget;
-                                  setData(dataFaturamento.format(new Date()));
-                                  setErro("");
-                                  setSucesso("");
-                                  setSelecionado(pedido);
-                                }}
-                              >
-                                <ReceiptText aria-hidden="true" /> Faturar
-                              </Button>
+                              {pedido.status === "confirmado" && (
+                                <Button
+                                  aria-label={`Faturar pedido ${pedido.numero}`}
+                                  aria-haspopup="dialog"
+                                  onClick={(event) => {
+                                    botaoOrigem.current = event.currentTarget;
+                                    setData(dataFaturamento.format(new Date()));
+                                    setErro("");
+                                    setSucesso("");
+                                    setSelecionado(pedido);
+                                  }}
+                                >
+                                  <ReceiptText aria-hidden="true" /> Faturar
+                                </Button>
+                              )}
                             </div>
                           )}
                       </TableCell>

@@ -22,6 +22,9 @@ const STATUS_OPERACIONAIS: readonly StatusPedido[] = ['faturado', 'enviado', 'en
 export const EDITAVEIS: StatusPedido[] = ['rascunho', 'aguardando_pagamento', 'confirmado'];
 export const ehGestao = (papel: string) => (GESTAO as readonly string[]).includes(papel);
 export const podeEditarComercial = (status: StatusPedido) => EDITAVEIS.includes(status);
+/** Administrador e gestor editam o pedido em qualquer estado, sem mudar o estado (decisão do usuário, 04/12/2026);
+ * os demais só nos estados comerciais. O banco repete a regra (mimo-tira-edicao-gestao.sql). */
+export const podeEditarPedido = (papel: string, status: StatusPedido) => podeEditarComercial(status) || ehGestao(papel);
 
 function erroPermissaoStatus(papel: string, status: StatusPedido): string | null {
   if (MUDA_STATUS.includes(papel) || !STATUS_OPERACIONAIS.includes(status)) return null;
@@ -55,7 +58,10 @@ export function podeConfirmarRecebimento(papel: string, status: StatusPedido) { 
 
 // Saving commercial content never changes operational state outside the editable states.
 export function erroSalvar(papel: string, anterior: StatusPedido | null, novo: Pedido): string | null {
-  if (anterior && !podeEditarComercial(anterior)) return `Pedido ${STATUS[anterior]}: valores comerciais bloqueados.`;
+  if (anterior && !podeEditarComercial(anterior)) {
+    if (!ehGestao(papel)) return `Pedido ${STATUS[anterior]}: valores comerciais bloqueados.`;
+    return novo.status === anterior ? null : `Pedido ${STATUS[anterior]}: a edição mantém o estado; use as ações de status para mudá-lo.`;
+  }
   if (!EDITAVEIS.includes(novo.status)) return 'Use as ações de status para faturar, enviar, entregar ou cancelar.';
   if (anterior && anterior !== novo.status && !TRANSICOES[anterior].includes(novo.status)) return 'Mudança de estado não permitida.';
   void papel; return null;
@@ -79,8 +85,8 @@ export function compararVersoes(a: Pedido, b: Pedido): Diferenca[] {
 }
 // Restoring builds a new document from an old one, keeping the current state; a stale
 // freight quote is detected by signature and must be refreshed before confirming.
-export function restaurarVersao(statusAtual: StatusPedido, antigo: Pedido) {
-  if (!podeEditarComercial(statusAtual)) throw new Error(`Pedido ${STATUS[statusAtual]}: restauração bloqueada.`);
+export function restaurarVersao(statusAtual: StatusPedido, antigo: Pedido, papel = '') {
+  if (!podeEditarPedido(papel, statusAtual)) throw new Error(`Pedido ${STATUS[statusAtual]}: restauração bloqueada.`);
   const documento: Pedido = { ...structuredClone(antigo), status: statusAtual === 'confirmado' ? 'rascunho' : statusAtual };
   calcularPedido(documento);
   const cotacao = documento.cotacoes.find(c => c.id === documento.cotacaoId);
