@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardList, Package, ReceiptText } from "lucide-react";
+import { ClipboardList, Package, ReceiptText, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,6 +40,7 @@ import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
 import { MimoCoberturaPedidos } from "@/components/mimo-cobertura-pedidos";
 import { MimoFaturarOmie } from "@/components/mimo-faturar-omie";
+import { MimoEnviarOmie, type PedidoParaOmie } from "@/components/mimo-enviar-omie";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
 import {
@@ -91,6 +92,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
     enabled: !!tira && !contexto.isError,
   });
   const [selecionado, setSelecionado] = useState<PedidoSalvo | null>(null);
+  const [paraOmie, setParaOmie] = useState<PedidoParaOmie | null>(null);
   const paginas = totalPaginas(pedidos.data?.total ?? 0, filtro.porPagina);
   useEffect(() => {
     if (pedidos.data && !pedidos.isError && filtro.pagina > paginas)
@@ -401,19 +403,35 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                       <TableCell className="sticky right-0 bg-card">
                         {pedido.status === "confirmado" &&
                           pedido.empresa_id === tira?.empresaId && (
-                            <Button
-                              aria-label={`Faturar pedido ${pedido.numero}`}
-                              aria-haspopup="dialog"
-                              onClick={(event) => {
-                                botaoOrigem.current = event.currentTarget;
-                                setData(dataFaturamento.format(new Date()));
-                                setErro("");
-                                setSucesso("");
-                                setSelecionado(pedido);
-                              }}
-                            >
-                              <ReceiptText aria-hidden="true" /> Faturar
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                variant="outline"
+                                aria-label={`Enviar pedido ${pedido.numero} ao Omie`}
+                                aria-haspopup="dialog"
+                                onClick={() =>
+                                  setParaOmie({
+                                    id: pedido.id,
+                                    versao: pedido.versao,
+                                    numero: pedido.numero,
+                                  })
+                                }
+                              >
+                                <Send aria-hidden="true" /> Enviar ao Omie
+                              </Button>
+                              <Button
+                                aria-label={`Faturar pedido ${pedido.numero}`}
+                                aria-haspopup="dialog"
+                                onClick={(event) => {
+                                  botaoOrigem.current = event.currentTarget;
+                                  setData(dataFaturamento.format(new Date()));
+                                  setErro("");
+                                  setSucesso("");
+                                  setSelecionado(pedido);
+                                }}
+                              >
+                                <ReceiptText aria-hidden="true" /> Faturar
+                              </Button>
+                            </div>
                           )}
                       </TableCell>
                     )}
@@ -448,6 +466,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           </nav>
         )}
       </section>
+      <MimoEnviarOmie pedido={paraOmie} onFechar={() => setParaOmie(null)} />
       <Dialog
         open={!!selecionado}
         onOpenChange={(aberto) => {
