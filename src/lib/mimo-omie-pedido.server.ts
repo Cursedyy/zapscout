@@ -105,8 +105,9 @@ export function limparCacheOmie() {
   cache.clear();
 }
 
-export async function etapaFaturarOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {
-  return guardado(`etapa:${cfg.appKey}`, async () => {
+/** Etapas da Venda de Produto (operação 11): código -> nome. */
+export async function etapasVendaOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {
+  return guardado(`etapas:${cfg.appKey}`, async () => {
     const r = await chamarOmie(
       cfg,
       "produtos/etapafat/",
@@ -133,16 +134,86 @@ export async function etapaFaturarOmie(cfg: ConfigOmie, fetcher?: typeof fetch) 
       .parse(r.cadastros);
     // Operação 11 = Venda de Produto.
     const venda = cadastros.find((c) => c.cCodOperacao === "11");
-    const etapa = venda?.etapas?.find(
-      (e) => e.cInativo !== "S" && e.cDescricao.trim().toLowerCase() === ETAPA_FATURAR_OMIE,
-    );
-    if (!etapa)
-      throw new FalhaOmie(
-        'A etapa "Faturar" da Venda de Produto não foi encontrada no Omie.',
-        "recusa",
-      );
-    return etapa.cCodigo;
+    return (venda?.etapas ?? []).filter((e) => e.cInativo !== "S");
   });
+}
+
+export async function etapaFaturarOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {
+  const etapas = await etapasVendaOmie(cfg, fetcher);
+  const etapa = etapas.find((e) => e.cDescricao.trim().toLowerCase() === ETAPA_FATURAR_OMIE);
+  if (!etapa)
+    throw new FalhaOmie(
+      'A etapa "Faturar" da Venda de Produto não foi encontrada no Omie.',
+      "recusa",
+    );
+  return etapa.cCodigo;
+}
+
+export type PedidoDoCliente = {
+  numero: string;
+  etapa: string;
+  /** AAAA-MM-DD */
+  incluidoEm: string;
+  total: number;
+  faturado: boolean;
+  integracao: string;
+};
+
+/** Pedidos de venda do cliente incluídos desde `desde` (AAAA-MM-DD), sem os cancelados. */
+export async function pedidosDoClienteOmie(
+  cfg: ConfigOmie,
+  codigoCliente: number,
+  desde: string,
+  fetcher?: typeof fetch,
+): Promise<PedidoDoCliente[]> {
+  const etapas = new Map(
+    (await etapasVendaOmie(cfg, fetcher)).map((e) => [e.cCodigo, e.cDescricao.trim()]),
+  );
+  try {
+    const r = await chamarOmie(
+      cfg,
+      "produtos/pedido/",
+      "ListarPedidos",
+      {
+        pagina: 1,
+        registros_por_pagina: 50,
+        apenas_importado_api: "N",
+        filtrar_por_cliente: codigoCliente,
+        filtrar_por_data_de: desde.split("-").reverse().join("/"),
+      },
+      fetcher,
+    );
+    const lista = z
+      .array(
+        z.object({
+          cabecalho: z.object({
+            numero_pedido: z.union([z.string(), z.number()]).transform(String),
+            etapa: z.string().catch(""),
+            codigo_pedido_integracao: z.string().catch(""),
+          }),
+          total_pedido: z.object({ valor_total_pedido: z.number() }).partial().catch({}),
+          infoCadastro: z
+            .object({ dInc: z.string(), cancelado: z.string(), faturado: z.string() })
+            .partial()
+            .catch({}),
+        }),
+      )
+      .catch([])
+      .parse(r.pedido_venda_produto);
+    return lista
+      .filter((p) => p.infoCadastro.cancelado !== "S")
+      .map((p) => ({
+        numero: p.cabecalho.numero_pedido,
+        etapa: etapas.get(p.cabecalho.etapa) ?? p.cabecalho.etapa,
+        incluidoEm: (p.infoCadastro.dInc ?? "").split("/").reverse().join("-"),
+        total: Math.round((p.total_pedido.valor_total_pedido ?? 0) * 100),
+        faturado: p.infoCadastro.faturado === "S",
+        integracao: p.cabecalho.codigo_pedido_integracao,
+      }));
+  } catch (e) {
+    if (naoEncontrado(e)) return [];
+    throw e;
+  }
 }
 
 export async function contaCorrenteOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {

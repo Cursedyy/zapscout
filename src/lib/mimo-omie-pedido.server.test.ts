@@ -5,6 +5,7 @@ import {
   etapaFaturarOmie,
   incluirPedidoOmie,
   limparCacheOmie,
+  pedidosDoClienteOmie,
   produtosOmie,
 } from "@/lib/mimo-omie-pedido.server";
 
@@ -42,15 +43,13 @@ describe("chamadas ao Omie", () => {
     await expect(clientesPorDocumento(cfg, "11222333000181", f)).resolves.toEqual([]);
   });
   it("lista só os produtos pedidos", async () => {
-    const f = vi
-      .fn()
-      .mockResolvedValue(
-        resposta({
-          produto_servico_cadastro: [
-            { codigo_produto: 1, codigo: "DP001", descricao: "BARRA", inativo: "N" },
-          ],
-        }),
-      );
+    const f = vi.fn().mockResolvedValue(
+      resposta({
+        produto_servico_cadastro: [
+          { codigo_produto: 1, codigo: "DP001", descricao: "BARRA", inativo: "N" },
+        ],
+      }),
+    );
     const mapa = await produtosOmie(cfg, ["DP001", "UN004", "DP001"], f);
     expect(
       JSON.parse((f.mock.calls[0]![1] as RequestInit).body as string).param[0].produtosPorCodigo,
@@ -119,5 +118,48 @@ describe("criação do pedido sem duplicar", () => {
     const f = vi.fn().mockResolvedValue(falha("ERROR: Produto inválido", "SOAP-ENV:Client-8"));
     await expect(incluirPedidoOmie(cfg, pedido, f)).rejects.toThrow("Produto inválido");
     expect(chamadas(f)).toEqual(["IncluirPedido"]);
+  });
+});
+
+describe("pedidos do cliente no Omie", () => {
+  it("lista os não cancelados com o nome da etapa", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(
+        resposta({
+          cadastros: [
+            { cCodOperacao: "11", etapas: [{ cCodigo: "20", cDescricao: "Separar Estoque" }] },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        resposta({
+          pedido_venda_produto: [
+            {
+              cabecalho: { numero_pedido: "784", etapa: "20", codigo_pedido_integracao: "" },
+              total_pedido: { valor_total_pedido: 1621.81 },
+              infoCadastro: { dInc: "30/11/2026", cancelado: "N", faturado: "N" },
+            },
+            {
+              cabecalho: { numero_pedido: "785", etapa: "20" },
+              total_pedido: { valor_total_pedido: 10 },
+              infoCadastro: { dInc: "30/11/2026", cancelado: "S", faturado: "N" },
+            },
+          ],
+        }),
+      );
+    const lista = await pedidosDoClienteOmie(cfg, 42, "2026-10-05", f);
+    expect(lista).toEqual([
+      {
+        numero: "784",
+        etapa: "Separar Estoque",
+        incluidoEm: "2026-11-30",
+        total: 162181,
+        faturado: false,
+        integracao: "",
+      },
+    ]);
+    const param = JSON.parse((f.mock.calls[1]![1] as RequestInit).body as string).param[0];
+    expect(param).toMatchObject({ filtrar_por_cliente: 42, filtrar_por_data_de: "05/10/2026" });
   });
 });

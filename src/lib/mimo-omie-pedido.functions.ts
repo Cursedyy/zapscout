@@ -19,7 +19,9 @@ import {
   integracaoPedidoOmie,
   montarPedidoOmie,
   previaPedidoOmieSchema,
+  suspeitoDeDuplicado,
   vendedorPorNome,
+  DIAS_PEDIDOS_CLIENTE,
   type ClienteOmieResolvido,
   type VendedorOmie,
 } from "./mimo-omie-pedido";
@@ -39,7 +41,18 @@ export type PreviaPedidoOmie =
       vendedores: VendedorOmie[];
       vendedorSugerido: number | null;
       responsavelNome: string | null;
+      pedidosCliente: PedidoClienteOmie[];
+      exigeConferencia: boolean;
     };
+
+export type PedidoClienteOmie = {
+  numero: string;
+  etapa: string;
+  incluidoEm: string;
+  total: number;
+  faturado: boolean;
+  suspeito: boolean;
+};
 
 export type ResultadoEnvioOmie = {
   numeroOmie: string;
@@ -113,6 +126,8 @@ async function preparar(
     vendedores: [] as VendedorOmie[],
     vendedorSugerido: null as number | null,
     responsavelNome: null as string | null,
+    pedidosCliente: [] as PedidoClienteOmie[],
+    exigeConferencia: false,
   };
   const existente = await srv.pedidoPorIntegracao(cfg, integracaoPedidoOmie(pedido.numero));
   if (existente)
@@ -214,6 +229,18 @@ async function preparar(
     : new Map<string, string>();
   const responsavelNome = responsavel ? (nomes.get(responsavel) ?? null) : null;
   const vendedorSugerido = vendedorPorNome(responsavelNome, vendedores);
+  let pedidosCliente: PedidoClienteOmie[] = [];
+  if (cliente.tipo === "existente") {
+    const desde = new Date(`${hojeSp()}T12:00:00Z`);
+    desde.setUTCDate(desde.getUTCDate() - DIAS_PEDIDOS_CLIENTE);
+    pedidosCliente = (
+      await srv.pedidosDoClienteOmie(cfg, cliente.codigo, desde.toISOString().slice(0, 10))
+    ).map(({ integracao, ...p }) => ({
+      ...p,
+      suspeito: suspeitoDeDuplicado({ ...p, integracao }, pedido.total),
+    }));
+  }
+  const exigeConferencia = pedidosCliente.some((p) => p.suspeito);
   if (vendedorEscolhido != null && !vendedores.some((v) => v.codigo === vendedorEscolhido))
     throw Error("Vendedor não encontrado no Omie.");
   const vendedor = vendedorEscolhido === undefined ? vendedorSugerido : vendedorEscolhido;
@@ -239,6 +266,8 @@ async function preparar(
       vendedores,
       vendedorSugerido,
       responsavelNome,
+      pedidosCliente,
+      exigeConferencia,
     };
   } catch (e) {
     return {
@@ -250,6 +279,8 @@ async function preparar(
       vendedores,
       vendedorSugerido,
       responsavelNome,
+      pedidosCliente,
+      exigeConferencia,
       bloqueios: [mensagem(e)],
     };
   }
@@ -274,6 +305,8 @@ export const previaPedidoOmieMimo = createServerFn({ method: "POST" })
         vendedores: p.vendedores,
         vendedorSugerido: p.vendedorSugerido,
         responsavelNome: p.responsavelNome,
+        pedidosCliente: p.pedidosCliente,
+        exigeConferencia: p.exigeConferencia,
       };
     } catch (e) {
       if (e instanceof Error && e.message === "Acesso negado.") throw e;
@@ -300,6 +333,10 @@ export const enviarPedidoOmieMimo = createServerFn({ method: "POST" })
       };
     if (p.bloqueios.length || !("montado" in p) || !p.montado || !p.cliente)
       throw Error(p.bloqueios[0] ?? "Pedido bloqueado.");
+    if (p.exigeConferencia && !data.conferido)
+      throw Error(
+        "Este cliente tem pedido em aberto ou de mesmo valor no Omie. Confira se não é este mesmo pedido lançado à mão e marque a conferência.",
+      );
     try {
       let payload = p.montado.payload;
       let clienteCadastrado = false;
