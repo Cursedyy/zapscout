@@ -15,7 +15,13 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
     options,
     useRouteContext: () => ({
-      mimoAcesso: { autorizado: true, empresa: "MiMo", nome: "Teste", papel: estado.papel, cargo: "Teste" },
+      mimoAcesso: {
+        autorizado: true,
+        empresa: "MiMo",
+        nome: "Teste",
+        papel: estado.papel,
+        cargo: "Teste",
+      },
     }),
   }),
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
@@ -179,9 +185,27 @@ it("mostra Análise de crédito em Gestão para vendedor e administrativo, nunca
   for (const papel of ["vendedor", "administrativo"] as const) {
     const menu = renderMenu(papel, "/mimo/analise-credito");
     expect(grupo(menu, "Gestão").getAttribute("aria-expanded")).toBe("true");
-    expect(menu.getByRole("link", { name: "Análise de crédito" }).getAttribute("href")).toBe("/mimo/analise-credito");
+    expect(menu.getByRole("link", { name: "Análise de crédito" }).getAttribute("href")).toBe(
+      "/mimo/analise-credito",
+    );
     cleanup();
   }
   const menu = renderMenu("marketing", "/mimo/meta-ads");
   expect(menu.queryByRole("link", { name: "Análise de crédito" })).toBeNull();
+});
+
+it("mostra Condições comerciais em Comercial para quem vende ou fatura, nunca para marketing", () => {
+  const vendedor = renderMenu("vendedor", "/mimo/condicoes-comerciais");
+  expect(grupo(vendedor, "Comercial").getAttribute("aria-expanded")).toBe("true");
+  expect(vendedor.getByRole("link", { name: "Condições comerciais" }).getAttribute("href")).toBe(
+    "/mimo/condicoes-comerciais",
+  );
+  cleanup();
+  // O Administrativo só abre essa página do Comercial: vira link simples.
+  const administrativo = renderMenu("administrativo", "/mimo");
+  expect(administrativo.queryByRole("button", { name: "Comercial" })).toBeNull();
+  expect(administrativo.getByRole("link", { name: "Condições comerciais" })).toBeTruthy();
+  cleanup();
+  const marketing = renderMenu("marketing", "/mimo/meta-ads");
+  expect(marketing.queryByRole("link", { name: "Condições comerciais" })).toBeNull();
 });

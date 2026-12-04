@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
-    include: ["src/components/mimo-menu.test.tsx"],
+    include: ["src/components/mimo-menu.test.tsx", "src/components/mimo-condicoes-comerciais-page.test.tsx"],
     testTimeout: 30000,
   },
 });
