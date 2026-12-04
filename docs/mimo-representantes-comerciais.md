@@ -102,6 +102,17 @@ A UF da unidade da carteira **não** é usada para notas do Omie: vale o cadastr
 - Exportação CSV (`;`, BOM UTF-8) com proteção contra fórmulas igual à exportação de candidatos; inclui linhas Sem representante e Total.
 - Limite de leitura: 20 mil registros por fonte; acima disso a consulta é recusada pedindo período menor.
 
+## Clientes e comissões
+
+Aba logo depois de Desempenho que amarra **cliente × representante × comissão** numa tabela só (pedido da gestão, dez/2026). Lógica pura em `src/lib/mimo-representantes-clientes-comissao.ts`.
+
+- Linhas = todas as unidades da carteira (representante atribuído: manual, senão principal ativo da UF, e o % de comissão) ∪ clientes faturados no Omie no período, casados pelo CNPJ/CPF normalizado (`documentoNormalizado`, campo `cnpj` da unidade).
+- Faturamento e comissão R$ por cliente vêm prontos do módulo Omie (`ClienteFaturadoOmie`), sem recálculo. Cliente faturado mostra o representante a que o Omie amarrou as notas; se a carteira apontar outro, a linha avisa. Mesmo CNPJ em várias unidades conta uma vez (na primeira por nome).
+- Cliente faturado no Omie que não está na carteira aparece como “Fora da carteira”: segue a UF do cadastro no Omie e só pode ser amarrado manualmente depois de entrar na carteira.
+- Antes de consultar (ou com o Omie indisponível) a tabela já mostra a carteira com representante e %; faturamento “—”. O Omie só é consultado ao clicar em **Consultar faturamento**, com a mesma chave de cache do Desempenho (resultado do mesmo período nos últimos 5 minutos é reaproveitado). Alterar o representante de um cliente não reconsulta o Omie; a página pede nova consulta.
+- Filtros por representante (inclui Sem representante), busca (nome, CNPJ, cidade) e “Só faturados no período”; totais do filtro no rodapé; CSV neutralizado contra fórmulas, sem IDs internos.
+- A comissão por cliente é arredondada por cliente; o total oficial por representante (calculado uma vez sobre o total) continua no Desempenho e pode diferir em centavos.
+
 ## Testes
 
 `node node_modules/vitest/vitest.mjs run --config vitest.representantes.config.ts --configLoader runner`
@@ -111,6 +122,7 @@ A UF da unidade da carteira **não** é usada para notas do Omie: vale o cadastr
 - `src/lib/mimo-representantes-omie.test.ts`: regras de inclusão de notas (canceladas, denegadas, inutilizadas, entrada, devolução, complementar/ajuste, homologação, fora do período, duplicadas, inválidas), centavos, CNPJ/CPF, atribuição (manual por documento vence UF, divergentes, sem UF, UF sem principal, não consultado), comissão sobre o total e CSV.
 - `src/lib/mimo-representantes-omie.server.test.ts`: `fetch` simulado (o Omie real nunca é chamado) — paginação e filtros do `ListarNF`, só chamadas da lista, lote de clientes e consulta individual, limite de notas, lista que muda, credenciais recusadas, limite de consumo, prazo total.
 - `src/lib/mimo-representantes-omie.functions.test.ts`: papel revalidado antes de qualquer consulta, indisponibilidade honesta, CNPJ só das unidades manuais da empresa, período validado.
+- `src/lib/mimo-representantes-clientes-comissao.test.ts`: casamento carteira × Omie por CNPJ, cliente do Omie fora da carteira, unidade sem faturamento, sem representante, CNPJ repetido, divergência carteira × Omie, filtros, totais em centavos e CSV.
 - `src/components/mimo-representantes-comerciais-page.test.tsx`: Omie como fonte padrão (notas, exclusões, avisos), indisponível sem números, erro, Consultar, troca para pedidos do painel, importação colada, bloqueio com erros, atribuição manual e cadastro.
 
 ## Para liberar

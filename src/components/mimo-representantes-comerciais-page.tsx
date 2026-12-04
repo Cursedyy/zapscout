@@ -59,6 +59,13 @@ import {
   type ResultadoFaturamentoOmie,
 } from "@/lib/mimo-representantes-omie";
 import {
+  SEM_REPRESENTANTE,
+  csvClientesComissao,
+  filtrarClientesComissao,
+  montarClientesComissao,
+  totaisClientesComissao,
+} from "@/lib/mimo-representantes-clientes-comissao";
+import {
   atribuirClienteRepresentante,
   carregarRepresentantesComerciais,
   desempenhoRepresentantesComerciais,
@@ -69,6 +76,11 @@ import {
 } from "@/lib/mimo-representantes-comerciais.functions";
 
 const CHAVE = ["mimo-representantes-comerciais"] as const;
+/** Mesma chave nas abas Desempenho e Clientes e comissões: uma consulta ao Omie serve às duas. */
+const chaveOmie = (p: PeriodoRepresentantes) => [...CHAVE, "omie", p] as const;
+const consultarOmie = (p: PeriodoRepresentantes) =>
+  faturamentoOmieRepresentantesComerciais({ data: p });
+const OMIE_FRESCO = 5 * 60_000;
 const norm = (s: string) =>
   s
     .normalize("NFD")
@@ -114,12 +126,16 @@ export function MimoRepresentantesComerciaisPage() {
         <Tabs defaultValue="desempenho">
           <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="desempenho">Desempenho</TabsTrigger>
+            <TabsTrigger value="comissoes">Clientes e comissões</TabsTrigger>
             <TabsTrigger value="cadastro">Representantes</TabsTrigger>
             <TabsTrigger value="clientes">Clientes</TabsTrigger>
             <TabsTrigger value="importar">Importar planilha</TabsTrigger>
           </TabsList>
           <TabsContent value="desempenho" className="mt-4">
             <DesempenhoTab />
+          </TabsContent>
+          <TabsContent value="comissoes" className="mt-4">
+            <ClientesComissoes base={base.data} />
           </TabsContent>
           <TabsContent value="cadastro" className="mt-4">
             <Cadastro base={base.data} />
@@ -221,10 +237,10 @@ function DesempenhoTab() {
   const valido = periodoRepresentantesSchema.safeParse(rascunho);
   // Omie: consulta pesada e com limite de consumo; só reconsulta ao clicar em "Consultar".
   const omie = useQuery({
-    queryKey: [...CHAVE, "omie", periodo],
-    queryFn: () => faturamentoOmieRepresentantesComerciais({ data: periodo }),
+    queryKey: chaveOmie(periodo),
+    queryFn: () => consultarOmie(periodo),
     enabled: fonte === "omie",
-    staleTime: 5 * 60_000,
+    staleTime: OMIE_FRESCO,
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -608,6 +624,355 @@ function ClientesFaturados({ r }: { r: ResultadoFaturamentoOmie }) {
         <Button variant="outline" onClick={() => setLimite((n) => n + 100)}>
           Mostrar mais ({filtrados.length - limite} restantes)
         </Button>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ clientes e comissões
+
+const POR_PAGINA = 25;
+const dataBr = (iso: string) => iso.split("-").reverse().join("/");
+
+/**
+ * Cliente × representante × comissão numa tabela só: toda a carteira (com o representante
+ * atribuído e o % de comissão) mais os clientes faturados no Omie, casados por CNPJ/CPF.
+ */
+function ClientesComissoes({ base }: { base: Base }) {
+  const qc = useQueryClient();
+  const [rascunho, setRascunho] = useState<PeriodoRepresentantes>(() => periodoPadrao());
+  const [periodo, setPeriodo] = useState<PeriodoRepresentantes>(rascunho);
+  const [alterado, setAlterado] = useState(false);
+  const [rep, setRep] = useState("");
+  const [busca, setBusca] = useState("");
+  const [soFaturados, setSoFaturados] = useState(false);
+  const [pagina, setPagina] = useState(1);
+  const [editar, setEditar] = useState<UnidadeCarteiraRep | null>(null);
+  const valido = periodoRepresentantesSchema.safeParse(rascunho);
+  // Só observa o cache (inclusive o resultado que o Desempenho já trouxe para o mesmo período):
+  // o Omie é chamado apenas em "Consultar", porque bloqueia consultas repetidas por minutos.
+  const omie = useQuery({
+    queryKey: chaveOmie(periodo),
+    queryFn: () => consultarOmie(periodo),
+    enabled: false,
+    staleTime: OMIE_FRESCO,
+    retry: false,
+  });
+  const resultado = omie.data?.disponivel ? omie.data.resultado : null;
+  const linhas = useMemo(
+    () =>
+      montarClientesComissao({
+        representantes: base.representantes,
+        territorios: base.territorios,
+        clientes: base.clientes,
+        unidades: base.unidades,
+        omie: resultado?.clientes ?? null,
+      }),
+    [base, resultado],
+  );
+  const filtradas = useMemo(
+    () => filtrarClientesComissao(linhas, { representante: rep, busca, soFaturados }),
+    [linhas, rep, busca, soFaturados],
+  );
+  const total = totaisClientesComissao(filtradas);
+  const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  const atual = Math.min(pagina, paginas);
+  const representantes = useMemo(
+    () => [...base.representantes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    [base.representantes],
+  );
+  const filtrando = Boolean(rep || busca.trim() || soFaturados);
+
+  async function consultar() {
+    if (!valido.success) return;
+    const p = valido.data;
+    setPeriodo(p);
+    setAlterado(false);
+    try {
+      // Resultado recente do mesmo período é reaproveitado; após alterar um cliente, reconsulta.
+      await qc.fetchQuery({
+        queryKey: chaveOmie(p),
+        queryFn: () => consultarOmie(p),
+        staleTime: OMIE_FRESCO,
+        retry: false,
+      });
+    } catch {
+      // O erro aparece pelo estado da consulta.
+    }
+  }
+  function filtrar(f: () => void) {
+    f();
+    setPagina(1);
+  }
+
+  return (
+    <section aria-label="Clientes, representantes e comissões" className="space-y-4">
+      <div className={cn(mimoCartao, "flex flex-wrap items-end gap-3")}>
+        <label className="text-sm">
+          De
+          <Input
+            type="date"
+            aria-label="Data inicial do faturamento"
+            value={rascunho.de}
+            onChange={(e) => setRascunho((p) => ({ ...p, de: e.target.value }))}
+          />
+        </label>
+        <label className="text-sm">
+          Até
+          <Input
+            type="date"
+            aria-label="Data final do faturamento"
+            value={rascunho.ate}
+            onChange={(e) => setRascunho((p) => ({ ...p, ate: e.target.value }))}
+          />
+        </label>
+        <Button disabled={!valido.success || omie.isFetching} onClick={consultar}>
+          Consultar faturamento
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!filtradas.length}
+          onClick={() =>
+            baixarCsv(
+              csvClientesComissao(filtradas, resultado?.periodo ?? null),
+              resultado
+                ? `clientes-comissoes-${resultado.periodo.de}-${resultado.periodo.ate}.csv`
+                : "clientes-comissoes-carteira.csv",
+            )
+          }
+        >
+          Exportar CSV
+        </Button>
+        {!valido.success && (
+          <MimoAviso tom="erro" role="alert" className="basis-full">
+            {valido.error.issues[0]?.message}
+          </MimoAviso>
+        )}
+      </div>
+      <MimoRecolhivel titulo="Como cliente, representante e comissão são amarrados">
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+          <li>
+            Representante da unidade da carteira: atribuição manual; senão, o principal ativo da UF.
+          </li>
+          <li>
+            Faturamento: NF-e de saída do Omie no período (mesma regra do Desempenho), ligadas à
+            unidade pelo CNPJ/CPF. Para cliente faturado, vale o representante a que o Omie amarrou
+            a nota.
+          </li>
+          <li>
+            Cliente faturado no Omie que não está na carteira segue a UF do cadastro no Omie; para
+            amarrar manualmente, ele precisa estar na carteira.
+          </li>
+          <li>
+            Comissão do cliente = faturamento × % do representante, arredondada por cliente. O total
+            oficial por representante (calculado uma vez sobre o total) está no Desempenho e pode
+            diferir em centavos.
+          </li>
+        </ul>
+      </MimoRecolhivel>
+      {omie.isFetching ? (
+        <MimoAviso role="status">
+          Consultando notas fiscais no Omie… pode levar alguns segundos.
+        </MimoAviso>
+      ) : omie.isError ? (
+        <MimoAviso tom="erro" role="alert">
+          {omie.error.message}
+        </MimoAviso>
+      ) : omie.data && !omie.data.disponivel ? (
+        <div role="alert" className={AVISO_ATENCAO}>
+          <p className="font-medium">Faturamento do Omie indisponível</p>
+          <p className="mt-1 text-sm text-muted-foreground">{omie.data.mensagem}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            A carteira abaixo continua com representante e % de comissão.
+          </p>
+        </div>
+      ) : !resultado ? (
+        <MimoAviso>
+          Faturamento ainda não consultado. A tabela já mostra a carteira com representante e % de
+          comissão; clique em “Consultar faturamento” para trazer as notas do período no Omie.
+        </MimoAviso>
+      ) : null}
+      {resultado && !omie.isFetching && (
+        <>
+          <p className="text-sm font-medium">
+            Faturamento de {dataBr(resultado.periodo.de)} a {dataBr(resultado.periodo.ate)}
+          </p>
+          <ResumoOmie r={resultado} />
+        </>
+      )}
+      {alterado && resultado && (
+        <p role="status" className={cn(AVISO_ATENCAO, "text-sm")}>
+          Representante alterado. Faturamento e comissão da tabela foram calculados antes da
+          mudança; clique em “Consultar faturamento” para recalcular (o Omie pode pedir alguns
+          minutos entre consultas).
+        </p>
+      )}
+      <div className={cn(mimoCartao, "flex flex-wrap items-end gap-3")}>
+        <label className="text-sm">
+          Representante
+          <select
+            aria-label="Filtrar por representante"
+            className={cn(mimoCampo, "block")}
+            value={rep}
+            onChange={(e) => filtrar(() => setRep(e.target.value))}
+          >
+            <option value="">Todos</option>
+            {representantes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.nome}
+                {r.ativo ? "" : " (inativo)"}
+              </option>
+            ))}
+            <option value={SEM_REPRESENTANTE}>Sem representante</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          Buscar
+          <Input
+            aria-label="Buscar cliente, CNPJ ou cidade"
+            placeholder="Cliente, CNPJ ou cidade"
+            value={busca}
+            onChange={(e) => filtrar(() => setBusca(e.target.value))}
+          />
+        </label>
+        <label className="flex items-center gap-2 self-center text-sm">
+          <input
+            type="checkbox"
+            checked={soFaturados}
+            disabled={!resultado}
+            onChange={(e) => filtrar(() => setSoFaturados(e.target.checked))}
+          />
+          Só faturados no período
+        </label>
+        <p className="ml-auto self-center text-sm tabular-nums text-muted-foreground">
+          {filtradas.length} cliente(s)
+        </p>
+      </div>
+      <div className={TABELA}>
+        <table
+          aria-label="Clientes, representantes e comissões"
+          className="w-full text-left text-sm"
+        >
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr>
+              {[
+                "Cliente",
+                "Cidade / UF",
+                "Representante",
+                "Comissão %",
+                "Faturamento",
+                "Comissão",
+                "",
+              ].map((l, i) => (
+                <th key={i} className="whitespace-nowrap p-3 font-medium">
+                  {l}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtradas.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA).map((l) => (
+              <tr key={l.chave} className="border-t border-border align-top">
+                <td className="p-3">
+                  <p className="font-medium">{l.nome}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatarDocumentoOmie(l.documento) || "Sem CNPJ/CPF"}
+                  </p>
+                  {!l.unidade && <MimoSelo className="mt-1">Fora da carteira</MimoSelo>}
+                </td>
+                <td className="p-3">{[l.cidade, l.uf].filter(Boolean).join(" / ") || "—"}</td>
+                <td className="p-3">
+                  {l.representanteId === null ? (
+                    <>
+                      <MimoSelo tom="atencao" className="whitespace-nowrap">
+                        Sem representante
+                      </MimoSelo>
+                      {l.motivo && <p className="mt-1 text-xs text-muted-foreground">{l.motivo}</p>}
+                    </>
+                  ) : (
+                    <p>
+                      {l.representante}
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        ({l.origem === "manual" ? "manual" : "pela UF"})
+                      </span>
+                    </p>
+                  )}
+                  {l.unidade && l.observacao && (
+                    <p className="mt-1 max-w-64 text-xs text-muted-foreground">{l.observacao}</p>
+                  )}
+                </td>
+                <td className="p-3 tabular-nums">
+                  {l.comissaoBps === null ? "—" : formatarBps(l.comissaoBps)}
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  {l.faturamento === null ? "—" : centavosParaReais(l.faturamento)}
+                  {l.notas > 0 && (
+                    <p className="text-xs text-muted-foreground">{l.notas} nota(s)</p>
+                  )}
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  {l.comissao === null || l.comissaoBps === null
+                    ? "—"
+                    : centavosParaReais(l.comissao)}
+                </td>
+                <td className="p-3">
+                  {l.unidade ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="whitespace-nowrap"
+                      onClick={() => setEditar(l.unidade)}
+                    >
+                      Alterar representante
+                    </Button>
+                  ) : (
+                    <p className="max-w-56 text-xs text-muted-foreground">{l.observacao}</p>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-border bg-muted/30 font-medium">
+              <td className="p-3" colSpan={4}>
+                Total {filtrando ? "do filtro" : ""}: {total.clientes} cliente(s)
+                {resultado ? `, ${total.faturados} faturado(s)` : ""}
+              </td>
+              <td className="whitespace-nowrap p-3 tabular-nums">
+                {resultado ? centavosParaReais(total.faturamento) : "—"}
+              </td>
+              <td className="whitespace-nowrap p-3 tabular-nums">
+                {resultado ? centavosParaReais(total.comissao) : "—"}
+              </td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+        {!filtradas.length && (
+          <p className="p-6 text-center text-sm text-muted-foreground">
+            Nenhum cliente encontrado.
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+        <Button variant="outline" disabled={atual <= 1} onClick={() => setPagina(atual - 1)}>
+          Anterior
+        </Button>
+        <span className="tabular-nums">
+          Página {atual} de {paginas}
+        </span>
+        <Button variant="outline" disabled={atual >= paginas} onClick={() => setPagina(atual + 1)}>
+          Próxima
+        </Button>
+      </div>
+      {editar && (
+        <AtribuirCliente
+          unidade={editar}
+          atual={base.clientes.find((c) => c.unidade_id === editar.id) ?? null}
+          representantes={base.representantes.filter((r) => r.ativo)}
+          fechar={() => setEditar(null)}
+          aoSalvar={() => setAlterado(true)}
+        />
       )}
     </section>
   );
@@ -1062,6 +1427,7 @@ function AtribuirCliente(props: {
   atual: ClienteRepresentante | null;
   representantes: RepresentanteComercial[];
   fechar: () => void;
+  aoSalvar?: () => void;
 }) {
   const qc = useQueryClient();
   const [rep, setRep] = useState(props.atual?.representante_id ?? "");
@@ -1079,6 +1445,7 @@ function AtribuirCliente(props: {
       }),
     onSuccess: async () => {
       toast.success("Representante do cliente atualizado.");
+      props.aoSalvar?.();
       await qc.invalidateQueries({ queryKey: CHAVE });
       props.fechar();
     },

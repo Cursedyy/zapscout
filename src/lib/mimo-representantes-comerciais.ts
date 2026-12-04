@@ -131,7 +131,14 @@ export type HistoricoRepresentanteComercial = {
   ator_id: string;
   created_at: string;
 };
-export type UnidadeCarteiraRep = { id: string; nome: string; cidade: string; uf: string };
+export type UnidadeCarteiraRep = {
+  id: string;
+  nome: string;
+  cidade: string;
+  uf: string;
+  /** CNPJ/CPF cadastrado na carteira (casa a unidade com o cliente do Omie). */
+  cnpj?: string | null;
+};
 
 // ---------------------------------------------------------------- formulários / RPC
 

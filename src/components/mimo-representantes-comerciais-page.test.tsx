@@ -124,9 +124,9 @@ function resultadoOmie(periodo: { de: string; ate: string }) {
   };
 }
 
-function montar() {
+function montar(b: typeof base = base) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  api.carregar.mockResolvedValue(base);
+  api.carregar.mockResolvedValue(b);
   api.omie.mockImplementation(({ data }) =>
     Promise.resolve({ disponivel: true, resultado: resultadoOmie(data) }),
   );
@@ -306,4 +306,152 @@ it("cadastra representante com comissão em percentual e território", async () 
       }),
     }),
   );
+});
+
+// ------------------------------------------------------------------ clientes e comissões
+
+const CNPJ_ALFA = "11.222.333/0001-81";
+const baseComCnpj = {
+  ...base,
+  unidades: [
+    { id: U1, nome: "Loja Alfa", cidade: "Curitiba", uf: "PR", cnpj: CNPJ_ALFA },
+    { id: U2, nome: "Loja Sem UF", cidade: "", uf: "", cnpj: "" },
+  ],
+};
+
+/** Notas sintéticas: Loja Alfa (CNPJ da carteira) e um cliente fora da carteira, de SP. */
+function resultadoOmieComCnpj(periodo: { de: string; ate: string }) {
+  const nota = (id: number, cliente: number, doc: string, razao: string, vNF: number) => ({
+    compl: { nIdNF: id },
+    ide: { nNF: String(id), serie: "1", dEmi: "02/11/2026", tpNF: "1", finNFe: "1" },
+    nfDestInt: { nCodCli: cliente, cnpj_cpf: doc, cRazao: razao },
+    total: { ICMSTot: { vNF } },
+  });
+  const r = normalizarNotasOmie(
+    [
+      nota(1, 88, CNPJ_ALFA, "Alfa Comércio Ltda", 2000),
+      nota(2, 99, "99888777000166", "Mercado Fora Ltda", 500),
+    ],
+    { de: "2026-10-01", ate: "2026-11-30" },
+  );
+  return {
+    ...calcularDesempenhoOmie({
+      ...baseComCnpj,
+      unidadesManuais: [],
+      notas: r.notas,
+      clientesOmie: new Map([
+        [88, { codigo: 88, uf: "PR", documento: "11222333000181" }],
+        [99, { codigo: 99, uf: "SP", documento: "99888777000166" }],
+      ]),
+    }),
+    periodo,
+    geradoEm: "2026-11-27T12:00:00.000Z",
+    notasLidas: 2,
+    notasConsideradas: r.notas.length,
+    invalidas: 0,
+    duplicadas: 0,
+    excluidas: r.excluidas,
+    clientesOmie: { consultados: 2, naoConsultados: 0 },
+    avisos: [],
+  };
+}
+
+function montarComissoes() {
+  montar(baseComCnpj);
+  api.omie.mockImplementation(({ data }) =>
+    Promise.resolve({ disponivel: true, resultado: resultadoOmieComCnpj(data) }),
+  );
+}
+
+it("Clientes e comissões: reaproveita o Omie do Desempenho e amarra carteira x Omie por CNPJ", async () => {
+  const user = userEvent.setup();
+  montarComissoes();
+  await screen.findByRole("table", { name: "Desempenho por representante" });
+  await user.click(screen.getByRole("tab", { name: "Clientes e comissões" }));
+  const tabela = await screen.findByRole("table", {
+    name: "Clientes, representantes e comissões",
+  });
+  // Mesmo período e mesmo cache: nenhuma consulta nova ao Omie.
+  expect(api.omie).toHaveBeenCalledTimes(1);
+  const alfa = within(tabela).getByText("Loja Alfa").closest("tr")!;
+  expect(alfa.textContent).toMatch(/Rep Sintético Um\s*\(pela UF\)/);
+  expect(alfa.textContent).toContain("5%");
+  expect(alfa.textContent).toMatch(/2\.000,00/);
+  expect(alfa.textContent).toMatch(/100,00/);
+  expect(within(alfa).getByRole("button", { name: "Alterar representante" })).toBeTruthy();
+  const fora = within(tabela).getByText("Mercado Fora Ltda").closest("tr")!;
+  expect(fora.textContent).toMatch(/Fora da carteira/);
+  expect(fora.textContent).toMatch(/UF sem representante principal ativo/);
+  expect(fora.textContent).toMatch(/cadastre o cliente na carteira/);
+  expect(within(fora).queryByRole("button")).toBeNull();
+  const semUf = within(tabela).getByText("Loja Sem UF").closest("tr")!;
+  expect(semUf.textContent).toMatch(/Cliente sem UF/);
+  expect(semUf.textContent).toMatch(/0,00/);
+  const rodape = tabela.querySelector("tfoot")!;
+  expect(rodape.textContent).toMatch(/2\.500,00/);
+  expect(rodape.textContent).toMatch(/100,00/);
+  // Filtros: sem representante e só faturados.
+  await user.selectOptions(screen.getByLabelText("Filtrar por representante"), "__sem__");
+  expect(within(tabela).queryByText("Loja Alfa")).toBeNull();
+  expect(within(tabela).getByText("Loja Sem UF")).toBeTruthy();
+  await user.click(screen.getByLabelText("Só faturados no período"));
+  expect(within(tabela).queryByText("Loja Sem UF")).toBeNull();
+  expect(within(tabela).getByText("Mercado Fora Ltda")).toBeTruthy();
+  expect(tabela.querySelector("tfoot")!.textContent).toMatch(/500,00/);
+  expect(screen.getByRole("button", { name: "Exportar CSV" })).toBeTruthy();
+});
+
+it("Clientes e comissões: sem Omie mostra a carteira com % e faturamento —", async () => {
+  const user = userEvent.setup();
+  montarComissoes();
+  api.omie.mockResolvedValue({
+    disponivel: false,
+    mensagem: "Integração Omie indisponível: teste.",
+  });
+  await screen.findByText("Integração Omie indisponível: teste.");
+  await user.click(screen.getByRole("tab", { name: "Clientes e comissões" }));
+  const tabela = await screen.findByRole("table", {
+    name: "Clientes, representantes e comissões",
+  });
+  const alfa = within(tabela).getByText("Loja Alfa").closest("tr")!;
+  expect(alfa.textContent).toContain("5%");
+  expect(alfa.textContent).toContain(CNPJ_ALFA);
+  expect(alfa.textContent).not.toMatch(/R\$/);
+  expect(alfa.textContent).toContain("—");
+  expect(screen.getByText(/A carteira abaixo continua/)).toBeTruthy();
+  expect(api.omie).toHaveBeenCalledTimes(1);
+});
+
+it("Clientes e comissões: consulta outro período só ao clicar e altera o representante", async () => {
+  const user = userEvent.setup();
+  montarComissoes();
+  await screen.findByRole("table", { name: "Desempenho por representante" });
+  await user.click(screen.getByRole("tab", { name: "Clientes e comissões" }));
+  await screen.findByRole("table", { name: "Clientes, representantes e comissões" });
+  const de = screen.getByLabelText("Data inicial do faturamento");
+  await user.clear(de);
+  await user.type(de, "2026-10-01");
+  expect(api.omie).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Consultar faturamento" }));
+  await waitFor(() => expect(api.omie).toHaveBeenCalledTimes(2));
+  expect(api.omie).toHaveBeenLastCalledWith({
+    data: expect.objectContaining({ de: "2026-10-01" }),
+  });
+  expect(await screen.findByText(/Faturamento de 01\/10\/2026/)).toBeTruthy();
+  api.atribuir.mockResolvedValue({});
+  const tabela = screen.getByRole("table", { name: "Clientes, representantes e comissões" });
+  const alfa = within(tabela).getByText("Loja Alfa").closest("tr")!;
+  await user.click(within(alfa).getByRole("button", { name: "Alterar representante" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.selectOptions(within(dialog).getByRole("combobox"), R2);
+  await user.type(within(dialog).getByRole("textbox"), "Atende a rede inteira");
+  await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() =>
+    expect(api.atribuir).toHaveBeenCalledWith({
+      data: { unidade_id: U1, representante_id: R2, motivo: "Atende a rede inteira", versao: null },
+    }),
+  );
+  expect(await screen.findByText(/Representante alterado/)).toBeTruthy();
+  // Alterar não reconsulta o Omie sozinho.
+  expect(api.omie).toHaveBeenCalledTimes(2);
 });
