@@ -78,14 +78,13 @@ describe('pedido pelo link com produto sem estoque', () => {
     expect(r.kits.map((k) => k.nome)).toEqual(['Kit Disponível']);
   });
 
-  it('o envio com produto sem estoque é recusado antes de chegar ao banco', async () => {
+  it('o envio com produto sem estoque vai ao banco, que registra o aviso (pedido do link nunca é recusado)', async () => {
     db.rpc.mockImplementation(async (nome: string) =>
       nome === 'mimo_tira_link_consultar' ? { data: [linha], error: null } : { data: { numero: 7 }, error: null },
     );
     const { enviarLinkPedidoMimo } = await import('./mimo-pedido-publico.functions');
     const enviar = enviarLinkPedidoMimo as unknown as (a: { data: { token: string; quantidades: Record<string, number> } }) => Promise<unknown>;
-    await expect(enviar({ data: { token: TOKEN, quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } } })).rejects.toThrow(/Sem estoque no momento/);
-    expect(db.rpc).not.toHaveBeenCalledWith('mimo_tira_link_enviar', expect.anything());
-    await expect(enviar({ data: { token: TOKEN, quantidades: { [barrinha.codigo]: 0, [bolo.codigo]: 20 } } })).resolves.toMatchObject({ recebido: true, numero: 7 });
+    await expect(enviar({ data: { token: TOKEN, quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } } })).resolves.toMatchObject({ recebido: true, numero: 7 });
+    expect(db.rpc).toHaveBeenCalledWith('mimo_tira_link_enviar', expect.objectContaining({ _quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } }));
   });
 });
