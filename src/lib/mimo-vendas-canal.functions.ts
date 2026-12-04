@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Json } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMimo } from "./mimo-leads.server";
-import { agregarNotasOmiePorCanal, agregarVendasPorCanal, type VendaCanalEntrada } from "./mimo-vendas-canal";
+import { agregarVendasPorCanal, type NotaCanalOmie, type VendaCanalEntrada } from "./mimo-vendas-canal";
 
 const entrada = z.object({ inicio: z.iso.date(), fim: z.iso.date() }).superRefine((v, c) => {
   if (v.inicio > v.fim) c.addIssue({ code: "custom", message: "Período inválido." });
@@ -36,8 +36,10 @@ async function exigirGestao(context: { supabase: Parameters<typeof exigirMimo>[0
 }
 
 /**
- * Venda direta e indireta: NFs emitidas no Omie, pelo canal do vendedor da NF. Responde à parte das vendas
- * do painel para a tabela não esperar o Omie; falha do Omie vira mensagem, não erro da página.
+ * Venda direta e indireta: NFs emitidas no Omie com o vendedor de cada uma. Responde à parte das vendas do
+ * painel para a tabela não esperar o Omie; falha do Omie vira mensagem, não erro da página. A agregação por
+ * canal é feita na tela com o canal dos vendedores (consultarCanaisVendedoresOmie): gravar um canal nunca
+ * consulta o Omie de novo (gravações seguidas faziam o Omie bloquear por consumo repetido).
  */
 export const consultarVendasOmiePorCanal = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth]).inputValidator((v: unknown) => entrada.parse(v))
@@ -47,25 +49,31 @@ export const consultarVendasOmiePorCanal = createServerFn({ method: "GET" })
     const cfg = configOmie();
     if (!cfg || cfg.empresaId !== acesso.empresaId)
       return { disponivel: false as const, mensagem: "Integração Omie indisponível para esta empresa." };
-    const { lerCanaisVendedoresOmie } = await import("./mimo-vendas-canal-omie.server");
-    const { pendente, mapa } = await lerCanaisVendedoresOmie(context.supabase, acesso.empresaId);
     if (!ate93Dias(data))
       return { disponivel: false as const, mensagem: "Os canais do Omie consultam no máximo 93 dias. Reduza o período para vê-los." };
     const { consultarNotasCanaisOmie } = await import("./mimo-relatorios-omie.server");
     const { mensagemFalhaRelatorioOmie } = await import("./mimo-relatorios-omie.functions");
     try {
       const r = await consultarNotasCanaisOmie(cfg, data);
-      return {
-        disponivel: true as const,
-        migracaoPendente: pendente,
-        ...agregarNotasOmiePorCanal(r.notas, mapa, r.vendedores),
-        parciaisSemValor: r.parciaisSemValor,
-        invalidas: r.invalidas,
-      };
+      const notas: NotaCanalOmie[] = r.notas.map((n) => ({
+        id: n.id, data: n.data, clienteId: n.clienteId, cliente: n.cliente,
+        liquidoCentavos: n.liquidoCentavos, vendedorId: n.vendedorId ?? null, pessoaFisica: !!n.pessoaFisica,
+      }));
+      return { disponivel: true as const, notas, vendedores: r.vendedores, parciaisSemValor: r.parciaisSemValor, invalidas: r.invalidas };
     } catch (erro) {
       console.error("[mimo-vendas-canal] Consulta ao Omie recusada");
       return { disponivel: false as const, mensagem: mensagemFalhaRelatorioOmie(erro) };
     }
+  });
+
+/** Canal de cada vendedor do Omie, só do banco (sem chamar o Omie). Sem a migração 0082: pendente. */
+export const consultarCanaisVendedoresOmie = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const acesso = await exigirGestao(context);
+    const { lerCanaisVendedoresOmie } = await import("./mimo-vendas-canal-omie.server");
+    const { pendente, mapa } = await lerCanaisVendedoresOmie(context.supabase, acesso.empresaId);
+    return { pendente, canais: [...mapa.entries()] };
   });
 
 export const definirCanalVendedorOmie = createServerFn({ method: "POST" })

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,12 +13,14 @@ import {
   CANAIS_VENDEDOR_OMIE,
   CANAIS_VIA_OMIE,
   CANAL_DO_PAINEL,
+  agregarNotasOmiePorCanal,
   ehCanalVendedorOmie,
   juntarLinhasCanal,
   rotuloCanal,
   type CanalVenda,
+  type CanalVendedorOmie,
 } from "@/lib/mimo-vendas-canal";
-import { consultarVendasOmiePorCanal, consultarVendasPorCanal, definirCanalVendedorOmie } from "@/lib/mimo-vendas-canal.functions";
+import { consultarCanaisVendedoresOmie, consultarVendasOmiePorCanal, consultarVendasPorCanal, definirCanalVendedorOmie } from "@/lib/mimo-vendas-canal.functions";
 
 export const Route = createFileRoute("/_authenticated/mimo/vendas-por-canal")({ component: VendasPorCanalPage });
 const moeda = (v: number) => (v / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -31,17 +33,31 @@ function VendasPorCanalPage() {
   const fn = useServerFn(consultarVendasPorCanal);
   const fnOmie = useServerFn(consultarVendasOmiePorCanal);
   const salvarCanal = useServerFn(definirCanalVendedorOmie);
+  const fnCanais = useServerFn(consultarCanaisVendedoresOmie);
   const queryClient = useQueryClient();
   const [periodo, setPeriodo] = useState({ inicio: mes, fim: hoje });
   const [drill, setDrill] = useState<{ mes: string; canal: CanalVenda } | null>(null);
   const q = useQuery({ queryKey: ["mimo-vendas-canal", periodo], queryFn: () => fn({ data: periodo }) });
   // Repetir a mesma consulta em sequência faz o Omie bloquear por "consumo redundante": cache de 5 min.
-  const qo = useQuery({ queryKey: ["mimo-vendas-canal-omie", periodo], queryFn: () => fnOmie({ data: periodo }), staleTime: 5 * 60_000, retry: false });
-  const omie = qo.data?.disponivel ? qo.data : null;
+  const qo = useQuery({ queryKey: ["mimo-vendas-canal-omie", periodo], queryFn: () => fnOmie({ data: periodo }), staleTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false });
+  // O canal dos vendedores vem só do banco: gravar um canal relê isto, nunca o Omie.
+  const qc = useQuery({ queryKey: ["mimo-vendas-canal-vendedores"], queryFn: () => fnCanais() });
   const salvar = useMutation({
-    mutationFn: (v: { vendedor: number; nome: string; canal: (typeof CANAIS_VENDEDOR_OMIE)[number][0] | null }) => salvarCanal({ data: v }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["mimo-vendas-canal-omie"] }),
+    mutationFn: (v: { vendedor: number; nome: string; canal: CanalVendedorOmie | null }) => salvarCanal({ data: v }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["mimo-vendas-canal-vendedores"] }),
   });
+  const bruto = qo.data?.disponivel ? qo.data : null;
+  const migracaoPendente = !!qc.data?.pendente;
+  const omie = useMemo(() => {
+    if (!bruto || !qc.data) return null;
+    const mapa = new Map(qc.data.canais);
+    // Enquanto grava, a tela já mostra o canal escolhido.
+    if (salvar.isPending && salvar.variables) {
+      if (salvar.variables.canal) mapa.set(salvar.variables.vendedor, salvar.variables.canal);
+      else mapa.delete(salvar.variables.vendedor);
+    }
+    return { ...agregarNotasOmiePorCanal(bruto.notas, mapa, bruto.vendedores), parciaisSemValor: bruto.parciaisSemValor, migracaoPendente };
+  }, [bruto, qc.data, salvar.isPending, salvar.variables, migracaoPendente]);
   const meses = juntarLinhasCanal(q.data?.meses ?? [], omie?.meses ?? []);
   const todosClientes = [...(q.data?.clientes ?? []), ...(omie?.clientes ?? [])];
   const clientes = drill ? todosClientes.filter(([k]) => k.startsWith(`${drill.mes}|${drill.canal}|`)).sort((a, b) => b[1].valor - a[1].valor) : [];
@@ -59,6 +75,7 @@ function VendasPorCanalPage() {
     <div className={`${mimoCartao} flex flex-wrap items-end gap-3`}><label className="grid gap-1 text-sm">Início<Input type="date" value={periodo.inicio} onChange={e => setPeriodo(p => ({ ...p, inicio: e.target.value }))} /></label><label className="grid gap-1 text-sm">Fim<Input type="date" value={periodo.fim} onChange={e => setPeriodo(p => ({ ...p, fim: e.target.value }))} /></label><Button onClick={() => { q.refetch(); qo.refetch(); }}>Consultar</Button></div>
     {q.isLoading && <MimoCarregando />}{q.isError && <MimoAviso tom="erro">{q.error instanceof Error ? q.error.message : "Não foi possível carregar."}</MimoAviso>}
     {qo.isLoading && <MimoAviso>Consultando as NFs do Omie (venda direta e indireta)…</MimoAviso>}
+    {qc.isError && <MimoAviso tom="erro">Não foi possível carregar o canal dos vendedores do Omie.</MimoAviso>}
     {qo.isError && <MimoAviso tom="erro">Omie: {qo.error instanceof Error ? qo.error.message : "não foi possível consultar."}</MimoAviso>}
     {qo.data && !qo.data.disponivel && <MimoAviso tom="atencao">Omie: {qo.data.mensagem}</MimoAviso>}
     {omie?.migracaoPendente && <MimoAviso tom="atencao">Falta aplicar a migração 0082 no banco: sem ela não dá para salvar o canal dos vendedores, e todas as NFs do Omie aparecem em “Sem canal”.</MimoAviso>}
@@ -66,9 +83,10 @@ function VendasPorCanalPage() {
     {omie && <div className={`${mimoCartao} space-y-2 text-sm`}>
       <h2 className="text-lg font-semibold">NFs do Omie fora de venda direta e indireta</h2>
       <ul className="space-y-1 text-muted-foreground">
+        <li>Pessoa física sem vendedor (loja virtual): {nfs(omie.fora.ecommercePessoaFisica.nfs)} · {moeda(omie.fora.ecommercePessoaFisica.valor)} (contam no E-commerce pela API da loja, não aqui)</li>
         <li>Vendedor de Tele vendas: {nfs(omie.fora.teleVendas.nfs)} · {moeda(omie.fora.teleVendas.valor)} (não somam de novo: já contam pelo painel)</li>
         <li>Vendedor fora destes canais: {nfs(omie.fora.ignoradas.nfs)} · {moeda(omie.fora.ignoradas.valor)}</li>
-        <li>Sem vendedor no Omie: {nfs(omie.fora.semVendedor.nfs)} · {moeda(omie.fora.semVendedor.valor)} (em “Sem canal”; para mudar, informe o vendedor no pedido do Omie)</li>
+        <li>Empresa (CNPJ) sem vendedor no Omie: {nfs(omie.fora.semVendedor.nfs)} · {moeda(omie.fora.semVendedor.valor)} (em “Sem canal”; para mudar, informe o vendedor no pedido do Omie)</li>
         <li>Vendedor ainda sem canal: {nfs(omie.fora.vendedorSemCanal.nfs)} · {moeda(omie.fora.vendedorSemCanal.valor)} (em “Sem canal”; escolha o canal abaixo)</li>
         {omie.parciaisSemValor > 0 && <li>Devolução parcial sem valor no Omie: {nfs(omie.parciaisSemValor)} fora da soma</li>}
       </ul>
@@ -77,7 +95,7 @@ function VendasPorCanalPage() {
       <h2 className="text-lg font-semibold">Canal de cada vendedor do Omie</h2>
       <p className="text-sm text-muted-foreground">O Omie não informa o canal da venda: cada NF entra no canal do vendedor do pedido. A mudança vale para todos os períodos.</p>
       {salvar.isError && <MimoAviso tom="erro">{salvar.error instanceof Error ? salvar.error.message : "Não foi possível salvar."}</MimoAviso>}
-      <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Vendedor</TableHead><TableHead>NFs no período</TableHead><TableHead>Valor no período</TableHead><TableHead>Canal</TableHead></TableRow></TableHeader><TableBody>{omie.vendedores.map(v => <TableRow key={v.codigo}><TableCell>{v.nome}</TableCell><TableCell>{v.nfs}</TableCell><TableCell>{moeda(v.valor)}</TableCell><TableCell><select aria-label={`Canal de ${v.nome}`} className="rounded border bg-background p-2 text-sm" value={v.canal ?? ""} disabled={omie.migracaoPendente || salvar.isPending} onChange={e => { const canal = e.target.value; salvar.mutate({ vendedor: v.codigo, nome: v.nome, canal: ehCanalVendedorOmie(canal) ? canal : null }); }}><option value="">Sem canal</option>{CANAIS_VENDEDOR_OMIE.map(([c, nome]) => <option key={c} value={c}>{nome}</option>)}</select></TableCell></TableRow>)}</TableBody></Table></div>
+      <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Vendedor</TableHead><TableHead>NFs no período</TableHead><TableHead>Valor no período</TableHead><TableHead>Canal</TableHead></TableRow></TableHeader><TableBody>{omie.vendedores.map(v => <TableRow key={v.codigo}><TableCell>{v.nome}</TableCell><TableCell>{v.nfs}</TableCell><TableCell>{moeda(v.valor)}</TableCell><TableCell><select aria-label={`Canal de ${v.nome}`} className="rounded border bg-background p-2 text-sm" value={v.canal ?? ""} disabled={omie.migracaoPendente || (salvar.isPending && salvar.variables?.vendedor === v.codigo)} onChange={e => { const canal = e.target.value; salvar.mutate({ vendedor: v.codigo, nome: v.nome, canal: ehCanalVendedorOmie(canal) ? canal : null }); }}><option value="">Sem canal</option>{CANAIS_VENDEDOR_OMIE.map(([c, nome]) => <option key={c} value={c}>{nome}</option>)}</select></TableCell></TableRow>)}</TableBody></Table></div>
     </div>}
     <div className={`${mimoCartao} space-y-3`}><h2 className="text-lg font-semibold">Outros canais · integração via API</h2><p className="text-sm text-muted-foreground">Estes canais só recebem vendas pela integração do próprio canal; pedidos feitos no painel nunca entram aqui.</p><ul className="grid gap-2 sm:grid-cols-2">{CANAIS_POR_API.map(([canal, nome]) => <li key={canal} className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm"><span>{nome}</span>{seloCanal(canal)}</li>)}</ul></div>
     <MimoAviso>Pedidos de amostra (modelo de PDV de amostra ou marcados no pedido) não somam nas vendas.</MimoAviso>
