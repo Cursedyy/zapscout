@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textoOmie } from "./mimo-omie-texto";
 import { gerarCsv, dataBr } from "./mimo-relatorio";
 import { reaisOmieParaCentavos } from "./mimo-representantes-omie";
 
@@ -59,7 +60,7 @@ const notaSchema = z.object({
   compl: z.object({ nIdNF: codigo }),
   pedido: z.object({ nIdVendedor: codigo.optional(), cDevolvido: texto, cDevParcial: texto }).optional(),
   ide: z.object({ nNF: texto, serie: texto, dEmi: z.string(), tpNF: texto, finNFe: texto, tpAmb: texto, dCan: texto, dInut: texto, cDeneg: texto }),
-  nfDestInt: z.object({ nCodCli: codigo, cRazao: texto }),
+  nfDestInt: z.object({ nCodCli: codigo, cRazao: texto.transform(textoOmie) }),
   total: z.object({ ICMSTot: z.object({ vNF: numero, vFrete: numero, vDesc: numero }) }),
   det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto, qCom:numero.optional(), vUnCom:numero.optional(), vProd:numero.optional() }), itemPedido:z.object({ cItemDevolvido:texto, nItemQtdDevolvida:numero.optional() }).optional() })).optional(),
 });

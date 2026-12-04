@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textoOmie } from "./mimo-omie-texto";
 import { diasEntre, type Titulo } from "./mimo-inadimplencia";
 
 /**
@@ -131,8 +132,7 @@ export function calcularCredito(
   return {
     documento: mascararDocumento(apenasDigitos(cliente.cnpj_cpf ?? "")),
     nome:
-      cliente.razao_social?.trim() ||
-      cliente.nome_fantasia?.trim() ||
+      textoOmie(cliente.razao_social?.trim() || cliente.nome_fantasia?.trim() || "") ||
       `Cliente ${cliente.codigo_cliente_omie}`,
     situacao,
     bloqueado: cliente.bloquear_faturamento,

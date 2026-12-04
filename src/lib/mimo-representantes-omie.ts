@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textoOmie } from "./mimo-omie-texto";
 import { dataOmieParaIso } from "./mimo-inadimplencia";
 import {
   UFS_BR,
@@ -72,7 +73,7 @@ export const notaOmieSchema = z.object({
     dInut: textoOpcional,
     cDeneg: textoOpcional,
   }),
-  nfDestInt: z.object({ nCodCli: codigoSchema, cnpj_cpf: textoOpcional, cRazao: textoOpcional }),
+  nfDestInt: z.object({ nCodCli: codigoSchema, cnpj_cpf: textoOpcional, cRazao: textoOpcional.transform(textoOmie) }),
   total: z.object({ ICMSTot: z.object({ vNF: z.union([z.number(), z.string()]) }) }),
 });
 

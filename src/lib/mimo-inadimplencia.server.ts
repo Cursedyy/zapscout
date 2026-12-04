@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textoOmie } from "./mimo-omie-texto";
 import type { ConfigOmie } from "./mimo-omie.server";
 import {
   calcularInadimplencia,
@@ -213,7 +214,7 @@ async function completarNomes(
         fetcher,
       );
       const r = clienteSchema.safeParse(bruto);
-      const nome = r.success ? (r.data.nome_fantasia || r.data.razao_social || "").trim() : "";
+      const nome = r.success ? textoOmie(r.data.nome_fantasia || r.data.razao_social || "").trim() : "";
       c.nome = nome ? nome.slice(0, 120) : null;
     } catch (erro) {
       falhouCliente = true;
