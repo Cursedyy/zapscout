@@ -41,6 +41,31 @@ export async function pedidosPorDataMimo(supabase: SupabaseClient<Database>, emp
   const somas: Record<string, number> = {};
   if (inicio < INICIO_PEDIDOS_NO_REALIZADO) inicio = INICIO_PEDIDOS_NO_REALIZADO;
   if (fim < inicio) return somas;
+  await percorrerPedidosVendidos(supabase, empresaId, inicio, fim, (p, data) => {
+    const frete = p.fretePagador === "cliente" ? Number(p.frete ?? 0) : 0;
+    somas[data] = (somas[data] ?? 0) + Number(p.total ?? 0) - frete;
+  });
+  return somas;
+}
+
+/**
+ * Quantos pedidos do Tira-pedido foram feitos em cada dia (horário de Brasília), com as mesmas regras das
+ * vendas diárias (fora rascunhos, cancelados e amostras), sem o corte de dez/2026: é só contagem, não soma
+ * com a planilha. Usado na linha "Pedidos fechados" do gráfico Evolução por dia.
+ */
+export async function pedidosContadosPorDataMimo(supabase: SupabaseClient<Database>, empresaId: string, inicio: string, fim: string) {
+  const contagem: Record<string, number> = {};
+  await percorrerPedidosVendidos(supabase, empresaId, inicio, fim, (_p, data) => {
+    contagem[data] = (contagem[data] ?? 0) + 1;
+  });
+  return contagem;
+}
+
+type PedidoVendido = { total: number | null; frete: number | null; fretePagador: string | null; amostra: string | null; created_at: string };
+async function percorrerPedidosVendidos(
+  supabase: SupabaseClient<Database>, empresaId: string, inicio: string, fim: string,
+  cada: (p: PedidoVendido, data: string) => void,
+) {
   const { tiraClient } = await import("./mimo-pedido-db");
   const db = tiraClient(supabase);
   for (let de = 0; de < 20000; de += 1000) {
@@ -51,17 +76,13 @@ export async function pedidosPorDataMimo(supabase: SupabaseClient<Database>, emp
       .lte("created_at", `${fim}T23:59:59.999-03:00`)
       .order("id", { ascending: true }).range(de, de + 999);
     if (r.error) throw Error("Não foi possível somar os pedidos nas vendas diárias.");
-    const linhas = (r.data ?? []) as unknown as
-      { total: number | null; frete: number | null; fretePagador: string | null; amostra: string | null; created_at: string }[];
+    const linhas = (r.data ?? []) as unknown as PedidoVendido[];
     for (const p of linhas) {
       if (!contaNasVendas(p.amostra)) continue; // pedido de amostra não soma nas vendas
-      const data = diaBrasilia.format(new Date(p.created_at));
-      const frete = p.fretePagador === "cliente" ? Number(p.frete ?? 0) : 0;
-      somas[data] = (somas[data] ?? 0) + Number(p.total ?? 0) - frete;
+      cada(p, diaBrasilia.format(new Date(p.created_at)));
     }
     if (linhas.length < 1000) break;
   }
-  return somas;
 }
 const pedidosDoMes = (supabase: SupabaseClient<Database>, empresaId: string, competencia: string) =>
   pedidosPorDataMimo(supabase, empresaId, competencia, limitesMes(competencia).fim);
