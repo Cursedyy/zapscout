@@ -42,15 +42,12 @@ import {
   Settings2,
   BadgePercent,
   Wallet,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { obterAcessoMimo } from "@/lib/mimo.functions";
-import {
-  PAGINAS_POR_PAPEL,
-  podeAbrirPagina,
-  type AcessoMimo,
-} from "@/lib/mimo-acesso";
+import { PAGINAS_POR_PAPEL, podeAbrirPagina, type AcessoMimo } from "@/lib/mimo-acesso";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MimoFeedbackNavIndicator } from "@/components/mimo-feedback-nav-indicator";
@@ -89,6 +86,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
         label: "Representantes comerciais",
         icon: BadgePercent,
       },
+      { to: "/mimo/condicoes-comerciais", label: "Condições comerciais", icon: ScrollText },
       { to: "/mimo/perdas", label: "Perdas", icon: TrendingDown },
     ],
   },
@@ -316,9 +314,7 @@ function MimoLayout() {
                   type="button"
                   aria-expanded={aberto}
                   aria-controls={id}
-                  onClick={() =>
-                    setGrupoAbertoManual({ caminho, grupo: aberto ? null : grupo })
-                  }
+                  onClick={() => setGrupoAbertoManual({ caminho, grupo: aberto ? null : grupo })}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-sidebar-accent/50",
                     contemAtivo && !aberto
@@ -376,7 +372,10 @@ function MimoLayout() {
             className="sticky top-0 z-20 h-1 bg-primary motion-safe:animate-pulse"
           />
         )}
-        <div data-mimo-toolbar className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
+        <div
+          data-mimo-toolbar
+          className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden"
+        >
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{nome}</p>
             <p className="text-xs text-primary-glow">{cargo}</p>

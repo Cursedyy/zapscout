@@ -66,6 +66,10 @@ PAGINAS_POR_PAPEL.administrativo = [...PAGINAS_POR_PAPEL.administrativo, "/mimo/
 for (const papel of ["administrador", "gestor", "vendedor", "marketing", "lider_marketing"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/mercado"];
 }
+// Condições comerciais (política de crédito e pagamento): quem vende, aprova ou fatura pedidos.
+for (const papel of ["administrador", "gestor", "vendedor", "administrativo"] as const) {
+  PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/condicoes-comerciais"];
+}
 export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_POR_PAPEL[papel].includes(caminho);
 /** Dashboard e relatórios gerais (marketing recebe sem nomes de clientes). */
 export const vePainelGeral = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);
