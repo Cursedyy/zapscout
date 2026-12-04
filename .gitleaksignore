@@ -1,0 +1,5 @@
+# Fake tokens in the Shopify client test (commit of #249), not real credentials.
+a61f009999bed2beae76e8ad5ea12d558a8c6c30:src/lib/mimo-vendas-ecommerce.test.ts:generic-api-key:62
+a61f009999bed2beae76e8ad5ea12d558a8c6c30:src/lib/mimo-vendas-ecommerce.test.ts:generic-api-key:64
+a61f009999bed2beae76e8ad5ea12d558a8c6c30:src/lib/mimo-vendas-ecommerce.test.ts:generic-api-key:73
+a61f009999bed2beae76e8ad5ea12d558a8c6c30:src/lib/mimo-vendas-ecommerce.test.ts:generic-api-key:90
