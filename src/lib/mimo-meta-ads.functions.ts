@@ -43,3 +43,18 @@ export const sincronizarMetaAdsMimo = createServerFn({ method: 'POST' })
     const { sincronizarMetaAds } = await import('@/lib/mimo-meta-ads-api.server');
     return sincronizarMetaAds(context.supabase, context.userId);
   });
+
+export const conversoesMetaMimo = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { situacaoConversoesMetaMimo } = await import('@/lib/mimo-meta-conversoes.server');
+    return situacaoConversoesMetaMimo(context.supabase, context.userId);
+  });
+
+export const enviarConversoesMetaMimo = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { situacaoConversoesMetaMimo, processarConversoesMetaMimo } = await import('@/lib/mimo-meta-conversoes.server');
+    await situacaoConversoesMetaMimo(context.supabase, context.userId); // confere empresa e papel
+    return processarConversoesMetaMimo();
+  });

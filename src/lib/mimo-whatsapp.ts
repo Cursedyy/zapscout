@@ -76,7 +76,9 @@ export function referenciaAnuncioMimo(item: unknown) {
   try {
    const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||!["facebook.com","instagram.com","fb.me"].some(d=>u.hostname===d||u.hostname.endsWith('.'+d)))continue;
    const titulo=textoRefMimo(r.headline??r.title),descricao=textoRefMimo(r.body),tipo=textoRefMimo(r.source_type??r.sourceType);
-   return {id,url:u.href.slice(0,1000),fonte:'metadado_whatsapp' as const,...(titulo?{titulo}:{}),...(descricao?{descricao}:{}),...(tipo?{tipo:tipo.slice(0,40)}:{})};
+   // Click ID do anúncio (Click-to-WhatsApp): o Meta liga venda e anúncio por ele na Conversions API.
+   const clid=r.ctwa_clid??r.ctwaClid??r.ctwaclid,ctwa_clid=typeof clid==='string'&&/^[\w.~-]{1,500}$/.test(clid)?clid:undefined;
+   return {id,url:u.href.slice(0,1000),fonte:'metadado_whatsapp' as const,...(titulo?{titulo}:{}),...(descricao?{descricao}:{}),...(tipo?{tipo:tipo.slice(0,40)}:{}),...(ctwa_clid?{ctwa_clid}:{})};
   } catch{continue;}
  }
  return null;
