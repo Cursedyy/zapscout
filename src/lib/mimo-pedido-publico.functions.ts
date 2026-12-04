@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
-import { modeloAmostra, modeloSchema, produtoSchema, produtoSemEstoque } from './mimo-pedido';
-import { PEDIDO_MINIMO_LINK, quantidadesDoKit, type ItemCatalogoLink, type KitLink } from './mimo-pedido-publico';
+import { produtoSchema, produtoSemEstoque } from './mimo-pedido';
+import { PEDIDO_MINIMO_LINK, type ItemCatalogoLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
   const bytes = new TextEncoder().encode(token);
@@ -42,18 +42,11 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const row = await linhaDoLink(data.token);
     const cadastro = z.array(produtoSchema).parse(row.catalogo);
-    // Produto sem estoque não aparece para o cliente, nem dentro de um kit.
+    // Produto sem estoque não aparece para o cliente.
     const semEstoque = new Set(cadastro.filter(produtoSemEstoque).map((p) => p.codigo));
     const catalogo: ItemCatalogoLink[] = cadastro.filter((p) => p.ativo && p.preco !== null && !semEstoque.has(p.codigo)).map(({ codigo, nome, unidade, preco, categoria }) => ({ codigo, nome, unidade, preco: preco as number, categoria }));
-    // Kits prontos (modelos do Tira-pedido): só códigos e quantidades, nunca custos.
-    const cfg = await tiraClient(supabaseAdmin).from('mimo_tira_config').select('modelos').eq('empresa_id', row.empresa_id).maybeSingle();
-    const modelos = z.array(modeloSchema).safeParse(cfg.data?.modelos ?? []);
-    const kits: KitLink[] = (modelos.success ? modelos.data : [])
-      // Modelo de amostra é uso interno (fora das vendas): não vira kit para o cliente.
-      .filter((m) => !modeloAmostra(m) && !m.itens.some((i) => semEstoque.has(i.codigo)))
-      .map((m) => ({ id: m.id, nome: m.nome.replace(/^PDV\s+/i, 'Kit '), itens: Object.entries(quantidadesDoKit(m, catalogo)).map(([codigo, quantidade]) => ({ codigo, quantidade })) }))
-      .filter((k) => k.itens.length > 0);
-    return { leadNome: String(row.lead_nome ?? ''), catalogo, kits, minimo: PEDIDO_MINIMO_LINK };
+    // Sem kits prontos: os modelos PDV são sugestões de revenda e confundiriam um distribuidor.
+    return { leadNome: String(row.lead_nome ?? ''), catalogo, minimo: PEDIDO_MINIMO_LINK };
   });
 
 export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })

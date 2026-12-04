@@ -3,7 +3,6 @@ import {
   agruparPorCategoria,
   limparQuantidades,
   PEDIDO_MINIMO_LINK,
-  quantidadesDoKit,
   quantidadesParaEnvio,
   resumoPedido,
   type ItemCatalogoLink,
@@ -47,22 +46,6 @@ it("agrupa por categoria mantendo a ordem e usa Outros para vazias", () => {
     ["Bolos", ["B1"]],
     ["Outros", ["X1"]],
   ]);
-});
-
-it("kit só leva produtos à venda no link", () => {
-  expect(
-    quantidadesDoKit(
-      {
-        id: "k",
-        nome: "Kit",
-        itens: [
-          { codigo: "A1", quantidade: 2 },
-          { codigo: "FORA", quantidade: 3 },
-        ],
-      },
-      catalogo,
-    ),
-  ).toEqual({ A1: 2 });
 });
 
 it("rascunho salvo é limpo e envio leva só quantidades positivas", () => {

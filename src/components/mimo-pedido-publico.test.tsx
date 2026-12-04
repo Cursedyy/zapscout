@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Servidor simulado: nenhum pedido real é enviado.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,16 +24,6 @@ const dados = {
   catalogo: [
     { codigo: "A1", nome: "Produto A", unidade: "Display", preco: 50000, categoria: "Barrinhas" },
     { codigo: "B1", nome: "Produto B", unidade: "Unidade", preco: 10000, categoria: "Bolos" },
-  ],
-  kits: [
-    {
-      id: "k1",
-      nome: "Kit Inicial",
-      itens: [
-        { codigo: "A1", quantidade: 3 },
-        { codigo: "B1", quantidade: 1 },
-      ],
-    },
   ],
 };
 
@@ -87,16 +77,14 @@ describe("PedidoPublicoMimo", () => {
     expect(memoria.size).toBe(0);
   });
 
-  it("aplica um kit pronto e guarda o rascunho no aparelho", async () => {
+  it("não oferece kits prontos (sugestões de PDV) e guarda o rascunho no aparelho", async () => {
     const user = userEvent.setup();
     s.carregar.mockResolvedValue(dados);
     montar();
-    const kit = await screen.findByRole("button", { name: /Kit Inicial/ });
-    expect(within(kit).getByText(/1\.600,00/)).toBeTruthy();
-    await user.click(kit);
-    expect((screen.getByLabelText("Quantidade de Produto A") as HTMLInputElement).value).toBe("3");
-    expect(screen.getByText("Pedido mínimo atingido ✓")).toBeTruthy();
-    expect(JSON.parse([...memoria.values()][0] ?? "{}")).toEqual({ A1: 3, B1: 1 });
+    expect(await screen.findByText(/Olá, Maria!/)).toBeTruthy();
+    expect(screen.queryByText(/kit|PDV/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Adicionar Produto B" }));
+    expect(JSON.parse([...memoria.values()][0] ?? "{}")).toEqual({ B1: 1 });
   });
 
   it("mostra o erro do envio sem perder o pedido", async () => {
@@ -104,7 +92,9 @@ describe("PedidoPublicoMimo", () => {
     s.carregar.mockResolvedValue(dados);
     s.enviar.mockRejectedValue(new Error("Este link expirou ou já foi utilizado."));
     montar();
-    await user.click(await screen.findByRole("button", { name: /Kit Inicial/ }));
+    await user.click(await screen.findByRole("button", { name: "Adicionar Produto A" }));
+    for (let i = 0; i < 2; i++)
+      await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
     await user.click(screen.getByRole("button", { name: /Revisar pedido/ }));
     await user.click(screen.getByRole("button", { name: /Enviar pedido/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("expirou");
