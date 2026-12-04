@@ -1,4 +1,5 @@
 import { contatoPorEnganoAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
+import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
 
 export type MensagemObservada={id:string;direcao:'recebida'|'enviada';texto:string};
 export type SinalQuente={quente:boolean;motivos:string[];evidencias:{evento:string;trecho:string}[]};
@@ -19,6 +20,12 @@ export function detectarLeadQuente(mensagens:MensagemObservada[]):SinalQuente{
  const textosAtuais=atuais.map(m=>m.texto);
  if(contatoPorEnganoAgente(textosAtuais.join('\n')))return {quente:false,motivos:[],evidencias:[]};
  const atual=normal(textosAtuais.join(' '));
+ // Representative or influencer, not a buyer (case 04/12/2026: "Na verdade eu queria ser representante"
+ // after a distributor opening went to the sales group as a hot lead). Asking for the form now, or
+ // having received it with no resale answer since, is never a hot lead.
+ if(textosAtuais.some(t=>formularioAgente(t)))return {quente:false,motivos:[],evidencias:[]};
+ const formulario=mensagens.map(m=>m.direcao==='enviada'&&[FORMULARIO_REPRESENTANTE_AGENTE,FORMULARIO_INFLUENCER_AGENTE].includes(m.texto.trim())).lastIndexOf(true);
+ if(formulario>=0&&!mensagens.slice(formulario+1).some(m=>m.direcao==='recebida'&&revenda.test(normal(m.texto))))return {quente:false,motivos:[],evidencias:[]};
  if(/\b(?:nao (?:tenho|temos|quero|ha).{0,15}interesse|sem interesse|nao quero (?:mais |comprar|revender)|pare de|nao (?:mande|envie)|retire meu|remova meu|cancelar pedido|rastreio|pedido atrasado|meu pedido nao|consumo proprio|para meu (?:filho|filha)|pra minha casa|so para casa|reclamacao)\b/.test(atual))return {quente:false,motivos:[],evidencias:[]};
  const compra=atuais.find(m=>intencao.test(normal(m.texto))&&!/\b(?:nao|talvez|quem sabe|ano que vem|mes que vem)\b/.test(normal(m.texto)));
  const todos=normal(recebidas.map(m=>m.texto).join(' '));
