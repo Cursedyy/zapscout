@@ -6,6 +6,7 @@ import { exigirMimo } from "./mimo-leads.server";
 import { z } from "zod";
 import { calcularVendasMensais, edicaoVendasSchema, INICIO_PEDIDOS_NO_REALIZADO, metaDoRegistro, montarDemonstrativoMes, STATUS_FORA_DO_REALIZADO } from "./mimo-vendas-mensais";
 import { hojeMimo, limitesMes } from "./mimo-periodo";
+import { contaNasVendas } from "./mimo-pedido";
 
 type BancoVendas = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
@@ -31,7 +32,7 @@ const diaBrasilia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Pa
 
 /**
  * Soma em centavos, por data de criação (horário de Brasília), os pedidos do Tira-pedido
- * entre `inicio` e `fim` (datas, inclusive), fora rascunhos e cancelados. Lê pela view segura
+ * entre `inicio` e `fim` (datas, inclusive), fora rascunhos, cancelados e pedidos de amostra. Lê pela view segura
  * com o cliente de quem consulta (a RLS decide o que entra). O frete cobrado do cliente fica de
  * fora: entra o total menos o frete quando quem paga é o cliente (frete da MiMo já não está no total).
  * Antes de INICIO_PEDIDOS_NO_REALIZADO não lê nada: esses meses vieram completos da planilha.
@@ -43,7 +44,7 @@ export async function pedidosPorDataMimo(supabase: SupabaseClient<Database>, emp
   const { tiraClient } = await import("./mimo-pedido-db");
   const db = tiraClient(supabase);
   for (let de = 0; de < 20000; de += 1000) {
-    const r = await db.from("mimo_tira_pedidos_seguros").select("id,total,frete,status,created_at,fretePagador:documento->>fretePagador")
+    const r = await db.from("mimo_tira_pedidos_seguros").select("id,total,frete,status,created_at,fretePagador:documento->>fretePagador,amostra:documento->>amostra")
       .eq("empresa_id", empresaId)
       .not("status", "in", `(${STATUS_FORA_DO_REALIZADO.join(",")})`)
       .gte("created_at", `${inicio}T00:00:00-03:00`)
@@ -51,8 +52,9 @@ export async function pedidosPorDataMimo(supabase: SupabaseClient<Database>, emp
       .order("id", { ascending: true }).range(de, de + 999);
     if (r.error) throw Error("Não foi possível somar os pedidos nas vendas diárias.");
     const linhas = (r.data ?? []) as unknown as
-      { total: number | null; frete: number | null; fretePagador: string | null; created_at: string }[];
+      { total: number | null; frete: number | null; fretePagador: string | null; amostra: string | null; created_at: string }[];
     for (const p of linhas) {
+      if (!contaNasVendas(p.amostra)) continue; // pedido de amostra não soma nas vendas
       const data = diaBrasilia.format(new Date(p.created_at));
       const frete = p.fretePagador === "cliente" ? Number(p.frete ?? 0) : 0;
       somas[data] = (somas[data] ?? 0) + Number(p.total ?? 0) - frete;

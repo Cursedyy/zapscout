@@ -19,6 +19,7 @@ import {
   type UnidadeCarteiraRep,
 } from "./mimo-representantes-comerciais";
 import type { RespostaFaturamentoOmie, UnidadeManualOmie } from "./mimo-representantes-omie";
+import { contaNasVendas } from "./mimo-pedido";
 
 export const MENSAGEM_OMIE_INDISPONIVEL_REPRESENTANTES =
   "Integração Omie indisponível: as credenciais do Omie da MiMo não estão configuradas no servidor. O faturamento por representante não pode ser calculado; solicite a configuração à administração.";
@@ -177,7 +178,7 @@ export const desempenhoRepresentantesComerciais = createServerFn({ method: "POST
       (de, ate) =>
         tiraClient(context.supabase)
           .from("mimo_tira_pedidos_seguros")
-          .select("id,lead_id,status,total,faturado_em:documento->pagamento->>faturadoEm")
+          .select("id,lead_id,status,total,faturado_em:documento->pagamento->>faturadoEm,amostra:documento->>amostra")
           .eq("empresa_id", a.empresaId)
           .in("status", [...STATUS_FATURADOS])
           .gte("documento->pagamento->>faturadoEm", data.de)
@@ -186,7 +187,10 @@ export const desempenhoRepresentantesComerciais = createServerFn({ method: "POST
           .range(de, ate),
       "Não foi possível carregar os pedidos.",
     );
-    const pedidos: PedidoFaturadoRep[] = (brutos as unknown as Record<string, unknown>[]).map(
+    // Pedido de amostra não é venda: fica fora do faturamento do representante.
+    const pedidos: PedidoFaturadoRep[] = (brutos as unknown as Record<string, unknown>[])
+      .filter((p) => contaNasVendas(p.amostra))
+      .map(
       (p) => {
         const total = Number(p.total);
         if (!Number.isSafeInteger(total) || total < 0) throw Error("Pedido com total inválido.");

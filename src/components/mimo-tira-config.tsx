@@ -15,6 +15,7 @@ import {
   dinheiro,
   carregarModelo,
   calcularPedido,
+  modeloAmostra,
   novoPedido,
   PARCELAS_SEM_JUROS,
   produtoSchema,
@@ -328,6 +329,14 @@ export function ConfigTira({
                 value={mod.nome}
                 onChange={(e) => setMod({ ...mod, nome: e.target.value })}
               />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={modeloAmostra(mod)}
+                  onChange={(e) => setMod({ ...mod, amostra: e.target.checked })}
+                />
+                Modelo de amostra: pedidos montados com ele não somam nas vendas
+              </label>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {catalogo
                   .filter((p) => p.ativo)
@@ -370,6 +379,9 @@ export function ConfigTira({
             {modelos.map((m) => (
               <article key={m.id} className={mimoCartao}>
                 <h3>{m.nome}</h3>
+                {modeloAmostra(m) && (
+                  <MimoSelo className="mt-1">Amostra · fora das vendas</MimoSelo>
+                )}
                 <strong className="mt-2 block text-2xl text-primary">{precoModelo(m)}</strong>
                 <ul className="my-4 space-y-2 text-xs">
                   {m.itens.map((i) => (

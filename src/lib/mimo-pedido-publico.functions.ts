@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
-import { modeloSchema, produtoSchema, produtoSemEstoque } from './mimo-pedido';
+import { modeloAmostra, modeloSchema, produtoSchema, produtoSemEstoque } from './mimo-pedido';
 import { PEDIDO_MINIMO_LINK, quantidadesDoKit, type ItemCatalogoLink, type KitLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
@@ -49,7 +49,8 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
     const cfg = await tiraClient(supabaseAdmin).from('mimo_tira_config').select('modelos').eq('empresa_id', row.empresa_id).maybeSingle();
     const modelos = z.array(modeloSchema).safeParse(cfg.data?.modelos ?? []);
     const kits: KitLink[] = (modelos.success ? modelos.data : [])
-      .filter((m) => !m.itens.some((i) => semEstoque.has(i.codigo)))
+      // Modelo de amostra é uso interno (fora das vendas): não vira kit para o cliente.
+      .filter((m) => !modeloAmostra(m) && !m.itens.some((i) => semEstoque.has(i.codigo)))
       .map((m) => ({ id: m.id, nome: m.nome.replace(/^PDV\s+/i, 'Kit '), itens: Object.entries(quantidadesDoKit(m, catalogo)).map(([codigo, quantidade]) => ({ codigo, quantidade })) }))
       .filter((k) => k.itens.length > 0);
     return { leadNome: String(row.lead_nome ?? ''), catalogo, kits, minimo: PEDIDO_MINIMO_LINK };

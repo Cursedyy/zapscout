@@ -11,6 +11,7 @@ import {
   vigenteNoMes,
   type PedidoComissao,
 } from "./mimo-comissao-time";
+import { contaNasVendas } from "./mimo-pedido";
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const mesIso = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/);
@@ -49,7 +50,7 @@ export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
       const r = await db
         .from("mimo_tira_pedidos_seguros")
         .select(
-          "id,produtos,status,created_at,forma:documento->pagamento->>forma,responsavel:documento->>responsavelId,responsavelPedido:documento->>responsavelPedidoId",
+          "id,produtos,status,created_at,forma:documento->pagamento->>forma,responsavel:documento->>responsavelId,responsavelPedido:documento->>responsavelPedidoId,amostra:documento->>amostra",
         )
         .eq("empresa_id", a.empresaId)
         .gte("created_at", `${buscarDe}T00:00:00-03:00`)
@@ -64,8 +65,11 @@ export const vendasPorVendedorMimo = createServerFn({ method: "POST" })
         forma: string | null;
         responsavel: string | null;
         responsavelPedido: string | null;
+        amostra: string | null;
       }[];
       for (const p of linhas) {
+        // Pedido de amostra não é venda: fica fora de vendido, faturado, meta e comissão.
+        if (!contaNasVendas(p.amostra)) continue;
         const dia = diaEmSaoPaulo(p.created_at);
         pedidos.push({
           total: Number(p.produtos ?? 0),
