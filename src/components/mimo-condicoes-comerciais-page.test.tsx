@@ -22,8 +22,20 @@ it("mostra as condições de pagamento vigentes", () => {
     formas.getByText(/De 1x a 3x sem juros.*De 4x a 12x a taxa da maquininha é repassada/),
   ).toBeTruthy();
   expect(
-    formas.getByText(/aprovação prévia do Financeiro. Até 6 vencimentos, de 1 a 180 dias/),
+    formas.getByText(
+      /Padrão: até 4 parcelas, com vencimentos em 21, 28, 35 e 42 dias, e mínimo de R\$ 500,00 por parcela/,
+    ),
   ).toBeTruthy();
+  const parcelamento = secao("Prazo e parcelamento");
+  expect(
+    parcelamento.getByText("Até 4 parcelas, com vencimentos em 21, 28, 35 e 42 dias."),
+  ).toBeTruthy();
+  expect(parcelamento.getByText("R$ 500,00 por parcela.")).toBeTruthy();
+  expect(
+    parcelamento.getByText(/ticket de compra mais elevado, mediante aprovação da Diretoria/),
+  ).toBeTruthy();
+  expect(parcelamento.getByText("Tratadas como exceção, com validação interna.")).toBeTruthy();
+  expect(parcelamento.getByText("Respeitar o prazo médio máximo de 60 dias.")).toBeTruthy();
   const primeira = secao("Primeira compra");
   expect(primeira.getByText("R$ 1.500,00 na primeira compra.")).toBeTruthy();
   expect(primeira.getByText("Pagamento integral via Pix ou cartão.")).toBeTruthy();
