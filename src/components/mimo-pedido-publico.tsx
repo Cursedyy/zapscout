@@ -424,7 +424,7 @@ export function PedidoPublicoMimo() {
           </p>
           <button
             type="button"
-            disabled={!resumo.atingiuMinimo}
+            disabled={resumo.itens.length === 0}
             onClick={() => {
               setErro("");
               setEtapa("revisar");

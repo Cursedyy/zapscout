@@ -32,7 +32,7 @@ GRANT EXECUTE ON FUNCTION public.mimo_tira_link_consultar(text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.mimo_tira_link_enviar(_token_hash text,_quantidades jsonb,_minimo integer)
 RETURNS mimo_tira_pedidos LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
-DECLARE l record; c jsonb; p jsonb; itens jsonb:='[]'; total integer:=0; q integer; pedido mimo_tira_pedidos; doc jsonb;
+DECLARE l record; c jsonb; p jsonb; itens jsonb:='[]'; avisos jsonb:='[]'; total integer:=0; q integer; pedido mimo_tira_pedidos; doc jsonb;
 BEGIN
  SELECT * INTO l FROM mimo_tira_links_pedido WHERE token_hash=_token_hash FOR UPDATE;
  IF NOT FOUND OR l.usado_em IS NOT NULL OR l.expira_em<=now() THEN RAISE EXCEPTION 'link indisponível' USING ERRCODE='42501'; END IF;
@@ -42,12 +42,12 @@ BEGIN
    IF q>0 AND (p->>'ativo')::boolean AND (p->>'preco') IS NOT NULL THEN
      total:=total+q*(p->>'preco')::integer;
      itens:=itens||jsonb_build_object('id',p->>'codigo','codigo',p->>'codigo','nome',p->>'nome','unidade',p->>'unidade','tipo',p->>'tipo','quantidade',q,'precoOriginal',(p->>'preco')::integer,'precoNegociado',(p->>'preco')::integer,'desconto',jsonb_build_object('modo','percentual','valor',0),'brinde',false,'custoInterno',null,'pesoG',p->'pesoG');
+     IF coalesce((p->>'semEstoque')::boolean,false) THEN avisos:=avisos||jsonb_build_array('Item sem estoque: '||(p->>'nome')); END IF;
    END IF;
  END LOOP;
- IF total<_minimo THEN RAISE EXCEPTION 'pedido mínimo não atingido'; END IF;
- doc:=jsonb_build_object('leadId',l.lead_id,'cliente',(SELECT coalesce(nome_empresa,nome_contato,'') FROM mimo_leads WHERE id=l.lead_id),'responsavelId',(SELECT responsavel_id FROM mimo_leads WHERE id=l.lead_id),'itens',itens,'descontoGeral',jsonb_build_object('modo','percentual','valor',0),'volumes','[]'::jsonb,'origemCep','96085440','destinoCep','','endereco','','declarado',total,'declaradoProvisorio',true,'cotacoes','[]'::jsonb,'cotacaoId',null,'fretePagador',null,'pagamento',jsonb_build_object('forma','pix','parcelas',1,'taxaBps',0,'diasBoleto',jsonb_build_array('14'),'faturadoEm',null),'faturamento',jsonb_build_object('razaoSocial','','cnpj','','inscricaoEstadual','','email','','telefone',''),'observacoes','Pedido enviado pelo link público.','status','rascunho');
+ IF total<_minimo THEN avisos:=avisos||jsonb_build_array('Abaixo do mínimo de R$ 1.500,00'); END IF;
+ doc:=jsonb_build_object('leadId',l.lead_id,'cliente',(SELECT coalesce(nome_empresa,nome_contato,'') FROM mimo_leads WHERE id=l.lead_id),'responsavelId',(SELECT responsavel_id FROM mimo_leads WHERE id=l.lead_id),'itens',itens,'descontoGeral',jsonb_build_object('modo','percentual','valor',0),'volumes','[]'::jsonb,'origemCep','96085440','destinoCep','','endereco','','declarado',total,'declaradoProvisorio',true,'cotacoes','[]'::jsonb,'cotacaoId',null,'fretePagador',null,'pagamento',jsonb_build_object('forma','pix','parcelas',1,'taxaBps',0,'diasBoleto',jsonb_build_array('14'),'faturadoEm',null),'faturamento',jsonb_build_object('razaoSocial','','cnpj','','inscricaoEstadual','','email','','telefone',''),'observacoes','Pedido enviado pelo link público. Avisos: '||coalesce((SELECT string_agg(value #>> '{}','; ') FROM jsonb_array_elements(avisos)),'nenhum')||'.','status','rascunho');
  INSERT INTO mimo_tira_pedidos(id,empresa_id,lead_id,documento,total,produtos,frete,status) VALUES(gen_random_uuid(),l.empresa_id,l.lead_id,doc,total,total,0,'rascunho') RETURNING * INTO pedido;
- UPDATE mimo_tira_pedidos SET status='aguardando_pagamento',documento=jsonb_set(documento,'{status}','"aguardando_pagamento"') WHERE id=pedido.id RETURNING * INTO pedido;
  UPDATE mimo_tira_links_pedido SET usado_em=now() WHERE id=l.id;
  RETURN pedido;
 END $$;
