@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Download, Film, ImageIcon, ImageUp } from "lucide-react";
+import { Copy, Download, Eye, Film, ImageIcon, ImageUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MimoCarregando } from "@/components/mimo-carregando";
 import { MimoAviso, MimoCabecalho, MimoSelo, mimoCartao } from "@/components/mimo-ui";
@@ -17,11 +24,13 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", {
 });
 const formatoTamanho = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 type Cursor = { id: string; recebido_em: string } | null;
+type Visualizacao = { id: string; instagram: string; video: boolean; url?: string; erro?: boolean };
 
 export function MimoCampanhaDesenhosPage() {
   const listar = useServerFn(listarDesenhosMimo);
   const baixar = useServerFn(baixarDesenhoMimo);
   const [aviso, setAviso] = useState("");
+  const [vendo, setVendo] = useState<Visualizacao | null>(null);
   const lista = useInfiniteQuery({
     queryKey: ["mimo", "campanha-desenhos"],
     queryFn: ({ pageParam }) => listar({ data: { cursor: pageParam } }),
@@ -29,7 +38,7 @@ export function MimoCampanhaDesenhosPage() {
     getNextPageParam: (pagina) => pagina.proximo,
   });
   const download = useMutation({
-    mutationFn: (id: string) => baixar({ data: id }),
+    mutationFn: (id: string) => baixar({ data: { id, modo: "baixar" } }),
     onSuccess: (url) => {
       const link = document.createElement("a");
       link.href = url;
@@ -38,6 +47,21 @@ export function MimoCampanhaDesenhosPage() {
     },
   });
   const envios = lista.data?.pages.flatMap((pagina) => pagina.envios) ?? [];
+
+  async function ver(envio: { id: string; instagram: string; mime: string }) {
+    const atual = {
+      id: envio.id,
+      instagram: envio.instagram,
+      video: envio.mime.startsWith("video/"),
+    };
+    setVendo(atual);
+    try {
+      const url = await baixar({ data: { id: envio.id, modo: "ver" } });
+      setVendo((v) => (v?.id === atual.id ? { ...atual, url } : v));
+    } catch {
+      setVendo((v) => (v?.id === atual.id ? { ...atual, erro: true } : v));
+    }
+  }
 
   async function copiar() {
     try {
@@ -131,6 +155,14 @@ export function MimoCampanhaDesenhosPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      aria-label={`Ver envio de @${envio.instagram}`}
+                      onClick={() => void ver(envio)}
+                    >
+                      <Eye /> Ver
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
                       disabled={download.isPending}
                       aria-label={`Baixar envio de @${envio.instagram}`}
                       onClick={() => download.mutate(envio.id)}
@@ -153,6 +185,45 @@ export function MimoCampanhaDesenhosPage() {
           </Button>
         )}
       </div>
+      <Dialog open={vendo !== null} onOpenChange={(aberto) => !aberto && setVendo(null)}>
+        <DialogContent className="max-w-[min(64rem,calc(100vw-2rem))]">
+          <DialogHeader>
+            <DialogTitle>Envio de @{vendo?.instagram}</DialogTitle>
+            <DialogDescription>
+              {vendo?.video ? "Vídeo" : "Desenho"} enviado na campanha.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid min-h-48 place-items-center overflow-hidden rounded-xl bg-muted/40">
+            {vendo?.erro ? (
+              <p role="alert" className="p-6 text-sm text-destructive">
+                Não foi possível abrir o arquivo. Tente novamente.
+              </p>
+            ) : !vendo?.url ? (
+              <MimoCarregando />
+            ) : vendo.video ? (
+              <video src={vendo.url} controls className="max-h-[75vh] w-full" />
+            ) : (
+              <img
+                src={vendo.url}
+                alt={`Desenho enviado por @${vendo.instagram}`}
+                referrerPolicy="no-referrer"
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            )}
+          </div>
+          {vendo && (
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                disabled={download.isPending}
+                onClick={() => download.mutate(vendo.id)}
+              >
+                <Download /> Baixar
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

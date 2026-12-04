@@ -46,10 +46,12 @@ export const listarDesenhosMimo = createServerFn({ method: "GET" })
     };
   });
 
+/** Link assinado do arquivo: "baixar" força o download (60 s); "ver" abre no pop-up do painel,
+ * sem download, com prazo maior para um vídeo antigo carregar por partes. */
 export const baixarDesenhoMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(z.uuid())
-  .handler(async ({ context, data: id }) => {
+  .validator(z.object({ id: z.uuid(), modo: z.enum(["baixar", "ver"]) }))
+  .handler(async ({ context, data: { id, modo } }) => {
     const { exigirMimo } = await import("./mimo-leads.server");
     const acesso = await exigirMimo(context.supabase, context.userId);
     if (!podeVerDesenhos(acesso.papel)) throw new Error("Acesso negado.");
@@ -66,9 +68,13 @@ export const baixarDesenhoMimo = createServerFn({ method: "POST" })
     const caminho = caminhoDesenho(acesso.empresaId, id, desenho.hash_arquivo, desenho.mime);
     const assinatura = await supabaseAdmin.storage
       .from(BUCKET_DESENHOS)
-      .createSignedUrl(caminho, 60, {
-        download: `desenho-${desenho.instagram}.${TIPOS_DESENHO[desenho.mime]}`,
-      });
-    if (assinatura.error) throw new Error("Não foi possível preparar o arquivo para download.");
+      .createSignedUrl(
+        caminho,
+        modo === "ver" ? 600 : 60,
+        modo === "ver"
+          ? undefined
+          : { download: `desenho-${desenho.instagram}.${TIPOS_DESENHO[desenho.mime]}` },
+      );
+    if (assinatura.error) throw new Error("Não foi possível preparar o arquivo.");
     return assinatura.data.signedUrl;
   });
