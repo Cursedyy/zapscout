@@ -311,6 +311,12 @@ describe("pedido no Omie", () => {
   it("bloqueia o que não dá para lançar sozinho", () => {
     const doc = pronto(vendidos());
     expect(bloqueiosDoPedido(salvo({ ...doc, status: "rascunho" }))[0]).toContain("confirmados");
+    // Já faturado no painel também vai (pedido do usuário, 04/12/2026); cancelado não.
+    for (const status of ["faturado", "enviado", "entregue"] as const)
+      expect(bloqueiosDoPedido(salvo({ ...doc, status })).join()).not.toContain("vão para o Omie");
+    expect(bloqueiosDoPedido(salvo({ ...doc, status: "cancelado" })).join()).toContain(
+      "vão para o Omie",
+    );
     expect(bloqueiosDoPedido(salvo({ ...doc, amostra: true })).join()).toContain("amostra");
     expect(
       bloqueiosDoPedido(salvo({ ...doc, faturamento: { ...doc.faturamento, cnpj: "" } })).join(),
