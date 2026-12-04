@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Banknote,
+  CalendarClock,
   CreditCard,
   FileText,
   Gift,
@@ -12,16 +13,20 @@ import {
   Users,
 } from "lucide-react";
 import { MimoAviso, MimoCabecalho, MimoIndicador, mimoCartao } from "@/components/mimo-ui";
-import { DESCONTO_PIX_BPS, PARCELAS_SEM_JUROS, VENCIMENTOS_BOLETO_MAXIMO } from "@/lib/mimo-pedido";
+import { DESCONTO_PIX_BPS, PARCELAS_SEM_JUROS } from "@/lib/mimo-pedido";
 
 // Política de Liberação de Crédito e Condições Comerciais (dezembro/2026), com as decisões do usuário:
 // - 02/12/2026: faixa de R$ 3.000,01 a R$ 5.000,00 igual à de R$ 1.500,00 a R$ 3.000,00; sem entrada
 //   obrigatória de 30% acima de R$ 5.000,00; nenhuma regra bloqueia o pedido no painel, só informa.
 // - 03/12/2026: Pix com 5% permanente e automático; cartão de 1x a 3x sem juros e de 4x a 12x com a taxa repassada.
+// - 04/12/2026: política padrão de parcelamento (até 4x em 21/28/35/42 dias, mínimo de R$ 500,00 por
+//   parcela; 5x ou 6x só como exceção; prazo médio máximo de 60 dias nas condições excepcionais).
 // Esta página só informa. As regras aplicadas ao pedido ficam em mimo-politica-credito.ts e mimo-pedido.ts.
 
 const PIX = `${DESCONTO_PIX_BPS / 100}%`;
 const MINIMO = "R$ 1.500,00";
+const PARCELA_MINIMA = "R$ 500,00";
+const VENCIMENTOS_PADRAO = "21, 28, 35 e 42 dias";
 
 type Linha = { titulo: ReactNode; detalhe: ReactNode };
 
@@ -40,8 +45,20 @@ const FORMAS: Linha[] = [
   },
   {
     titulo: "Boleto",
-    detalhe: `Só com cadastro completo e aprovação prévia do Financeiro. Até ${VENCIMENTOS_BOLETO_MAXIMO} vencimentos, de 1 a 180 dias; os prazos são definidos pelo Financeiro na aprovação.`,
+    detalhe: `Só com cadastro completo e aprovação prévia do Financeiro. Padrão: até 4 parcelas, com vencimentos em ${VENCIMENTOS_PADRAO}, e mínimo de ${PARCELA_MINIMA} por parcela.`,
   },
+];
+
+const PARCELAMENTO: Linha[] = [
+  { titulo: "Padrão", detalhe: `Até 4 parcelas, com vencimentos em ${VENCIMENTOS_PADRAO}.` },
+  { titulo: "Parcela mínima", detalhe: `${PARCELA_MINIMA} por parcela.` },
+  {
+    titulo: "Prazo ou parcelamento diferenciado",
+    detalhe:
+      "Precisa estar vinculado a um ticket de compra mais elevado, mediante aprovação da Diretoria.",
+  },
+  { titulo: "5 ou 6 parcelas", detalhe: "Tratadas como exceção, com validação interna." },
+  { titulo: "Condições excepcionais", detalhe: "Respeitar o prazo médio máximo de 60 dias." },
 ];
 
 const PRIMEIRA_COMPRA: Linha[] = [
@@ -166,7 +183,7 @@ export function MimoCondicoesComerciaisPage({
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MimoIndicador rotulo="Pix" valor={`${PIX} off`} />
         <MimoIndicador rotulo="Cartão sem juros" valor={`1x a ${PARCELAS_SEM_JUROS}x`} />
-        <MimoIndicador rotulo="Boleto" valor="Com aprovação" />
+        <MimoIndicador rotulo="Parcelamento padrão" valor="Até 4x" />
         <MimoIndicador rotulo="Mínimo 1ª compra" valor={MINIMO} />
       </dl>
 
@@ -182,6 +199,10 @@ export function MimoCondicoesComerciaisPage({
           Liberar o faturamento somente após a confirmação do pagamento ou a autorização da
           transação no cartão.
         </p>
+      </Secao>
+
+      <Secao titulo="Prazo e parcelamento" icon={CalendarClock}>
+        <Tabela colunas={["Situação", "Condição"]} linhas={PARCELAMENTO} />
       </Secao>
 
       <Secao titulo="Primeira compra" icon={Banknote}>
