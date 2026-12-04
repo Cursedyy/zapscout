@@ -24,6 +24,7 @@ import {
 import { atualizarConsultasMimo } from "@/lib/mimo-cache";
 import { MimoCodigosCampanha } from "./mimo-codigos-campanha";
 import { MimoMetaConexao } from "./mimo-meta-conexao";
+import { MimoMetaConversoes } from "./mimo-meta-conversoes";
 import {
   MimoAviso,
   MimoCabecalho,
@@ -99,6 +100,7 @@ export function MimoMetaAdsPage() {
         }
       />
       <MimoMetaConexao />
+      <MimoMetaConversoes />
 
       {data.podeImportar ? (
         <div className={cn(mimoCartao, "space-y-3")}>
