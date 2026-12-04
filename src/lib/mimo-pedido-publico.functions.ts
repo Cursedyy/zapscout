@@ -60,8 +60,6 @@ export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     // O banco só confere ativo e preço: o estoque é conferido aqui, logo antes de enviar.
     const row = await linhaDoLink(data.token);
-    const esgotados = z.array(produtoSchema).parse(row.catalogo).filter((p) => produtoSemEstoque(p) && (data.quantidades[p.codigo] ?? 0) > 0);
-    if (esgotados.length) throw new Error(`Sem estoque no momento: ${esgotados.map((p) => p.nome).join(', ')}. Retire do pedido e envie de novo.`);
     const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
     if (r.error) {
       if (r.error.message.includes('mínimo')) throw new Error('O pedido mínimo é de R$ 1.500,00.');

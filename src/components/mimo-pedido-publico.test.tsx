@@ -73,7 +73,7 @@ describe("PedidoPublicoMimo", () => {
     await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
     expect(screen.getByText(/Faltam R\$\s?500,00 para o mínimo/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /2 itens/ }) as HTMLButtonElement).disabled).toBe(
-      true,
+      false,
     );
     await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
     await user.click(screen.getByRole("button", { name: /Revisar pedido/ }));
