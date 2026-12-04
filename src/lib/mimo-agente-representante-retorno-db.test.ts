@@ -58,7 +58,7 @@ it("representante já orientado que volta a escrever: segue pausado e sem perfil
       await db.query("SELECT mimo_agente_enfileirar($1,$2,$3,'recebida',$4)", [conversa, evento, "in-" + evento, texto]);
       return evento;
     };
-    const estado = async (c: { conversa: string; lead: string }) => (await db.query(`SELECT cv.estado,cv.motivo,l.etapa,l.qualificacao,
+    const estado = async (c: { conversa: string; lead: string }) => (await db.query<{ estado: string; motivo: string; etapa: string; qualificacao: string; fila: number; avisos: number }>(`SELECT cv.estado,cv.motivo,l.etapa,l.qualificacao,
       (SELECT count(*)::int FROM mimo_agente_fila f WHERE f.conversa_id=cv.id AND f.estado IN ('pendente','reservada')) AS fila,
       (SELECT count(*)::int FROM mimo_agente_alertas a WHERE a.lead_id=cv.lead_id) AS avisos
       FROM mimo_agente_conversas cv JOIN mimo_leads l ON l.id=cv.lead_id WHERE cv.id=$1`, [c.conversa])).rows[0];
