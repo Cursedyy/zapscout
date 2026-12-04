@@ -16,6 +16,7 @@ import { MimoFormLoadError } from "@/components/mimo-form-load-error";
 import { RouteProgress } from "@/components/route-progress";
 import { ClickRipple } from "@/components/click-ripple";
 import { Toaster } from "@/components/ui/sonner";
+import { AvisoVersaoNova } from "@/components/aviso-versao-nova";
 import { RouteFavicons } from "@/components/route-favicons";
 import { ehCaminhoMimo } from "@/components/mimo-tela-carregando";
 import { TEMA_MIMO } from "@/lib/mimo-tema";
@@ -151,6 +152,7 @@ function RootComponent() {
       <ClickRipple />
       <Outlet />
       <Toaster richColors position="top-center" />
+      <AvisoVersaoNova />
     </QueryClientProvider>
   );
 }

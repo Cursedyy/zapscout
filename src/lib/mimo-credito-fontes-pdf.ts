@@ -1,3 +1,4 @@
+import { importarModulo } from "./versao-nova";
 import { mascararDocumento } from "./mimo-credito";
 import { ROTULO_NIVEL_RISCO, raizFormatada } from "./mimo-credito-fontes";
 import { ROTULO_SISTEMA_PGFN, referenciaLegivel } from "./mimo-pgfn-dados";
@@ -15,7 +16,7 @@ export async function pdfConsultaPreVenda(
   r: ResultadoPreVenda,
   extra: { valor: number | null; cepEntrega: string | null },
 ): Promise<Blob> {
-  const { jsPDF } = await import("jspdf");
+  const { jsPDF } = await importarModulo(() => import("jspdf"));
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = 210;
   const M = 16;

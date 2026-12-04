@@ -1,3 +1,4 @@
+import { importarModulo } from '@/lib/versao-nova';
 import { calcularPedido, camposFaturamentoPreenchidos, cartaoSemJuros, ehEnvioSeparado, dinheiro, vencimentosBoleto, type Pedido } from '@/lib/mimo-pedido';
 import { codigoVendaMimo } from '@/lib/mimo-codigos-produto';
 import { textoCaixas, textoQuantidade } from '@/lib/mimo-pedido-embalagem';
@@ -57,7 +58,7 @@ export function linhasTabelaProposta(p: Pedido) {
   });
 }
 export async function gerarPdfProposta(d: DadosProposta) {
-  const { jsPDF } = await import('jspdf');
+  const { jsPDF } = await importarModulo(() => import('jspdf'));
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const p = d.pedido, r = calcularPedido(p);
   const cor = (c: RGB) => doc.setTextColor(...c);
