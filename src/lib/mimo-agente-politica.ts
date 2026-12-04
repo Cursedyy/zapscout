@@ -93,7 +93,10 @@ export function temasPoliticaAgente(texto: string) {
   const t = normal(texto);
   const geral = /\b(condicoes comerciais|condicoes de compra|condicoes de revenda)\b/.test(t);
   return {
-    minimo: geral || /\b(minimo|minima|primeiro pedido|pedido inicial)\b/.test(t),
+    // "Valor do investimento" / "quanto preciso investir" is the minimum order (default reading,
+    // same equivalence as the hot-lead notice; pending the owner's confirmation).
+    minimo: geral || /\b(minimo|minima|primeiro pedido|pedido inicial|investimento|valor inicial)\b/.test(t) ||
+      /\bquanto\b.{0,30}\binvestir\b|\binvestir\b.{0,15}\bquanto\b/.test(t),
     frete: geral || /\b(frete|cif|fob|bonificacoes|bonificacao)\b/.test(t),
     pagamento:
       geral ||

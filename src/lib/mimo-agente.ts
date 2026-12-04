@@ -923,7 +923,8 @@ function precoDeProdutoPendenteAgente(mensagens: MensagemAgente[], texto: string
   const perguntaPreco = /\b(?:quanto custam?|qual (?:e )?o (?:preco|valor)|quero saber o (?:preco|valor)) (?:d[aeo]s? |esse |essa |est[ea] )([a-z][^?!.\n]{2,100})/;
   const sobreProduto = (conteudo: string) => {
     const busca = perguntaPreco.exec(normal(conteudo));
-    return !!busca && !/\b(?:frete|envio|entrega|pagamento|pedido|minimo|parcela|taxa|desconto|bonificacao)\b/.test(busca[1]);
+    // "Qual o valor do investimento?" is the minimum order, not the price of a product.
+    return !!busca && !/\b(?:frete|envio|entrega|pagamento|pedido|minimo|parcela|taxa|desconto|bonificacao|investimento|inicial)\b/.test(busca[1]);
   };
   if (sobreProduto(texto)) return true;
   if (!/^[?!\s]+$|^(?:e )?o (?:preco|valor)[?!.\s]*$|^d[aoe]s? .{2,70}[?!.\s]*$/.test(normal(texto).trim())) return false;
@@ -1369,15 +1370,19 @@ export function exigirDadosEncaminhamentoAgente(
   ].filter(Boolean);
   if (!faltantes.length) return resultado;
 
-  const recusa = motivoObrigatorioAgente(ultimoBlocoAgente(mensagens)) === "recusa_dados";
+  const bloco = ultimoBlocoAgente(mensagens);
+  const recusa = motivoObrigatorioAgente(bloco) === "recusa_dados";
   const campos = new Intl.ListFormat("pt-BR").format(faltantes as string[]);
+  // A lead question held back to collect data is acknowledged ("Para encaminhar seu atendimento…");
+  // a bare triage question read as if the question had been ignored (real case 04/12/2026).
+  const perguntaDoLead = MOTIVOS_COMERCIAIS_PENDENTES.has(resultado.motivo) || bloco.includes("?");
   return {
     ...resultado,
     estado: "agente",
     encaminhar: false,
     resposta: recusa
       ? RESPOSTA_RECUSA_ENCAMINHAMENTO
-      : faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
+      : !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
           mensagens.some(m => m.role === "assistant" && /ramo de atua[cç][aã]o/i.test(m.content))
         ? PERGUNTA_EXEMPLO_RAMO
         : `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}. Pode me informar?`,
