@@ -157,6 +157,65 @@ export const anularAnaliseSchema = z.object({
   motivo: z.string().trim().min(5, "Explique o motivo (mínimo 5 caracteres).").max(500),
 });
 
+/** Etapas de aprovação (migração preparada mimo-credito-etapas): até 5, cada uma com 1 a 5 pessoas. */
+export const MAX_ETAPAS_CREDITO = 5;
+export const MAX_APROVADORES_ETAPA = 5;
+export const RESULTADOS_ETAPA = ["aprovado", "aprovado_com_condicao", "negado"] as const;
+export type ResultadoEtapa = (typeof RESULTADOS_ETAPA)[number];
+
+/** Cópia do fluxo gravada na análise no registro, com o nome de cada aprovador. */
+export const etapasCopiaSchema = z
+  .array(
+    z.object({
+      nome: z.string(),
+      aprovadores: z.array(z.object({ id: z.string(), nome: z.string() })),
+    }),
+  )
+  .nullable();
+export type EtapaCopia = NonNullable<z.infer<typeof etapasCopiaSchema>>[number];
+
+export const salvarFluxoSchema = z.object({
+  /** 0 quando o fluxo ainda não existe. */
+  versao: z.number().int().min(0),
+  etapas: z
+    .array(
+      z.object({
+        nome: z.string().trim().min(2, "Dê um nome (2 letras ou mais) a cada etapa.").max(40),
+        aprovadores: z
+          .array(z.string().uuid())
+          .min(1, "Escolha ao menos um aprovador em cada etapa.")
+          .max(MAX_APROVADORES_ETAPA, `No máximo ${MAX_APROVADORES_ETAPA} aprovadores por etapa.`),
+      }),
+    )
+    .max(MAX_ETAPAS_CREDITO, `No máximo ${MAX_ETAPAS_CREDITO} etapas.`)
+    .superRefine((etapas, ctx) => {
+      const nomes = etapas.map((e) => e.nome.toLowerCase());
+      if (new Set(nomes).size !== nomes.length)
+        ctx.addIssue({ code: "custom", message: "Cada etapa precisa de um nome diferente." });
+    }),
+});
+export type SalvarFluxo = z.input<typeof salvarFluxoSchema>;
+
+export const decidirEtapaSchema = z
+  .object({
+    id: z.string().uuid(),
+    versao: z.number().int().min(1),
+    etapa: z.number().int().min(1).max(MAX_ETAPAS_CREDITO),
+    resultado: z.enum(RESULTADOS_ETAPA),
+    limite: decisaoCampos.limite,
+    condicao: decisaoCampos.condicao,
+  })
+  .superRefine((v, ctx) => {
+    if (v.limite !== null && v.resultado === "negado")
+      ctx.addIssue({ code: "custom", path: ["limite"], message: "Limite só vale para aprovação." });
+    if (v.resultado === "aprovado_com_condicao" && !v.condicao)
+      ctx.addIssue({
+        code: "custom",
+        path: ["condicao"],
+        message: "Descreva a condição da aprovação.",
+      });
+  });
+
 /** Uma linha da view mimo_analises_credito_situacao. */
 export const situacaoAnaliseSchema = z.object({
   id: z.string(),
@@ -177,6 +236,12 @@ export const situacaoAnaliseSchema = z.object({
   anulada_motivo: z.string().nullable(),
   anulada_por_nome: z.string().nullable(),
   anulada_em: z.string().nullable(),
+  /** Ausentes antes da migração das etapas. */
+  etapas: etapasCopiaSchema.optional().transform((v) => v ?? null),
+  etapa_atual: z
+    .number()
+    .nullish()
+    .transform((v) => v ?? null),
 });
 export type SituacaoAnalise = z.infer<typeof situacaoAnaliseSchema>;
 
@@ -191,9 +256,88 @@ export const eventoAnaliseSchema = z.object({
   ator_nome: z.string(),
   ator_papel: z.string(),
   criado_em: z.string(),
+  /** Ausentes antes da migração das etapas. */
+  etapa: z
+    .number()
+    .nullish()
+    .transform((v) => v ?? null),
+  etapa_resultado: z
+    .enum(RESULTADOS_ETAPA)
+    .nullish()
+    .transform((v) => v ?? null),
 });
 export type EventoAnalise = z.infer<typeof eventoAnaliseSchema>;
 export type AnaliseComEventos = SituacaoAnalise & { eventos: EventoAnalise[] };
+
+export type SituacaoEtapa = {
+  numero: number;
+  nome: string;
+  aprovadores: string[];
+  /** pendente: ainda não chegou nesta etapa; aguardando: é a etapa atual, sem decisão. */
+  status: ResultadoEtapa | "aguardando" | "pendente";
+  /** Última decisão desta etapa (quem, quando, condição). */
+  decididoPor: string | null;
+  decididoEm: string | null;
+  condicao: string | null;
+  /** Etapa onde a análise está parada agora. */
+  atual: boolean;
+};
+
+type EventoEtapa = Pick<
+  EventoAnalise,
+  "versao" | "etapa" | "etapa_resultado" | "ator_nome" | "criado_em" | "condicao"
+>;
+
+/**
+ * Situação de cada etapa a partir da cópia do fluxo e dos eventos, com a mesma regra do banco: a
+ * etapa atual é a primeira cuja última decisão não é aprovação; as seguintes ficam pendentes.
+ */
+export function situacaoEtapas(
+  etapas: EtapaCopia[] | null,
+  eventos: EventoEtapa[],
+): SituacaoEtapa[] {
+  if (!etapas?.length) return [];
+  const ultima = new Map<number, EventoEtapa>();
+  for (const e of [...eventos].sort((a, b) => a.versao - b.versao))
+    if (e.etapa !== null && e.etapa_resultado !== null) ultima.set(e.etapa, e);
+  let atual: number | null = null;
+  return etapas.map((et, i) => {
+    const numero = i + 1;
+    const depois = atual !== null;
+    const ev = depois ? null : (ultima.get(numero) ?? null);
+    const aprovada =
+      ev?.etapa_resultado === "aprovado" || ev?.etapa_resultado === "aprovado_com_condicao";
+    if (!depois && !aprovada) atual = numero;
+    return {
+      numero,
+      nome: et.nome,
+      aprovadores: et.aprovadores.map((a) => a.nome),
+      status: depois ? "pendente" : (ev?.etapa_resultado ?? "aguardando"),
+      decididoPor: ev?.ator_nome ?? null,
+      decididoEm: ev?.criado_em ?? null,
+      condicao: ev?.condicao ?? null,
+      atual: atual === numero,
+    };
+  });
+}
+
+/** Etapa que o usuário pode decidir agora (a atual, ou a última se tudo já foi aprovado). */
+export function etapaParaDecidir(
+  etapas: EtapaCopia[] | null,
+  situacao: SituacaoEtapa[],
+  usuarioId: string,
+): number | null {
+  if (!etapas?.length) return null;
+  const alvo = situacao.find((s) => s.atual)?.numero ?? etapas.length;
+  return etapas[alvo - 1]?.aprovadores.some((a) => a.id === usuarioId) ? alvo : null;
+}
+
+/** "Diretoria (Pessoa A, Pessoa B)": onde a análise está parada, para a lista de clientes. */
+export function textoEtapaParada(etapas: EtapaCopia[] | null, etapaAtual: number | null) {
+  const e = etapaAtual ? etapas?.[etapaAtual - 1] : undefined;
+  if (!e) return null;
+  return `${e.nome} (${e.aprovadores.map((a) => a.nome).join(", ")})`;
+}
 
 export type ClienteCredito = {
   documento: string;
@@ -201,10 +345,12 @@ export type ClienteCredito = {
   analises: number;
   ultimaAnaliseEm: string;
   /** Situação da análise válida (não anulada) mais recente; null quando todas foram anuladas. */
-  ultima: Pick<
-    SituacaoAnalise,
-    "decisao" | "limite_centavos" | "decidido_em" | "registrado_em"
-  > | null;
+  ultima:
+    | (Pick<SituacaoAnalise, "decisao" | "limite_centavos" | "decidido_em" | "registrado_em"> & {
+        /** Etapa em que a análise está parada, com os aprovadores; null sem etapas. */
+        paradaEm: string | null;
+      })
+    | null;
 };
 
 /** Agrupa as análises por CNPJ/CPF, com a última decisão válida, mais recentes primeiro. */
@@ -230,6 +376,7 @@ export function resumirClientes(analises: SituacaoAnalise[]): ClienteCredito[] {
         limite_centavos: a.limite_centavos,
         decidido_em: a.decidido_em,
         registrado_em: a.registrado_em,
+        paradaEm: textoEtapaParada(a.etapas, a.etapa_atual),
       };
   }
   return [...porDoc.values()];
@@ -264,8 +411,29 @@ export function mensagemErroCredito(mensagem: string | undefined, padrao: string
   if (m.includes("DOCUMENTO_INVALIDO")) return "CNPJ/CPF inválido.";
   if (m.includes("ARQUIVO_INVALIDO")) return "O arquivo enviado não confere. Envie de novo.";
   if (m.includes("ANALISE_INEXISTENTE")) return "Análise não encontrada.";
+  if (m.includes("DECISAO_POR_ETAPAS"))
+    return "Esta análise segue as etapas de aprovação: cada etapa decide na sua vez.";
+  if (m.includes("NAO_E_APROVADOR")) return "Você não é aprovador desta etapa.";
+  if (m.includes("ETAPA_FORA_DE_ORDEM"))
+    return "Esta etapa não é a da vez. A tela foi atualizada; confira e tente de novo.";
+  if (m.includes("LIMITE_SO_NA_ULTIMA")) return "O limite é definido na última etapa.";
+  if (m.includes("APROVADOR_INVALIDO"))
+    return "Aprovador precisa ser administrador, gestor ou administrativo ativo.";
+  if (
+    m.includes("FLUXO_INVALIDO") ||
+    m.includes("ETAPA_INVALIDA") ||
+    m.includes("DECISAO_INVALIDA")
+  )
+    return "Dados inválidos. Confira e tente de novo.";
+  if (m.includes("SEM_ETAPAS")) return "Esta análise não tem etapas de aprovação.";
   return padrao;
 }
+
+/** Coluna/tabela das etapas ausente: a migração das etapas ainda não foi aplicada. */
+export const migracaoEtapasAusente = (e: { code?: string; message?: string } | null | undefined) =>
+  !!e &&
+  (["42703", "42P01", "PGRST204", "PGRST205", "42883", "PGRST202"].includes(e.code ?? "") ||
+    /(etapa|fluxo).*does not exist|does not exist.*(etapa|fluxo)/i.test(e.message ?? ""));
 
 /** Erros de tabela/função/bucket ausentes: a migração 0077 ainda não foi aplicada. */
 export const migracaoCreditoAusente = (e: { code?: string; message?: string } | null | undefined) =>

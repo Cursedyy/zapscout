@@ -50,6 +50,8 @@ const situacao = (p: Partial<SituacaoAnalise>): SituacaoAnalise => ({
   anulada_motivo: null,
   anulada_por_nome: null,
   anulada_em: null,
+  etapas: null,
+  etapa_atual: null,
   ...p,
 });
 
@@ -212,6 +214,7 @@ describe("servidor", () => {
     expect(await listarClientesCredito(client, acesso("vendedor"))).toEqual({
       pendente: false,
       podeDecidir: false,
+      etapasFluxo: null,
       clientes: [],
     });
   });
