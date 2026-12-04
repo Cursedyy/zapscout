@@ -19,7 +19,7 @@ export const consultarVendasPorCanal = createServerFn({ method: "GET" })
     const { data: pedidos, error } = await context.supabase.from("mimo_tira_pedidos_seguros")
       .select("id,lead_id,total,status,created_at,documento").eq("empresa_id", acesso.empresaId)
       .gte("created_at", `${data.inicio}T00:00:00-03:00`).lte("created_at", `${data.fim}T23:59:59.999-03:00`)
-      .order("created_at", { ascending: true }).limit(20_000);
+      .order("created_at", { ascending: true }).range(0, 1000000);
     if (error) throw Error("Não foi possível carregar as vendas por canal.");
     const vendas: VendaCanalEntrada[] = (pedidos ?? []).map((p) => {
       const d = documento(p.documento);

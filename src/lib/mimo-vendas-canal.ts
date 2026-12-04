@@ -21,7 +21,7 @@ export type VendaCanalEntrada = {
   canalVenda?: string | null;
 };
 export type VendaCanalMes = { mes: string; canal: CanalVenda; pedidos: number; valor: number };
-export type ClienteVendaCanal = { leadId: string | null; cliente: string; pedidos: number; valor: number };
+export type ClienteVendaCanal = { mes: string; canal: CanalVenda; leadId: string | null; cliente: string; pedidos: number; valor: number };
 
 const VALIDOS = new Set<string>(CANAIS_VENDA.map(([key]) => key));
 export const canalSeguro = (canal: string | null | undefined): CanalVenda =>
@@ -40,8 +40,8 @@ export function agregarVendasPorCanal(vendas: VendaCanalEntrada[], inicio: strin
     const atual = meses.get(chave) ?? { mes, canal, pedidos: 0, valor: 0 };
     atual.pedidos += 1; atual.valor += venda.total;
     meses.set(chave, atual);
-    const clienteChave = `${canal}|${venda.leadId ?? `pedido:${venda.id}`}`;
-    const cliente = clientes.get(clienteChave) ?? { leadId: venda.leadId, cliente: venda.cliente || "Cliente sem nome", pedidos: 0, valor: 0 };
+    const clienteChave = `${mes}|${canal}|${venda.leadId ?? `pedido:${venda.id}`}`;
+    const cliente = clientes.get(clienteChave) ?? { mes, canal, leadId: venda.leadId, cliente: venda.cliente || "Cliente sem nome", pedidos: 0, valor: 0 };
     cliente.pedidos += 1; cliente.valor += venda.total;
     clientes.set(clienteChave, cliente);
   }

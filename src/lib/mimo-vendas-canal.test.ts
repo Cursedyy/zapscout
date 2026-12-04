@@ -9,6 +9,7 @@ describe("vendas por canal", () => {
       { id: "4", leadId: "l3", cliente: "C", total: 900, createdAt: "2026-02-01T12:00:00Z", status: "cancelado", canalVenda: "amazon" },
     ], "2026-01-01", "2026-02-28");
     expect(r.meses).toEqual(expect.arrayContaining([{ mes: "2026-01", canal: "ecommerce", pedidos: 1, valor: 1000 }, { mes: "2026-02", canal: "ecommerce", pedidos: 1, valor: 2500 }, { mes: "2026-02", canal: "sem_canal", pedidos: 1, valor: 700 }]));
-    expect(r.clientes).toHaveLength(2);
+    expect(r.clientes).toHaveLength(3);
+    expect(r.clientes.map(([key]) => key)).toContain("2026-01|ecommerce|l1");
   });
 });
