@@ -27,6 +27,7 @@ import {
   negociacaoAgente,
   respostaPoliticaAgente,
   estadoExplicitoAgente,
+  estadosExplicitosAgente,
   estadoDeclaradoNaRespostaAgente,
 } from "./mimo-agente-politica";
 
@@ -286,13 +287,15 @@ export function cidadeSemEstadoAgente(texto: string) {
   const n = normal(t);
   return !setoresComerciais.has(n) && !foraDeLocalAgente.test(n) &&
     !/^(?:(?:re)?vendedora?|lojista|distribuidora?|comerciante)$/.test(n) &&
-    !estadoExplicitoAgente([{ role: "user", content: t }]);
+    // "São Paulo e Minas Gerais" names two states: it is never a city without a state.
+    !estadosExplicitosAgente(t).length;
 }
 /** Marks a city kept after the lead was asked for its state once and answered with the city again. */
 const SEM_UF_AGENTE = "(estado não informado)";
-/** Location is enough for the team with an explicit state, or a city the lead confirmed without one. */
+/** Location is enough for the team with one or more explicit states (a distributor may serve several),
+ * or a city the lead confirmed without one. */
 function localInformadoAgente(local: DadosAgente["cidade_uf"]) {
-  return !!local && (!!estadoExplicitoAgente([{ role: "user", content: local.valor }]) || local.valor.endsWith(SEM_UF_AGENTE));
+  return !!local && (estadosExplicitosAgente(local.valor, true).length > 0 || local.valor.endsWith(SEM_UF_AGENTE));
 }
 const foraDeRamoAgente =
   /\b(?:oi|ola|bom dia|boa tarde|boa noite|sim|ok|quero|queria|gostaria|interesse|catalogo|preco|valor|quanto|frete|minimo|como|qual|onde|quando|porque|duvida|ajuda|entendi)\b/;
@@ -368,6 +371,11 @@ function dadosRespostaComposta(texto: string): DadosAgente {
       dados.estabelecimento = { valor: ramo[2], evidencia: valor };
   }
   if (estados.length === 1) dados.cidade_uf = estados[0];
+  else if (estados.length > 1) {
+    // "SP, MG": several states split by commas are one region answer, kept whole.
+    const regiao = estadoDeclaradoNaRespostaAgente(local.trim());
+    if (regiao) dados.cidade_uf = regiao;
+  }
   if (!dados.estabelecimento) {
     const ramo = ramoNaFraseLivreAgente(local);
     if (ramo) dados.estabelecimento = ramo;
@@ -424,7 +432,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   const esclarecimentoUf = !!cidadeEsclarecida || pergunta.trim().endsWith(normal(AJUDA_UF_REVENDA));
   if (ultimaFrase === "em qual estado voce pretende revender?" || ultimaFrase === normal(PERGUNTA_UF_DISTRIBUICAO_AGENTE) ||
       esclarecimentoUf) {
-    const estado = estadoDeclaradoNaRespostaAgente(texto);
+    const estado = estadoDeclaradoNaRespostaAgente(texto, true);
     if (estado) return {
       ...dados,
       cidade_uf: cidadeEsclarecida && !normal(estado.valor).includes(normal(cidadeEsclarecida))
@@ -461,7 +469,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   const ramo = linhas[linhas.length - 1];
   if (!/^[\p{L}][\p{L}\p{M}'’ -]{1,59}$/u.test(nome) ||
     /\b(?:ola|oi|nao|sim|bom dia|boa tarde|boa noite)\b/.test(normal(nome)) ||
-    !estadoExplicitoAgente([{ role: "user", content: estado }]) ||
+    !estadosExplicitosAgente(estado, true).length ||
     !/^[\p{L}].{1,119}$/u.test(ramo) || ramo.includes("?") || !ramoInformadoAgente({ valor: ramo, evidencia: ramo })) return dados;
   return {
     nome: { valor: nome, evidencia: nome },
