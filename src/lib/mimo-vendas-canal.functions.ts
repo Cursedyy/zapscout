@@ -96,3 +96,39 @@ export const definirCanalVendedorOmie = createServerFn({ method: "POST" })
     }
     return { ok: true };
   });
+
+/**
+ * E-commerce: pedidos pagos da loja virtual pela API da própria loja (Shopify) mais o histórico da
+ * Nuvem Shop já sincronizado no painel. Nunca vem do Omie (NF para CPF sem vendedor fica de fora lá).
+ */
+export const consultarVendasEcommerce = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth]).inputValidator((v: unknown) => entrada.parse(v))
+  .handler(async ({ context, data }) => {
+    const acesso = await exigirGestao(context);
+    const { agregarVendasEcommerce, normalizarPedidosNuvem, normalizarPedidosShopify } = await import("./mimo-vendas-ecommerce");
+    const nuvem = await context.supabase.from("mimo_nuvem_pedidos")
+      .select("pedido_id,numero,status,pagamento,total,moeda,origem_created_at").eq("empresa_id", acesso.empresaId)
+      .gte("origem_created_at", `${data.inicio}T00:00:00-03:00`).lte("origem_created_at", `${data.fim}T23:59:59.999-03:00`)
+      .range(0, 100000);
+    if (nuvem.error) throw Error("Não foi possível carregar os pedidos da Nuvem Shop.");
+    const daNuvem = normalizarPedidosNuvem(nuvem.data ?? []);
+    const { configShopify, listarPedidosShopify, ErroShopify } = await import("./mimo-shopify.server");
+    const cfg = configShopify();
+    let shopify: { conectada: false } | { conectada: true; erro: string } | { conectada: true; erro: null; pedidos: number; ignorados: ReturnType<typeof normalizarPedidosShopify>["ignorados"] } = { conectada: false };
+    let daShopify: ReturnType<typeof normalizarPedidosShopify>["pedidos"] = [];
+    if (cfg) {
+      try {
+        const r = normalizarPedidosShopify(await listarPedidosShopify(cfg, data));
+        daShopify = r.pedidos;
+        shopify = { conectada: true, erro: null, pedidos: r.pedidos.length, ignorados: r.ignorados };
+      } catch (erro) {
+        console.error("[mimo-vendas-canal] Consulta à Shopify recusada");
+        shopify = { conectada: true, erro: erro instanceof ErroShopify ? erro.message : "Não foi possível consultar a Shopify." };
+      }
+    }
+    return {
+      ...agregarVendasEcommerce([...daShopify, ...daNuvem.pedidos], data.inicio, data.fim),
+      shopify,
+      nuvem: { pedidos: daNuvem.pedidos.length },
+    };
+  });

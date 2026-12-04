@@ -20,20 +20,21 @@ import {
   type CanalVenda,
   type CanalVendedorOmie,
 } from "@/lib/mimo-vendas-canal";
-import { consultarCanaisVendedoresOmie, consultarVendasOmiePorCanal, consultarVendasPorCanal, definirCanalVendedorOmie } from "@/lib/mimo-vendas-canal.functions";
+import { consultarCanaisVendedoresOmie, consultarVendasEcommerce, consultarVendasOmiePorCanal, consultarVendasPorCanal, definirCanalVendedorOmie } from "@/lib/mimo-vendas-canal.functions";
 
 export const Route = createFileRoute("/_authenticated/mimo/vendas-por-canal")({ component: VendasPorCanalPage });
 const moeda = (v: number) => (v / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const nfs = (n: number) => `${n} ${n === 1 ? "NF" : "NFs"}`;
 const hoje = new Date().toISOString().slice(0, 10);
 const mes = `${hoje.slice(0, 7)}-01`;
-const origem = (canal: CanalVenda) => (canal === CANAL_DO_PAINEL ? "Painel" : "Omie (NF)");
+const origem = (canal: CanalVenda) => (canal === CANAL_DO_PAINEL ? "Painel" : canal === "ecommerce" ? "Loja (API)" : "Omie (NF)");
 
 function VendasPorCanalPage() {
   const fn = useServerFn(consultarVendasPorCanal);
   const fnOmie = useServerFn(consultarVendasOmiePorCanal);
   const salvarCanal = useServerFn(definirCanalVendedorOmie);
   const fnCanais = useServerFn(consultarCanaisVendedoresOmie);
+  const fnEcommerce = useServerFn(consultarVendasEcommerce);
   const queryClient = useQueryClient();
   const [periodo, setPeriodo] = useState({ inicio: mes, fim: hoje });
   const [drill, setDrill] = useState<{ mes: string; canal: CanalVenda } | null>(null);
@@ -41,6 +42,8 @@ function VendasPorCanalPage() {
   // Repetir a mesma consulta em sequência faz o Omie bloquear por "consumo redundante": cache de 5 min.
   const qo = useQuery({ queryKey: ["mimo-vendas-canal-omie", periodo], queryFn: () => fnOmie({ data: periodo }), staleTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false });
   // O canal dos vendedores vem só do banco: gravar um canal relê isto, nunca o Omie.
+  const qe = useQuery({ queryKey: ["mimo-vendas-canal-ecommerce", periodo], queryFn: () => fnEcommerce({ data: periodo }), staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const shopify = qe.data?.shopify;
   const qc = useQuery({ queryKey: ["mimo-vendas-canal-vendedores"], queryFn: () => fnCanais() });
   const salvar = useMutation({
     mutationFn: (v: { vendedor: number; nome: string; canal: CanalVendedorOmie | null }) => salvarCanal({ data: v }),
@@ -58,11 +61,17 @@ function VendasPorCanalPage() {
     }
     return { ...agregarNotasOmiePorCanal(bruto.notas, mapa, bruto.vendedores), parciaisSemValor: bruto.parciaisSemValor, migracaoPendente };
   }, [bruto, qc.data, salvar.isPending, salvar.variables, migracaoPendente]);
-  const meses = juntarLinhasCanal(q.data?.meses ?? [], omie?.meses ?? []);
-  const todosClientes = [...(q.data?.clientes ?? []), ...(omie?.clientes ?? [])];
+  const meses = juntarLinhasCanal(q.data?.meses ?? [], omie?.meses ?? [], qe.data?.meses ?? []);
+  const todosClientes = [...(q.data?.clientes ?? []), ...(omie?.clientes ?? []), ...(qe.data?.clientes ?? [])];
   const clientes = drill ? todosClientes.filter(([k]) => k.startsWith(`${drill.mes}|${drill.canal}|`)).sort((a, b) => b[1].valor - a[1].valor) : [];
   const omieConectado = !!omie && !omie.migracaoPendente;
   const seloCanal = (canal: CanalVenda) => {
+    if (canal === "ecommerce") {
+      if (shopify?.conectada && shopify.erro === null) return <MimoSelo tom="ativo">Conectado · Shopify</MimoSelo>;
+      if (shopify?.conectada) return <MimoSelo tom="atencao">Shopify com erro</MimoSelo>;
+      if (qe.isLoading) return <MimoSelo>Consultando a loja…</MimoSelo>;
+      return <MimoSelo tom="atencao">Falta conectar a Shopify</MimoSelo>;
+    }
     if (!CANAIS_VIA_OMIE.includes(canal)) return <MimoSelo>API não conectada</MimoSelo>;
     if (omieConectado) return <MimoSelo tom="ativo">Conectado · Omie</MimoSelo>;
     if (omie?.migracaoPendente) return <MimoSelo tom="atencao">Falta aplicar a migração 0082</MimoSelo>;
@@ -72,14 +81,25 @@ function VendasPorCanalPage() {
 
   return <section className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
     <MimoCabecalho faixa="Gestão" titulo="Vendas por canal" icon={BarChart3} descricao="Pedidos do painel contam como Tele vendas, por mês de criação (fora rascunhos, cancelados e amostras). Venda direta e indireta vêm das NFs emitidas no Omie, pelo canal do vendedor da NF e pelo valor líquido (total − frete − devoluções). Os demais canais entram por integração via API." />
-    <div className={`${mimoCartao} flex flex-wrap items-end gap-3`}><label className="grid gap-1 text-sm">Início<Input type="date" value={periodo.inicio} onChange={e => setPeriodo(p => ({ ...p, inicio: e.target.value }))} /></label><label className="grid gap-1 text-sm">Fim<Input type="date" value={periodo.fim} onChange={e => setPeriodo(p => ({ ...p, fim: e.target.value }))} /></label><Button onClick={() => { q.refetch(); qo.refetch(); }}>Consultar</Button></div>
+    <div className={`${mimoCartao} flex flex-wrap items-end gap-3`}><label className="grid gap-1 text-sm">Início<Input type="date" value={periodo.inicio} onChange={e => setPeriodo(p => ({ ...p, inicio: e.target.value }))} /></label><label className="grid gap-1 text-sm">Fim<Input type="date" value={periodo.fim} onChange={e => setPeriodo(p => ({ ...p, fim: e.target.value }))} /></label><Button onClick={() => { q.refetch(); qo.refetch(); qe.refetch(); }}>Consultar</Button></div>
     {q.isLoading && <MimoCarregando />}{q.isError && <MimoAviso tom="erro">{q.error instanceof Error ? q.error.message : "Não foi possível carregar."}</MimoAviso>}
     {qo.isLoading && <MimoAviso>Consultando as NFs do Omie (venda direta e indireta)…</MimoAviso>}
     {qc.isError && <MimoAviso tom="erro">Não foi possível carregar o canal dos vendedores do Omie.</MimoAviso>}
+    {qe.isError && <MimoAviso tom="erro">E-commerce: {qe.error instanceof Error ? qe.error.message : "não foi possível consultar."}</MimoAviso>}
+    {shopify?.conectada && shopify.erro && <MimoAviso tom="atencao">Shopify: {shopify.erro}</MimoAviso>}
+    {shopify && !shopify.conectada && <MimoAviso tom="atencao">E-commerce: a Shopify ainda não está conectada; aparecem só os pedidos antigos da Nuvem Shop. Cadastre os segredos MIMO_SHOPIFY_LOJA e MIMO_SHOPIFY_CLIENT_ID + MIMO_SHOPIFY_CLIENT_SECRET (ou MIMO_SHOPIFY_TOKEN).</MimoAviso>}
     {qo.isError && <MimoAviso tom="erro">Omie: {qo.error instanceof Error ? qo.error.message : "não foi possível consultar."}</MimoAviso>}
     {qo.data && !qo.data.disponivel && <MimoAviso tom="atencao">Omie: {qo.data.mensagem}</MimoAviso>}
     {omie?.migracaoPendente && <MimoAviso tom="atencao">Falta aplicar a migração 0082 no banco: sem ela não dá para salvar o canal dos vendedores, e todas as NFs do Omie aparecem em “Sem canal”.</MimoAviso>}
     {q.data && <><div className="overflow-x-auto rounded-2xl border border-border bg-card"><Table><TableHeader><TableRow><TableHead>Mês</TableHead><TableHead>Canal</TableHead><TableHead>Origem</TableHead><TableHead>Pedidos / NFs</TableHead><TableHead>Valor</TableHead><TableHead>Clientes</TableHead></TableRow></TableHeader><TableBody>{meses.map(r => <TableRow key={`${r.mes}-${r.canal}`}><TableCell>{r.mes.slice(5)}/{r.mes.slice(0, 4)}</TableCell><TableCell>{rotuloCanal[r.canal]}</TableCell><TableCell className="text-muted-foreground">{origem(r.canal)}</TableCell><TableCell>{r.pedidos}</TableCell><TableCell>{moeda(r.valor)}</TableCell><TableCell><Button variant="link" size="sm" onClick={() => setDrill({ mes: r.mes, canal: r.canal })}>Ver clientes</Button></TableCell></TableRow>)}</TableBody></Table>{!meses.length && <p className="p-4 text-sm text-muted-foreground">Nenhuma venda no período.</p>}</div>{drill && <div className={`${mimoCartao} space-y-3`}><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Clientes · {rotuloCanal[drill.canal]} · {drill.mes.slice(5)}/{drill.mes.slice(0, 4)}</h2><Button variant="outline" size="sm" onClick={() => setDrill(null)}>Fechar</Button></div><Table><TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>{drill.canal === CANAL_DO_PAINEL ? "Pedidos" : "NFs"}</TableHead><TableHead>Valor</TableHead></TableRow></TableHeader><TableBody>{clientes.map(([key, c]) => <TableRow key={key}><TableCell>{c.cliente}</TableCell><TableCell>{c.pedidos}</TableCell><TableCell>{moeda(c.valor)}</TableCell></TableRow>)}</TableBody></Table>{!clientes.length && <p className="text-sm text-muted-foreground">Nenhum cliente no período.</p>}</div>}</>}
+    {qe.data && <div className={`${mimoCartao} space-y-2 text-sm`}>
+      <h2 className="text-lg font-semibold">E-commerce · loja virtual</h2>
+      <ul className="space-y-1 text-muted-foreground">
+        {shopify?.conectada && shopify.erro === null && <li>Shopify: {shopify.pedidos} {shopify.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo subtotal (itens após descontos e devoluções, sem frete). Fora da soma: {shopify.ignorados.naoPagos} não pagos, {shopify.ignorados.cancelados} cancelados, {shopify.ignorados.teste} de teste{shopify.ignorados.outraMoeda + shopify.ignorados.invalidos > 0 ? `, ${shopify.ignorados.outraMoeda + shopify.ignorados.invalidos} em outra moeda ou ilegíveis` : ""}.</li>}
+        <li>Nuvem Shop (loja antiga, histórico já sincronizado): {qe.data.nuvem.pedidos} {qe.data.nuvem.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo total informado pela Nuvem Shop.</li>
+        <li>A Shopify só entrega pedidos com mais de 60 dias se o app tiver a permissão read_all_orders.</li>
+      </ul>
+    </div>}
     {omie && <div className={`${mimoCartao} space-y-2 text-sm`}>
       <h2 className="text-lg font-semibold">NFs do Omie fora de venda direta e indireta</h2>
       <ul className="space-y-1 text-muted-foreground">
