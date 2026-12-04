@@ -47,13 +47,16 @@ export type NotaCanalOmie = {
   cliente: string;
   liquidoCentavos: number;
   vendedorId?: number | null;
+  /** Destinatário com CPF: sem vendedor, é venda da loja virtual e conta no E-commerce pela API da loja. */
+  pessoaFisica?: boolean;
 };
 export type ResumoForaOmie = { nfs: number; valor: number };
 export type VendedorCanalOmie = { codigo: number; nome: string; canal: CanalVendedorOmie | null; nfs: number; valor: number };
 
 /**
  * NFs do Omie por mês (data da NF) e canal do vendedor. Valor = líquido da NF (total − frete − devoluções),
- * o mesmo de Líquido por NF. NF sem vendedor ou de vendedor sem canal entra em "Sem canal";
+ * o mesmo de Líquido por NF. NF para CPF sem vendedor é da loja virtual (conta no E-commerce pela API da
+ * loja, não aqui). NF para CNPJ sem vendedor ou de vendedor sem canal entra em "Sem canal";
  * vendedor de Tele vendas e "fora destes canais" não somam (ficam só no resumo).
  */
 export function agregarNotasOmiePorCanal(
@@ -63,7 +66,7 @@ export function agregarNotasOmiePorCanal(
 ) {
   const meses = new Map<string, VendaCanalMes>();
   const clientes = new Map<string, ClienteVendaCanal>();
-  const fora = { teleVendas: { nfs: 0, valor: 0 }, ignoradas: { nfs: 0, valor: 0 }, semVendedor: { nfs: 0, valor: 0 }, vendedorSemCanal: { nfs: 0, valor: 0 } };
+  const fora = { teleVendas: { nfs: 0, valor: 0 }, ecommercePessoaFisica: { nfs: 0, valor: 0 }, ignoradas: { nfs: 0, valor: 0 }, semVendedor: { nfs: 0, valor: 0 }, vendedorSemCanal: { nfs: 0, valor: 0 } };
   const porVendedor = new Map<number, { nfs: number; valor: number }>();
   for (const nota of notas) {
     const vendedor = nota.vendedorId ?? null;
@@ -76,6 +79,7 @@ export function agregarNotasOmiePorCanal(
     const somar = (r: ResumoForaOmie) => { r.nfs += 1; r.valor += nota.liquidoCentavos; };
     if (definido === "tele_vendas") { somar(fora.teleVendas); continue; }
     if (definido === "ignorar") { somar(fora.ignoradas); continue; }
+    if (vendedor === null && nota.pessoaFisica) { somar(fora.ecommercePessoaFisica); continue; }
     if (vendedor === null) somar(fora.semVendedor);
     else if (!definido) somar(fora.vendedorSemCanal);
     const canal: CanalVenda = definido ?? "sem_canal";

@@ -60,7 +60,7 @@ const notaSchema = z.object({
   compl: z.object({ nIdNF: codigo }),
   pedido: z.object({ nIdVendedor: codigo.optional(), cDevolvido: texto, cDevParcial: texto }).optional(),
   ide: z.object({ nNF: texto, serie: texto, dEmi: z.string(), tpNF: texto, finNFe: texto, tpAmb: texto, dCan: texto, dInut: texto, cDeneg: texto }),
-  nfDestInt: z.object({ nCodCli: codigo, cRazao: texto.transform(textoOmie) }),
+  nfDestInt: z.object({ nCodCli: codigo, cRazao: texto.transform(textoOmie), cnpj_cpf: texto.optional() }),
   total: z.object({ ICMSTot: z.object({ vNF: numero, vFrete: numero, vDesc: numero }) }),
   det: z.array(z.object({ prod: z.object({ cProd: texto, xProd: texto, qCom:numero.optional(), vUnCom:numero.optional(), vProd:numero.optional() }), itemPedido:z.object({ cItemDevolvido:texto, nItemQtdDevolvida:numero.optional() }).optional() })).optional(),
 });
@@ -68,7 +68,9 @@ const isoOmie = (v: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").re
 
 export type NotaLiquida = { id: number; nf: string; data: string; clienteId: number; cliente: string; totalCentavos: number; freteCentavos: number; descontoCentavos: number; devolvidoCentavos: number; liquidoCentavos: number; devolucaoParcial: boolean;
   /** Vendedor do pedido no Omie (pedido.nIdVendedor); null quando a NF não tem vendedor. */
-  vendedorId?: number | null };
+  vendedorId?: number | null;
+  /** Destinatário com CPF (11 dígitos). */
+  pessoaFisica?: boolean };
 function valorDevolvidoCentavos(itens: z.infer<typeof notaSchema>["det"]) {
   const devolvidos = (itens ?? []).filter((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
   if (!devolvidos.length) return null;
@@ -98,7 +100,7 @@ export function normalizarNotasRelatorios(registros: unknown[], periodo: Periodo
     const parcial = n.pedido?.cDevParcial === "S" || (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
     if (n.pedido?.cDevolvido === "S" && !parcial) continue;
     const devolvido = parcial ? valorDevolvidoCentavos(n.det) : 0;
-    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, devolvidoCentavos:devolvido ?? 0, liquidoCentavos:total-frete-(devolvido ?? 0), devolucaoParcial:parcial, vendedorId:n.pedido?.nIdVendedor ?? null };
+    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, devolvidoCentavos:devolvido ?? 0, liquidoCentavos:total-frete-(devolvido ?? 0), devolucaoParcial:parcial, vendedorId:n.pedido?.nIdVendedor ?? null, pessoaFisica:(n.nfDestInt.cnpj_cpf ?? "").replace(/\D/g,"").length === 11 };
     const detalheDevolucao = parcial && (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
     if (parcial && devolvido === null) notasParciais.push(nota); else notas.push(nota);
     if (!parcial || detalheDevolucao) notasSku.push(nota);
