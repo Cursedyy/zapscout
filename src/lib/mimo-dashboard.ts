@@ -15,7 +15,7 @@ export const filtroDashboardSchema = z.object({
   .refine(v => (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 366, 'Escolha no máximo 1 ano.');
 export type FiltroDashboard = z.infer<typeof filtroDashboardSchema>;
 
-export type LeadDash = { entrada_em: string; perfil: string; origem: string; campanha_origem: string; qualificacao: string; etapa: string; conversao_em: string | null; valor_pedido: number | null; atendimento_em?: string | null; qualificacao_em?: string | null };
+export type LeadDash = { id?: string; entrada_em: string; perfil: string; origem: string; campanha_origem: string; qualificacao: string; etapa: string; conversao_em: string | null; valor_pedido: number | null; atendimento_em?: string | null; qualificacao_em?: string | null };
 export type MetricaDash = { data_inicio: string; data_fim: string; campanha: string; investimento: number | null; leads_meta: number | null };
 
 const TZ = '-03:00'; // America/Sao_Paulo (sem horário de verão desde 2019)
@@ -63,7 +63,12 @@ export function filtrarMetricasPeriodo<T extends Pick<MetricaDash, 'data_inicio'
 export const ehPedidoFechado = (f: FiltroDashboard, l: Pick<LeadDash, 'etapa' | 'valor_pedido' | 'conversao_em'>) =>
   l.etapa === 'pedido_fechado' && l.valor_pedido !== null && !!l.conversao_em && Date.parse(l.conversao_em) <= Date.parse(limitesPeriodo(f).ate);
 
-export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], metricasBrutas: MetricaDash[]) {
+/**
+ * `pedidosConfirmados` (lead id → primeira confirmação de um pedido do Tira-pedido, sem amostras) entra só na
+ * linha "Convertidos" do gráfico Evolução de clientes: o lead conta no dia do que vier primeiro, fechamento no
+ * CRM ou pedido confirmado. Os indicadores de coorte continuam pela etapa do CRM.
+ */
+export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], metricasBrutas: MetricaDash[], pedidosConfirmados?: ReadonlyMap<string, string>) {
   const leads = filtrarLeadsPeriodo(f, leadsBrutos);
   const dentro = filtrarMetricasPeriodo(f, metricasBrutas);
   const parciais = metricasBrutas.filter(m => m.data_inicio <= f.fim && m.data_fim >= f.inicio && !(m.data_inicio >= f.inicio && m.data_fim <= f.fim)).length;
@@ -90,7 +95,11 @@ export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], m
     contar(lead.atendimento_em, 'atendidos');
     contar(lead.qualificacao_em, 'qualificados');
   }
-  for (const lead of clientes) contar(lead.conversao_em, 'convertidos');
+  for (const lead of leads) {
+    const datas = [ehPedidoFechado(f, lead) ? lead.conversao_em : null, lead.id ? pedidosConfirmados?.get(lead.id) : null]
+      .filter((d): d is string => !!d).sort((a, b) => Date.parse(a) - Date.parse(b));
+    contar(datas[0], 'convertidos');
+  }
   const receita = arred(clientes.reduce((s, l) => s + (l.valor_pedido ?? 0), 0));
 
   const porPerfil: Record<string, number> = {};

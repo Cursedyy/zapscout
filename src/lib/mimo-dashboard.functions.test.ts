@@ -89,3 +89,28 @@ it("mantém os indicadores do administrador quando só a consulta de retorno fal
   expect(d.avisoRetorno).toMatch(/retorno por campanha/i);
   expect(d.avisoRetorno).not.toMatch(/banco|período/i);
 });
+it("gestao conta o pedido confirmado do Tira-pedido como conversao no grafico, sem amostras", async () => {
+  f.exigir.mockResolvedValue({ empresaId: "empresa", papel: "gestor" });
+  const base = f.from.getMockImplementation()!;
+  f.from.mockImplementation((tabela: string) => {
+    const q = base(tabela);
+    if (tabela === "mimo_leads") {
+      const range = q.range;
+      q.range = async (...a: unknown[]) => {
+        const r = await range(...a);
+        return { ...r, data: r.data.map((l: any) => ({ ...l, id: l.campanha_origem === "Colega" ? "lead-bia" : "lead-ana" })) };
+      };
+    }
+    if (tabela === "mimo_pedidos_conversao") q.range = async () => ({ error: null, count: 2, data: [
+      { id: "p1", lead_id: "lead-bia", status: "faturado", primeira_confirmacao: "2026-09-20T14:00:00Z" },
+      { id: "p2", lead_id: "lead-bia", status: "confirmado", primeira_confirmacao: "2026-09-15T14:00:00Z" },
+    ] });
+    if (tabela === "mimo_tira_pedidos_seguros") q.in = () => Promise.resolve({ error: null, data: [{ id: "p1", amostra: null }, { id: "p2", amostra: "true" }] });
+    return q;
+  });
+  const d = await executar();
+  expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-20").convertidos).toBe(1);
+  expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-15").convertidos).toBe(0);
+  expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-10-10").convertidos).toBe(1);
+  expect(d.indicadores.novosClientes).toBe(1);
+});
