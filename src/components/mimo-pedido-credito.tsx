@@ -15,6 +15,7 @@ import {
 } from "@/lib/mimo-politica-credito";
 import type { Pedido, PedidoSalvo } from "@/lib/mimo-pedido";
 import type { ContextoTira } from "@/components/mimo-pedido-editor";
+import { AnaliseCreditoDoPedido } from "@/components/mimo-pedido-analise-credito";
 
 /** Primeira compra e recebimentos, como o servidor vê; null enquanto carrega ou sem gravação ativa. */
 export function useContextoCredito(
@@ -138,6 +139,11 @@ export function PoliticaCreditoPedido({
           )}
         </p>
       )}
+      <AnaliseCreditoDoPedido
+        papel={contexto.papel}
+        documento={pedido.faturamento.cnpj}
+        nome={pedido.faturamento.razaoSocial || pedido.cliente}
+      />
       {(podeAprovarCredito(contexto.papel) || podeAprovarExcecao(contexto.papel)) &&
         (bloqueadas.has("aprovacao") || exigeExcecao) && (
           <div className="space-y-2">

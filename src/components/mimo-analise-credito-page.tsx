@@ -115,7 +115,7 @@ function CamposDecisao(p: {
   );
 }
 
-function NovaAnalise({
+export function NovaAnalise({
   podeDecidir,
   documentoInicial,
   nomeInicial,
@@ -384,7 +384,7 @@ function AcoesAnalise({ a, documento }: { a: AnaliseComEventos; documento: strin
   );
 }
 
-function CartaoAnalise({
+export function CartaoAnalise({
   a,
   podeDecidir,
   documento,
