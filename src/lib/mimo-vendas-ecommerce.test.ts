@@ -59,9 +59,9 @@ describe("e-commerce: API da Shopify", () => {
   beforeEach(() => limparCacheShopify());
 
   it("configura por token antigo ou por Client ID/Secret, e recusa loja que não é myshopify", () => {
-    expect(configShopify({ MIMO_SHOPIFY_LOJA: "Loja-X.myshopify.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })).toEqual({ loja: "loja-x.myshopify.com", modo: "token", token: "shpat_1234567890" });
+    expect(configShopify({ MIMO_SHOPIFY_LOJA: "Loja-X.myshopify.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })).toEqual({ loja: "loja-x.myshopify.com", modo: "token", token: "shpat_1234567890" }); // gitleaks:allow (token falso de teste)
     expect(configShopify({ MIMO_SHOPIFY_LOJA: "loja-x.myshopify.com", MIMO_SHOPIFY_CLIENT_ID: "id", MIMO_SHOPIFY_CLIENT_SECRET: "seg" })?.modo).toBe("cliente");
-    expect(configShopify({ MIMO_SHOPIFY_LOJA: "evil.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })).toBeNull();
+    expect(configShopify({ MIMO_SHOPIFY_LOJA: "evil.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })).toBeNull(); // gitleaks:allow (token falso de teste)
     expect(configShopify({ MIMO_SHOPIFY_LOJA: "loja-x.myshopify.com" })).toBeNull();
   });
 
@@ -70,7 +70,7 @@ describe("e-commerce: API da Shopify", () => {
       expect(init.redirect).toBe("manual");
       if (url.endsWith("/admin/oauth/access_token")) {
         expect(String(init.body)).toContain("grant_type=client_credentials");
-        return resposta({ access_token: "tok_123456789", scope: "read_orders", expires_in: 86399 });
+        return resposta({ access_token: "tok_123456789", scope: "read_orders", expires_in: 86399 }); // gitleaks:allow (token falso de teste)
       }
       expect(url).toBe("https://loja-x.myshopify.com/admin/api/2026-04/graphql.json");
       expect((init.headers as Record<string, string>)["X-Shopify-Access-Token"]).toBe("tok_123456789");
@@ -87,7 +87,7 @@ describe("e-commerce: API da Shopify", () => {
   });
 
   it("traduz falta de permissão, credencial recusada e limite", async () => {
-    const cfg = configShopify({ MIMO_SHOPIFY_LOJA: "loja-x.myshopify.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })!;
+    const cfg = configShopify({ MIMO_SHOPIFY_LOJA: "loja-x.myshopify.com", MIMO_SHOPIFY_TOKEN: "shpat_1234567890" })!; // gitleaks:allow (token falso de teste)
     const p = { inicio: "2026-12-01", fim: "2026-12-04" };
     await expect(listarPedidosShopify(cfg, p, { fetcher: vi.fn().mockResolvedValue(resposta({ errors: [{ message: "Access denied", extensions: { code: "ACCESS_DENIED" } }] })) })).rejects.toThrow("read_orders");
     await expect(listarPedidosShopify(cfg, p, { fetcher: vi.fn().mockResolvedValue(resposta({}, 401)) })).rejects.toThrow("recusou a credencial");
