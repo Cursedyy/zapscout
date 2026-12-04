@@ -103,7 +103,7 @@ function VendasPorCanalPage() {
     {omie && <div className={`${mimoCartao} space-y-2 text-sm`}>
       <h2 className="text-lg font-semibold">NFs do Omie fora de venda direta e indireta</h2>
       <ul className="space-y-1 text-muted-foreground">
-        <li>Pessoa física sem vendedor (loja virtual): {nfs(omie.fora.ecommercePessoaFisica.nfs)} · {moeda(omie.fora.ecommercePessoaFisica.valor)} (contam no E-commerce pela API da loja, não aqui)</li>
+        <li>Pessoa física (CPF) sem vendedor: {nfs(omie.fora.ecommercePessoaFisica.nfs)} · {moeda(omie.fora.ecommercePessoaFisica.valor)} (linha própria: mistura loja virtual, marketplaces ainda não conectados e venda avulsa, então pode repetir parte do E-commerce)</li>
         <li>Vendedor de Tele vendas: {nfs(omie.fora.teleVendas.nfs)} · {moeda(omie.fora.teleVendas.valor)} (não somam de novo: já contam pelo painel)</li>
         <li>Vendedor fora destes canais: {nfs(omie.fora.ignoradas.nfs)} · {moeda(omie.fora.ignoradas.valor)}</li>
         <li>Empresa (CNPJ) sem vendedor no Omie: {nfs(omie.fora.semVendedor.nfs)} · {moeda(omie.fora.semVendedor.valor)} (em “Sem canal”; para mudar, informe o vendedor no pedido do Omie)</li>

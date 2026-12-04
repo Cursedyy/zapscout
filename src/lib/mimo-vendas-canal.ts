@@ -8,6 +8,8 @@ export const CANAIS_VENDA = [
   ["mercado_livre", "Mercado Livre"],
   ["tiktok", "Tiktok"],
   ["amazon", "Amazon"],
+  /** NF do Omie para CPF sem vendedor: loja virtual, marketplaces ainda não conectados ou venda avulsa. */
+  ["pf_omie", "Pessoa física sem vendedor (Omie)"],
   ["sem_canal", "Sem canal"],
 ] as const;
 export type CanalVenda = (typeof CANAIS_VENDA)[number][0];
@@ -20,7 +22,7 @@ export const rotuloCanal = Object.fromEntries(CANAIS_VENDA) as Record<CanalVenda
 export const CANAL_DO_PAINEL = "tele_vendas" satisfies CanalVenda;
 /** Canais que dependem de integração via API, na ordem da tela. */
 export const CANAIS_POR_API = CANAIS_VENDA.filter(
-  ([canal]) => canal !== CANAL_DO_PAINEL && canal !== "sem_canal",
+  ([canal]) => canal !== CANAL_DO_PAINEL && canal !== "sem_canal" && canal !== "pf_omie",
 );
 /** Canais que já vêm do Omie (NF emitida, pelo vendedor da NF). Os demais seguem sem integração. */
 export const CANAIS_VIA_OMIE: readonly CanalVenda[] = ["venda_direta", "venda_indireta"];
@@ -47,7 +49,7 @@ export type NotaCanalOmie = {
   cliente: string;
   liquidoCentavos: number;
   vendedorId?: number | null;
-  /** Destinatário com CPF: sem vendedor, é venda da loja virtual e conta no E-commerce pela API da loja. */
+  /** Destinatário com CPF: sem vendedor, vai para a linha "Pessoa física sem vendedor (Omie)". */
   pessoaFisica?: boolean;
 };
 export type ResumoForaOmie = { nfs: number; valor: number };
@@ -55,8 +57,9 @@ export type VendedorCanalOmie = { codigo: number; nome: string; canal: CanalVend
 
 /**
  * NFs do Omie por mês (data da NF) e canal do vendedor. Valor = líquido da NF (total − frete − devoluções),
- * o mesmo de Líquido por NF. NF para CPF sem vendedor é da loja virtual (conta no E-commerce pela API da
- * loja, não aqui). NF para CNPJ sem vendedor ou de vendedor sem canal entra em "Sem canal";
+ * o mesmo de Líquido por NF. NF para CPF sem vendedor tem linha própria (pf_omie, decisão de 04/12/2026): mistura
+ * loja virtual, marketplaces ainda não conectados e venda avulsa, então pode repetir valor do E-commerce.
+ * NF para CNPJ sem vendedor ou de vendedor sem canal entra em "Sem canal";
  * vendedor de Tele vendas e "fora destes canais" não somam (ficam só no resumo).
  */
 export function agregarNotasOmiePorCanal(
@@ -79,10 +82,11 @@ export function agregarNotasOmiePorCanal(
     const somar = (r: ResumoForaOmie) => { r.nfs += 1; r.valor += nota.liquidoCentavos; };
     if (definido === "tele_vendas") { somar(fora.teleVendas); continue; }
     if (definido === "ignorar") { somar(fora.ignoradas); continue; }
-    if (vendedor === null && nota.pessoaFisica) { somar(fora.ecommercePessoaFisica); continue; }
-    if (vendedor === null) somar(fora.semVendedor);
+    const pf = vendedor === null && !!nota.pessoaFisica;
+    if (pf) somar(fora.ecommercePessoaFisica);
+    else if (vendedor === null) somar(fora.semVendedor);
     else if (!definido) somar(fora.vendedorSemCanal);
-    const canal: CanalVenda = definido ?? "sem_canal";
+    const canal: CanalVenda = pf ? "pf_omie" : definido ?? "sem_canal";
     const mes = nota.data.slice(0, 7);
     const chave = `${mes}|${canal}`;
     const atual = meses.get(chave) ?? { mes, canal, pedidos: 0, valor: 0 };

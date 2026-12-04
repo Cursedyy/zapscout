@@ -36,7 +36,7 @@ describe("vendas por canal: NFs do Omie pelo vendedor", () => {
     ({ id, data, clienteId, cliente: `Cliente ${clienteId}`, liquidoCentavos, vendedorId, pessoaFisica });
   const mapa = new Map([[10, "venda_direta"], [20, "venda_indireta"], [30, "tele_vendas"], [40, "ignorar"]] as const);
 
-  it("soma a NF no canal do vendedor, por mês da NF; CPF sem vendedor é da loja; CNPJ sem vendedor/sem canal vai para Sem canal", () => {
+  it("soma a NF no canal do vendedor, por mês da NF; CPF sem vendedor tem linha própria; CNPJ sem vendedor/sem canal vai para Sem canal", () => {
     const r = agregarNotasOmiePorCanal([
       nota(1, "2026-11-30", 10, 100_00, 1),
       nota(2, "2026-12-01", 10, 50_00, 1),
@@ -53,6 +53,7 @@ describe("vendas por canal: NFs do Omie pelo vendedor", () => {
       { mes: "2026-11", canal: "venda_direta", pedidos: 1, valor: 100_00 },
       { mes: "2026-12", canal: "venda_direta", pedidos: 2, valor: 120_00 },
       { mes: "2026-12", canal: "venda_indireta", pedidos: 2, valor: 500_00 },
+      { mes: "2026-12", canal: "pf_omie", pedidos: 1, valor: 59_90 },
       { mes: "2026-12", canal: "sem_canal", pedidos: 2, valor: 100_00 },
     ]);
     expect(r.fora).toEqual({
@@ -64,7 +65,7 @@ describe("vendas por canal: NFs do Omie pelo vendedor", () => {
     });
     expect(r.clientes.map(([k]) => k)).toEqual([
       "2026-11|venda_direta|omie:1", "2026-12|venda_direta|omie:1", "2026-12|venda_indireta|omie:3",
-      "2026-12|venda_indireta|omie:4", "2026-12|sem_canal|omie:7", "2026-12|sem_canal|omie:8", "2026-12|venda_direta|omie:10",
+      "2026-12|venda_indireta|omie:4", "2026-12|sem_canal|omie:7", "2026-12|sem_canal|omie:8", "2026-12|pf_omie|omie:9", "2026-12|venda_direta|omie:10",
     ]);
     expect(r.vendedores.map((v) => [v.codigo, v.nome, v.canal, v.nfs])).toEqual([
       [30, "Vendedor 30", "tele_vendas", 1],
