@@ -6,6 +6,7 @@ import { PREFIXO_DADOS_ENCAMINHAMENTO, lembreteAgente } from "./mimo-agente-lemb
 import {
   OUTRO_ASSUNTO_AGENTE,
   PERGUNTA_ASSUNTO_AGENTE,
+  REINICIO_PERFIL_AGENTE,
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_NOME_AGENTE,
   PERGUNTA_MINIMO_REFORMULADA_AGENTE,
@@ -480,17 +481,26 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
 }
 
 /** Restores literal answers for this lead when an earlier turn did not save them. */
+function semEscolhaPerfilAgente(d: DadosAgente): DadosAgente {
+  const { revenda: _revenda, estabelecimento: _estabelecimento, ...resto } = d;
+  return resto;
+}
 export function memoriaClienteAgente(mensagens: MensagemAgente[], salvos: DadosAgente): DadosAgente {
   const recuperados: DadosAgente = {};
+  // After "apertei errado" the profile menu was sent again: the earlier choice and branch no longer count.
+  const reinicio = mensagens
+    .map((m) => m.role === "assistant" && m.content.trim().startsWith(REINICIO_PERFIL_AGENTE) && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
+    .lastIndexOf(true);
   let inicio = 0;
   for (let fim = 0; fim <= mensagens.length; fim++) {
     if (fim < mensagens.length && mensagens[fim].role !== "assistant") continue;
     if (fim > inicio + 1 && mensagens[inicio]?.role === "assistant") {
-      Object.assign(recuperados, dadosRespostaCadastroAgente(mensagens.slice(inicio, fim)));
+      const trecho = dadosRespostaCadastroAgente(mensagens.slice(inicio, fim));
+      Object.assign(recuperados, inicio < reinicio ? semEscolhaPerfilAgente(trecho) : trecho);
     }
     inicio = fim;
   }
-  const dados = { ...recuperados, ...salvos, ...dadosRespostaCadastroAgente(mensagens) };
+  const dados = { ...recuperados, ...(reinicio >= 0 ? semEscolhaPerfilAgente(salvos) : salvos), ...dadosRespostaCadastroAgente(mensagens) };
   const minimo = minimoNaConversaAgente(mensagens);
   if (minimo) dados.minimo_revenda = {
     // Recorded with the amount the lead was actually asked about (legacy question → R$ 1.000,00).
