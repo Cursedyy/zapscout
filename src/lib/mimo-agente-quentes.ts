@@ -78,8 +78,25 @@ export function textoAlertaQuente(
   { dados, lead }: { dados?: DadosAgente; lead?: string } = {},
 ) {
   const encaminhamento = sinal.motivos.includes("encaminhamento_equipe");
-  if (!/^\d{12,15}$/.test(telefone) || (!sinal.quente && !encaminhamento)) {
+  const representante = sinal.motivos.includes("representante_retorno");
+  if (!/^\d{12,15}$/.test(telefone) || (!sinal.quente && !encaminhamento && !representante)) {
     throw Error("Alerta inválido");
+  }
+  const links = ["📲 Conversar: https://wa.me/" + telefone,
+    lead && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(lead) ? "📋 Ficha: https://zapscout.com.br/mimo/leads?lead=" + lead : ""]
+    .filter(Boolean).join("\n");
+  if (representante) {
+    // The agent stays paused and the lead stays disqualified (sem_perfil): only the team is told.
+    const mensagem = sinal.evidencias.map(e => trechoDoAviso(e.trecho, 220)).find(Boolean);
+    const quem = trechoDoAviso(dados?.nome?.valor, 80) || trechoDoAviso(nome, 80);
+    return [
+      "*MiMo · Representante voltou a escrever*",
+      quem ? "*👤 Quem é*\n" + quem : "",
+      ["*🎯 O que aconteceu*", "Recebeu o formulário de representante e escreveu de novo. O agente segue pausado e o lead continua sem perfil.",
+        mensagem ? "Mensagem: “" + mensagem + "”" : ""].filter(Boolean).join("\n"),
+      "*👉 O que fazer*\nLer a mensagem e decidir se alguém responde ao contato.",
+      links,
+    ].filter(Boolean).join("\n\n");
   }
 
   const relatos = [...new Set(
@@ -128,9 +145,6 @@ export function textoAlertaQuente(
     : querRevender ? "Apresentar as condições de revenda e combinar o próximo passo."
     : "Abrir a conversa e retomar o atendimento com o cliente.";
 
-  const ficha = lead && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(lead)
-    ? "📋 Ficha: https://zapscout.com.br/mimo/leads?lead=" + lead
-    : "";
   const bloco = (titulo: string, linhas: (string | false | undefined)[]) => {
     const conteudo = linhas.filter(Boolean);
     return conteudo.length ? [titulo, ...conteudo].join("\n") : "";
@@ -151,7 +165,7 @@ export function textoAlertaQuente(
       proximoPasso,
       atencao ? "Atenção: o cliente sinalizou desconfiança. Acolher e esclarecer a dúvida." : "",
     ]),
-    ["📲 Conversar: https://wa.me/" + telefone, ficha].filter(Boolean).join("\n"),
+    links,
   ].filter(Boolean).join("\n\n");
 }
 

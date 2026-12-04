@@ -1,3 +1,6 @@
+-- NÃO APLICAR: reabriria representantes como revenda (ver PR novo: mimo-agente-representante-retorno-aviso.sql).
+-- Caso real de 04/12/2026: depois do formulário de representante, "Me envia o catálogo" reabriria o lead
+-- (sem_perfil revertido) e o agente mandaria o catálogo com resumo de pré-qualificação de revenda.
 -- Prepared only. Verify backup and apply through the official migrator before publishing.
 -- A conversation paused after the official representative/influencer form is resumed when the
 -- same lead writes again with real content (e.g. clicked a distributor ad). Plain thanks/acks
