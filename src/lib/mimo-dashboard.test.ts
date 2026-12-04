@@ -28,6 +28,17 @@ describe('dashboard MiMo', () => {
     ]);
     expect(agruparClientes(dias, 'mes')[1]).toEqual({ periodo: '2026-11', atendidos: 0, qualificados: 1, convertidos: 1 });
   });
+  it('pedido confirmado no Tira-pedido converte o lead no gráfico mesmo sem a etapa do CRM', () => {
+    const filtro = f({ inicio: '2026-12-01', fim: '2026-12-04' });
+    const soPedido = L({ id: 'a', entrada_em: '2026-12-03T13:26:00Z', etapa: 'contato_realizado' });
+    const ambos = L({ id: 'b', entrada_em: '2026-12-01T13:00:00Z', etapa: 'pedido_fechado', valor_pedido: 500, conversao_em: '2026-12-04T15:00:00Z' });
+    const semPedido = L({ id: 'c', entrada_em: '2026-12-01T13:00:00Z' });
+    const pedidos = new Map([['a', '2026-12-04T14:06:11Z'], ['b', '2026-12-02T12:00:00Z'], ['fora', '2026-12-04T12:00:00Z']]);
+    const d = calcularDashboard(filtro, [soPedido, ambos, semPedido], [], pedidos);
+    expect(d.evolucaoClientes.map(p => p.convertidos)).toEqual([0, 1, 0, 1]);
+    expect(d.indicadores.novosClientes).toBe(1); // indicadores de coorte seguem pela etapa do CRM
+    expect(calcularDashboard(filtro, [soPedido, ambos, semPedido], []).evolucaoClientes.map(p => p.convertidos)).toEqual([0, 0, 0, 1]);
+  });
   it('calcula os 8 indicadores com dados controlados', () => {
     const d = calcularDashboard(f(), leads, metricas).indicadores;
     expect(d.investimento).toBe(400);

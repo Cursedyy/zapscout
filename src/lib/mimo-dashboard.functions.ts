@@ -30,7 +30,7 @@ async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoD
       const leads: LeadDash[] = [];
       const rows = await lerPaginasComerciais((off, fim) => {
         let consulta = db.from('mimo_leads')
-          .select('entrada_em,perfil,origem,campanha_origem,qualificacao,etapa,conversao_em,valor_pedido,saida:mimo_whatsapp_eventos(contato_em),contato:mimo_lead_historico(created_at),qualificado:mimo_lead_historico(created_at)', { count: 'exact' })
+          .select('id,entrada_em,perfil,origem,campanha_origem,qualificacao,etapa,conversao_em,valor_pedido,saida:mimo_whatsapp_eventos(contato_em),contato:mimo_lead_historico(created_at),qualificado:mimo_lead_historico(created_at)', { count: 'exact' })
           .eq('empresa_id', acesso.empresaId).gte('entrada_em', de).lte('entrada_em', ate)
           .eq('saida.empresa_id', acesso.empresaId).eq('saida.direcao', 'enviada')
           .order('contato_em', { referencedTable: 'saida' }).limit(1, { referencedTable: 'saida' })
@@ -60,6 +60,34 @@ async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoD
   ]);
 }
 
+const STATUS_VENDIDOS = ['confirmado', 'faturado', 'enviado', 'entregue'];
+/** Primeira confirmação de pedido (sem amostras) de cada lead, no intervalo do período. */
+async function primeirasConfirmacoes(supabase: SupabaseClient<Database>, empresaId: string, de: string, ate: string) {
+  const { comercialV2 } = await import('./mimo-comercial-v2-db');
+  const pedidos = (await lerPaginasComerciais((off, fim) => comercialV2(supabase).from('mimo_pedidos_conversao')
+    .select('id,lead_id,status,primeira_confirmacao', { count: 'exact' })
+    .eq('empresa_id', empresaId).gte('primeira_confirmacao', de).lte('primeira_confirmacao', ate)
+    .order('id').range(off, fim), MAX))
+    .filter(p => STATUS_VENDIDOS.includes(p.status) && !!p.primeira_confirmacao);
+  const porLead = new Map<string, string>();
+  if (!pedidos.length) return porLead;
+  const { tiraClient } = await import('./mimo-pedido-db');
+  const { contaNasVendas } = await import('./mimo-pedido');
+  const amostras = new Set<string>();
+  for (let i = 0; i < pedidos.length; i += 200) {
+    const r = await tiraClient(supabase).from('mimo_tira_pedidos_seguros').select('id,amostra:documento->>amostra')
+      .eq('empresa_id', empresaId).in('id', pedidos.slice(i, i + 200).map(p => p.id));
+    if (r.error) throw Error('Não foi possível ler os pedidos.');
+    for (const p of (r.data ?? []) as unknown as { id: string; amostra: string | null }[]) if (!contaNasVendas(p.amostra)) amostras.add(p.id);
+  }
+  for (const p of pedidos) {
+    if (amostras.has(p.id)) continue; // pedido de amostra não converte o lead
+    const atual = porLead.get(p.lead_id);
+    if (!atual || Date.parse(p.primeira_confirmacao!) < Date.parse(atual)) porLead.set(p.lead_id, p.primeira_confirmacao!);
+  }
+  return porLead;
+}
+
 export const dashboardMimo = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(v => filtroDashboardSchema.parse(v))
@@ -81,7 +109,13 @@ export const dashboardMimo = createServerFn({ method: 'POST' })
           : 'Não foi possível carregar o retorno por campanha. Tente novamente.';
       }
     }
-    const painel = calcularDashboard(data, leads, metricas);
+    // Gestão: o pedido confirmado no Tira-pedido também converte o lead no gráfico Evolução de clientes,
+    // mesmo sem a etapa "Pedido fechado" no CRM. Se a leitura falhar, fica só o fechamento do CRM.
+    let pedidosConfirmados: Map<string, string> | undefined;
+    if (acesso.papel === 'administrador' || acesso.papel === 'gestor') {
+      try { pedidosConfirmados = await primeirasConfirmacoes(context.supabase, acesso.empresaId, de, ate); } catch { /* sem pedidos */ }
+    }
+    const painel = calcularDashboard(data, leads, metricas, pedidosConfirmados);
     // Linha "Pedidos fechados" do gráfico: pedidos reais do Tira-pedido por dia (gestão). Os indicadores
     // de coorte continuam como estão; vendedor e marketing seguem com a contagem antiga.
     let pedidosDoTira = false;
