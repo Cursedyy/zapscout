@@ -568,6 +568,13 @@
       "when": 1796220000020,
       "tag": "0081_mimo_agente_followup_ate_desfecho",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796220000030,
+      "tag": "0082_mimo_omie_vendedor_canal",
+      "breakpoints": true
     }
   ]
 }

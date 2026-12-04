@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agregarVendasPorCanal, CANAIS_POR_API } from "./mimo-vendas-canal";
+import { agregarNotasOmiePorCanal, agregarVendasPorCanal, CANAIS_POR_API, CANAIS_VIA_OMIE, ehCanalVendedorOmie, juntarLinhasCanal } from "./mimo-vendas-canal";
 import { contaNasVendas, modeloAmostra } from "./mimo-pedido";
 
 describe("vendas por canal", () => {
@@ -28,6 +28,62 @@ describe("vendas por canal", () => {
 
   it("os demais canais ficam para integração via API", () => {
     expect(CANAIS_POR_API.map(([c]) => c)).toEqual(["venda_direta", "venda_indireta", "ecommerce", "mercado_livre", "tiktok", "amazon"]);
+  });
+});
+
+describe("vendas por canal: NFs do Omie pelo vendedor", () => {
+  const nota = (id: number, data: string, vendedorId: number | null, liquidoCentavos: number, clienteId = id) =>
+    ({ id, data, clienteId, cliente: `Cliente ${clienteId}`, liquidoCentavos, vendedorId });
+  const mapa = new Map([[10, "venda_direta"], [20, "venda_indireta"], [30, "tele_vendas"], [40, "ignorar"]] as const);
+
+  it("soma a NF no canal do vendedor, por mês da NF, e deixa sem vendedor/sem canal em Sem canal", () => {
+    const r = agregarNotasOmiePorCanal([
+      nota(1, "2026-11-30", 10, 100_00, 1),
+      nota(2, "2026-12-01", 10, 50_00, 1),
+      nota(3, "2026-12-02", 20, 300_00),
+      nota(4, "2026-12-02", 20, 200_00),
+      nota(5, "2026-12-03", 30, 999_00),
+      nota(6, "2026-12-03", 40, 777_00),
+      nota(7, "2026-12-03", null, 60_00),
+      nota(8, "2026-12-04", 50, 40_00),
+    ], mapa, [{ codigo: 10, nome: "Elisandro" }, { codigo: 20, nome: "Luciano" }, { codigo: 60, nome: "Sem NF" }]);
+    expect(r.meses).toEqual([
+      { mes: "2026-11", canal: "venda_direta", pedidos: 1, valor: 100_00 },
+      { mes: "2026-12", canal: "venda_direta", pedidos: 1, valor: 50_00 },
+      { mes: "2026-12", canal: "venda_indireta", pedidos: 2, valor: 500_00 },
+      { mes: "2026-12", canal: "sem_canal", pedidos: 2, valor: 100_00 },
+    ]);
+    expect(r.fora).toEqual({
+      teleVendas: { nfs: 1, valor: 999_00 },
+      ignoradas: { nfs: 1, valor: 777_00 },
+      semVendedor: { nfs: 1, valor: 60_00 },
+      vendedorSemCanal: { nfs: 1, valor: 40_00 },
+    });
+    expect(r.clientes.map(([k]) => k)).toEqual([
+      "2026-11|venda_direta|omie:1", "2026-12|venda_direta|omie:1", "2026-12|venda_indireta|omie:3",
+      "2026-12|venda_indireta|omie:4", "2026-12|sem_canal|omie:7", "2026-12|sem_canal|omie:8",
+    ]);
+    expect(r.vendedores.map((v) => [v.codigo, v.nome, v.canal, v.nfs])).toEqual([
+      [30, "Vendedor 30", "tele_vendas", 1],
+      [40, "Vendedor 40", "ignorar", 1],
+      [20, "Luciano", "venda_indireta", 2],
+      [10, "Elisandro", "venda_direta", 2],
+      [50, "Vendedor 50", null, 1],
+      [60, "Sem NF", null, 0],
+    ]);
+  });
+
+  it("junta painel e Omie em ordem de mês e de canal da tela", () => {
+    expect(juntarLinhasCanal(
+      [{ mes: "2026-12", canal: "tele_vendas", pedidos: 1, valor: 1 }],
+      [{ mes: "2026-12", canal: "sem_canal", pedidos: 1, valor: 1 }, { mes: "2026-12", canal: "venda_direta", pedidos: 1, valor: 1 }, { mes: "2026-11", canal: "venda_indireta", pedidos: 1, valor: 1 }],
+    ).map((l) => `${l.mes} ${l.canal}`)).toEqual(["2026-11 venda_indireta", "2026-12 venda_direta", "2026-12 tele_vendas", "2026-12 sem_canal"]);
+  });
+
+  it("só venda direta e indireta vêm do Omie", () => {
+    expect(CANAIS_VIA_OMIE).toEqual(["venda_direta", "venda_indireta"]);
+    expect(ehCanalVendedorOmie("tele_vendas")).toBe(true);
+    expect(ehCanalVendedorOmie("ecommerce")).toBe(false);
   });
 });
 
