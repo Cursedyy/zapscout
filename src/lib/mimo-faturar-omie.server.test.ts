@@ -45,9 +45,10 @@ describe("listarNotasSaidaOmie", () => {
         emissao: "2026-11-10",
         cliente: 7,
         documento: "11222333000181",
+        razao: "Cliente Sintético",
         valor: 68839,
       },
-      { id: 3, numero: "1-1003", emissao: "2026-11-10", cliente: 8, documento: "", valor: 5000 },
+      { id: 3, numero: "1-1003", emissao: "2026-11-10", cliente: 8, documento: "", razao: "Cliente Sintético", valor: 5000 },
     ]);
     expect(r.excluidas.cancelada.quantidade).toBe(1);
   });

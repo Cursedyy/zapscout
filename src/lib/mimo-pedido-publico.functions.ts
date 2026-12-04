@@ -58,8 +58,8 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
 export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
   .inputValidator((v) => z.object({ token: tokenSchema, quantidades: z.record(z.string().max(30), z.number().int().min(0).max(1000)) }).parse(v))
   .handler(async ({ data }) => {
-    // O banco só confere ativo e preço: o estoque é conferido aqui, logo antes de enviar.
-    const row = await linhaDoLink(data.token);
+    // Confere se o link existe e é válido. Mínimo e estoque não barram: o banco registra avisos e o pedido entra aguardando pagamento.
+    await linhaDoLink(data.token);
     const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
     if (r.error) {
       if (r.error.message.includes('mínimo')) throw new Error('O pedido mínimo é de R$ 1.500,00.');
