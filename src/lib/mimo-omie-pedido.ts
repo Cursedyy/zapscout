@@ -156,12 +156,20 @@ export function textoBonificacao(itens: ItemPedido[]) {
   return partes.join("");
 }
 
+/** Estados que podem ir ao Omie: confirmado e, a pedido do usuário (04/12/2026), também os já faturados no painel. */
+export const ESTADOS_ENVIO_OMIE: readonly PedidoSalvo["status"][] = [
+  "confirmado",
+  "faturado",
+  "enviado",
+  "entregue",
+];
+
 /** Problemas que impedem o envio, antes de consultar o Omie. */
 export function bloqueiosDoPedido(pedido: PedidoSalvo) {
   const d = pedido.documento;
   const erros: string[] = [];
-  if (pedido.status !== "confirmado" || d.status !== "confirmado")
-    erros.push("Só pedidos confirmados vão para o Omie.");
+  if (!ESTADOS_ENVIO_OMIE.includes(pedido.status) || d.status !== pedido.status)
+    erros.push("Só pedidos confirmados, faturados, enviados ou entregues vão para o Omie.");
   if (!contaNasVendas(d.amostra))
     erros.push("Pedido de amostra: a remessa de amostra tem outro CFOP e fica para lançar à mão.");
   const documento = apenasDigitos(d.faturamento.cnpj);
