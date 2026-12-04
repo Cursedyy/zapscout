@@ -92,6 +92,7 @@ const DEV_CSP = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: https:",
+  "media-src 'self' https:",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self' ws: wss: https:",
   "frame-ancestors 'none'",
@@ -119,6 +120,8 @@ function buildHtmlCsp(nonce: string): string {
     // 'unsafe-inline' só em estilos (risco baixo vs scripts).
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: https:",
+    // vídeos antigos da campanha de desenhos abertos no painel (link assinado do Storage)
+    "media-src 'self' https:",
     "font-src 'self' data: https://fonts.gstatic.com",
     "connect-src 'self' https: wss:",
     "frame-ancestors 'none'",
