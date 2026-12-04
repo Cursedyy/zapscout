@@ -1,4 +1,6 @@
-// Página pública: o próprio lead monta o pedido pelo link (mobile first).
+// Página pública: o próprio lead monta o pedido pelo link.
+// Celular: uma coluna, kits rolando para o lado e barra do pedido presa no rodapé.
+// Computador (lg): produtos em grade à esquerda e o resumo "Seu pedido" fixo à direita.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,8 +18,11 @@ import {
   type ItemCatalogoLink,
   type Quantidades,
 } from "@/lib/mimo-pedido-publico";
+import { FONTE_MARCA_URL, TEMA_MIMO } from "@/lib/mimo-tema";
 import { cn } from "@/lib/utils";
 
+// O estilo global da barra de rolagem não tem camada e vence classes do Tailwind; inline vence.
+const SEM_BARRA = { scrollbarWidth: "none" } as const;
 const chaveRascunho = (token: string) => `mimo-link-pedido:${token.slice(0, 24)}`;
 const idCategoria = (c: string) =>
   `cat-${c
@@ -25,10 +30,23 @@ const idCategoria = (c: string) =>
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .toLowerCase()}`;
 
-function Moldura({ children }: { children: React.ReactNode }) {
+const LARGURA = {
+  estreita: "max-w-lg",
+  revisao: "max-w-lg md:max-w-2xl",
+  catalogo: "max-w-lg md:max-w-3xl lg:max-w-6xl",
+};
+function Moldura({
+  children,
+  largura = "estreita",
+}: {
+  children: React.ReactNode;
+  largura?: keyof typeof LARGURA;
+}) {
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <div className="mx-auto w-full max-w-lg">{children}</div>
+    // Mesma identidade do painel e dos formulários públicos (mimo-app + tema da marca).
+    <div data-theme={TEMA_MIMO} className="mimo-app min-h-dvh bg-background text-foreground">
+      <link rel="stylesheet" href={FONTE_MARCA_URL} />
+      <div className={cn("mx-auto w-full", LARGURA[largura])}>{children}</div>
     </div>
   );
 }
@@ -64,7 +82,7 @@ function Contador({
         type="button"
         onClick={() => mudar(1)}
         aria-label={`Adicionar ${produto.nome}`}
-        className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground active:scale-95"
+        className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 active:scale-95"
       >
         <Plus className="size-4" aria-hidden="true" /> Adicionar
       </button>
@@ -75,7 +93,7 @@ function Contador({
         type="button"
         onClick={() => mudar(quantidade - 1)}
         aria-label={`Tirar um de ${produto.nome}`}
-        className="flex size-10 items-center justify-center rounded-full text-primary active:bg-primary/10"
+        className="flex size-10 items-center justify-center rounded-full text-primary hover:bg-primary/10 active:bg-primary/10"
       >
         <Minus className="size-5" aria-hidden="true" />
       </button>
@@ -94,7 +112,7 @@ function Contador({
         type="button"
         onClick={() => mudar(quantidade + 1)}
         aria-label={`Colocar mais um de ${produto.nome}`}
-        className="flex size-10 items-center justify-center rounded-full text-primary active:bg-primary/10"
+        className="flex size-10 items-center justify-center rounded-full text-primary hover:bg-primary/10 active:bg-primary/10"
       >
         <Plus className="size-5" aria-hidden="true" />
       </button>
@@ -140,6 +158,16 @@ export function PedidoPublicoMimo() {
       /* armazenamento indisponível */
     }
   }, [qtd, restaurado, concluido, token]);
+
+  useEffect(() => {
+    const el = document.documentElement;
+    el.classList.add("mimo-app");
+    if (TEMA_MIMO) el.dataset.theme = TEMA_MIMO;
+    return () => {
+      el.classList.remove("mimo-app");
+      if (TEMA_MIMO) delete el.dataset.theme;
+    };
+  }, []);
 
   const grupos = useMemo(() => agruparPorCategoria(catalogo ?? []), [catalogo]);
   const resumo = useMemo(() => resumoPedido(catalogo ?? [], qtd), [catalogo, qtd]);
@@ -227,16 +255,16 @@ export function PedidoPublicoMimo() {
 
   if (etapa === "revisar")
     return (
-      <Moldura>
-        <main className="px-4 pb-40 pt-4">
+      <Moldura largura="revisao">
+        <main className="px-4 pb-40 pt-4 lg:px-8 lg:pb-16 lg:pt-10">
           <button
             type="button"
             onClick={() => setEtapa("escolher")}
-            className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-base font-medium text-primary"
+            className="-ml-2 flex h-11 items-center gap-1 rounded-full px-2 text-base font-medium text-primary hover:bg-primary/10"
           >
             <ArrowLeft className="size-5" aria-hidden="true" /> Voltar e editar
           </button>
-          <h1 className="mt-2 text-2xl font-bold">Confira seu pedido</h1>
+          <h1 className="mt-2 text-2xl font-bold lg:text-3xl">Confira seu pedido</h1>
           <ul className="mt-4 divide-y rounded-2xl border bg-card">
             {resumo.itens.map((p) => (
               <li key={p.codigo} className="flex items-start justify-between gap-3 p-4">
@@ -266,181 +294,236 @@ export function PedidoPublicoMimo() {
               {erro}
             </p>
           )}
-        </main>
-        <div className="fixed inset-x-0 bottom-0 border-t bg-background/95 backdrop-blur">
-          <div className="mx-auto w-full max-w-lg px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-            <button
-              type="button"
-              onClick={() => void confirmar()}
-              disabled={enviando}
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-lg font-bold text-primary-foreground disabled:opacity-60"
-            >
-              {enviando ? (
-                <>
-                  <Loader2 className="size-5 animate-spin" aria-hidden="true" /> Enviando…
-                </>
-              ) : (
-                <>
-                  <PackageCheck className="size-5" aria-hidden="true" /> Enviar pedido
-                </>
-              )}
-            </button>
+          {/* Celular: botão preso no rodapé. Computador: logo abaixo do total, à direita. */}
+          <div className="fixed inset-x-0 bottom-0 border-t bg-background/95 backdrop-blur lg:static lg:mt-6 lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
+            <div className="mx-auto w-full max-w-lg px-4 md:max-w-2xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:mx-0 lg:w-80 lg:max-w-none lg:p-0">
+              <button
+                type="button"
+                onClick={() => void confirmar()}
+                disabled={enviando}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-lg font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+              >
+                {enviando ? (
+                  <>
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" /> Enviando…
+                  </>
+                ) : (
+                  <>
+                    <PackageCheck className="size-5" aria-hidden="true" /> Enviar pedido
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-        </div>
+        </main>
       </Moldura>
     );
 
+  const textoMinimo =
+    resumo.unidades === 0
+      ? `Pedido mínimo: ${reais(minimo)}`
+      : resumo.atingiuMinimo
+        ? "Pedido mínimo atingido ✓"
+        : `Faltam ${reais(resumo.falta)} para o mínimo`;
+
   return (
-    <Moldura>
-      <header className="px-4 pt-5">
+    <Moldura largura="catalogo">
+      <header className="px-4 pt-5 lg:px-8 lg:pt-8">
         <Logo />
-        <h1 className="mt-4 text-2xl font-bold leading-tight">
+        <h1 className="mt-4 text-2xl font-bold leading-tight lg:text-3xl">
           {primeiroNome ? `Olá, ${primeiroNome}! ` : ""}Monte seu pedido
         </h1>
         <p className="mt-1 text-base text-muted-foreground">
-          Toque em <strong className="text-foreground">Adicionar</strong> nos produtos que quiser.
-          Pedido mínimo de {reais(minimo)}.
+          <span className="lg:hidden">Toque</span>
+          <span className="hidden lg:inline">Clique</span> em{" "}
+          <strong className="text-foreground">Adicionar</strong> nos produtos que quiser. Pedido
+          mínimo de {reais(minimo)}.
         </p>
       </header>
 
-      {kits.length > 0 && (
-        <section className="mt-5" aria-labelledby="kits-titulo">
-          <h2 id="kits-titulo" className="px-4 text-lg font-bold">
-            Com pressa? Comece com um kit
-          </h2>
-          <div className="mt-2 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {kits.map((k) => {
-              const total = resumoPedido(
-                q.data.catalogo,
-                quantidadesDoKit(k, q.data.catalogo),
-              ).total;
-              return (
-                <button
-                  key={k.id}
-                  type="button"
-                  onClick={() => usarKit(k.id)}
-                  className="w-44 shrink-0 snap-start rounded-2xl border-2 border-primary/30 bg-card p-3 text-left active:scale-[0.98]"
-                >
-                  <span className="block font-bold">{k.nome}</span>
-                  <span className="block text-sm text-muted-foreground">
-                    {k.itens.length} produtos
-                  </span>
-                  <span className="mt-1 block font-semibold">{reais(total)}</span>
-                  <span className="mt-2 block text-sm font-semibold text-primary">
-                    Usar este kit
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="px-4 text-sm text-muted-foreground">
-            Depois você ajusta as quantidades como quiser.
-          </p>
-        </section>
-      )}
-
-      {grupos.length > 1 && (
-        <nav
-          aria-label="Categorias"
-          className="sticky top-0 z-10 mt-4 border-b bg-background/95 backdrop-blur"
-        >
-          <div className="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {grupos.map((g) => (
-              <button
-                key={g.categoria}
-                type="button"
-                onClick={() =>
-                  document
-                    .getElementById(idCategoria(g.categoria))
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }
-                className="h-9 shrink-0 rounded-full border bg-card px-4 text-sm font-medium"
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 lg:px-8">
+        <div className="min-w-0">
+          {kits.length > 0 && (
+            <section className="mt-5 lg:mt-6" aria-labelledby="kits-titulo">
+              <h2 id="kits-titulo" className="px-4 text-lg font-bold lg:px-0">
+                Com pressa? Comece com um kit
+              </h2>
+              <div
+                className="mt-2 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 xl:grid-cols-4 [&::-webkit-scrollbar]:hidden"
+                style={SEM_BARRA}
               >
-                {g.categoria}
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
+                {kits.map((k) => {
+                  const total = resumoPedido(
+                    q.data.catalogo,
+                    quantidadesDoKit(k, q.data.catalogo),
+                  ).total;
+                  return (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => usarKit(k.id)}
+                      className="w-44 shrink-0 snap-start rounded-2xl border-2 border-primary/30 bg-card p-3 text-left transition-colors hover:border-primary active:scale-[0.98] lg:w-auto"
+                    >
+                      <span className="block font-bold">{k.nome}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {k.itens.length} produtos
+                      </span>
+                      <span className="mt-1 block font-semibold">{reais(total)}</span>
+                      <span className="mt-2 block text-sm font-semibold text-primary">
+                        Usar este kit
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="px-4 text-sm text-muted-foreground lg:px-0">
+                Depois você ajusta as quantidades como quiser.
+              </p>
+            </section>
+          )}
 
-      <main className="px-4 pb-44">
-        {grupos.map((g) => (
-          <section key={g.categoria} id={idCategoria(g.categoria)} className="scroll-mt-16 pt-5">
-            <h2 className="text-lg font-bold">{g.categoria}</h2>
-            <ul className="mt-2 space-y-2">
-              {g.itens.map((p) => {
-                const n = qtd[p.codigo] ?? 0;
-                return (
-                  <li
-                    key={p.codigo}
-                    className={cn(
-                      "flex items-center justify-between gap-3 rounded-2xl border bg-card p-3",
-                      n > 0 && "border-primary bg-primary/5",
-                    )}
+          {grupos.length > 1 && (
+            <nav
+              aria-label="Categorias"
+              className="sticky top-0 z-10 mt-4 border-b bg-background/95 backdrop-blur"
+            >
+              <div
+                className="flex gap-2 overflow-x-auto px-4 py-2 lg:flex-wrap lg:px-0 [&::-webkit-scrollbar]:hidden"
+                style={SEM_BARRA}
+              >
+                {grupos.map((g) => (
+                  <button
+                    key={g.categoria}
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById(idCategoria(g.categoria))
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                    className="h-9 shrink-0 rounded-full border bg-card px-4 text-sm font-medium transition-colors hover:border-primary hover:text-primary"
                   >
-                    <div className="min-w-0">
-                      <p className="font-semibold leading-snug">{p.nome}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {reais(p.preco)}
-                        {p.unidade ? ` · ${p.unidade}` : ""}
-                      </p>
-                      {n > 0 && (
-                        <p className="text-sm font-semibold text-primary">{reais(n * p.preco)}</p>
-                      )}
-                    </div>
-                    <Contador produto={p} quantidade={n} mudar={(v) => mudar(p.codigo, v)} />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </main>
+                    {g.categoria}
+                  </button>
+                ))}
+              </div>
+            </nav>
+          )}
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur">
-        <div className="mx-auto w-full max-w-lg px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-          <div
-            className="h-2 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label="Progresso até o pedido mínimo"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(resumo.progresso * 100)}
-          >
-            <div
-              className={cn(
-                "h-full rounded-full transition-all",
-                resumo.atingiuMinimo ? "bg-success" : "bg-primary",
-              )}
-              style={{ width: `${resumo.progresso * 100}%` }}
-            />
-          </div>
-          <p className="mt-1.5 text-sm" aria-live="polite">
-            {resumo.unidades === 0
-              ? `Pedido mínimo: ${reais(minimo)}`
-              : resumo.atingiuMinimo
-                ? "Pedido mínimo atingido ✓"
-                : `Faltam ${reais(resumo.falta)} para o mínimo`}
-          </p>
-          <button
-            type="button"
-            disabled={resumo.itens.length === 0}
-            onClick={() => {
-              setErro("");
-              setEtapa("revisar");
-              window.scrollTo({ top: 0 });
-            }}
-            className="mt-2 flex h-14 w-full items-center justify-between gap-3 rounded-2xl bg-primary px-5 text-primary-foreground disabled:bg-muted disabled:text-muted-foreground"
-          >
-            <span className="flex items-center gap-2 text-base font-bold">
-              <ShoppingBag className="size-5" aria-hidden="true" />
-              {resumo.atingiuMinimo
-                ? "Revisar pedido"
-                : `${resumo.unidades} ${resumo.unidades === 1 ? "item" : "itens"}`}
-            </span>
-            <span className="text-lg font-bold">{reais(resumo.total)}</span>
-          </button>
+          <main className="px-4 pb-44 lg:px-0 lg:pb-16">
+            {grupos.map((g) => (
+              <section
+                key={g.categoria}
+                id={idCategoria(g.categoria)}
+                className="scroll-mt-16 pt-5"
+              >
+                <h2 className="text-lg font-bold">{g.categoria}</h2>
+                <ul className="mt-2 space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+                  {g.itens.map((p) => {
+                    const n = qtd[p.codigo] ?? 0;
+                    return (
+                      <li
+                        key={p.codigo}
+                        className={cn(
+                          "flex items-center justify-between gap-3 rounded-2xl border bg-card p-3",
+                          n > 0 && "border-primary bg-primary/5",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold leading-snug">{p.nome}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {reais(p.preco)}
+                            {p.unidade ? ` · ${p.unidade}` : ""}
+                          </p>
+                          {n > 0 && (
+                            <p className="text-sm font-semibold text-primary">
+                              {reais(n * p.preco)}
+                            </p>
+                          )}
+                        </div>
+                        <Contador produto={p} quantidade={n} mudar={(v) => mudar(p.codigo, v)} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </main>
         </div>
+
+        {/* Um único resumo: barra presa no rodapé do celular, painel fixo à direita no computador. */}
+        <aside
+          aria-label="Seu pedido"
+          className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:sticky lg:inset-auto lg:top-6 lg:mt-6 lg:rounded-2xl lg:border lg:bg-card lg:shadow-sm lg:backdrop-blur-none"
+        >
+          <div className="mx-auto w-full max-w-lg px-4 md:max-w-3xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 lg:max-w-none lg:p-5">
+            <div className="hidden lg:block">
+              <h2 className="text-lg font-bold">Seu pedido</h2>
+              {resumo.itens.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Nenhum produto ainda. Escolha à esquerda ou comece com um kit.
+                </p>
+              ) : (
+                <ul className="mt-3 max-h-[45vh] divide-y overflow-y-auto pr-1">
+                  {resumo.itens.map((p) => (
+                    <li
+                      key={p.codigo}
+                      className="flex items-start justify-between gap-3 py-2 text-sm"
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-medium leading-snug">{p.nome}</span>
+                        <span className="text-muted-foreground">
+                          {p.quantidade} × {reais(p.preco)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold">{reais(p.subtotal)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-3 flex items-center justify-between border-t pt-3">
+                <span className="font-medium">Total dos produtos</span>
+                <strong className="text-lg">{reais(resumo.total)}</strong>
+              </div>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-muted lg:mt-4"
+              role="progressbar"
+              aria-label="Progresso até o pedido mínimo"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(resumo.progresso * 100)}
+            >
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all",
+                  resumo.atingiuMinimo ? "bg-success" : "bg-primary",
+                )}
+                style={{ width: `${resumo.progresso * 100}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-sm" aria-live="polite">
+              {textoMinimo}
+            </p>
+            <button
+              type="button"
+              disabled={resumo.itens.length === 0}
+              onClick={() => {
+                setErro("");
+                setEtapa("revisar");
+                window.scrollTo({ top: 0 });
+              }}
+              className="mt-2 flex h-14 w-full items-center justify-between gap-3 rounded-2xl bg-primary px-5 text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground lg:mt-3"
+            >
+              <span className="flex items-center gap-2 text-base font-bold">
+                <ShoppingBag className="size-5" aria-hidden="true" />
+                {resumo.atingiuMinimo
+                  ? "Revisar pedido"
+                  : `${resumo.unidades} ${resumo.unidades === 1 ? "item" : "itens"}`}
+              </span>
+              <span className="text-lg font-bold">{reais(resumo.total)}</span>
+            </button>
+          </div>
+        </aside>
       </div>
     </Moldura>
   );
