@@ -87,6 +87,11 @@ export function perguntaMenuFinalAgente(texto: string) {
   return menus.find(({ pergunta }) => texto.trim().endsWith(pergunta))?.pergunta;
 }
 
+/** Button labels of the menu question `pergunta` ends with (reminders quote them as text). */
+export function rotulosPerguntaAgente(pergunta: string) {
+  return menus.find((m) => pergunta.trim().endsWith(m.pergunta))?.opcoes.map(({ rotulo }) => rotulo);
+}
+
 export function opcoesPerguntaAgente(texto: string) {
   return menus.find(({ pergunta }) => texto.endsWith(pergunta))?.opcoes
     .map(({ rotulo, id }) => `${rotulo}|${id}`);

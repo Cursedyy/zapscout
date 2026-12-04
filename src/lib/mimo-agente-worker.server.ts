@@ -282,7 +282,7 @@ export async function executarAgenteMimo() {
           ).id ?? null
         );
       }
-      // Reminders that repeat a button question carry the same buttons.
+      // Button questions carry their buttons; reminders repeat them as text only (no second menu).
       const opcoes = opcoesPerguntaAgente(texto);
       return (opcoes
         ? await uazSendMenu(token, t.telefone, texto, opcoes)

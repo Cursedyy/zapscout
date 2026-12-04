@@ -23,14 +23,15 @@ const u = (content: string): M => ({ role: "user", content });
 const a = (content: string): M => ({ role: "assistant", content });
 
 describe("lembretes até o desfecho (texto)", () => {
-  it("repete a pergunta de qualificação pendente, com os mesmos botões", () => {
+  it("repete a pergunta de qualificação pendente em texto, sem reenviar os botões", () => {
     const mensagens = [u("Oi, quero revender"), a(`Que bom! ${PERGUNTA_RAMO_AGENTE}`)];
     expect(perguntaPendenteAgente(mensagens)).toBe(PERGUNTA_RAMO_AGENTE);
     for (const etapa of [1, 2, 3, 4, 5]) {
       const texto = textoLembreteAgente({ etapa, mensagens, nome: "Ana Souza", revenda: true });
       expect(texto.startsWith("Olá, Ana! ")).toBe(true);
-      expect(texto.endsWith(`\n\n${PERGUNTA_RAMO_AGENTE}`)).toBe(true);
-      expect(opcoesPerguntaAgente(texto)).toEqual(opcoesPerguntaAgente(PERGUNTA_RAMO_AGENTE));
+      expect(texto).toContain(`\n\n${PERGUNTA_RAMO_AGENTE}\n\n`);
+      expect(texto.endsWith("responder por escrito: Empório, Mercado, Padaria, Farmácia ou Outro.")).toBe(true);
+      expect(opcoesPerguntaAgente(texto)).toBeUndefined();
       expect(lembreteAgente(texto)).toBe(true);
     }
     expect(textoLembreteAgente({ etapa: 5, mensagens, revenda: true })).toContain(
@@ -38,14 +39,31 @@ describe("lembretes até o desfecho (texto)", () => {
     );
   });
 
-  it("o menu de perfil sem resposta volta com os botões", () => {
+  it("o menu de perfil sem resposta não é reenviado: o lembrete cita as opções (caso Cláudia, 04/12)", () => {
     const mensagens = [
-      u("Oi"),
+      u("Cláudia"),
       a(`Olá! Sou a assistente virtual da MiMo. ${PERGUNTA_ASSUNTO_AGENTE}`),
     ];
-    const texto = textoLembreteAgente({ etapa: 1, mensagens, revenda: false });
-    expect(texto.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
-    expect(opcoesPerguntaAgente(texto)?.length).toBeGreaterThan(0);
+    const l1 = textoLembreteAgente({ etapa: 1, mensagens, nome: "Cláudia", revenda: false });
+    expect(l1).toBe(
+      "Olá, Cláudia! Para seguir com o seu atendimento, só preciso desta resposta:\n\n" +
+        "O que melhor descreve você?\n\n" +
+        "É só tocar em uma das opções da mensagem acima ou responder por escrito: " +
+        "Revendedor(a), Distribuidor(a), Representante, Influenciador(a) ou Consumidor(a) final.",
+    );
+    const l2 = textoLembreteAgente({ etapa: 2, mensagens, nome: "Cláudia", revenda: false });
+    for (const texto of [l1, l2]) {
+      expect(opcoesPerguntaAgente(texto)).toBeUndefined();
+      expect(lembreteAgente(texto)).toBe(true);
+    }
+    // The 2nd reminder still finds the menu as the pending question.
+    expect(perguntaPendenteAgente([...mensagens, a(l1)])).toBe(PERGUNTA_ASSUNTO_AGENTE);
+    // A button of the original menu tapped after the reminders answers the menu itself.
+    expect(
+      semLembretesComPerguntaAgente([...mensagens, a(l1), a(l2), u("Quero distribuir")]).map(
+        (m) => m.content,
+      ),
+    ).toEqual([...mensagens.map((m) => m.content), "Quero distribuir"]);
   });
 
   it("pedido de dados do encaminhamento volta inteiro; sem pergunta, lembrete genérico", () => {

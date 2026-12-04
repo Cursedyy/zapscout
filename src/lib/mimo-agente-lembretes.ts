@@ -3,6 +3,7 @@ import {
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_MARKETING_LEMBRETE_AGENTE,
   perguntaMenuFinalAgente,
+  rotulosPerguntaAgente,
 } from "./mimo-agente-opcoes";
 
 /**
@@ -12,9 +13,11 @@ import {
  * after 10 days of silence the database disqualifies the lead (motivo "sem_resposta").
  *
  * When the agent was waiting for an answer that moves the qualification forward (name, state, branch,
- * minimum order, profile menu...), the reminder repeats that exact question, buttons included, so the
- * lead answers it directly. That repeated reminder is removed from the history the agent reads, so the
- * answer is understood exactly as if it had been given to the original question.
+ * minimum order, profile menu...), the reminder repeats that question so the lead answers it directly.
+ * A button question goes out WITHOUT the buttons (owner, 04/12/2026: the same selection message was sent
+ * again at 1h and 3h): the reminder quotes the options as text and points to the buttons already sent.
+ * That repeated reminder is removed from the history the agent reads, so the answer is understood
+ * exactly as if it had been given to the original question.
  */
 
 type Mensagem = { role: "user" | "assistant"; content: string };
@@ -119,9 +122,25 @@ export function saudacaoLembreteAgente(nome?: string) {
     : "Olá!";
 }
 
+/** "A, B ou C". */
+const listaOpcoes = (rotulos: string[]) =>
+  rotulos.length > 1 ? `${rotulos.slice(0, -1).join(", ")} ou ${rotulos[rotulos.length - 1]}` : rotulos.join("");
+
 /**
- * Text of reminder `etapa` (1-5). With a pending question the reminder ends with it verbatim (after a
- * blank line), so the same buttons can be attached; otherwise a generic text, resale or not.
+ * The pending question as a reminder repeats it. A button question is followed by its options as text,
+ * so the reminder never ends with the menu question: no buttons are attached and the menu is not sent
+ * again (the buttons of the original message keep working).
+ */
+function perguntaDoLembrete(pergunta: string) {
+  const rotulos = rotulosPerguntaAgente(pergunta);
+  return rotulos?.length
+    ? `${pergunta}\n\nÉ só tocar em uma das opções da mensagem acima ou responder por escrito: ${listaOpcoes(rotulos)}.`
+    : pergunta;
+}
+
+/**
+ * Text of reminder `etapa` (1-5). With a pending question the reminder repeats it after a blank line
+ * (a button question as text, without buttons); otherwise a generic text, resale or not.
  */
 export function textoLembreteAgente(p: {
   etapa: number;
@@ -138,7 +157,7 @@ export function textoLembreteAgente(p: {
       etapa === 4 && p.revenda && pergunta !== PERGUNTA_ASSUNTO_AGENTE
         ? INTRO_REVENDA_4
         : INTROS_PERGUNTA[etapa];
-    return `${saudacao} ${intro}\n\n${pergunta}`;
+    return `${saudacao} ${intro}\n\n${perguntaDoLembrete(pergunta)}`;
   }
   return `${saudacao} ${GENERICOS[p.revenda ? "revenda" : "outro"][etapa]}`;
 }
