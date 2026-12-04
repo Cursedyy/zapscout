@@ -9,11 +9,6 @@ export type ItemCatalogoLink = {
   preco: number;
   categoria: string;
 };
-export type KitLink = {
-  id: string;
-  nome: string;
-  itens: Array<{ codigo: string; quantidade: number }>;
-};
 export type Quantidades = Record<string, number>;
 
 export const reais = (centavos: number) =>
@@ -48,15 +43,6 @@ export function resumoPedido(catalogo: ItemCatalogoLink[], qtd: Quantidades) {
     atingiuMinimo: falta === 0,
     progresso: Math.min(1, total / PEDIDO_MINIMO_LINK),
   };
-}
-
-/** Quantidades de um kit, só com produtos que estão à venda no link. */
-export function quantidadesDoKit(kit: KitLink, catalogo: ItemCatalogoLink[]): Quantidades {
-  const validos = new Set(catalogo.map((p) => p.codigo));
-  const qtd: Quantidades = {};
-  for (const i of kit.itens)
-    if (validos.has(i.codigo) && i.quantidade > 0) qtd[i.codigo] = limitarQtd(i.quantidade);
-  return qtd;
 }
 
 /** Só mantém quantidades válidas de produtos que ainda estão no catálogo (ex.: rascunho salvo no celular). */

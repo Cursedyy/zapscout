@@ -69,13 +69,13 @@ describe('pedido pelo link com produto sem estoque', () => {
     ];
   });
 
-  it('o cliente não vê o produto nem kits que o contêm', async () => {
+  it('o cliente não vê o produto, e o link não oferece kits (modelos PDV)', async () => {
     db.rpc.mockResolvedValue({ data: [linha], error: null });
     const { carregarLinkPedidoMimo } = await import('./mimo-pedido-publico.functions');
-    const r = await (carregarLinkPedidoMimo as unknown as (a: { data: { token: string } }) => Promise<{ catalogo: { codigo: string }[]; kits: { nome: string }[] }>)({ data: { token: TOKEN } });
+    const r = await (carregarLinkPedidoMimo as unknown as (a: { data: { token: string } }) => Promise<{ catalogo: { codigo: string }[] }>)({ data: { token: TOKEN } });
     expect(r.catalogo.some((p) => p.codigo === barrinha.codigo)).toBe(false);
     expect(r.catalogo.some((p) => p.codigo === bolo.codigo)).toBe(true);
-    expect(r.kits.map((k) => k.nome)).toEqual(['Kit Disponível']);
+    expect('kits' in r).toBe(false);
   });
 
   it('o envio com produto sem estoque vai ao banco, que registra o aviso (pedido do link nunca é recusado)', async () => {

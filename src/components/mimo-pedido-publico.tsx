@@ -1,5 +1,5 @@
 // Página pública: o próprio lead monta o pedido pelo link.
-// Celular: uma coluna, kits rolando para o lado e barra do pedido presa no rodapé.
+// Celular: uma coluna, categorias rolando para o lado e barra do pedido presa no rodapé.
 // Computador (lg): produtos em grade à esquerda e o resumo "Seu pedido" fixo à direita.
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +11,6 @@ import {
   agruparPorCategoria,
   limitarQtd,
   limparQuantidades,
-  quantidadesDoKit,
   quantidadesParaEnvio,
   reais,
   resumoPedido,
@@ -215,7 +214,7 @@ export function PedidoPublicoMimo() {
       </Moldura>
     );
 
-  const { kits, minimo, leadNome } = q.data;
+  const { minimo, leadNome } = q.data;
   const mudar = (codigo: string, n: number) =>
     setQtd((atual) => {
       const novo = { ...atual };
@@ -224,10 +223,6 @@ export function PedidoPublicoMimo() {
       else delete novo[codigo];
       return novo;
     });
-  const usarKit = (kitId: string) => {
-    const kit = kits.find((k) => k.id === kitId);
-    if (kit) setQtd(quantidadesDoKit(kit, q.data.catalogo));
-  };
   const confirmar = async () => {
     if (enviando) return;
     setEnviando(true);
@@ -343,45 +338,6 @@ export function PedidoPublicoMimo() {
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 lg:px-8">
         <div className="min-w-0">
-          {kits.length > 0 && (
-            <section className="mt-5 lg:mt-6" aria-labelledby="kits-titulo">
-              <h2 id="kits-titulo" className="px-4 text-lg font-bold lg:px-0">
-                Com pressa? Comece com um kit
-              </h2>
-              <div
-                className="mt-2 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 xl:grid-cols-4 [&::-webkit-scrollbar]:hidden"
-                style={SEM_BARRA}
-              >
-                {kits.map((k) => {
-                  const total = resumoPedido(
-                    q.data.catalogo,
-                    quantidadesDoKit(k, q.data.catalogo),
-                  ).total;
-                  return (
-                    <button
-                      key={k.id}
-                      type="button"
-                      onClick={() => usarKit(k.id)}
-                      className="w-44 shrink-0 snap-start rounded-2xl border-2 border-primary/30 bg-card p-3 text-left transition-colors hover:border-primary active:scale-[0.98] lg:w-auto"
-                    >
-                      <span className="block font-bold">{k.nome}</span>
-                      <span className="block text-sm text-muted-foreground">
-                        {k.itens.length} produtos
-                      </span>
-                      <span className="mt-1 block font-semibold">{reais(total)}</span>
-                      <span className="mt-2 block text-sm font-semibold text-primary">
-                        Usar este kit
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="px-4 text-sm text-muted-foreground lg:px-0">
-                Depois você ajusta as quantidades como quiser.
-              </p>
-            </section>
-          )}
-
           {grupos.length > 1 && (
             <nav
               aria-label="Categorias"
@@ -460,7 +416,7 @@ export function PedidoPublicoMimo() {
               <h2 className="text-lg font-bold">Seu pedido</h2>
               {resumo.itens.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Nenhum produto ainda. Escolha à esquerda ou comece com um kit.
+                  Nenhum produto ainda. Escolha os produtos à esquerda.
                 </p>
               ) : (
                 <ul className="mt-3 max-h-[45vh] divide-y overflow-y-auto pr-1">
