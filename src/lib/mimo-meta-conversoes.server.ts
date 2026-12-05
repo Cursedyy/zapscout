@@ -33,7 +33,7 @@ type Tabela<R> = { Row: R; Insert: Partial<R>; Update: Partial<R>; Relationships
 type Db = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
     Tables: Database["public"]["Tables"] & { mimo_meta_conversoes: Tabela<Conversao> };
-    Functions: Omit<Database["public"]["Functions"], "mimo_meta_conversoes_preparar"> & {
+    Functions: Database["public"]["Functions"] & {
       mimo_meta_conversoes_preparar: {
         Args: { _empresa: string; _final8: string | null };
         Returns: number;

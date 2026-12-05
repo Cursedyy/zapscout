@@ -8,7 +8,7 @@ export type BancoVendedorCanal = Omit<Database, "public"> & {
     Tables: Database["public"]["Tables"] & {
       mimo_omie_vendedor_canal: { Row: Linha; Insert: Partial<Linha>; Update: never; Relationships: [] };
     };
-    Functions: Omit<Database["public"]["Functions"], "mimo_omie_vendedor_canal_definir"> & {
+    Functions: Database["public"]["Functions"] & {
       mimo_omie_vendedor_canal_definir: {
         Args: { _empresa: string; _vendedor: number; _nome: string; _canal: string | null };
         Returns: undefined;

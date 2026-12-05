@@ -1266,115 +1266,6 @@ export type Database = {
           },
         ]
       }
-      mimo_agente_auditoria_itens: {
-        Row: {
-          auditoria_id: string
-          avaliacao: string
-          conversa_id: string
-          created_at: string
-          empresa_id: string
-          estado: string
-          etapa: string | null
-          motivo: string
-          motivo_conversa: string
-          oportunidade: string | null
-          proxima_acao: string
-          sem_modelo_por: string
-          sinais: string[]
-          ultima_mensagem_em: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          auditoria_id: string
-          avaliacao: string
-          conversa_id: string
-          created_at?: string
-          empresa_id: string
-          estado: string
-          etapa?: string | null
-          motivo?: string
-          motivo_conversa?: string
-          oportunidade?: string | null
-          proxima_acao?: string
-          sem_modelo_por?: string
-          sinais?: string[]
-          ultima_mensagem_em?: string | null
-        }
-        Update: {
-          auditoria_id?: string
-          avaliacao?: string
-          conversa_id?: string
-          created_at?: string
-          empresa_id?: string
-          estado?: string
-          etapa?: string | null
-          motivo?: string
-          motivo_conversa?: string
-          oportunidade?: string | null
-          proxima_acao?: string
-          sem_modelo_por?: string
-          sinais?: string[]
-          ultima_mensagem_em?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_agente_auditoria_itens_auditoria_id_empresa_id_fkey"
-            columns: ["auditoria_id", "empresa_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_agente_auditorias"
-            referencedColumns: ["id", "empresa_id"]
-          },
-          {
-            foreignKeyName: "mimo_agente_auditoria_itens_conversa_id_fkey"
-            columns: ["conversa_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_agente_conversas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_agente_auditorias: {
-        Row: {
-          ator_id: string
-          auditadas: number
-          candidatas: number
-          created_at: string
-          empresa_id: string
-          id: string
-          periodo_fim: string
-          periodo_inicio: string
-        }
-        ComputedFields: never
-        Insert: {
-          ator_id: string
-          auditadas: number
-          candidatas: number
-          created_at?: string
-          empresa_id: string
-          id?: string
-          periodo_fim: string
-          periodo_inicio: string
-        }
-        Update: {
-          ator_id?: string
-          auditadas?: number
-          candidatas?: number
-          created_at?: string
-          empresa_id?: string
-          id?: string
-          periodo_fim?: string
-          periodo_inicio?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_agente_auditorias_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       mimo_agente_config: {
         Row: {
           atualizado_em: string
@@ -1631,20 +1522,17 @@ export type Database = {
       mimo_agente_followup_config: {
         Row: {
           ativo: boolean
-          desfecho_desde: string
           empresa_id: string
           inicio_em: string
         }
         ComputedFields: never
         Insert: {
           ativo?: boolean
-          desfecho_desde?: string
           empresa_id: string
           inicio_em?: string
         }
         Update: {
           ativo?: boolean
-          desfecho_desde?: string
           empresa_id?: string
           inicio_em?: string
         }
@@ -1667,7 +1555,6 @@ export type Database = {
           entrada_id: string | null
           etapa: number
           fila_id: string
-          id: string
           origem_id: string
           silencio_em: string | null
         }
@@ -1680,7 +1567,6 @@ export type Database = {
           entrada_id?: string | null
           etapa?: number
           fila_id: string
-          id?: string
           origem_id: string
           silencio_em?: string | null
         }
@@ -1692,7 +1578,6 @@ export type Database = {
           entrada_id?: string | null
           etapa?: number
           fila_id?: string
-          id?: string
           origem_id?: string
           silencio_em?: string | null
         }
@@ -2037,143 +1922,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "mimo_agente_versoes_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_analises_credito: {
-        Row: {
-          arquivo_mime: string
-          arquivo_nome: string
-          arquivo_path: string
-          arquivo_tamanho: number
-          cliente_nome: string
-          documento: string
-          empresa_id: string
-          etapas: Json | null
-          id: string
-          observacao: string | null
-          registrado_em: string
-          registrado_por: string
-          registrado_por_nome: string
-          versao: number
-        }
-        ComputedFields: never
-        Insert: {
-          arquivo_mime: string
-          arquivo_nome: string
-          arquivo_path: string
-          arquivo_tamanho: number
-          cliente_nome: string
-          documento: string
-          empresa_id: string
-          etapas?: Json | null
-          id: string
-          observacao?: string | null
-          registrado_em?: string
-          registrado_por: string
-          registrado_por_nome: string
-          versao?: number
-        }
-        Update: {
-          arquivo_mime?: string
-          arquivo_nome?: string
-          arquivo_path?: string
-          arquivo_tamanho?: number
-          cliente_nome?: string
-          documento?: string
-          empresa_id?: string
-          etapas?: Json | null
-          id?: string
-          observacao?: string | null
-          registrado_em?: string
-          registrado_por?: string
-          registrado_por_nome?: string
-          versao?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_analises_credito_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_analises_credito_eventos: {
-        Row: {
-          analise_id: string
-          ator_id: string
-          ator_nome: string
-          ator_papel: string
-          condicao: string | null
-          criado_em: string
-          decisao: string | null
-          empresa_id: string
-          etapa: number | null
-          etapa_resultado: string | null
-          id: number
-          limite_centavos: number | null
-          motivo: string | null
-          tipo: string
-          versao: number
-        }
-        ComputedFields: never
-        Insert: {
-          analise_id: string
-          ator_id: string
-          ator_nome: string
-          ator_papel: string
-          condicao?: string | null
-          criado_em?: string
-          decisao?: string | null
-          empresa_id: string
-          etapa?: number | null
-          etapa_resultado?: string | null
-          id?: never
-          limite_centavos?: number | null
-          motivo?: string | null
-          tipo: string
-          versao: number
-        }
-        Update: {
-          analise_id?: string
-          ator_id?: string
-          ator_nome?: string
-          ator_papel?: string
-          condicao?: string | null
-          criado_em?: string
-          decisao?: string | null
-          empresa_id?: string
-          etapa?: number | null
-          etapa_resultado?: string | null
-          id?: never
-          limite_centavos?: number | null
-          motivo?: string | null
-          tipo?: string
-          versao?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_analises_credito_eventos_analise_id_fkey"
-            columns: ["analise_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_analises_credito"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_analises_credito_eventos_analise_id_fkey"
-            columns: ["analise_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_analises_credito_situacao"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_analises_credito_eventos_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
@@ -2938,177 +2686,6 @@ export type Database = {
             foreignKeyName: "mimo_carteira_unidades_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_comissao_time_historico: {
-        Row: {
-          alterado_em: string
-          alterado_por: string | null
-          dados: NonNullable<Json>
-          empresa_id: string
-          id: number
-          tipo: string
-          vendedor_id: string | null
-          versao: number
-          vigente_desde: string
-        }
-        ComputedFields: never
-        Insert: {
-          alterado_em?: string
-          alterado_por?: string | null
-          dados: NonNullable<Json>
-          empresa_id: string
-          id?: number
-          tipo: string
-          vendedor_id?: string | null
-          versao: number
-          vigente_desde: string
-        }
-        Update: {
-          alterado_em?: string
-          alterado_por?: string | null
-          dados?: NonNullable<Json>
-          empresa_id?: string
-          id?: number
-          tipo?: string
-          vendedor_id?: string | null
-          versao?: number
-          vigente_desde?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_comissao_time_historico_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_comissao_time_metas: {
-        Row: {
-          atualizado_em: string
-          atualizado_por: string | null
-          empresa_id: string
-          meta_centavos: number | null
-          vendedor_id: string
-          versao: number
-          vigente_desde: string
-        }
-        ComputedFields: never
-        Insert: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          empresa_id: string
-          meta_centavos?: number | null
-          vendedor_id: string
-          versao?: number
-          vigente_desde: string
-        }
-        Update: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          empresa_id?: string
-          meta_centavos?: number | null
-          vendedor_id?: string
-          versao?: number
-          vigente_desde?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_comissao_time_metas_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_comissao_time_taxas: {
-        Row: {
-          atualizado_em: string
-          atualizado_por: string | null
-          boleto_bps: number
-          boleto_meta_bps: number
-          cartao_bps: number
-          cartao_meta_bps: number
-          empresa_id: string
-          pix_bps: number
-          pix_meta_bps: number
-          versao: number
-          vigente_desde: string
-        }
-        ComputedFields: never
-        Insert: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          boleto_bps: number
-          boleto_meta_bps: number
-          cartao_bps: number
-          cartao_meta_bps: number
-          empresa_id: string
-          pix_bps: number
-          pix_meta_bps: number
-          versao?: number
-          vigente_desde: string
-        }
-        Update: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          boleto_bps?: number
-          boleto_meta_bps?: number
-          cartao_bps?: number
-          cartao_meta_bps?: number
-          empresa_id?: string
-          pix_bps?: number
-          pix_meta_bps?: number
-          versao?: number
-          vigente_desde?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_comissao_time_taxas_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_credito_fluxo: {
-        Row: {
-          atualizado_em: string
-          atualizado_por: string
-          atualizado_por_nome: string
-          empresa_id: string
-          etapas: NonNullable<Json>
-          versao: number
-        }
-        ComputedFields: never
-        Insert: {
-          atualizado_em?: string
-          atualizado_por: string
-          atualizado_por_nome: string
-          empresa_id: string
-          etapas?: NonNullable<Json>
-          versao?: number
-        }
-        Update: {
-          atualizado_em?: string
-          atualizado_por?: string
-          atualizado_por_nome?: string
-          empresa_id?: string
-          etapas?: NonNullable<Json>
-          versao?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_credito_fluxo_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: true
             referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
@@ -4244,100 +3821,6 @@ export type Database = {
           },
         ]
       }
-      mimo_meta_conversoes: {
-        Row: {
-          anuncio_id: string | null
-          chave: string
-          created_at: string
-          ctwa_clid: string | null
-          empresa_id: string
-          enviado_em: string | null
-          erro: string | null
-          evento: string
-          id: string
-          lead_id: string
-          ocorrido_em: string
-          pedido_id: string | null
-          status: string
-          tentativas: number
-          updated_at: string
-          valor: number | null
-        }
-        ComputedFields: never
-        Insert: {
-          anuncio_id?: string | null
-          chave: string
-          created_at?: string
-          ctwa_clid?: string | null
-          empresa_id: string
-          enviado_em?: string | null
-          erro?: string | null
-          evento: string
-          id?: string
-          lead_id: string
-          ocorrido_em: string
-          pedido_id?: string | null
-          status?: string
-          tentativas?: number
-          updated_at?: string
-          valor?: number | null
-        }
-        Update: {
-          anuncio_id?: string | null
-          chave?: string
-          created_at?: string
-          ctwa_clid?: string | null
-          empresa_id?: string
-          enviado_em?: string | null
-          erro?: string | null
-          evento?: string
-          id?: string
-          lead_id?: string
-          ocorrido_em?: string
-          pedido_id?: string | null
-          status?: string
-          tentativas?: number
-          updated_at?: string
-          valor?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_meta_conversoes_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_meta_conversoes_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_leads"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_meta_conversoes_pedido_id_fkey"
-            columns: ["pedido_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_pedidos_conversao"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_meta_conversoes_pedido_id_fkey"
-            columns: ["pedido_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_tira_pedidos"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_meta_conversoes_pedido_id_fkey"
-            columns: ["pedido_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_tira_pedidos_seguros"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       mimo_nuvem_carrinhos: {
         Row: {
           checkout_id: string
@@ -4765,78 +4248,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "mimo_omie_previas_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_omie_vendedor_canal: {
-        Row: {
-          atualizado_em: string
-          atualizado_por: string | null
-          canal: string
-          empresa_id: string
-          vendedor_codigo: number
-          vendedor_nome: string
-        }
-        ComputedFields: never
-        Insert: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          canal: string
-          empresa_id: string
-          vendedor_codigo: number
-          vendedor_nome?: string
-        }
-        Update: {
-          atualizado_em?: string
-          atualizado_por?: string | null
-          canal?: string
-          empresa_id?: string
-          vendedor_codigo?: number
-          vendedor_nome?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_omie_vendedor_canal_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_omie_vendedor_canal_historico: {
-        Row: {
-          alterado_em: string
-          alterado_por: string | null
-          canal: string | null
-          empresa_id: string
-          id: number
-          vendedor_codigo: number
-        }
-        ComputedFields: never
-        Insert: {
-          alterado_em?: string
-          alterado_por?: string | null
-          canal?: string | null
-          empresa_id: string
-          id?: number
-          vendedor_codigo: number
-        }
-        Update: {
-          alterado_em?: string
-          alterado_por?: string | null
-          canal?: string | null
-          empresa_id?: string
-          id?: number
-          vendedor_codigo?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_omie_vendedor_canal_historico_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
@@ -5764,55 +5175,6 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mimo_tira_links_pedido: {
-        Row: {
-          criado_em: string
-          criado_por: string
-          empresa_id: string
-          expira_em: string
-          id: string
-          lead_id: string
-          token_hash: string
-          usado_em: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          criado_em?: string
-          criado_por: string
-          empresa_id: string
-          expira_em: string
-          id?: string
-          lead_id: string
-          token_hash: string
-          usado_em?: string | null
-        }
-        Update: {
-          criado_em?: string
-          criado_por?: string
-          empresa_id?: string
-          expira_em?: string
-          id?: string
-          lead_id?: string
-          token_hash?: string
-          usado_em?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mimo_tira_links_pedido_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mimo_tira_links_pedido_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "mimo_leads"
             referencedColumns: ["id"]
           },
         ]
@@ -6789,43 +6151,6 @@ export type Database = {
       }
     }
     Views: {
-      mimo_analises_credito_situacao: {
-        Row: {
-          anulada_em: string | null
-          anulada_motivo: string | null
-          anulada_por_nome: string | null
-          arquivo_mime: string | null
-          arquivo_nome: string | null
-          arquivo_tamanho: number | null
-          cliente_nome: string | null
-          condicao: string | null
-          decidido_em: string | null
-          decidido_por: string | null
-          decidido_por_nome: string | null
-          decisao: string | null
-          documento: string | null
-          empresa_id: string | null
-          etapa_atual: number | null
-          etapas: Json | null
-          id: string | null
-          limite_centavos: number | null
-          observacao: string | null
-          registrado_em: string | null
-          registrado_por: string | null
-          registrado_por_nome: string | null
-          versao: number | null
-        }
-        ComputedFields: never
-        Relationships: [
-          {
-            foreignKeyName: "mimo_analises_credito_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       mimo_carteira_lista: {
         Row: {
           canal: string | null
@@ -7122,30 +6447,6 @@ export type Database = {
         Returns: boolean
       }
       mimo_agente_audio: { Args: { _p: Json }; Returns: Json }
-      mimo_agente_auditoria_iniciar: {
-        Args: {
-          _ator: string
-          _auditadas: number
-          _candidatas: number
-          _empresa: string
-          _fim: string
-          _inicio: string
-        }
-        Returns: string
-      }
-      mimo_agente_auditoria_itens_registrar: {
-        Args: {
-          _ator: string
-          _auditoria: string
-          _empresa: string
-          _itens: Json
-        }
-        Returns: number
-      }
-      mimo_agente_avisar_representante: {
-        Args: { _conversa: string; _evento: string; _texto: string }
-        Returns: string
-      }
       mimo_agente_chave_telefone: { Args: { _numero: string }; Returns: string }
       mimo_agente_encaminhar_grupo: {
         Args: { _fila: string; _recuperar?: boolean }
@@ -7321,30 +6622,6 @@ export type Database = {
         }
         Returns: string
       }
-      mimo_comissao_time_definir_meta: {
-        Args: {
-          _empresa: string
-          _meta_centavos: number
-          _vendedor: string
-          _versao: number
-          _vigente_desde: string
-        }
-        Returns: number
-      }
-      mimo_comissao_time_definir_taxas: {
-        Args: {
-          _boleto_bps: number
-          _boleto_meta_bps: number
-          _cartao_bps: number
-          _cartao_meta_bps: number
-          _empresa: string
-          _pix_bps: number
-          _pix_meta_bps: number
-          _versao: number
-          _vigente_desde: string
-        }
-        Returns: number
-      }
       mimo_conversa_comercial: {
         Args: {
           _acao: string
@@ -7363,82 +6640,10 @@ export type Database = {
         }
         Returns: string
       }
-      mimo_credito_anular: {
-        Args: {
-          _ator: string
-          _empresa: string
-          _id: string
-          _motivo: string
-          _versao: number
-        }
-        Returns: Json
-      }
-      mimo_credito_decidir: {
-        Args: {
-          _ator: string
-          _condicao: string
-          _decisao: string
-          _empresa: string
-          _id: string
-          _limite: number
-          _versao: number
-        }
-        Returns: Json
-      }
-      mimo_credito_decidir_etapa: {
-        Args: {
-          _ator: string
-          _condicao: string
-          _empresa: string
-          _etapa: number
-          _id: string
-          _limite: number
-          _resultado: string
-          _versao: number
-        }
-        Returns: Json
-      }
-      mimo_credito_fluxo_copia: { Args: { _empresa: string }; Returns: Json }
-      mimo_credito_fluxo_salvar: {
-        Args: {
-          _ator: string
-          _empresa: string
-          _etapas: Json
-          _versao: number
-        }
-        Returns: Json
-      }
-      mimo_credito_nome_ator: { Args: { _ator: string }; Returns: string }
-      mimo_credito_papel_ator: {
-        Args: {
-          _ator: string
-          _empresa: string
-          _papeis: Database["public"]["Enums"]["empresa_papel"][]
-        }
-        Returns: string
-      }
-      mimo_credito_registrar: {
-        Args: {
-          _arquivo_nome: string
-          _ator: string
-          _cliente_nome: string
-          _condicao: string
-          _decisao: string
-          _documento: string
-          _empresa: string
-          _id: string
-          _limite: number
-          _mime: string
-          _observacao: string
-          _tamanho: number
-        }
-        Returns: Json
-      }
       mimo_definir_ativo: {
         Args: { _ativo: boolean; _empresa: string; _user: string }
         Returns: undefined
       }
-      mimo_documento_valido: { Args: { _doc: string }; Returns: boolean }
       mimo_email_autorizar: {
         Args: { _id: string; _reserva: string; _versao: string }
         Returns: Json
@@ -7705,10 +6910,6 @@ export type Database = {
           user_id: string
         }[]
       }
-      mimo_meta_conversoes_preparar: {
-        Args: { _empresa: string; _final8: string }
-        Returns: number
-      }
       mimo_meus_leads_prequalificados: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7819,15 +7020,6 @@ export type Database = {
       mimo_omie_teste_autorizar: {
         Args: { p_ator: string; p_empresa: string; p_pedido: number }
         Returns: number
-      }
-      mimo_omie_vendedor_canal_definir: {
-        Args: {
-          _canal: string
-          _empresa: string
-          _nome: string
-          _vendedor: number
-        }
-        Returns: undefined
       }
       mimo_pricing_salvar: {
         Args: {
@@ -8115,55 +7307,6 @@ export type Database = {
         }
       }
       mimo_tira_envio_separado: { Args: { i: Json }; Returns: boolean }
-      mimo_tira_link_consultar: {
-        Args: { _token_hash: string }
-        Returns: {
-          catalogo: Json
-          empresa_id: string
-          expira_em: string
-          lead_id: string
-          lead_nome: string
-          usado_em: string
-        }[]
-      }
-      mimo_tira_link_criar: {
-        Args: {
-          _ator: string
-          _empresa: string
-          _expira_em: string
-          _lead: string
-          _token_hash: string
-        }
-        Returns: Json
-      }
-      mimo_tira_link_enviar: {
-        Args: { _minimo: number; _quantidades: Json; _token_hash: string }
-        Returns: {
-          cancelado_em: string | null
-          cancelado_por: string | null
-          created_at: string
-          documento: NonNullable<Json>
-          empresa_id: string
-          frete: number
-          id: string
-          lead_id: string
-          motivo_cancelamento: string | null
-          numero: number
-          pix: Json | null
-          produtos: number
-          recebimentos: NonNullable<Json>
-          status: string
-          total: number
-          updated_at: string
-          versao: number
-        }
-        SetofOptions: {
-          from: "*"
-          to: "mimo_tira_pedidos"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       mimo_tira_pode_ler: {
         Args: { _empresa: string; _pedido: string }
         Returns: boolean

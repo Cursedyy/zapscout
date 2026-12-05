@@ -27,7 +27,7 @@ export type BancoComissaoTime = Omit<Database, "public"> & {
       mimo_comissao_time_taxas: Tabela<LinhaTaxas>;
       mimo_comissao_time_metas: Tabela<LinhaMeta>;
     };
-    Functions: Omit<Database["public"]["Functions"], "mimo_comissao_time_definir_taxas" | "mimo_comissao_time_definir_meta"> & {
+    Functions: Database["public"]["Functions"] & {
       mimo_comissao_time_definir_taxas: {
         Args: {
           _empresa: string;
