@@ -132,6 +132,26 @@ export async function uazInitInstance(name: string): Promise<{ token: string }> 
   return { token };
 }
 
+/**
+ * Token of a never-paired instance with exactly this name (left behind when creation
+ * succeeded at the provider but saving failed), or null. Read-only admin listing.
+ */
+export async function uazTokenInstanciaNaoPareada(nome: string): Promise<string | null> {
+  type Item = { name?: unknown; token?: unknown; status?: unknown; owner?: unknown };
+  const lista = await call<unknown>("/instance/all", {
+    method: "GET",
+    useAdmin: true,
+    signal: AbortSignal.timeout(10000),
+    limiteResposta: 2 * 1024 * 1024,
+  });
+  if (!Array.isArray(lista)) return null;
+  const iguais = (lista as Item[]).filter((i) => i?.name === nome);
+  if (iguais.length !== 1) return null;
+  const i = iguais[0];
+  if (i.status === "connected" || i.owner) return null;
+  return typeof i.token === "string" && i.token ? i.token : null;
+}
+
 export type ImagemWhatsApp = {
   bytes: Uint8Array;
   mime: "image/jpeg" | "image/png" | "image/webp";

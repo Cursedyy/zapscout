@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { UazApiError } from "./uazapi.server";
 
-const f = vi.hoisted(() => ({ init: vi.fn(), connect: vi.fn(), webhook: vi.fn() }));
+const f = vi.hoisted(() => ({ init: vi.fn(), connect: vi.fn(), webhook: vi.fn(), orfa: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     const b = { middleware: () => b, inputValidator: () => b, handler: (h: unknown) => h };
@@ -17,20 +17,23 @@ vi.mock("./uazapi.server", async (original) => ({
   uazInitInstance: f.init,
   uazConnect: f.connect,
   uazUpdateWebhook: f.webhook,
+  uazTokenInstanciaNaoPareada: f.orfa,
 }));
 import { garantirInstanciaExtra } from "./uazapi-instancias.functions";
 
 type Chamada = { metodo: string; args: unknown[] };
 /** Fake Supabase table: every chained call is recorded; maybeSingle answers from the queue. */
-function banco(respostas: { data: unknown; error?: unknown }[]) {
+function banco(respostas: { data: unknown; error?: unknown }[], referencias: unknown[] = []) {
   const chamadas: Chamada[] = [];
   const cadeia: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "is", "update", "insert"])
+  for (const m of ["select", "eq", "is", "update", "insert", "order", "limit"])
     cadeia[m] = (...args: unknown[]) => (chamadas.push({ metodo: m, args }), cadeia);
   cadeia.maybeSingle = async () => {
     const r = respostas.shift() ?? { data: null };
     return { data: r.data, error: r.error ?? null };
   };
+  // Awaiting the chain itself answers the "is this token already saved?" lookups.
+  cadeia.then = (ok: (v: unknown) => void) => ok({ data: referencias, error: null });
   const db = { from: () => cadeia } as never;
   return { db, chamadas };
 }
@@ -39,6 +42,7 @@ const linha = (token: string | null) => ({ id: "i1", token, status: "disconnecte
 beforeEach(() => {
   vi.resetAllMocks();
   f.webhook.mockResolvedValue(undefined);
+  f.orfa.mockResolvedValue(null);
   f.connect.mockResolvedValue({ status: "connecting", qrcode: "data:image/png;base64,c2ludA==" });
 });
 
@@ -108,4 +112,55 @@ it("outras falhas do pareamento não recriam instância", async () => {
     "Não foi possível concluir o pareamento",
   );
   expect(f.init).not.toHaveBeenCalled();
+});
+
+it("reaproveita a instância criada numa tentativa cuja gravação falhou, sem gastar outra vaga", async () => {
+  f.orfa.mockResolvedValue("token-orfao");
+  const { db, chamadas } = banco([{ data: null }, { data: linha("token-orfao") }]);
+  await garantirInstanciaExtra(db, "3f8d4e9b-sintetico", "secundaria");
+  expect(f.orfa).toHaveBeenCalledWith("zapscout_secundaria_3f8d4e9b");
+  expect(f.init).not.toHaveBeenCalled();
+  expect(chamadas).toContainEqual({
+    metodo: "insert",
+    args: [
+      {
+        user_id: "3f8d4e9b-sintetico",
+        tipo: "secundaria",
+        token: "token-orfao",
+        status: "connecting",
+      },
+    ],
+  });
+  expect(f.connect).toHaveBeenCalledWith("token-orfao");
+});
+
+it("não adota instância cujo token já está salvo para alguém", async () => {
+  f.orfa.mockResolvedValue("token-de-outro");
+  f.init.mockResolvedValue({ token: "token-novo" });
+  const { db } = banco([{ data: null }, { data: linha("token-novo") }], [{ id: "outro" }]);
+  await garantirInstanciaExtra(db, "u", "secundaria");
+  expect(f.init).toHaveBeenCalledTimes(1);
+  expect(f.connect).toHaveBeenCalledWith("token-novo");
+});
+
+it("falha na listagem do provedor cai na criação normal", async () => {
+  f.orfa.mockRejectedValue(new UazApiError("rede", "/instance/all"));
+  f.init.mockResolvedValue({ token: "token-novo" });
+  const { db } = banco([{ data: null }, { data: linha("token-novo") }]);
+  await garantirInstanciaExtra(db, "u", "secundaria");
+  expect(f.init).toHaveBeenCalledTimes(1);
+});
+
+it("erro do banco ao salvar vira mensagem em português, sem texto do Postgres", async () => {
+  f.init.mockResolvedValue({ token: "token-novo" });
+  const pg = {
+    code: "42P10",
+    message: "there is no unique or exclusion constraint matching the ON CONFLICT specification",
+  };
+  const { db } = banco([{ data: null }, { data: null, error: pg }]);
+  const erro = await garantirInstanciaExtra(db, "u", "secundaria").catch((e) => e);
+  expect(erro.message).toBe(
+    "Não foi possível salvar a conexão do seu WhatsApp. Tente de novo: a conexão já criada será reaproveitada.",
+  );
+  expect(f.connect).not.toHaveBeenCalled();
 });

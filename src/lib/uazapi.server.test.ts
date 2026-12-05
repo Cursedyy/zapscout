@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { uazConfirmarChaveAudio, uazSendMenu, TEXTO_MAIS_OPCOES } from "./uazapi.server";
-import { uazTranscreverAudio, uazConnect, uazStatus, uazInitInstance, uazSendText, uazSendMedia, uazPresence, uazBaixarImagem, uazBuscarMensagemRecebida, UazApiError, uazLocalizarGrupoQuentes, uazConfirmarGrupoQuentes, uazEnviarGrupoQuentes, uazListarReacoesGrupoQuentes } from "./uazapi.server";
+import { uazTokenInstanciaNaoPareada, uazTranscreverAudio, uazConnect, uazStatus, uazInitInstance, uazSendText, uazSendMedia, uazPresence, uazBaixarImagem, uazBuscarMensagemRecebida, UazApiError, uazLocalizarGrupoQuentes, uazConfirmarGrupoQuentes, uazEnviarGrupoQuentes, uazListarReacoesGrupoQuentes } from "./uazapi.server";
 const fetcher = vi.fn();
 it("envia botões clicáveis ao mesmo número normalizado do atendimento", async () => {
   fetcher.mockResolvedValue(Response.json({ messageid: "menu-id" }));
@@ -397,4 +397,20 @@ it.each([
   const erro = await uazInitInstance("teste").catch((e) => e);
   expect(erro).toMatchObject({ status: 429, motivo });
   expect((erro as Error).message).not.toMatch(/Maximum|Too Many|token-privado/);
+});
+it("acha só a instância nunca pareada com exatamente o nome pedido", async () => {
+  const lista = (itens: unknown[]) => new Response(JSON.stringify(itens));
+  fetcher.mockResolvedValueOnce(lista([
+    { name: "zapscout_3f8d4e9b", token: "t-ia", status: "connected", owner: "5553991280424" },
+    { name: "zapscout_secundaria_3f8d4e9b", token: "t-orfao", status: "disconnected", owner: "" },
+  ]));
+  expect(await uazTokenInstanciaNaoPareada("zapscout_secundaria_3f8d4e9b")).toBe("t-orfao");
+  expect(fetcher.mock.calls[0][0]).toBe("https://api.example.invalid/instance/all");
+  expect(fetcher.mock.calls[0][1]).toMatchObject({ method: "GET" });
+  fetcher.mockResolvedValueOnce(lista([{ name: "zapscout_secundaria_x", token: "t", status: "connected" }]));
+  expect(await uazTokenInstanciaNaoPareada("zapscout_secundaria_x")).toBeNull();
+  fetcher.mockResolvedValueOnce(lista([{ name: "dup", token: "a" }, { name: "dup", token: "b" }]));
+  expect(await uazTokenInstanciaNaoPareada("dup")).toBeNull();
+  fetcher.mockResolvedValueOnce(lista([{ name: "pareada", token: "a", status: "disconnected", owner: "5511999999999" }]));
+  expect(await uazTokenInstanciaNaoPareada("pareada")).toBeNull();
 });
