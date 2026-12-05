@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { dec, str } from "@/lib/mimo-arvore";
-import { formatarDecimalDre, RESUMO_DRE, type DreCalculada } from "@/lib/mimo-televendas-dre";
+import {
+  formatarDecimalDre,
+  RESUMO_DRE,
+  LINHAS_DRE,
+  type DreCalculada,
+  type CompetenciaHistoricoDre,
+} from "@/lib/mimo-televendas-dre";
 import { Button } from "./ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { MimoAviso } from "./mimo-ui";
@@ -35,7 +41,7 @@ export function MimoTelevendasDreVisoes({
   historico = [],
 }: {
   dados: DreCalculada | null;
-  historico?: DreCalculada[];
+  historico?: CompetenciaHistoricoDre[];
 }) {
   const [aba, setAba] = useState<"dre" | "resumo" | "historico">("dre");
   const abas = [
@@ -62,23 +68,32 @@ export function MimoTelevendasDreVisoes({
         Valores gerenciais por competência. Ausência de valor aparece como “—”; zero é um valor
         informado. Cálculo disponível não significa validação financeira.
       </p>
-      {dados && (dados.pendencias.orcado.length > 0 || dados.pendencias.realizado.length > 0) && (
-        <MimoAviso>
-          Preenchimento incompleto: resultados dependentes de custos, despesas ou tributos ausentes
-          ficam pendentes.
-        </MimoAviso>
-      )}
-      {dados && Object.values(dados.origemTributos.realizado).includes("estimado") && (
-        <MimoAviso>
-          Há tributos estimados por taxa. Os valores apurados, quando informados, substituem as
-          estimativas.
-        </MimoAviso>
-      )}
+      {aba !== "historico" &&
+        dados &&
+        (dados.pendencias.orcado.length > 0 || dados.pendencias.realizado.length > 0) && (
+          <MimoAviso>
+            Preenchimento incompleto: resultados dependentes de custos, despesas ou tributos
+            ausentes ficam pendentes.
+          </MimoAviso>
+        )}
+      {aba !== "historico" &&
+        dados &&
+        Object.values(dados.origemTributos.realizado).includes("estimado") && (
+          <MimoAviso>
+            Há tributos estimados por taxa. Os valores apurados, quando informados, substituem as
+            estimativas.
+          </MimoAviso>
+        )}
       {aba === "historico" ? (
         meses.length === 0 ? (
           <p role="status">Nenhuma competência disponível para comparação.</p>
         ) : (
           <div className="overflow-x-auto">
+            <p className="mb-3 text-sm text-muted-foreground">
+              Comparativo das linhas do resumo executivo, na última versão salva de cada mês. Para
+              consultar todas as despesas e tributos, selecione a competência e abra DRE. Validação
+              pela gestão não transforma tributos estimados em apurados.
+            </p>
             <Table>
               <caption className="sr-only">
                 Histórico mensal — valores orçados e realizados por competência
@@ -89,6 +104,12 @@ export function MimoTelevendasDreVisoes({
                   {meses.map((m) => (
                     <TableHead key={m.competencia} colSpan={2} className="text-center">
                       {mes(m.competencia)}
+                      <p>
+                        {m.estado === "validado" ? "Validado pela gestão" : "Rascunho não validado"}{" "}
+                        · versão {m.versao}
+                      </p>
+                      <SituacaoHistorica dados={m} lado="orcado" />
+                      <SituacaoHistorica dados={m} lado="realizado" />
                     </TableHead>
                   ))}
                 </TableRow>
@@ -172,6 +193,27 @@ export function MimoTelevendasDreVisoes({
         ou tributos.
       </p>
     </section>
+  );
+}
+function SituacaoHistorica({ dados, lado }: { dados: DreCalculada; lado: "orcado" | "realizado" }) {
+  const origens = Object.entries(dados.origemTributos[lado]);
+  const nomes = (origem: string) =>
+    origens
+      .filter(([, valor]) => valor === origem)
+      .map(([chave]) => LINHAS_DRE.find((l) => l.chave === chave)?.rotulo ?? chave)
+      .join(", ");
+  const estimados = nomes("estimado"),
+    pendentes = nomes("pendente");
+  return (
+    <div className="mt-2 text-xs font-normal">
+      <p className="font-medium">{lado === "orcado" ? "Orçado" : "Realizado"}</p>
+      {estimados && <p>Tributos estimados por taxa: {estimados}.</p>}
+      {pendentes && <p>Tributos pendentes: {pendentes}.</p>}
+      {!estimados && !pendentes && <p>Tributos apurados.</p>}
+      {dados.pendencias[lado].length > 0 && (
+        <p>Preenchimento incompleto; resultados dependentes permanecem pendentes.</p>
+      )}
+    </div>
   );
 }
 function HeaderMes() {

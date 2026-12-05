@@ -85,6 +85,22 @@ export const documentoDreSchema = z
   .strict();
 export type DocumentoDre = z.infer<typeof documentoDreSchema>;
 
+/** Keep saved-version metadata with every calculated historical competence. */
+export function montarHistoricoDre(
+  registros: readonly {
+    documento: DocumentoDre;
+    estado: "rascunho" | "validado";
+    versao: number;
+  }[],
+) {
+  return registros.map(({ documento, estado, versao }) => ({
+    ...calcularDre(documento),
+    estado,
+    versao,
+  }));
+}
+export type CompetenciaHistoricoDre = ReturnType<typeof montarHistoricoDre>[number];
+
 type Unidade = "dinheiro" | "percentual" | "quantidade";
 type ChaveCalculada =
   | "receitaLiquida"

@@ -7,7 +7,12 @@ import {
   salvarTelevendas,
   validarTelevendas,
 } from "@/lib/mimo-televendas.functions";
-import { calcularDre, documentoDreSchema, documentoDreVazio } from "@/lib/mimo-televendas-dre";
+import {
+  calcularDre,
+  documentoDreSchema,
+  documentoDreVazio,
+  montarHistoricoDre,
+} from "@/lib/mimo-televendas-dre";
 import {
   salvarTelevendasSchema,
   validarTelevendasSchema,
@@ -278,10 +283,7 @@ function MesTele({
         {!parsed.success && (
           <p role="alert">Há campos inválidos. Corrija-os para calcular a prévia.</p>
         )}
-        <MimoTelevendasDreVisoes
-          dados={calculo}
-          historico={consulta.ano.map((m) => calcularDre(m.documento))}
-        />
+        <MimoTelevendasDreVisoes dados={calculo} historico={montarHistoricoDre(consulta.ano)} />
       </section>
       {consulta.erroOperacional && !op && <p role="status">{consulta.erroOperacional}</p>}
       <p className="text-sm">

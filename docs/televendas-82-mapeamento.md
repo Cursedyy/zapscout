@@ -104,6 +104,12 @@ menos orçado. Nenhum indicador operacional é copiado para os realizados financ
 - `mimo-televendas-dre.ts`: linhas e cálculos canônicos, pendências, tributos e precisão.
 - `mimo-televendas-dre-visoes.tsx`: DRE, resumo executivo e histórico mensal sobre o
   mesmo cálculo; estados sem dados/incompletos/estimativas explícitos.
+  O histórico compara somente as linhas do resumo executivo, não todas as linhas
+  detalhadas de custos e tributos da planilha. Para esse detalhamento, selecionar a
+  competência e abrir DRE. Cada coluna mensal conserva estado e versão salvos e
+  identifica tributos estimados/pendentes separadamente no orçado e realizado,
+  independentemente do mês selecionado. A validação pela gestão não remove a
+  indicação de estimativa. Custos/despesas ausentes também geram aviso por mês.
 - `mimo-televendas-indicadores.ts`: comparação, ticket e taxas planejadas/realizadas,
   com consolidação mensal sem somar contagens únicas indevidamente.
 - `/mimo/televendas`, menu Gestão → Tele Vendas: edição por competência, validação,
@@ -151,3 +157,10 @@ negada, conflito otimista e preservação da comprovação após revisão.
 Não foi feito teste de gravação em banco remoto: a migração ainda precisa de revisão,
 verificação de backup e aplicação pelo fluxo autorizado. Não há números reais
 pré-carregados nem afirmação de validação pelo Financeiro dos dados do usuário.
+
+Retrabalho da revisão independente: teste de interface com histórico de competência
+validada estimada, competência apurada e rascunho pendente; alterna o mês selecionado
+entre apurado, estimado e ausente e verifica que as sinalizações das colunas não
+mudam. O teste usa o mesmo adaptador de histórico da rota, preservando estado/versão.
+Nesta rodada, os 14 testes direcionados de visões/cálculo, TypeScript, ESLint dos
+arquivos alterados e build de produção passaram no checkout do #82.
