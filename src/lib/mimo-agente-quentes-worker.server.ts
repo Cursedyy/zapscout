@@ -25,6 +25,27 @@ type Db = Omit<Database, "public"> & {
     };
   };
 };
+const DIA_MS = 24 * 60 * 60 * 1000;
+/**
+ * The live (non-pilot) agent conversation of this lead, read only. `qualificando` means the agent is
+ * still collecting name, state and branch: it worked this conversation in the last day and has not
+ * handed it off. Any read failure yields null, so a missing detail never blocks a notice.
+ */
+async function conversaAgenteDoLead(db: SupabaseClient<Db>, empresa: string, lead: string) {
+  try {
+    const c = await db.from("mimo_agente_conversas").select("id,estado,dados").eq("empresa_id", empresa)
+      .eq("lead_id", lead).eq("piloto", false).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (c.error || !c.data) return null;
+    const f = await db.from("mimo_agente_fila").select("id").eq("empresa_id", empresa).eq("conversa_id", c.data.id)
+      .gte("updated_at", new Date(Date.now() - DIA_MS).toISOString()).limit(1);
+    return {
+      qualificando: c.data.estado === "agente" && !f.error && (f.data?.length ?? 0) > 0,
+      dados: dadosAgenteSchema.safeParse(c.data.dados).data,
+    };
+  } catch {
+    return null;
+  }
+}
 export async function executarObservacaoMimo() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = supabaseAdmin as unknown as SupabaseClient<Db>;
@@ -80,12 +101,16 @@ export async function executarObservacaoMimo() {
     const recusouMinimo = recusaMinimoParaConsumoAgente(a.mensagens.map(m => ({
       role: m.direcao === "recebida" ? "user" : "assistant", content: m.texto,
     })));
+    // While the agent is still qualifying, the team hears from its own handoff, which carries name,
+    // state and branch. A text-only hot signal reached the sales group first without them, and that
+    // notice then held back the complete one for 24 hours (#81, 05/12/2026).
+    const qualificando = !recusouMinimo && (await conversaAgenteDoLead(db, a.empresa_id, a.lead_id))?.qualificando;
     await op("registrar_sinal", {
       empresa_id: a.empresa_id,
       lead_id: a.lead_id,
       reserva: a.reserva,
       sequencia: a.sequencia,
-      ...(recusouMinimo ? { quente: false, motivos: [], evidencias: [] } : detectarLeadQuente(a.mensagens)),
+      ...(recusouMinimo || qualificando ? { quente: false, motivos: [], evidencias: [] } : detectarLeadQuente(a.mensagens)),
     });
   }
   const q = await op<null | {
@@ -111,7 +136,9 @@ export async function executarObservacaoMimo() {
       if (!token) return null;
       if (q.destino.endsWith("@g.us")) grupo = await uazConfirmarGrupoQuentes(token, q.destino);
       const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
-      const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data;
+      // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
+      const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
+        (q.tipo === "lead" && q.lead_id ? (await conversaAgenteDoLead(db, q.empresa_id, q.lead_id))?.dados : undefined);
       return {
         token,
         numero: q.destino,

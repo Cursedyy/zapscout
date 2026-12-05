@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { configInicialAgente, finalizarResultadoAgente, type MensagemAgente } from "./mimo-agente";
 
 const rascunho = { resposta: "Posso ajudar.", dados: {}, encaminhar: false, motivo: "" };
-const pedido: MensagemAgente = { role: "user", content: "Quero falar com um atendente." };
+const pedido: MensagemAgente = { role: "user", content: "Qual o frete?" };
 const dados = {
   nome: { valor: "Ana", evidencia: "Sou Ana" },
   cidade_uf: { valor: "SP", evidencia: "sou de SP" },
@@ -33,12 +33,24 @@ it("aproveita nome e ramo e pede um estado quando só há cidade", () => {
   expect(resultado.resposta).not.toMatch(/nome|ramo/);
 });
 
-it("respeita a recusa e mantém a interrupção de mensagens disponível", () => {
+it("pedido de pessoa encaminha na hora e o resumo diz o que falta (#81)", () => {
+  const resultado = finalizarResultadoAgente(configInicialAgente, [
+    { role: "user", content: "Quero falar com um atendente." },
+  ], { nome: dados.nome }, rascunho);
+  expect(resultado).toMatchObject({ estado: "humano", encaminhar: true, motivo: "atendimento_humano" });
+  expect(resultado.resposta).toContain("Vou encaminhar");
+  expect(resultado.resumo).toContain("Faltou coletar: estado e ramo de atuação.");
+});
+
+it("recusa depois do pedido dos dados encaminha sem travar e mantém a interrupção disponível", () => {
+  const primeiro = finalizarResultadoAgente(configInicialAgente, [pedido], {}, rascunho);
   const recusa = finalizarResultadoAgente(configInicialAgente, [
+    pedido,
+    { role: "assistant", content: primeiro.resposta },
     { role: "user", content: "Prefiro não informar." },
   ], {}, rascunho);
-  expect(recusa).toMatchObject({ estado: "agente", encaminhar: false });
-  expect(recusa.resposta).not.toContain("?");
+  expect(recusa).toMatchObject({ estado: "humano", encaminhar: true });
+  expect(recusa.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
   const parar = finalizarResultadoAgente(configInicialAgente, [
     { role: "user", content: "Pare de me enviar mensagens." },
   ], {}, rascunho);

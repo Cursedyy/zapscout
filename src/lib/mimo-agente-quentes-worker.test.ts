@@ -8,8 +8,8 @@ it('entrega encaminhamento sem sinal quente com contexto do cliente',async()=>{
  expect(f.grupoEnviar).toHaveBeenCalledWith('token-privado',expect.anything(),expect.stringContaining('Preciso saber os ingredientes'));
  expect(f.individual).not.toHaveBeenCalled();
 });
-const f=vi.hoisted(()=>({rpc:vi.fn(),remetente:vi.fn(),listar:vi.fn(),confirmar:vi.fn(),grupoEnviar:vi.fn(),individual:vi.fn()}));
-vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc}}));
+const f=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),remetente:vi.fn(),listar:vi.fn(),confirmar:vi.fn(),grupoEnviar:vi.fn(),individual:vi.fn()}));
+vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc,from:f.from}}));
 vi.mock('./mimo-agente-worker.server',()=>({obterRemetenteAgente:f.remetente}));
 vi.mock('./uazapi.server',()=>({uazSendText:f.individual,uazLocalizarGrupoQuentes:f.listar,uazConfirmarGrupoQuentes:f.confirmar,uazEnviarGrupoQuentes:f.grupoEnviar}));
 import {executarObservacaoMimo} from './mimo-agente-quentes-worker.server';
@@ -113,4 +113,62 @@ it('aceite perdido permanece incerto sem ativar ou repetir',async()=>{
  expect(f.grupoEnviar).toHaveBeenCalledTimes(1);
  expect(f.rpc).toHaveBeenCalledWith('mimo_quentes_operar',{_acao:'finalizar_alerta',_p:{id:'alerta',reserva:'reserva',message_id:null}});
  expect(f.rpc.mock.calls.some(([,p])=>p._acao==='ativar')).toBe(false);
+});
+
+// #81: read-only fake of the two tables the worker consults (conversation and agent queue).
+function tabelasAgente(conversa: unknown, filaRecente: boolean) {
+  const consulta = (resultado: unknown) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "order", "gte", "limit"]) q[m] = () => q;
+    q.maybeSingle = async () => ({ data: resultado, error: null });
+    q.then = (ok: (v: unknown) => unknown) => ok({ data: filaRecente ? [{ id: "fila" }] : [], error: null });
+    return q;
+  };
+  f.from.mockImplementation((tabela: string) => consulta(tabela === "mimo_agente_conversas" ? conversa : null));
+}
+function analisarMensagensQuentes() {
+  const anterior = f.rpc.getMockImplementation()!;
+  let analisou = false;
+  f.rpc.mockImplementation(async (nome, p) => {
+    if (p._acao === "reservar_analise" && !analisou) {
+      analisou = true;
+      return { error: null, data: { empresa_id: "empresa", lead_id: "lead", reserva: "reserva", sequencia: 1,
+        mensagens: [{ id: "1", direcao: "recebida", texto: "Quero fazer um pedido" }] } };
+    }
+    return anterior(nome, p);
+  });
+}
+const sinalRegistrado = () =>
+  f.rpc.mock.calls.find(([, p]) => p._acao === "registrar_sinal")?.[1]._p as { quente: boolean };
+
+it("#81: enquanto o agente qualifica o lead, o sinal de texto não vira aviso sem nome, estado e ramo", async () => {
+  tabelasAgente({ id: "conversa", estado: "agente", dados: {} }, true);
+  analisarMensagensQuentes();
+  await executarObservacaoMimo();
+  expect(sinalRegistrado().quente).toBe(false);
+});
+
+it("#81: sem o agente trabalhando a conversa (encaminhada ou parado), o sinal quente segue", async () => {
+  for (const [conversa, fila] of [[{ id: "c", estado: "humano", dados: {} }, true], [{ id: "c", estado: "agente", dados: {} }, false], [null, false]] as const) {
+    vi.mocked(f.rpc).mockClear();
+    tabelasAgente(conversa, fila);
+    analisarMensagensQuentes();
+    await executarObservacaoMimo();
+    expect(sinalRegistrado().quente).toBe(true);
+  }
+});
+
+it("#81: aviso quente usa os dados que o agente já confirmou", async () => {
+  tabelasAgente({ id: "conversa", estado: "humano", dados: {
+    nome: { valor: "Pessoa sintética", evidencia: "Pessoa sintética" },
+    cidade_uf: { valor: "MG", evidencia: "MG" },
+  } }, false);
+  const anterior = f.rpc.getMockImplementation()!;
+  f.rpc.mockImplementation(async (nome, p) => p._acao === "reservar_alerta"
+    ? { error: null, data: { ...fila, tipo: "lead", nome: "Perfil", telefone: "5511999999999",
+        lead_id: "10000000-0000-4000-8000-000000000001",
+        sinal: { quente: true, motivos: ["intencao_de_pedido"], evidencias: [] } } }
+    : anterior(nome, p));
+  expect(await executarObservacaoMimo()).toBe("aceita");
+  expect(f.grupoEnviar.mock.calls[0][2]).toContain("*👤 Quem é*\nPessoa sintética · MG\n⚠️ Faltou coletar: ramo de atuação");
 });

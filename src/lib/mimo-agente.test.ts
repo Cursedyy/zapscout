@@ -37,8 +37,12 @@ describe("pré-qualificação", () => {
     );
     expect(v.dados.nome?.valor).toBe("Maria");
   });
+  it("pedido de pessoa encaminha mesmo sem os dados e avisa o que falta", () => {
+    const v = finalizar(c, msg("Quero falar com uma pessoa"), {}, r);
+    expect(v).toMatchObject({ estado: "humano", encaminhar: true, motivo: "atendimento_humano" });
+    expect(v.resumo).toContain("Faltou coletar:");
+  });
   it.each([
-    "Quero falar com uma pessoa",
     "Qual o preço?",
     "Qual o frete?",
     "Tenho uma reclamação",

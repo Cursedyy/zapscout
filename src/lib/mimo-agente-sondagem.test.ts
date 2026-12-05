@@ -66,8 +66,13 @@ it("triagem básica completa vai ao comercial sem depender de anexo", () => {
    expect(resultado.resumo).toContain("estabelecimento: loja");
  }
 });
-it.each(["Quero falar com uma pessoa","Tenho um pedido atrasado","Prefiro não informar","[audio]"])("pede os dados básicos antes de encaminhar: %s",content=>{
+it.each(["Tenho um pedido atrasado","[audio]"])("pede os dados básicos antes de encaminhar: %s",content=>{
  expect(finalizarResultadoAgente(config,[{role:"user",content}],{},r,new Date(),false,true).estado).toBe("agente");
+});
+it.each(["Quero falar com uma pessoa","Prefiro não informar"])("pedido de pessoa ou recusa encaminha e avisa o que falta: %s",content=>{
+ const resultado=finalizarResultadoAgente(config,[{role:"user",content}],{},r,new Date(),false,true);
+ expect(resultado).toMatchObject({estado:"humano",encaminhar:true});
+ expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
 });
 it("não aceita dados inventados sem evidências do cliente",()=>{
  const resultado=finalizarResultadoAgente(config,[{role:"user",content:"Ana"}],{}, {...r,dados},new Date(),true,true);

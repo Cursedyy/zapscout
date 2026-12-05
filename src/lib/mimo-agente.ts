@@ -237,6 +237,14 @@ function perguntaDaVezAgente<T extends string | null>(mensagens: MensagemAgente[
 export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
   return minimoNaConversaAgente(mensagens)?.aceitou === false && objetivoConsumoAgente(mensagens);
 }
+/** Which of the three handoff items (name, state, branch) the team still does not have. */
+export function faltantesEncaminhamentoAgente(dados: Partial<Pick<DadosAgente, "nome" | "cidade_uf" | "estabelecimento">>) {
+  return [
+    !dados.nome?.valor.trim() && "nome",
+    !localInformadoAgente(dados.cidade_uf) && "estado",
+    !ramoInformadoAgente(dados.estabelecimento) && "ramo de atuação",
+  ].filter((campo): campo is string => !!campo);
+}
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
     !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
@@ -1380,17 +1388,19 @@ export function exigirDadosEncaminhamentoAgente(
       resumo: "Pediu a tabela de preços; aguardando o ramo de atuação para encaminhar à equipe.",
     };
   }
-  const faltantes = [
-    !nome && "seu nome",
-    !localInformadoAgente(cidade_uf) && "seu estado",
-    !ramoInformadoAgente(estabelecimento) &&
-      "seu ramo de atuação",
-  ].filter(Boolean);
-  if (!faltantes.length) return resultado;
+  const pendentes = faltantesEncaminhamentoAgente({ nome, cidade_uf, estabelecimento });
+  if (!pendentes.length) return resultado;
+  const faltantes = pendentes.map((campo) => `seu ${campo}`);
 
   const bloco = ultimoBlocoAgente(mensagens);
-  const recusa = motivoObrigatorioAgente(bloco) === "recusa_dados";
-  const campos = new Intl.ListFormat("pt-BR").format(faltantes as string[]);
+  const pedidoDoLead = motivoObrigatorioAgente(bloco);
+  // Asking for a person or refusing the data never traps the lead with the agent (#81): the
+  // handoff goes out and the team is told which of the three items is still missing.
+  if (pedidoDoLead === "atendimento_humano" || pedidoDoLead === "recusa_dados") {
+    const lista = new Intl.ListFormat("pt-BR").format(pendentes);
+    return { ...resultado, resumo: `${resultado.resumo ? `${resultado.resumo} ` : ""}Faltou coletar: ${lista}.` };
+  }
+  const campos = new Intl.ListFormat("pt-BR").format(faltantes);
   // A lead question held back to collect data is acknowledged ("Para encaminhar seu atendimento…");
   // a bare triage question read as if the question had been ignored (real case 04/12/2026).
   const perguntaDoLead = MOTIVOS_COMERCIAIS_PENDENTES.has(resultado.motivo) || bloco.includes("?");
@@ -1398,9 +1408,7 @@ export function exigirDadosEncaminhamentoAgente(
     ...resultado,
     estado: "agente",
     encaminhar: false,
-    resposta: recusa
-      ? RESPOSTA_RECUSA_ENCAMINHAMENTO
-      : !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
+    resposta: !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
           mensagens.some(m => m.role === "assistant" && /ramo de atua[cç][aã]o/i.test(m.content))
         ? PERGUNTA_EXEMPLO_RAMO
         : `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}. Pode me informar?`,
