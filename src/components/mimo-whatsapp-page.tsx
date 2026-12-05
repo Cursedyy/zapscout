@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MessageCircle, QrCode, RefreshCw } from "lucide-react";
@@ -47,6 +47,7 @@ export function MimoWhatsAppPage() {
     trocar = useServerFn(trocarWhatsAppMimo);
   const criarSecundaria = useServerFn(criarWhatsAppSecundarioMimo), statusSecundaria = useServerFn(statusWhatsAppSecundarioMimo), ativarSecundaria = useServerFn(ativarWhatsAppSecundarioMimo);
   const [secundaria, setSecundaria] = useState<{status:string; qrcode:string|null; numero:string|null}>({status:"desconectado",qrcode:null,numero:null});
+  const [erroSecundaria, setErroSecundaria] = useState("");
   const [qr, setQr] = useState<string | null>(null),
     [confirmado, setConfirmado] = useState(false),
     [ocupado, setOcupado] = useState(false),
@@ -76,7 +77,41 @@ export function MimoWhatsAppPage() {
       setAviso("");
     } else if (q.data?.qrcode) setQr(q.data.qrcode);
   }, [q.data?.numero, q.data?.status, q.data?.qrcode]);
-  useEffect(() => { if (q.data?.papel === "administrador" || q.data?.papel === "gestor") void statusSecundaria().then(setSecundaria).catch(() => undefined); }, [q.data?.papel]);
+  const gestaoSecundaria = q.data?.papel === "administrador" || q.data?.papel === "gestor";
+  const consultandoSecundaria = useRef(false);
+  async function atualizarSecundaria() {
+    // A slow answer must not stack another request from the 12 s timer.
+    if (consultandoSecundaria.current) return;
+    consultandoSecundaria.current = true;
+    try {
+      setSecundaria(await statusSecundaria());
+      setErroSecundaria("");
+    } catch {
+      setErroSecundaria("Não foi possível consultar a linha própria. Tente atualizar de novo.");
+    } finally {
+      consultandoSecundaria.current = false;
+    }
+  }
+  useEffect(() => { if (gestaoSecundaria) void atualizarSecundaria(); }, [gestaoSecundaria]);
+  // While the QR is on screen, check every 12 s whether it was scanned (one request at a time, never a burst).
+  const aguardandoLeitura = !!secundaria.qrcode && secundaria.status !== "connected";
+  useEffect(() => {
+    if (!aguardandoLeitura) return;
+    const t = setInterval(() => void atualizarSecundaria(), 12000);
+    return () => clearInterval(t);
+  }, [aguardandoLeitura]);
+  async function executarSecundaria(fn: () => Promise<void>) {
+    setErroSecundaria("");
+    setAviso("");
+    setOcupado(true);
+    try {
+      await fn();
+    } catch (e) {
+      setErroSecundaria(e instanceof Error ? e.message : "Não foi possível concluir a conexão do seu WhatsApp.");
+    } finally {
+      setOcupado(false);
+    }
+  }
   async function executar(fn: () => Promise<void>) {
     setErro("");
     setAviso("");
@@ -120,9 +155,11 @@ export function MimoWhatsAppPage() {
       {(d.papel === "administrador" || d.papel === "gestor") && (
         <div className={cn(mimoCartao, "space-y-3")}>
           <div><h2 className="text-lg">Seu WhatsApp para responder leads</h2><p className="text-sm text-muted-foreground">Conecte um número diferente da entrada da IA. As respostas humanas ficam bloqueadas até esta linha estar ativa.</p></div>
-          {secundaria.status === "connected" && secundaria.numero ? <p className="text-sm">Número próprio conectado: <strong>+{secundaria.numero}</strong></p> : <Button disabled={ocupado} onClick={() => void executar(async () => { const r = await criarSecundaria(); setSecundaria({ status: r.status, qrcode: r.qrcode, numero: null }); })}>Conectar WhatsApp próprio</Button>}
-          {secundaria.qrcode && <img src={secundaria.qrcode} alt="QR Code do WhatsApp próprio" className="size-56 rounded-lg border object-contain" onLoad={() => void statusSecundaria().then(setSecundaria)} />}
-          {secundaria.status === "connected" && secundaria.numero && <Button variant="outline" disabled={ocupado} onClick={() => void executar(async () => { await ativarSecundaria({ data: { numero: secundaria.numero! } }); setAviso("Número próprio confirmado para respostas humanas."); })}>Confirmar número para responder</Button>}
+          {secundaria.status === "connected" && secundaria.numero ? <p className="text-sm">Número próprio conectado: <strong>+{secundaria.numero}</strong></p> : <Button disabled={ocupado} onClick={() => void executarSecundaria(async () => { const r = await criarSecundaria(); setSecundaria({ status: r.status, qrcode: r.qrcode, numero: null }); })}>Conectar WhatsApp próprio</Button>}
+          {erroSecundaria && <MimoAviso tom="erro" role="alert">{erroSecundaria}</MimoAviso>}
+          {aguardandoLeitura && <img src={secundaria.qrcode!} alt="QR Code do WhatsApp próprio" className="size-56 rounded-lg border object-contain" />}
+          {aguardandoLeitura && <Button variant="outline" disabled={ocupado} onClick={() => void executarSecundaria(atualizarSecundaria)}>Já li o QR Code, atualizar</Button>}
+          {secundaria.status === "connected" && secundaria.numero && <Button variant="outline" disabled={ocupado} onClick={() => void executarSecundaria(async () => { await ativarSecundaria({ data: { numero: secundaria.numero! } }); await q.refetch(); setAviso("Número próprio confirmado para respostas humanas."); })}>Confirmar número para responder</Button>}
         </div>
       )}
       <ol aria-label="Etapas da conexão" className="grid gap-2 sm:grid-cols-3">

@@ -21,6 +21,7 @@ export class UazApiError extends Error {
     readonly operacao: string,
     readonly status?: number,
     desconectado = false,
+    readonly motivo?: "limite_instancias" | "limite_requisicoes",
   ) {
     super(
       `UAZAPI ${operacao}${status ? ` [${status}]` : ""}: ${desconectado ? "WhatsApp disconnected" : tipo}`,
@@ -102,7 +103,13 @@ async function call<T = unknown>(
       /whatsapp\s+disconnected|session\s+is\s+not\s+reconnectable|not\s+connected|instance\s+disconnected|connection\s+closed/i.test(
         text,
       );
-    throw new UazApiError("http", path, res.status, desconectado);
+    // Only a fixed category leaves this function, never provider text.
+    const motivo = /maximum number of instances|instance limit|limit of instances|max(imum)? instances/i.test(text)
+      ? "limite_instancias"
+      : /rate limit|too many requests/i.test(text)
+        ? "limite_requisicoes"
+        : undefined;
+    throw new UazApiError("http", path, res.status, desconectado, motivo);
   }
   try {
     return JSON.parse(text) as T;
@@ -123,6 +130,26 @@ export async function uazInitInstance(name: string): Promise<{ token: string }> 
   const token = data.token ?? data.instance?.token;
   if (typeof token !== "string" || !token) throw new UazApiError("resposta", "criar instância");
   return { token };
+}
+
+/**
+ * Token of a never-paired instance with exactly this name (left behind when creation
+ * succeeded at the provider but saving failed), or null. Read-only admin listing.
+ */
+export async function uazTokenInstanciaNaoPareada(nome: string): Promise<string | null> {
+  type Item = { name?: unknown; token?: unknown; status?: unknown; owner?: unknown };
+  const lista = await call<unknown>("/instance/all", {
+    method: "GET",
+    useAdmin: true,
+    signal: AbortSignal.timeout(10000),
+    limiteResposta: 2 * 1024 * 1024,
+  });
+  if (!Array.isArray(lista)) return null;
+  const iguais = (lista as Item[]).filter((i) => i?.name === nome);
+  if (iguais.length !== 1) return null;
+  const i = iguais[0];
+  if (i.status === "connected" || i.owner) return null;
+  return typeof i.token === "string" && i.token ? i.token : null;
 }
 
 export type ImagemWhatsApp = {

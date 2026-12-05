@@ -7,15 +7,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  uazInitInstance,
-  uazConnect,
-  uazStatus,
-  uazDisconnect,
-  uazUpdateWebhook,
-} from "./uazapi.server";
-import { publicWebhookUrl } from "./whatsapp.functions";
-import { mensagemErro } from "@/lib/traduzir-erro";
+import { uazStatus, uazDisconnect } from "./uazapi.server";
 
 const tipoSchema = z.enum(["prospeccao", "secundaria"]);
 
@@ -31,44 +23,8 @@ export const criarInstanciaExtra = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ tipo: tipoSchema }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { userId } = context;
-
-    const { data: existente, error: lookupError } = await supabaseAdmin
-      .from("uazapi_instancias" as never)
-      .select("id, token, status, numero")
-      .eq("user_id", userId)
-      .eq("tipo", data.tipo)
-      .maybeSingle();
-    if (lookupError) throw new Error(lookupError.message);
-
-    let row = existente as unknown as InstanciaRow | null;
-
-    if (!row?.token) {
-      const created = await uazInitInstance(`zapscout_${data.tipo}_${userId.slice(0, 8)}`);
-      const { data: inserted, error } = await supabaseAdmin
-        .from("uazapi_instancias" as never)
-        .upsert(
-          { user_id: userId, tipo: data.tipo, token: created.token, status: "connecting" } as never,
-          { onConflict: "user_id,tipo" },
-        )
-        .select("id, token, status, numero")
-        .single();
-      if (error) throw new Error(error.message);
-      row = inserted as unknown as InstanciaRow;
-    }
-
-    try {
-      await uazUpdateWebhook(row.token!, publicWebhookUrl(), ["messages"]);
-    } catch (e) {
-      console.warn("Falha ao configurar webhook UAZAPI (instância extra):", e);
-    }
-
-    try {
-      const conn = await uazConnect(row.token!);
-      return { id: row.id, status: conn.status, qrcode: conn.qrcode ?? null };
-    } catch (e) {
-      throw new Error(`Não foi possível gerar o QR Code: ${mensagemErro(e)}`);
-    }
+    const { garantirInstanciaExtra } = await import("./uazapi-instancias.server");
+    return garantirInstanciaExtra(supabaseAdmin, context.userId, data.tipo);
   });
 
 export const statusInstanciaExtra = createServerFn({ method: "GET" })
@@ -83,6 +39,9 @@ export const statusInstanciaExtra = createServerFn({ method: "GET" })
       .select("id, token, status, numero")
       .eq("user_id", userId)
       .eq("tipo", data.tipo)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
       .maybeSingle();
     const instancia = row as unknown as InstanciaRow | null;
 
@@ -124,6 +83,9 @@ export const desconectarInstanciaExtra = createServerFn({ method: "POST" })
       .select("id, token")
       .eq("user_id", userId)
       .eq("tipo", data.tipo)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
       .maybeSingle();
     const instancia = row as unknown as { id: string; token: string | null } | null;
 

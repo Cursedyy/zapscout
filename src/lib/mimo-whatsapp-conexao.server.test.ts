@@ -95,3 +95,7 @@ it("diagnóstico não reproduz configuração inválida nem esquemas de dados", 
   for (const valor of ["segredo-solto", "data:text/plain,privado", "javascript:privado", ""])
     expect(servidorUazapiSeguro(valor)).toBeNull();
 });
+it("429 em outras rotas continua como limite de requisições", () => {
+  expect(mensagemFalhaConexaoMimo(new UazApiError("http", "/instance/status", 429), "status")).toContain("limitou as requisições");
+  expect(mensagemFalhaConexaoMimo(new UazApiError("http", "/instance/init", 429, false, "limite_requisicoes"), "criar instância")).toContain("limitou as requisições");
+});

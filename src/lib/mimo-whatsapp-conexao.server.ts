@@ -62,6 +62,16 @@ export function mensagemFalhaConexaoMimo(
       prefixo +
       " Já existe uma operação em andamento no servidor (HTTP 409). Atualize o status antes de tentar novamente."
     );
+  if (error.status === 429 && error.motivo === "limite_instancias")
+    return (
+      prefixo +
+      " O plano da UAZAPI (o serviço que conecta os WhatsApps) chegou ao limite de conexões. Tentar de novo não resolve: apague no painel da UAZAPI uma conexão que não é usada ou contrate mais uma, e depois tente de novo."
+    );
+  if (error.status === 429 && /^\/instance\/(init|create)$/.test(error.operacao) && error.motivo !== "limite_requisicoes")
+    return (
+      prefixo +
+      " A UAZAPI (o serviço que conecta os WhatsApps) não deixou criar mais uma conexão. Normalmente é o limite de conexões do plano: apague no painel da UAZAPI uma conexão que não é usada ou contrate mais uma. Se for excesso de tentativas, aguarde alguns minutos antes de tentar de novo."
+    );
   if (error.status === 429)
     return (
       prefixo + " O serviço limitou as requisições (HTTP 429). Aguarde antes de tentar novamente."
@@ -503,7 +513,16 @@ export async function pausarConexaoMimo(c: Contexto, id: string) {
 export async function ativarConexaoSecundariaMimo(c: Contexto, numero: string) {
   const { a, db } = await recursos(c, "pessoal");
   if (!["administrador", "gestor"].includes(a.papel)) throw Error("Acesso negado.");
-  const i = await db.from("uazapi_instancias").select("id,token,status,numero").eq("user_id", c.userId).eq("tipo", "secundaria").maybeSingle();
+  // Same deterministic selection used by pairing and status, even without a unique constraint.
+  const i = await db
+    .from("uazapi_instancias")
+    .select("id,token,status,numero")
+    .eq("user_id", c.userId)
+    .eq("tipo", "secundaria")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (i.error || !i.data?.id || !i.data.token) throw Error("Conecte o WhatsApp para responder leads antes de confirmar.");
   const s = await uazStatus(i.data.token, AbortSignal.timeout(7000));
   const confirmado = numeroConectado(s.profileNumber);
