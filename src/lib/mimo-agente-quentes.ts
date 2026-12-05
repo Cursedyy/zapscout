@@ -1,4 +1,4 @@
-import { contatoPorEnganoAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
+import { contatoPorEnganoAgente, faltantesEncaminhamentoAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
 
 export type MensagemObservada={id:string;direcao:'recebida'|'enviada';texto:string};
@@ -114,6 +114,10 @@ export function textoAlertaQuente(
   const local = trechoDoAviso(dados?.cidade_uf?.valor, 100);
   const perfilInformado = trechoDoAviso(dados?.estabelecimento?.valor, 100);
   const perfil = atuacaoInterrogativa.test(normal(perfilInformado)) ? "" : perfilInformado;
+  // The team always sees which of name, state and branch the agent did not confirm (#81): a missing
+  // item is never left out silently, and a WhatsApp profile name is not a confirmed name.
+  const faltantes = faltantesEncaminhamentoAgente(dados ?? {})
+    .map(campo => campo === "nome" && nomeCadastro ? "nome (o acima é o do perfil do WhatsApp)" : campo);
   const interesse = trechoDoAviso(dados?.revenda?.valor, 100);
   const necessidade = trechoDoAviso(dados?.necessidade?.evidencia, 160);
   const problema = trechoDoAviso(dados?.problema?.evidencia, 160);
@@ -161,6 +165,7 @@ export function textoAlertaQuente(
     bloco("*👤 Quem é*", [
       [nomeDeclarado || nomeCadastro, local].filter(Boolean).join(" · "),
       perfil && !(deCasa && querRevender && trabalharEmCasa.test(normal(perfil))) ? perfil : "",
+      faltantes.length ? "⚠️ Faltou coletar: " + new Intl.ListFormat("pt-BR").format(faltantes) : "",
     ]),
     bloco("*🎯 O que quer*", [
       contexto,

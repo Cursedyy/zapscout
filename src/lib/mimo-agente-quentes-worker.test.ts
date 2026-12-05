@@ -8,8 +8,8 @@ it('entrega encaminhamento sem sinal quente com contexto do cliente',async()=>{
  expect(f.grupoEnviar).toHaveBeenCalledWith('token-privado',expect.anything(),expect.stringContaining('Preciso saber os ingredientes'));
  expect(f.individual).not.toHaveBeenCalled();
 });
-const f=vi.hoisted(()=>({rpc:vi.fn(),remetente:vi.fn(),listar:vi.fn(),confirmar:vi.fn(),grupoEnviar:vi.fn(),individual:vi.fn()}));
-vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc}}));
+const f=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),remetente:vi.fn(),listar:vi.fn(),confirmar:vi.fn(),grupoEnviar:vi.fn(),individual:vi.fn()}));
+vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc,from:f.from}}));
 vi.mock('./mimo-agente-worker.server',()=>({obterRemetenteAgente:f.remetente}));
 vi.mock('./uazapi.server',()=>({uazSendText:f.individual,uazLocalizarGrupoQuentes:f.listar,uazConfirmarGrupoQuentes:f.confirmar,uazEnviarGrupoQuentes:f.grupoEnviar}));
 import {executarObservacaoMimo} from './mimo-agente-quentes-worker.server';
@@ -113,4 +113,196 @@ it('aceite perdido permanece incerto sem ativar ou repetir',async()=>{
  expect(f.grupoEnviar).toHaveBeenCalledTimes(1);
  expect(f.rpc).toHaveBeenCalledWith('mimo_quentes_operar',{_acao:'finalizar_alerta',_p:{id:'alerta',reserva:'reserva',message_id:null}});
  expect(f.rpc.mock.calls.some(([,p])=>p._acao==='ativar')).toBe(false);
+});
+// #81: read-only fake of the tables the worker consults (conversation, agent config, agent queue).
+type CenarioAgente = {
+  conversa: {
+    id: string;
+    estado: string;
+    dados: unknown;
+    vinculo_id: string;
+  } | null;
+  config?: { modo: string; vinculo_id: string | null } | null;
+  fila?: { estado: string; updated_at: string } | null;
+};
+const agora = () => new Date().toISOString();
+const atendendo: CenarioAgente = {
+  conversa: {
+    id: "conversa",
+    estado: "agente",
+    dados: {},
+    vinculo_id: "vinculo",
+  },
+  config: { modo: "ativo", vinculo_id: "vinculo" },
+  fila: { estado: "enviada", updated_at: agora() },
+};
+function tabelasAgente({
+  conversa,
+  config = null,
+  fila = null,
+}: CenarioAgente) {
+  const consulta = (resultado: unknown) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "order", "gte", "limit"]) q[m] = () => q;
+    q.maybeSingle = async () => ({ data: resultado, error: null });
+    return q;
+  };
+  f.from.mockImplementation((tabela: string) =>
+    consulta(
+      tabela === "mimo_agente_conversas"
+        ? conversa
+        : tabela === "mimo_agente_config"
+          ? config
+          : fila,
+    ),
+  );
+}
+/** One analysis of "Quero fazer um pedido" (hot by the text detector); `adiar` answers adiar_analise. */
+function analisarMensagensQuentes(
+  adiar: { error: unknown; data: unknown } = { error: null, data: true },
+) {
+  const anterior = f.rpc.getMockImplementation()!;
+  let analisou = false;
+  f.rpc.mockImplementation(async (nome, p) => {
+    if (p._acao === "reservar_analise" && !analisou) {
+      analisou = true;
+      return {
+        error: null,
+        data: {
+          empresa_id: "empresa",
+          lead_id: "lead",
+          reserva: "reserva",
+          sequencia: 1,
+          mensagens: [
+            { id: "1", direcao: "recebida", texto: "Quero fazer um pedido" },
+          ],
+        },
+      };
+    }
+    if (p._acao === "adiar_analise") return adiar;
+    return anterior(nome, p);
+  });
+}
+const chamada = (acao: string) =>
+  f.rpc.mock.calls.find(([, p]) => p._acao === acao)?.[1]._p;
+
+it("#81: com o agente atendendo, a análise é adiada (não concluída como fria) e nada vai ao grupo", async () => {
+  tabelasAgente(atendendo);
+  analisarMensagensQuentes();
+  await executarObservacaoMimo();
+  expect(chamada("adiar_analise")).toEqual({
+    empresa_id: "empresa",
+    lead_id: "lead",
+    reserva: "reserva",
+    sequencia: 1,
+  });
+  expect(chamada("registrar_sinal")).toBeUndefined();
+});
+
+it.each<[string, CenarioAgente]>([
+  [
+    "modo piloto ligado depois (revisão P2-1)",
+    { ...atendendo, config: { modo: "piloto", vinculo_id: "vinculo" } },
+  ],
+  [
+    "agente desativado",
+    { ...atendendo, config: { modo: "desativado", vinculo_id: "vinculo" } },
+  ],
+  [
+    "outro número comercial",
+    { ...atendendo, config: { modo: "ativo", vinculo_id: "outro" } },
+  ],
+  [
+    "fila recente cancelada (revisão P2-1)",
+    { ...atendendo, fila: { estado: "cancelada", updated_at: agora() } },
+  ],
+  [
+    "fila incerta",
+    { ...atendendo, fila: { estado: "incerta", updated_at: agora() } },
+  ],
+  [
+    "fila de mais de um dia",
+    {
+      ...atendendo,
+      fila: {
+        estado: "enviada",
+        updated_at: new Date(Date.now() - 25 * 3600e3).toISOString(),
+      },
+    },
+  ],
+  ["sem fila", { ...atendendo, fila: null }],
+  [
+    "conversa encaminhada",
+    {
+      ...atendendo,
+      conversa: { id: "c", estado: "humano", dados: {}, vinculo_id: "vinculo" },
+    },
+  ],
+  ["sem conversa do agente", { conversa: null }],
+])(
+  "#81: sem capacidade de atendimento (%s), o sinal quente segue na hora",
+  async (_, cenario) => {
+    tabelasAgente(cenario);
+    analisarMensagensQuentes();
+    await executarObservacaoMimo();
+    expect(chamada("adiar_analise")).toBeUndefined();
+    expect(chamada("registrar_sinal")).toMatchObject({ quente: true });
+  },
+);
+
+it.each([
+  [
+    "SQL do adiamento ainda não aplicado",
+    { error: { code: "P0001" }, data: null },
+  ],
+  [
+    "adiamento recusado (mensagem com mais de 24 h)",
+    { error: null, data: false },
+  ],
+])(
+  "#81: %s: o detector roda como antes, sem descartar o sinal",
+  async (_, adiar) => {
+    tabelasAgente(atendendo);
+    analisarMensagensQuentes(adiar);
+    await executarObservacaoMimo();
+    expect(chamada("registrar_sinal")).toMatchObject({ quente: true });
+  },
+);
+
+it("#81: aviso quente usa os dados que o agente já confirmou", async () => {
+  tabelasAgente({
+    conversa: {
+      id: "conversa",
+      estado: "humano",
+      vinculo_id: "vinculo",
+      dados: {
+        nome: { valor: "Pessoa sintética", evidencia: "Pessoa sintética" },
+        cidade_uf: { valor: "MG", evidencia: "MG" },
+      },
+    },
+  });
+  const anterior = f.rpc.getMockImplementation()!;
+  f.rpc.mockImplementation(async (nome, p) =>
+    p._acao === "reservar_alerta"
+      ? {
+          error: null,
+          data: {
+            ...fila,
+            tipo: "lead",
+            nome: "Perfil",
+            telefone: "5511999999999",
+            lead_id: "10000000-0000-4000-8000-000000000001",
+            sinal: {
+              quente: true,
+              motivos: ["intencao_de_pedido"],
+              evidencias: [],
+            },
+          },
+        }
+      : anterior(nome, p),
+  );
+  expect(await executarObservacaoMimo()).toBe("aceita");
+  expect(f.grupoEnviar.mock.calls[0][2]).toContain(
+    "*👤 Quem é*\nPessoa sintética · MG\n⚠️ Faltou coletar: ramo de atuação",
+  );
 });

@@ -62,6 +62,7 @@ it('omite blocos vazios, ficha inválida e separadores soltos', () => {
   }, { lead: 'não-é-uuid' });
   expect(texto).toBe([
     '*MiMo · Novo lead para atendimento*', '',
+    '*👤 Quem é*', '⚠️ Faltou coletar: nome, estado e ramo de atuação', '',
     '*👉 O que fazer*', 'Abrir a conversa e retomar o atendimento com o cliente.', '',
     '📲 Conversar: https://wa.me/5511999999999',
   ].join('\n'));
@@ -88,14 +89,14 @@ it('mantém pergunta antes do detalhe complementar dentro de O que quer', () => 
     ],
   });
   expect(texto).toContain('*🎯 O que quer*\nQuer revender produtos da MiMo.\nPergunta do cliente: “Qual o prazo de entrega?”\nDetalhe informado: “Tenho uma loja em SP”');
-  expect(texto).not.toContain('*👤 Quem é*');
+  expect(texto).toContain('*👤 Quem é*\n⚠️ Faltou coletar: nome, estado e ramo de atuação\n\n*🎯 O que quer*');
 });
 
 it('local sem nome não cria separador e telefone inválido continua bloqueado', () => {
   const sinal = { quente: true, motivos: [], evidencias: [] };
   expect(textoAlertaQuente('', '5511999999999', sinal, {
     dados: { cidade_uf: { valor: 'São Paulo', evidencia: '' } },
-  })).toContain('*👤 Quem é*\nSão Paulo\n\n*👉 O que fazer*');
+  })).toContain('*👤 Quem é*\nSão Paulo\n⚠️ Faltou coletar: nome e ramo de atuação\n\n*👉 O que fazer*');
   expect(() => textoAlertaQuente('Cadastro', 'https://exemplo.invalid', sinal)).toThrow('Alerta inválido');
 });
 
@@ -146,6 +147,7 @@ it("transforma o encaminhamento em contexto e próximo passo sem inventar dados"
     "",
     "*👤 Quem é*",
     "Pessoa sintética",
+    "⚠️ Faltou coletar: estado",
     "",
     "*🎯 O que quer*",
     "Quer revender de casa.",
@@ -264,4 +266,26 @@ it('distribuidor que diz que queria ser representante não é lead quente (caso 
  expect(detectarLeadQuente(comFormulario).quente).toBe(false);
  // Tocou em Distribuidor(a) depois do formulário: volta a valer a revenda.
  expect(detectarLeadQuente([...comFormulario,rx('Quero distribuir')]).quente).toBe(true);
+});
+
+it("caso real #81: aviso sem dados do agente diz que o nome é do perfil e o que faltou coletar", () => {
+  const texto = textoAlertaQuente("Deusamara", "5535900000000", {
+    quente: true, motivos: ["revenda_confirmada"],
+    evidencias: [{ evento: "1", trecho: "Olá! Quero ser distribuidor MiMo no Sudeste." }],
+  });
+  expect(texto).toContain(
+    "*👤 Quem é*\nDeusamara\n⚠️ Faltou coletar: nome (o acima é o do perfil do WhatsApp), estado e ramo de atuação",
+  );
+});
+
+it("aviso com os três dados confirmados não mostra pendência", () => {
+  const texto = textoAlertaQuente("Perfil", "5511999999999", {
+    quente: false, motivos: ["encaminhamento_equipe"], evidencias: [],
+  }, { dados: {
+    nome: { valor: "Ana", evidencia: "Ana" },
+    cidade_uf: { valor: "SP", evidencia: "SP" },
+    estabelecimento: { valor: "Mercado", evidencia: "Mercado" },
+  } });
+  expect(texto).toContain("*👤 Quem é*\nAna · SP\nMercado\n\n");
+  expect(texto).not.toContain("Faltou coletar");
 });

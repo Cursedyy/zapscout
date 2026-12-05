@@ -237,6 +237,14 @@ function perguntaDaVezAgente<T extends string | null>(mensagens: MensagemAgente[
 export function recusaMinimoParaConsumoAgente(mensagens: MensagemAgente[]) {
   return minimoNaConversaAgente(mensagens)?.aceitou === false && objetivoConsumoAgente(mensagens);
 }
+/** Which of the three handoff items (name, state, branch) the team still does not have. */
+export function faltantesEncaminhamentoAgente(dados: Partial<Pick<DadosAgente, "nome" | "cidade_uf" | "estabelecimento">>) {
+  return [
+    !dados.nome?.valor.trim() && "nome",
+    !localInformadoAgente(dados.cidade_uf) && "estado",
+    !ramoInformadoAgente(dados.estabelecimento) && "ramo de atuação",
+  ].filter((campo): campo is string => !!campo);
+}
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
     !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
@@ -819,6 +827,37 @@ export function assuntoAtendimentoAgente(
     return "revenda";
   return "indefinido";
 }
+const PEDIDO_DE_PESSOA_AGENTE =
+  /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
+/** Intent markers before the person asked for: a negation ("não", "nem", "sem", "nunca", "jamais") or a
+ * request verb ("quero", "preciso", "posso"...). */
+const MARCA_INTENCAO_AGENTE =
+  /\b(?:(nao|nem|sem|nunca|jamais)|(quero|queria|preciso|precisa|precisava|gostaria|posso|pode|podia|poderia))\b/g;
+/** Whether the request ending at the person is negated: the last intent marker before the person decides.
+ * A negation ("Quero comprar sem falar com um vendedor", "Não é necessário falar...") negates it; a verb
+ * negates it only right after a negation ("Não quero falar", "Nem precisa chamar", "Não é preciso"). So "Não tenho cadastro
+ * e preciso falar com uma pessoa" stays a request: its negation belongs to an earlier action. */
+function pedidoNegadoAgente(antes: string) {
+  const ultima = [...antes.matchAll(MARCA_INTENCAO_AGENTE)].at(-1);
+  if (!ultima) return false;
+  return !!ultima[1] || /\b(?:nao|nem|nunca|jamais)(?:\s+(?:eu|me|mais|ainda|e))*\s*$/.test(antes.slice(0, ultima.index));
+}
+const ALVO_DE_PEDIDO_AGENTE = /\b(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/g;
+const PEDIDO_ATE_O_ALVO_AGENTE = new RegExp(`(?:${PEDIDO_DE_PESSOA_AGENTE.source})$`);
+/** An affirmative request for a person, clause by clause (punctuation, "mas", "porém" split independent
+ * intents; never "e", which normalization makes indistinguishable from the verb "é"). Each person named is
+ * judged on its own, with the request ending at it: "Quero falar com um atendente e não com um vendedor"
+ * asks for the attendant and refuses only the seller. #81 reviews: a negated mention never skips the
+ * handoff data, and a negation of another action or person never holds a real request back. */
+function pedidoDePessoaAgente(t: string) {
+  return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
+    const trecho = oracao.trim();
+    return [...trecho.matchAll(ALVO_DE_PEDIDO_AGENTE)].some((alvo) => {
+      const ate = trecho.slice(0, alvo.index + alvo[0].length);
+      return PEDIDO_ATE_O_ALVO_AGENTE.test(ate) && !pedidoNegadoAgente(ate);
+    });
+  });
+}
 export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
   const original = normal(texto);
   const t = original.replace(/^\[imagem\] ?/gm, "").trim();
@@ -829,12 +868,7 @@ export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
     )
   )
     return "parar";
-  if (
-    /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/.test(
-      t,
-    )
-  )
-    return "atendimento_humano";
+  if (pedidoDePessoaAgente(t)) return "atendimento_humano";
   if (
     /\b(prefiro nao (?:informar|dizer|responder|passar)|nao (?:quero|vou) (?:informar|dizer|responder|passar)|nao me sinto a vontade)\b/.test(
       t,
@@ -1380,17 +1414,22 @@ export function exigirDadosEncaminhamentoAgente(
       resumo: "Pediu a tabela de preços; aguardando o ramo de atuação para encaminhar à equipe.",
     };
   }
-  const faltantes = [
-    !nome && "seu nome",
-    !localInformadoAgente(cidade_uf) && "seu estado",
-    !ramoInformadoAgente(estabelecimento) &&
-      "seu ramo de atuação",
-  ].filter(Boolean);
-  if (!faltantes.length) return resultado;
+  const pendentes = faltantesEncaminhamentoAgente({ nome, cidade_uf, estabelecimento });
+  if (!pendentes.length) return resultado;
+  const faltantes = pendentes.map((campo) => `seu ${campo}`);
 
   const bloco = ultimoBlocoAgente(mensagens);
-  const recusa = motivoObrigatorioAgente(bloco) === "recusa_dados";
-  const campos = new Intl.ListFormat("pt-BR").format(faltantes as string[]);
+  const pedidoDoLead = motivoObrigatorioAgente(bloco);
+  // Asking for a person or refusing the data never traps the lead with the agent (#81): the
+  // handoff goes out and the team is told which of the three items is still missing. A refusal
+  // counts only as the answer to a data question the agent asked.
+  const perguntaAnterior = mensagens.slice(0, mensagens.map((m) => m.role).lastIndexOf("assistant") + 1);
+  const recusouDados = pedidoDoLead === "recusa_dados" && aguardandoCadastroAgente(perguntaAnterior);
+  if (pedidoDoLead === "atendimento_humano" || recusouDados) {
+    const lista = new Intl.ListFormat("pt-BR").format(pendentes);
+    return { ...resultado, resumo: `${resultado.resumo ? `${resultado.resumo} ` : ""}Faltou coletar: ${lista}.` };
+  }
+  const campos = new Intl.ListFormat("pt-BR").format(faltantes);
   // A lead question held back to collect data is acknowledged ("Para encaminhar seu atendimento…");
   // a bare triage question read as if the question had been ignored (real case 04/12/2026).
   const perguntaDoLead = MOTIVOS_COMERCIAIS_PENDENTES.has(resultado.motivo) || bloco.includes("?");
@@ -1398,9 +1437,7 @@ export function exigirDadosEncaminhamentoAgente(
     ...resultado,
     estado: "agente",
     encaminhar: false,
-    resposta: recusa
-      ? RESPOSTA_RECUSA_ENCAMINHAMENTO
-      : !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
+    resposta: !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
           mensagens.some(m => m.role === "assistant" && /ramo de atua[cç][aã]o/i.test(m.content))
         ? PERGUNTA_EXEMPLO_RAMO
         : `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}. Pode me informar?`,

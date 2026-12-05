@@ -25,6 +25,35 @@ type Db = Omit<Database, "public"> & {
     };
   };
 };
+const DIA_MS = 24 * 60 * 60 * 1000;
+/** Queue states in which the agent still answers this conversation (cancelled/uncertain ones do not). */
+const FILA_EM_ATENDIMENTO = ["pendente", "reservada", "enviando", "enviada"];
+/**
+ * The live (non-pilot) agent conversation of this lead, read only. `atendendo` means the agent can
+ * still qualify it right now: conversation in `agente`, agent in commercial mode (`ativo`) on this
+ * conversation's number, and its latest queue row alive and from the last day. A pilot switch, a
+ * pause or a cancelled queue all clear it. Any read failure yields null, so nothing is suppressed.
+ */
+async function conversaAgenteDoLead(db: SupabaseClient<Db>, empresa: string, lead: string) {
+  try {
+    const c = await db.from("mimo_agente_conversas").select("id,estado,dados,vinculo_id").eq("empresa_id", empresa)
+      .eq("lead_id", lead).eq("piloto", false).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (c.error || !c.data) return null;
+    const dados = dadosAgenteSchema.safeParse(c.data.dados).data;
+    if (c.data.estado !== "agente") return { atendendo: false, dados };
+    const [cfg, f] = await Promise.all([
+      db.from("mimo_agente_config").select("modo,vinculo_id").eq("empresa_id", empresa).maybeSingle(),
+      db.from("mimo_agente_fila").select("estado,updated_at").eq("empresa_id", empresa).eq("conversa_id", c.data.id)
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    const atendendo = !cfg.error && cfg.data?.modo === "ativo" && cfg.data.vinculo_id === c.data.vinculo_id &&
+      !f.error && !!f.data && FILA_EM_ATENDIMENTO.includes(f.data.estado) &&
+      Date.parse(f.data.updated_at) > Date.now() - DIA_MS;
+    return { atendendo, dados };
+  } catch {
+    return null;
+  }
+}
 export async function executarObservacaoMimo() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = supabaseAdmin as unknown as SupabaseClient<Db>;
@@ -67,6 +96,17 @@ export async function executarObservacaoMimo() {
     }
   } else if (pedido?.status === "teste")
     await grupoOp("ativar", { empresa: pedido.empresa, versao: pedido.versao });
+  // docs/migracoes-preparadas/mimo-quentes-adiar-analise.sql; false (or missing) means analyse now.
+  const adiarAnalise = async (a: { empresa_id: string; lead_id: string; reserva: string; sequencia: number }) => {
+    try {
+      const r = await db.rpc("mimo_quentes_operar", { _acao: "adiar_analise", _p: {
+        empresa_id: a.empresa_id, lead_id: a.lead_id, reserva: a.reserva, sequencia: a.sequencia,
+      } as Json });
+      return !r.error && r.data === true;
+    } catch {
+      return false;
+    }
+  };
   // Bounded batches drain bursts without delaying the internal notification indefinitely.
   for (let i = 0; i < 8; i++) {
     const a = await op<null | {
@@ -80,6 +120,14 @@ export async function executarObservacaoMimo() {
     const recusouMinimo = recusaMinimoParaConsumoAgente(a.mensagens.map(m => ({
       role: m.direcao === "recebida" ? "user" : "assistant", content: m.texto,
     })));
+    // While the agent can still qualify the lead, the team hears from its own handoff, which carries
+    // name, state and branch: a text-only hot signal reached the sales group first without them and
+    // then held back the complete notice for 24 hours (#81, 05/12/2026). The analysis is postponed,
+    // never concluded as not hot, so it runs again once the agent stops (pause, pilot, handoff) or
+    // 24 hours after the message. Without the prepared SQL the postponement fails and the detector
+    // runs as before.
+    if (!recusouMinimo && (await conversaAgenteDoLead(db, a.empresa_id, a.lead_id))?.atendendo &&
+      await adiarAnalise(a)) continue;
     await op("registrar_sinal", {
       empresa_id: a.empresa_id,
       lead_id: a.lead_id,
@@ -111,7 +159,9 @@ export async function executarObservacaoMimo() {
       if (!token) return null;
       if (q.destino.endsWith("@g.us")) grupo = await uazConfirmarGrupoQuentes(token, q.destino);
       const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
-      const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data;
+      // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
+      const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
+        (q.tipo === "lead" && q.lead_id ? (await conversaAgenteDoLead(db, q.empresa_id, q.lead_id))?.dados : undefined);
       return {
         token,
         numero: q.destino,
