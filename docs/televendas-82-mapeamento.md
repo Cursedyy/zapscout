@@ -146,6 +146,12 @@ O SQL permanece fora do journal. Produção não foi alterada, nenhuma planilha 
 importada e o PR aguarda revisão independente antes de integração ou publicação.
 O #80 não foi modificado por esta tarefa.
 
+O preflight posterior encontrou grants técnicos herdados incompatíveis com a escrita
+exclusiva por RPC. O pacote preparado foi corrigido apenas nos quatro objetos novos:
+ver [política de privilégios, ensaios e hash SQL](televendas-82-permissoes.md).
+Essa correção exige nova revisão independente e revalidação operacional; não altera
+os bloqueios de backup/executor/histórico compartilhado nem autoriza aplicação.
+
 ## Verificação local
 
 Em 05/12/2026, no checkout exclusivo do #82: 32 testes passaram em sete arquivos

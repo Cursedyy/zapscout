@@ -30,8 +30,6 @@ create policy gestao_ler on public.mimo_televendas_meses for select to authentic
 create policy gestao_ler on public.mimo_televendas_historico for select to authenticated using (
  public.tem_papel_empresa(empresa_id,auth.uid(),array['administrador','gestor']::public.empresa_papel[]) and exists(select 1 from public.empresas e where e.id=empresa_id and e.slug='mimo' and e.ativa)
 );
-revoke all on public.mimo_televendas_meses,public.mimo_televendas_historico from public,anon,authenticated,service_role;
-grant select on public.mimo_televendas_meses,public.mimo_televendas_historico to authenticated,service_role;
 
 -- Shape and completeness guard independent of the browser/server validator.
 create function public.mimo_televendas_verificar(_d jsonb,_m jsonb,_competencia date,_completo boolean)
@@ -97,7 +95,6 @@ begin
   end loop;
  end loop;
 end $$;
-revoke all on function public.mimo_televendas_verificar(jsonb,jsonb,date,boolean) from public,anon,authenticated,service_role;
 
 create function public.mimo_televendas_gravar(_empresa uuid,_ator uuid,_competencia date,_versao integer,_acao text,_dados jsonb)
 returns public.mimo_televendas_meses language plpgsql security definer set search_path=public,pg_temp as $$
@@ -130,6 +127,70 @@ begin
  insert into public.mimo_televendas_historico(empresa_id,competencia,versao,registro,autor_id) values(_empresa,_competencia,r.versao,to_jsonb(r),_ator);
  return r;
 end $$;
-revoke all on function public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb) from public,anon,authenticated;
-grant execute on function public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb) to service_role;
+-- Rebuild ACLs on ONLY these four new objects. Cloud defaults may grant extra roles
+-- (including BYPASSRLS sandbox_exec) access; revoking a fixed list misses groups too.
+-- Never change roles, memberships, global default privileges, or unrelated objects.
+do $acl$
+declare obj record; destinatario record; papel record; tecnico oid;
+begin
+ for obj in
+  select c.oid, c.relowner as dono, c.oid::regclass::text as nome,
+   coalesce(c.relacl,acldefault('r',c.relowner)) as acl
+  from pg_class c where c.oid in ('public.mimo_televendas_meses'::regclass,'public.mimo_televendas_historico'::regclass)
+ loop
+  execute format('revoke all privileges on table %s from public',obj.nome);
+  for destinatario in select distinct r.rolname from aclexplode(obj.acl) a
+   join pg_roles r on r.oid=a.grantee where a.grantee<>obj.dono
+  loop
+   execute format('revoke all privileges on table %s from %I',obj.nome,destinatario.rolname);
+  end loop;
+ end loop;
+ for obj in
+  select p.oid, p.proowner as dono, p.oid::regprocedure::text as nome,
+   coalesce(p.proacl,acldefault('f',p.proowner)) as acl
+  from pg_proc p where p.oid in (
+   'public.mimo_televendas_verificar(jsonb,jsonb,date,boolean)'::regprocedure,
+   'public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb)'::regprocedure)
+ loop
+  execute format('revoke all privileges on function %s from public',obj.nome);
+  for destinatario in select distinct r.rolname from aclexplode(obj.acl) a
+   join pg_roles r on r.oid=a.grantee where a.grantee<>obj.dono
+  loop
+   execute format('revoke all privileges on function %s from %I',obj.nome,destinatario.rolname);
+  end loop;
+ end loop;
+ grant select on public.mimo_televendas_meses,public.mimo_televendas_historico to authenticated,service_role;
+ grant execute on function public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb) to service_role;
+
+ -- Effective checks include inherited privileges, not only the nominal ACL entries.
+ for papel in select oid,rolname from pg_roles where rolname in ('anon','authenticated','service_role') loop
+  for obj in select oid from pg_class where oid in ('public.mimo_televendas_meses'::regclass,'public.mimo_televendas_historico'::regclass) loop
+   if has_table_privilege(papel.oid,obj.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    or has_table_privilege(papel.oid,obj.oid,'SELECT') is distinct from (papel.rolname<>'anon') then
+    raise exception 'ACL DRE incompativel para %: confira herancas antes da aplicacao',papel.rolname;
+   end if;
+  end loop;
+  if has_function_privilege(papel.oid,'public.mimo_televendas_verificar(jsonb,jsonb,date,boolean)','EXECUTE')
+   or has_function_privilege(papel.oid,'public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb)','EXECUTE') is distinct from (papel.rolname='service_role') then
+   raise exception 'ACL de funcoes DRE incompativel para %',papel.rolname;
+  end if;
+ end loop;
+
+ select oid into tecnico from pg_roles where rolname='sandbox_exec';
+ if tecnico is not null then
+  -- MEMBER also covers NOINHERIT memberships usable through SET ROLE. Conservatively
+  -- refuse privileged membership instead of silently changing the platform role graph.
+  for papel in select oid,rolname from pg_roles where oid=tecnico or pg_has_role(tecnico,oid,'MEMBER') loop
+   for obj in select oid from pg_class where oid in ('public.mimo_televendas_meses'::regclass,'public.mimo_televendas_historico'::regclass) loop
+    if has_table_privilege(papel.oid,obj.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') then
+     raise exception 'sandbox_exec alcanca privilegios DRE via %; revisar heranca sem alterar papeis globais',papel.rolname;
+    end if;
+   end loop;
+   if has_function_privilege(papel.oid,'public.mimo_televendas_verificar(jsonb,jsonb,date,boolean)','EXECUTE')
+    or has_function_privilege(papel.oid,'public.mimo_televendas_gravar(uuid,uuid,date,integer,text,jsonb)','EXECUTE') then
+    raise exception 'sandbox_exec alcanca funcoes DRE via %; revisar heranca',papel.rolname;
+   end if;
+  end loop;
+ end if;
+end $acl$;
 commit;
