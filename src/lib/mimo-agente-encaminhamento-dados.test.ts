@@ -103,6 +103,10 @@ const negacoes = [
   "Não é preciso chamar um humano",
   // mention without a request
   "Meu vendedor não respondeu. Qual é o frete?",
+  // every person named refused, in either order (4th review)
+  "Não quero falar com vendedor nem com atendente",
+  "Nem com um vendedor nem com um atendente, só quero o frete",
+  "Sou pessoa física e quero saber o frete",
 ];
 it.each(negacoes)("negação ou menção mantém a coleta com o agente: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
@@ -132,6 +136,11 @@ const pedidos = [
   // own controls of the rule
   "Não é necessário esperar, quero falar com um vendedor",
   "Não quero falar com o robô e preciso de um vendedor",
+  // another person refused in the same clause (4th review)
+  "Quero falar com um atendente e não com um vendedor.",
+  "Quero falar com um gerente e não com vendedor.",
+  "Não com um vendedor, quero falar com um atendente",
+  "Quero falar com uma pessoa, não com robô nem vendedor",
 ];
 it.each(pedidos)("pedido afirmativo de pessoa encaminha na hora e avisa o que falta: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");

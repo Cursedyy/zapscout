@@ -842,16 +842,20 @@ function pedidoNegadoAgente(antes: string) {
   if (!ultima) return false;
   return !!ultima[1] || /\b(?:nao|nem|nunca|jamais)(?:\s+(?:eu|me|mais|ainda|e))*\s*$/.test(antes.slice(0, ultima.index));
 }
+const ALVO_DE_PEDIDO_AGENTE = /\b(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/g;
+const PEDIDO_ATE_O_ALVO_AGENTE = new RegExp(`(?:${PEDIDO_DE_PESSOA_AGENTE.source})$`);
 /** An affirmative request for a person, clause by clause (punctuation, "mas", "porém" split independent
- * intents; never "e", which normalization makes indistinguishable from the verb "é"). #81 reviews: a
- * negated mention never skips the handoff data, and a negation of another action never holds a real
- * request back. */
+ * intents; never "e", which normalization makes indistinguishable from the verb "é"). Each person named is
+ * judged on its own, with the request ending at it: "Quero falar com um atendente e não com um vendedor"
+ * asks for the attendant and refuses only the seller. #81 reviews: a negated mention never skips the
+ * handoff data, and a negation of another action or person never holds a real request back. */
 function pedidoDePessoaAgente(t: string) {
   return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
-    return [...trecho.matchAll(new RegExp(PEDIDO_DE_PESSOA_AGENTE, "g"))].some(
-      (pedido) => !pedidoNegadoAgente(trecho.slice(0, pedido.index + pedido[0].length)),
-    );
+    return [...trecho.matchAll(ALVO_DE_PEDIDO_AGENTE)].some((alvo) => {
+      const ate = trecho.slice(0, alvo.index + alvo[0].length);
+      return PEDIDO_ATE_O_ALVO_AGENTE.test(ate) && !pedidoNegadoAgente(ate);
+    });
   });
 }
 export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
