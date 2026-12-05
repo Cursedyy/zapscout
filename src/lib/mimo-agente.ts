@@ -829,20 +829,29 @@ export function assuntoAtendimentoAgente(
 }
 const PEDIDO_DE_PESSOA_AGENTE =
   /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
-/** A negation that modifies the request itself: "não quero", "nem precisa", "sem falar" right before it,
- * with only fillers or modal verbs in between. "Não tenho cadastro e quero…" or "Sem cadastro posso…"
- * negate something else. */
-const NEGA_PEDIDO_DE_PESSOA_AGENTE =
-  /(?:\b(?:nao|nem|nunca|jamais|sem)\b)(?:\s+(?:eu|me|mais|ainda|precis\w*|quero|queria|gostaria|vou|tenho que|e preciso|e necessario))*\s*$/;
-/** An affirmative request for a person, clause by clause (punctuation, "e", "mas", "porém" split
- * independent intents): "Não quero falar com um vendedor, só saber o frete" is not one, while
- * "Não tenho cadastro e preciso falar com uma pessoa" is (#81 reviews: a negated mention never skips the
- * handoff data, and a negation of another subject never holds a real request back). */
+/** Intent markers before the person asked for: a negation ("não", "nem", "sem", "nunca", "jamais") or a
+ * request verb ("quero", "preciso", "posso"...). */
+const MARCA_INTENCAO_AGENTE =
+  /\b(?:(nao|nem|sem|nunca|jamais)|(quero|queria|preciso|precisa|precisava|gostaria|posso|pode|podia|poderia))\b/g;
+/** Whether the request ending at the person is negated: the last intent marker before the person decides.
+ * A negation ("Quero comprar sem falar com um vendedor", "Não é necessário falar...") negates it; a verb
+ * negates it only right after a negation ("Não quero falar", "Nem precisa chamar", "Não é preciso"). So "Não tenho cadastro
+ * e preciso falar com uma pessoa" stays a request: its negation belongs to an earlier action. */
+function pedidoNegadoAgente(antes: string) {
+  const ultima = [...antes.matchAll(MARCA_INTENCAO_AGENTE)].at(-1);
+  if (!ultima) return false;
+  return !!ultima[1] || /\b(?:nao|nem|nunca|jamais)(?:\s+(?:eu|me|mais|ainda|e))*\s*$/.test(antes.slice(0, ultima.index));
+}
+/** An affirmative request for a person, clause by clause (punctuation, "mas", "porém" split independent
+ * intents; never "e", which normalization makes indistinguishable from the verb "é"). #81 reviews: a
+ * negated mention never skips the handoff data, and a negation of another action never holds a real
+ * request back. */
 function pedidoDePessoaAgente(t: string) {
-  return t.split(/[.,;!?\n]+|\b(?:e|mas|porem)\b/).some((oracao) => {
+  return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
-    const pedido = PEDIDO_DE_PESSOA_AGENTE.exec(trecho);
-    return !!pedido && !NEGA_PEDIDO_DE_PESSOA_AGENTE.test(trecho.slice(0, pedido.index));
+    return [...trecho.matchAll(new RegExp(PEDIDO_DE_PESSOA_AGENTE, "g"))].some(
+      (pedido) => !pedidoNegadoAgente(trecho.slice(0, pedido.index + pedido[0].length)),
+    );
   });
 }
 export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {

@@ -78,68 +78,87 @@ it("não grava uma pergunta do cliente como ramo de atuação", () => {
   expect(resultado.resposta).toMatch(/ramo de atuação|tipo de produto ou serviço/i);
 });
 
-// #81 review P2-2: a negated or passing mention of a person never skips the handoff data.
-it.each([
+// #81, three independent reviews: accumulated intent matrix, run on the detector and on the real finalizer
+// with the model's draft both without and with a handoff request. Rule: the last intent marker before the
+// person decides; a negation ("não", "nem", "sem", "nunca", "jamais") negates the request, a request verb
+// negates it only right after a negation; clauses split on punctuation, "mas" and "porém", never on "e".
+const modeloEncaminha = { resposta: "Vou encaminhar sua conversa para a equipe.", dados: {}, encaminhar: true, motivo: "atendimento_humano" };
+const saidasDoModelo = [rascunho, modeloEncaminha];
+
+const negacoes = [
+  // simple negations (1st review)
   "Não quero falar com um vendedor, só saber o frete.",
   "Não preciso falar com uma pessoa, pode continuar.",
+  "Prefiro não falar com um atendente, me diga o frete.",
   "Nem precisa chamar um atendente, quero saber o frete",
-])("menção negada a pessoa não dispensa a coleta: %s", (content) => {
+  "Não quero falar com vendedor e quero saber o frete",
+  // negation inside the request (3rd review)
+  "Quero comprar sem falar com um vendedor.",
+  "Pode me informar o frete sem falar com vendedor?",
+  // accented verb "é" (3rd review)
+  "Não é necessário falar com um vendedor, só me explique o frete.",
+  // own controls of the rule
+  "Gostaria de fazer o pedido sem precisar falar com atendente",
+  "Nunca quero falar com vendedor, prefiro por aqui",
+  "Não é preciso chamar um humano",
+  // mention without a request
+  "Meu vendedor não respondeu. Qual é o frete?",
+];
+it.each(negacoes)("negação ou menção mantém a coleta com o agente: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
-  const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, rascunho);
-  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+  for (const bruto of saidasDoModelo) {
+    const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, bruto);
+    expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+  }
 });
 
-it.each([
+const pedidos = [
+  // isolated
   "Quero falar com uma pessoa",
-  "Não, quero falar com um atendente",
-  "Não sei explicar, mas quero falar com alguém",
   "Pode me passar para um vendedor?",
-])("pedido afirmativo de pessoa continua encaminhando: %s", (content) => {
-  expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");
-});
-
-it("recusa sem pergunta de dados antes não dispensa a coleta", () => {
-  const resultado = finalizarResultadoAgente(configInicialAgente, [
-    { role: "assistant", content: "Olá! Sou a assistente virtual da MiMo." },
-    { role: "user", content: "Prefiro não informar." },
-  ], {}, rascunho);
-  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
-});
-
-// #81 second review: a negation of another subject never holds back an affirmative request.
-const modeloEncaminha = { resposta: "Vou encaminhar sua conversa para a equipe.", dados: {}, encaminhar: true, motivo: "atendimento_humano" };
-const afirmativosMistos = [
+  "atendente",
+  // mixed affirmatives (2nd review)
   "Não tenho cadastro e preciso falar com uma pessoa.",
   "Sem cadastro posso falar com um vendedor?",
   "Não consigo comprar e quero falar com um vendedor.",
   "Não entendi o site, mas quero falar com um atendente",
   "Não quero esperar e quero falar com uma pessoa",
+  // usual punctuation and coordinators
+  "Não, quero falar com um atendente",
+  "Não entendi o catálogo; posso conversar com alguém?",
+  "Ainda não comprei, porém gostaria de falar com um atendente.",
+  "Não quero ajuda automática. Quero falar com uma pessoa.",
+  "Não sei o preço, preciso falar com um vendedor.",
+  // own controls of the rule
+  "Não é necessário esperar, quero falar com um vendedor",
+  "Não quero falar com o robô e preciso de um vendedor",
 ];
-it.each(afirmativosMistos)("pedido afirmativo com negação de outro assunto encaminha: %s", (content) => {
+it.each(pedidos)("pedido afirmativo de pessoa encaminha na hora e avisa o que falta: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");
-  for (const bruto of [rascunho, modeloEncaminha]) {
+  for (const bruto of saidasDoModelo) {
     const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, bruto);
     expect(resultado).toMatchObject({ estado: "humano", encaminhar: true, motivo: "atendimento_humano" });
     expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
   }
 });
 
-it.each([
-  "Não quero falar com um vendedor, só saber o frete.",
-  "Não preciso falar com uma pessoa, pode continuar.",
-  "Prefiro não falar com um atendente, me diga o frete",
-  "Não quero falar com vendedor e quero saber o frete",
-])("negação do próprio pedido segura a coleta mesmo se o modelo pedir encaminhamento: %s", (content) => {
-  expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
-  const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, modeloEncaminha);
-  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+it("recusa respondendo à coleta encaminha com o que falta, com e sem o modelo encaminhando", () => {
+  const primeiro = finalizarResultadoAgente(configInicialAgente, [pedido], {}, rascunho);
+  for (const bruto of saidasDoModelo) {
+    const resultado = finalizarResultadoAgente(configInicialAgente, [
+      pedido, { role: "assistant", content: primeiro.resposta }, { role: "user", content: "Não quero informar." },
+    ], {}, bruto);
+    expect(resultado).toMatchObject({ estado: "humano", encaminhar: true });
+    expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
+  }
 });
 
-it("recusa contextual encaminha também quando o modelo já pede encaminhamento", () => {
-  const primeiro = finalizarResultadoAgente(configInicialAgente, [pedido], {}, rascunho);
-  const resultado = finalizarResultadoAgente(configInicialAgente, [
-    pedido, { role: "assistant", content: primeiro.resposta }, { role: "user", content: "Não quero informar." },
-  ], {}, modeloEncaminha);
-  expect(resultado).toMatchObject({ estado: "humano", encaminhar: true });
-  expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
+it("recusa sem pergunta de dados antes não dispensa a coleta, com e sem o modelo encaminhando", () => {
+  for (const bruto of saidasDoModelo) {
+    const resultado = finalizarResultadoAgente(configInicialAgente, [
+      { role: "assistant", content: "Olá! Sou a assistente virtual da MiMo." },
+      { role: "user", content: "Prefiro não informar." },
+    ], {}, bruto);
+    expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+  }
 });
