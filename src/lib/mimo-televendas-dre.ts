@@ -58,7 +58,7 @@ export const ladoDreSchema = z
       .nullable()
       .default(null)
       .refine(
-        (v) => v === null || dec(v) <= SCALE,
+        (v) => v === null || (decimal.safeParse(v).success && dec(v) <= SCALE),
         "A margem antes das deduções deve estar entre 0% e 100%",
       ),
     tributos: z

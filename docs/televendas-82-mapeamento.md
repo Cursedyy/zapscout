@@ -24,14 +24,14 @@ partir da data de um pedido. Custos e despesas de entrada são positivos.
 
 | Indicador | Definição encontrada | Entrada/fonte e edição | Ausência e validação |
 | --- | --- | --- | --- |
-| Receita bruta | Faturamento exclusivo da unidade, por competência | Entrada mensal; fonte contábil ainda a confirmar com Financeiro | Não usar receita operacional automaticamente |
+| Receita bruta | Faturamento exclusivo da unidade, por competência | Financeiro, preenchimento mensal confirmado pelo usuário | Não usar receita operacional automaticamente |
 | Descontos e devoluções | Deduções da receita bruta | Orçado por percentual; realizado em R$ | Ausência permanece pendente |
 | Tributos de venda | ICMS, PIS, COFINS, ST/DIFAL/FCP, IPI/outros, CBS/IBS | Valor apurado em R$ prevalece sobre taxa efetiva mensal; taxa usada somente se informada | Nenhuma taxa é presumida; zero deve ser explícito |
 | Receita líquida | Receita bruta menos descontos, devoluções e tributos de venda | Derivada | Depende de todas as deduções conhecidas |
 | CMV orçado | Receita bruta × (1 − margem antes das deduções) | Parâmetro mensal editável; não confundir com margem bruta final | Sem parâmetro, CMV orçado pendente |
 | CMV e cartão realizados | Valores próprios da unidade | Entradas financeiras, sem custo inventado dos pedidos | Não preencher automaticamente |
 | Lucro bruto | Receita líquida − CMV − taxas de cartão | Derivado | Sem despesa conhecida, não completar com zero |
-| Contribuição | Lucro bruto − fretes − comissões − bonificações − inadimplência − outras variáveis | Orçado por percentuais; realizado em R$ | Fonte mensal pendente de definição |
+| Contribuição | Lucro bruto − fretes − comissões − bonificações − inadimplência − outras variáveis | Orçado por percentuais; realizado em R$ | Financeiro, preenchimento mensal confirmado |
 | EBITDA gerencial ajustado | Contribuição − brindes − captação − salários − consultorias − sistemas − rateios − outras fixas − antecipação | Modelo específico da planilha | Rótulo mantém “gerencial ajustado”; não apresentar como EBITDA contábil padrão |
 | EBIT | EBITDA ajustado − depreciação/amortização | Derivado | Ausência da depreciação não é zero |
 | Antes de IRPJ/CSLL | EBIT + receitas financeiras | Derivado | Depende da receita financeira informada |
@@ -39,7 +39,7 @@ partir da data de um pedido. Custos e despesas de entrada são positivos.
 | Resultado líquido | Resultado antes dos tributos − IRPJ − adicional − CSLL | Derivado | Não chamar de validado pelo simples cálculo |
 | Margens | Resultado correspondente / faturamento bruto | Mesma base em DRE, resumo e histórico | Denominador zero gera indefinido, não zero |
 | Carga tributária | Soma dos nove tributos; taxa efetiva = soma / faturamento bruto | Derivada | Tributo faltante mantém soma pendente |
-| Clientes únicos faturados | Contagem mensal informada | Fonte/identidade canônica ainda a confirmar | Não somar únicos diários para inventar únicos mensais |
+| Clientes únicos faturados | Contagem mensal informada | Contagem mensal fornecida pelo Financeiro | Não somar únicos diários para inventar únicos mensais |
 | Cobertura | Realizado / orçado | Derivada | Meta zero/ausente não produz percentual |
 | Desvio | Realizado − orçado; margens em pontos percentuais | Derivado | Cobertura alta de custo/tributo não implica melhora |
 | Análise vertical | Cada valor monetário / faturamento bruto; diferença em p.p. | Derivada | Preserva base bruta da planilha |
@@ -60,7 +60,7 @@ duas casas ocorre na apresentação, sem aritmética binária nos cálculos.
 | --- | --- | --- |
 | Faturamento/clientes | Orçado, realizado, cobertura e delta por dia/semana/mês | Cada período recebe totais de sua fonte; não misturar origens |
 | Ticket médio | Faturamento realizado / clientes realizados | Sem clientes ou sem faturamento, indefinido |
-| Capturados/qualificados/convertidos | Orçado, realizado, cobertura e delta | Preservar coorte existente até decisão explícita |
+| Capturados/qualificados/convertidos | Orçado, realizado, cobertura e delta | Preservar coorte de entrada existente |
 | Taxas da planilha de leads | Convertidos orçados/capturados orçados; qualificados orçados/capturados orçados; convertidos orçados/qualificados orçados | Identificar como planejadas; manter realizadas separadas, sem trocar silenciosamente o significado |
 | Delta semanal de qualificados | A célula J10 referencia G10, diferindo das demais fórmulas H−G | Divergência registrada; cálculo canônico proposto é realizado−orçado, sem alterar original |
 | Percentuais acumulados | Algumas células do modelo somam percentuais diários | Recalcular a razão pelos totais do período, nunca somar percentuais |
@@ -81,21 +81,23 @@ Essas fontes operacionais **não comprovam faturamento bruto contábil por compe
 Não foram ligadas automaticamente à DRE. Nenhum valor foi escrito nos campos legados
 `mimo_leads.valor_pedido` ou `conversao_em`.
 
-## Decisões encaminhadas ao coordenador
+## Decisões confirmadas em 05/12/2026
 
-1. Fonte inicial dos realizados da DRE: proposta de preenchimento mensal pela gestão
-   com dados e referência fornecidos pelo Financeiro, sem nova integração ERP.
-2. Autoridade/evidência de validação e fechamento: proposta de versão imutável após
-   confirmação autorizada, autoria/data/referência financeira, alteração posterior
-   por nova revisão com motivo. Ainda não implementada como regra aprovada.
-3. Coorte e taxas de leads: manter coorte atual, separar planejado/realizado; confirmar
-   tratamento do delta inconsistente e futuras alterações de base temporal.
-4. Fonte do consolidado: modelo visual agora disponível; falta confirmar o estado de
-   fechamento/validação mensal, não o layout.
+O usuário definiu “Financeiro, preenchimento mensal” para os realizados e “Gestão
+com comprovação financeira” para a validação. Administrador/gestor preenche a DRE,
+identifica a fonte e valida explicitamente a versão salva com nome do responsável
+financeiro e referência da comprovação. Não há integração nova com ERP nem importação
+dos arquivos reais. O nome e a referência são declarações da gestão; o sistema não
+afirma ter realizado uma auditoria externa nem verifica o conteúdo de documentos.
 
-Até essas respostas, não há indicação automática de “validado”, importação de dados
-reais, persistência financeira, RPC nova ou rota publicada. Foram preparados apenas
-domínios de cálculo e componentes de apresentação puros, com testes sintéticos.
+Uma revisão de versão validada exige motivo, cria rascunho e conserva a versão
+validada no histórico. Cada gravação tem autor, data e versão. A validação exige
+entradas completas, inclusive zeros explícitos; não exige razões matematicamente
+indefinidas em um mês zerado. Taxas tributárias informadas continuam identificadas
+como estimativas mesmo quando a gestão valida a versão.
+
+Coorte existente mantida; taxas planejadas e realizadas separadas. Delta é realizado
+menos orçado. Nenhum indicador operacional é copiado para os realizados financeiros.
 
 ## Estado da implementação
 
@@ -104,10 +106,48 @@ domínios de cálculo e componentes de apresentação puros, com testes sintéti
   mesmo cálculo; estados sem dados/incompletos/estimativas explícitos.
 - `mimo-televendas-indicadores.ts`: comparação, ticket e taxas planejadas/realizadas,
   com consolidação mensal sem somar contagens únicas indevidamente.
-- Testes locais cobrem cálculos, ausência/zero, estimativas/apurado, prejuízo,
-  competência, taxas, duplicação de mês e transição das três visões.
+- `/mimo/televendas`, menu Gestão → Tele Vendas: edição por competência, validação,
+  consulta de versões, três visões da DRE, indicadores por dia/semana/mês, metas
+  explícitas e performance consolidada mensal. Administrador/gestor apenas.
+- `mimo-televendas.server.ts`: acesso ativo da empresa MiMo em toda operação;
+  leituras com cliente do usuário, RPC de escrita com ator obtido do middleware.
+- `docs/migracoes-preparadas/mimo-televendas.sql`: tabelas isoladas por empresa,
+  RLS, RPC exclusiva do serviço, bloqueios de associação/competência, versão
+  otimista e histórico sem permissão de alteração/exclusão. **Não aplicada.**
+- Indicadores operacionais: pedidos do painel por criação em São Paulo, excluindo
+  rascunhos, cancelados e amostras. Clientes únicos por lead no período; pedido sem
+  lead torna clientes/ticket indisponíveis. Leads usam entrada no período e primeira
+  confirmação dentro da competência. Leituras paginadas exigem contagem completa.
+- Validação preserva a fotografia operacional calculada no servidor. O navegador
+  não envia essa fotografia. Consultas operacionais falhas não viram zeros e impedem
+  validar; salvar a DRE manual continua possível. Histórico mensal da DRE exibe a
+  versão corrente de cada competência, com rascunhos identificados; versões
+  anteriores continuam acessíveis na competência correspondente.
+- Testes sintéticos cobrem cálculo, ausência/zero, estimativas/apurado, prejuízo,
+  competência, taxas, coorte, únicos, precisão, campos inválidos, papéis, ator,
+  conflitos, SQL executável, RLS, escrita direta negada e revisão com histórico.
 
-O trabalho não está concluído: faltam integração com leituras autorizadas, edição e
-rastreabilidade persistentes, definição da validação financeira, testes de permissão
-nas camadas finais e revisão independente. SQL eventual ficará apenas preparado fora
-do journal. O #80 não foi modificado por esta tarefa.
+## Como verificar e ativação pendente
+
+Após aplicar a estrutura em um ambiente de teste autorizado, abrir Gestão → Tele
+Vendas com administrador/gestor. Selecionar uma competência, informar fonte e dados
+sintéticos nos dois lados, salvar, informar responsável/referência e validar. Iniciar
+revisão com motivo; a versão anterior deve continuar validada no seletor de versões.
+Repetir com vendedor/marketing: nem a rota nem as funções/leitura de custos permitem
+acesso. Sem a estrutura, a tela informa configuração pendente e não grava valores.
+
+O SQL permanece fora do journal. Produção não foi alterada, nenhuma planilha real foi
+importada e o PR aguarda revisão independente antes de integração ou publicação.
+O #80 não foi modificado por esta tarefa.
+
+## Verificação local
+
+Em 05/12/2026, no checkout exclusivo do #82: 32 testes passaram em sete arquivos
+de Tele Vendas; TypeScript (`tsc --noEmit`), ESLint dos arquivos TS/TSX da entrega
+e build de produção passaram. O teste SQL usa PGlite e dados sintéticos, incluindo
+papel sem acesso, gestor de outra empresa, associação inativa, gravação direta
+negada, conflito otimista e preservação da comprovação após revisão.
+
+Não foi feito teste de gravação em banco remoto: a migração ainda precisa de revisão,
+verificação de backup e aplicação pelo fluxo autorizado. Não há números reais
+pré-carregados nem afirmação de validação pelo Financeiro dos dados do usuário.
