@@ -829,13 +829,20 @@ export function assuntoAtendimentoAgente(
 }
 const PEDIDO_DE_PESSOA_AGENTE =
   /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
-/** An affirmative request for a person, clause by clause: "Não quero falar com um vendedor, só saber o
- * frete" is not one (#81 review: a negated mention must never skip the handoff data). */
+/** A negation that modifies the request itself: "não quero", "nem precisa", "sem falar" right before it,
+ * with only fillers or modal verbs in between. "Não tenho cadastro e quero…" or "Sem cadastro posso…"
+ * negate something else. */
+const NEGA_PEDIDO_DE_PESSOA_AGENTE =
+  /(?:\b(?:nao|nem|nunca|jamais|sem)\b)(?:\s+(?:eu|me|mais|ainda|precis\w*|quero|queria|gostaria|vou|tenho que|e preciso|e necessario))*\s*$/;
+/** An affirmative request for a person, clause by clause (punctuation, "e", "mas", "porém" split
+ * independent intents): "Não quero falar com um vendedor, só saber o frete" is not one, while
+ * "Não tenho cadastro e preciso falar com uma pessoa" is (#81 reviews: a negated mention never skips the
+ * handoff data, and a negation of another subject never holds a real request back). */
 function pedidoDePessoaAgente(t: string) {
-  return t.split(/[.,;!?\n]+|\bmas\b/).some((oracao) => {
+  return t.split(/[.,;!?\n]+|\b(?:e|mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
     const pedido = PEDIDO_DE_PESSOA_AGENTE.exec(trecho);
-    return !!pedido && !/\b(?:nao|nem|sem|nunca|jamais)\b/.test(trecho.slice(0, pedido.index + pedido[0].length));
+    return !!pedido && !NEGA_PEDIDO_DE_PESSOA_AGENTE.test(trecho.slice(0, pedido.index));
   });
 }
 export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {

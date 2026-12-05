@@ -105,3 +105,41 @@ it("recusa sem pergunta de dados antes não dispensa a coleta", () => {
   ], {}, rascunho);
   expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
 });
+
+// #81 second review: a negation of another subject never holds back an affirmative request.
+const modeloEncaminha = { resposta: "Vou encaminhar sua conversa para a equipe.", dados: {}, encaminhar: true, motivo: "atendimento_humano" };
+const afirmativosMistos = [
+  "Não tenho cadastro e preciso falar com uma pessoa.",
+  "Sem cadastro posso falar com um vendedor?",
+  "Não consigo comprar e quero falar com um vendedor.",
+  "Não entendi o site, mas quero falar com um atendente",
+  "Não quero esperar e quero falar com uma pessoa",
+];
+it.each(afirmativosMistos)("pedido afirmativo com negação de outro assunto encaminha: %s", (content) => {
+  expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");
+  for (const bruto of [rascunho, modeloEncaminha]) {
+    const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, bruto);
+    expect(resultado).toMatchObject({ estado: "humano", encaminhar: true, motivo: "atendimento_humano" });
+    expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
+  }
+});
+
+it.each([
+  "Não quero falar com um vendedor, só saber o frete.",
+  "Não preciso falar com uma pessoa, pode continuar.",
+  "Prefiro não falar com um atendente, me diga o frete",
+  "Não quero falar com vendedor e quero saber o frete",
+])("negação do próprio pedido segura a coleta mesmo se o modelo pedir encaminhamento: %s", (content) => {
+  expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
+  const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, modeloEncaminha);
+  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+});
+
+it("recusa contextual encaminha também quando o modelo já pede encaminhamento", () => {
+  const primeiro = finalizarResultadoAgente(configInicialAgente, [pedido], {}, rascunho);
+  const resultado = finalizarResultadoAgente(configInicialAgente, [
+    pedido, { role: "assistant", content: primeiro.resposta }, { role: "user", content: "Não quero informar." },
+  ], {}, modeloEncaminha);
+  expect(resultado).toMatchObject({ estado: "humano", encaminhar: true });
+  expect(resultado.resumo).toContain("Faltou coletar: nome, estado e ramo de atuação.");
+});
