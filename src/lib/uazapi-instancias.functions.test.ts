@@ -29,19 +29,16 @@ vi.mock("./uazapi.server", async (original) => ({
 import { garantirInstanciaExtra } from "./uazapi-instancias.server";
 
 type Chamada = { metodo: string; args: unknown[] };
-/** Fake Supabase table: every chained call is recorded; maybeSingle answers from the queue. */
-function banco(respostas: { data: unknown; error?: unknown }[], referencias: unknown[] = []) {
+/** RPC responses preserve the service-only boundary; no direct table writes exist. */
+function banco(respostas: { data: unknown; error?: unknown }[]) {
   const chamadas: Chamada[] = [];
-  const cadeia: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "is", "update", "insert", "order", "limit"])
-    cadeia[m] = (...args: unknown[]) => (chamadas.push({ metodo: m, args }), cadeia);
-  cadeia.maybeSingle = async () => {
-    const r = respostas.shift() ?? { data: null };
-    return { data: r.data, error: r.error ?? null };
-  };
-  // Awaiting the chain itself answers the "is this token already saved?" lookups.
-  cadeia.then = (ok: (v: unknown) => void) => ok({ data: referencias, error: null });
-  const db = { from: () => cadeia } as never;
+  const db = {
+    rpc: async (name: string, args: unknown) => {
+      chamadas.push({ metodo: name, args: [args] });
+      const r = respostas.shift() ?? { data: null };
+      return { data: r.data, error: r.error ?? null };
+    },
+  } as never;
   return { db, chamadas };
 }
 const linha = (token: string | null) => ({ id: "i1", token, status: "disconnected", numero: null });
@@ -66,7 +63,18 @@ it("cria uma única instância quando o membro ainda não tem nenhuma", async ()
   const { db, chamadas } = banco([{ data: null }, { data: linha("token-novo") }]);
   await garantirInstanciaExtra(db, "usuario-sintetico", "secundaria");
   expect(f.init).toHaveBeenCalledTimes(1);
-  expect(chamadas.some((c) => c.metodo === "insert")).toBe(true);
+  expect(chamadas[1]).toEqual({
+    metodo: "uazapi_instancia_extra_obter_ou_salvar",
+    args: [
+      {
+        _ator: "usuario-sintetico",
+        _tipo: "secundaria",
+        _token: "token-novo",
+        _anterior_id: null,
+        _anterior_token: null,
+      },
+    ],
+  });
   expect(f.connect).toHaveBeenCalledWith("token-novo");
 });
 
@@ -78,7 +86,8 @@ it("429 ao criar vira mensagem em português, sem texto técnico e sem nova tent
   expect(erro.message).not.toMatch(/\/instance\/init|\[429\]|http/);
   expect(f.init).toHaveBeenCalledTimes(1);
   expect(f.connect).not.toHaveBeenCalled();
-  expect(chamadas.some((c) => c.metodo === "insert" || c.metodo === "update")).toBe(false);
+  expect(chamadas).toHaveLength(1);
+  expect(chamadas[0].args[0]).toMatchObject({ _token: null });
 });
 
 it("429 com causa de capacidade informada pelo provedor diz que o plano chegou ao limite", async () => {
@@ -99,7 +108,11 @@ it("recria somente quando o provedor não reconhece mais o token salvo, com grav
   const { db, chamadas } = banco([{ data: linha("token-apagado") }, { data: linha("token-novo") }]);
   const r = await garantirInstanciaExtra(db, "u", "secundaria");
   expect(f.init).toHaveBeenCalledTimes(1);
-  expect(chamadas).toContainEqual({ metodo: "eq", args: ["token", "token-apagado"] });
+  expect(chamadas[1].args[0]).toMatchObject({
+    _anterior_id: "i1",
+    _anterior_token: "token-apagado",
+    _token: "token-novo",
+  });
   expect(f.connect).toHaveBeenLastCalledWith("token-novo");
   expect(r.status).toBe("connecting");
 });
@@ -129,26 +142,28 @@ it("reaproveita a instância criada numa tentativa cuja gravação falhou, sem g
   expect(f.orfa).toHaveBeenCalledWith("zapscout_secundaria_3f8d4e9b");
   expect(f.init).not.toHaveBeenCalled();
   expect(chamadas).toContainEqual({
-    metodo: "insert",
+    metodo: "uazapi_instancia_extra_obter_ou_salvar",
     args: [
       {
-        user_id: "3f8d4e9b-sintetico",
-        tipo: "secundaria",
-        token: "token-orfao",
-        status: "connecting",
+        _ator: "3f8d4e9b-sintetico",
+        _tipo: "secundaria",
+        _token: "token-orfao",
+        _anterior_id: null,
+        _anterior_token: null,
       },
     ],
   });
   expect(f.connect).toHaveBeenCalledWith("token-orfao");
 });
 
-it("não adota instância cujo token já está salvo para alguém", async () => {
+it("recusa candidato já referenciado após revalidação atômica, sem criar outro", async () => {
   f.orfa.mockResolvedValue("token-de-outro");
-  f.init.mockResolvedValue({ token: "token-novo" });
-  const { db } = banco([{ data: null }, { data: linha("token-novo") }], [{ id: "outro" }]);
-  await garantirInstanciaExtra(db, "u", "secundaria");
-  expect(f.init).toHaveBeenCalledTimes(1);
-  expect(f.connect).toHaveBeenCalledWith("token-novo");
+  const { db } = banco([{ data: null }, { data: null, error: { code: "ZU002" } }]);
+  await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow(
+    "referência conflitante",
+  );
+  expect(f.init).not.toHaveBeenCalled();
+  expect(f.connect).not.toHaveBeenCalled();
 });
 
 it("falha na listagem do provedor cai na criação normal", async () => {
@@ -168,7 +183,7 @@ it("erro do banco ao salvar vira mensagem em português, sem texto do Postgres",
   const { db } = banco([{ data: null }, { data: null, error: pg }]);
   const erro = await garantirInstanciaExtra(db, "u", "secundaria").catch((e) => e);
   expect(erro.message).toBe(
-    "Não foi possível salvar a conexão do seu WhatsApp. Tente de novo: a conexão já criada será reaproveitada.",
+    "Não foi possível consultar ou salvar a conexão do seu WhatsApp. Atualize o status antes de tentar novamente.",
   );
   expect(f.connect).not.toHaveBeenCalled();
 });
@@ -189,4 +204,24 @@ it.each([
   expect(f.status).toHaveBeenCalledWith("token-salvo");
   expect(f.init).not.toHaveBeenCalled();
   expect(f.orfa).not.toHaveBeenCalled();
+});
+
+it.each(["PGRST202", "42883"])(
+  "sem RPC instalada (%s), bloqueia antes de qualquer chamada ao provedor",
+  async (code) => {
+    const { db } = banco([{ data: null, error: { code, message: "detalhe-interno" } }]);
+    await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow(
+      "atualização no banco",
+    );
+    expect(f.init).not.toHaveBeenCalled();
+    expect(f.orfa).not.toHaveBeenCalled();
+    expect(f.connect).not.toHaveBeenCalled();
+    expect(f.webhook).not.toHaveBeenCalled();
+  },
+);
+it("concorrência com candidato diferente não sobrescreve a conexão vencedora", async () => {
+  f.orfa.mockResolvedValue("token-candidato");
+  const { db } = banco([{ data: null }, { data: null, error: { code: "ZU001" } }]);
+  await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow("A conexão mudou");
+  expect(f.connect).not.toHaveBeenCalled();
 });
