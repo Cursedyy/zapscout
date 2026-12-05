@@ -62,6 +62,16 @@ export function mensagemFalhaConexaoMimo(
       prefixo +
       " Já existe uma operação em andamento no servidor (HTTP 409). Atualize o status antes de tentar novamente."
     );
+  if (error.status === 429 && error.motivo === "limite_instancias")
+    return (
+      prefixo +
+      " O plano da UAZAPI (o serviço que conecta os WhatsApps) chegou ao limite de conexões. Tentar de novo não resolve: apague no painel da UAZAPI uma conexão que não é usada ou contrate mais uma, e depois tente de novo."
+    );
+  if (error.status === 429 && /^\/instance\/(init|create)$/.test(error.operacao) && error.motivo !== "limite_requisicoes")
+    return (
+      prefixo +
+      " A UAZAPI (o serviço que conecta os WhatsApps) não deixou criar mais uma conexão. Normalmente é o limite de conexões do plano: apague no painel da UAZAPI uma conexão que não é usada ou contrate mais uma. Se for excesso de tentativas, aguarde alguns minutos antes de tentar de novo."
+    );
   if (error.status === 429)
     return (
       prefixo + " O serviço limitou as requisições (HTTP 429). Aguarde antes de tentar novamente."

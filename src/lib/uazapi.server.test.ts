@@ -388,3 +388,13 @@ it("transcrição usa somente ID autenticado e ignora URLs da resposta",async()=
 it.each([{mimetype:"audio/ogg",transcription:""},{mimetype:"image/png",transcription:"fala"},{mimetype:"audio/ogg",transcription:42}])("recusa transcrição inválida %s",async value=>{
  fetcher.mockResolvedValue(new Response(JSON.stringify(value)));await expect(uazTranscreverAudio("token","audio-id")).rejects.toThrow(UazApiError);
 });
+it.each([
+  ['{"error":"Maximum number of instances reached"}', "limite_instancias"],
+  ['{"error":"Too Many Requests"}', "limite_requisicoes"],
+  ["token-privado", undefined],
+])("classifica o motivo do 429 sem levar o texto do provedor (%s)", async (corpo, motivo) => {
+  fetcher.mockResolvedValue(new Response(corpo, { status: 429 }));
+  const erro = await uazInitInstance("teste").catch((e) => e);
+  expect(erro).toMatchObject({ status: 429, motivo });
+  expect((erro as Error).message).not.toMatch(/Maximum|Too Many|token-privado/);
+});

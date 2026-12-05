@@ -21,6 +21,7 @@ export class UazApiError extends Error {
     readonly operacao: string,
     readonly status?: number,
     desconectado = false,
+    readonly motivo?: "limite_instancias" | "limite_requisicoes",
   ) {
     super(
       `UAZAPI ${operacao}${status ? ` [${status}]` : ""}: ${desconectado ? "WhatsApp disconnected" : tipo}`,
@@ -102,7 +103,13 @@ async function call<T = unknown>(
       /whatsapp\s+disconnected|session\s+is\s+not\s+reconnectable|not\s+connected|instance\s+disconnected|connection\s+closed/i.test(
         text,
       );
-    throw new UazApiError("http", path, res.status, desconectado);
+    // Only a fixed category leaves this function, never provider text.
+    const motivo = /maximum number of instances|instance limit|limit of instances|max(imum)? instances/i.test(text)
+      ? "limite_instancias"
+      : /rate limit|too many requests/i.test(text)
+        ? "limite_requisicoes"
+        : undefined;
+    throw new UazApiError("http", path, res.status, desconectado, motivo);
   }
   try {
     return JSON.parse(text) as T;
