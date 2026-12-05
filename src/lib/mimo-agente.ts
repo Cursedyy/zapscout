@@ -827,6 +827,17 @@ export function assuntoAtendimentoAgente(
     return "revenda";
   return "indefinido";
 }
+const PEDIDO_DE_PESSOA_AGENTE =
+  /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
+/** An affirmative request for a person, clause by clause: "Não quero falar com um vendedor, só saber o
+ * frete" is not one (#81 review: a negated mention must never skip the handoff data). */
+function pedidoDePessoaAgente(t: string) {
+  return t.split(/[.,;!?\n]+|\bmas\b/).some((oracao) => {
+    const trecho = oracao.trim();
+    const pedido = PEDIDO_DE_PESSOA_AGENTE.exec(trecho);
+    return !!pedido && !/\b(?:nao|nem|sem|nunca|jamais)\b/.test(trecho.slice(0, pedido.index + pedido[0].length));
+  });
+}
 export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
   const original = normal(texto);
   const t = original.replace(/^\[imagem\] ?/gm, "").trim();
@@ -837,12 +848,7 @@ export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
     )
   )
     return "parar";
-  if (
-    /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/.test(
-      t,
-    )
-  )
-    return "atendimento_humano";
+  if (pedidoDePessoaAgente(t)) return "atendimento_humano";
   if (
     /\b(prefiro nao (?:informar|dizer|responder|passar)|nao (?:quero|vou) (?:informar|dizer|responder|passar)|nao me sinto a vontade)\b/.test(
       t,
@@ -1395,8 +1401,11 @@ export function exigirDadosEncaminhamentoAgente(
   const bloco = ultimoBlocoAgente(mensagens);
   const pedidoDoLead = motivoObrigatorioAgente(bloco);
   // Asking for a person or refusing the data never traps the lead with the agent (#81): the
-  // handoff goes out and the team is told which of the three items is still missing.
-  if (pedidoDoLead === "atendimento_humano" || pedidoDoLead === "recusa_dados") {
+  // handoff goes out and the team is told which of the three items is still missing. A refusal
+  // counts only as the answer to a data question the agent asked.
+  const perguntaAnterior = mensagens.slice(0, mensagens.map((m) => m.role).lastIndexOf("assistant") + 1);
+  const recusouDados = pedidoDoLead === "recusa_dados" && aguardandoCadastroAgente(perguntaAnterior);
+  if (pedidoDoLead === "atendimento_humano" || recusouDados) {
     const lista = new Intl.ListFormat("pt-BR").format(pendentes);
     return { ...resultado, resumo: `${resultado.resumo ? `${resultado.resumo} ` : ""}Faltou coletar: ${lista}.` };
   }

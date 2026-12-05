@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { configInicialAgente, finalizarResultadoAgente, type MensagemAgente } from "./mimo-agente";
+import { configInicialAgente, finalizarResultadoAgente, motivoObrigatorioAgente, type MensagemAgente } from "./mimo-agente";
 
 const rascunho = { resposta: "Posso ajudar.", dados: {}, encaminhar: false, motivo: "" };
 const pedido: MensagemAgente = { role: "user", content: "Qual o frete?" };
@@ -76,4 +76,32 @@ it("não grava uma pergunta do cliente como ramo de atuação", () => {
   expect(resultado.dados.estabelecimento).toBeUndefined();
   expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
   expect(resultado.resposta).toMatch(/ramo de atuação|tipo de produto ou serviço/i);
+});
+
+// #81 review P2-2: a negated or passing mention of a person never skips the handoff data.
+it.each([
+  "Não quero falar com um vendedor, só saber o frete.",
+  "Não preciso falar com uma pessoa, pode continuar.",
+  "Nem precisa chamar um atendente, quero saber o frete",
+])("menção negada a pessoa não dispensa a coleta: %s", (content) => {
+  expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
+  const resultado = finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, rascunho);
+  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
+});
+
+it.each([
+  "Quero falar com uma pessoa",
+  "Não, quero falar com um atendente",
+  "Não sei explicar, mas quero falar com alguém",
+  "Pode me passar para um vendedor?",
+])("pedido afirmativo de pessoa continua encaminhando: %s", (content) => {
+  expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");
+});
+
+it("recusa sem pergunta de dados antes não dispensa a coleta", () => {
+  const resultado = finalizarResultadoAgente(configInicialAgente, [
+    { role: "assistant", content: "Olá! Sou a assistente virtual da MiMo." },
+    { role: "user", content: "Prefiro não informar." },
+  ], {}, rascunho);
+  expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
 });
