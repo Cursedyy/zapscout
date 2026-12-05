@@ -45,11 +45,23 @@ async function fixture(atomic = true) {
     CREATE TABLE mimo_whatsapp_diagnosticos(empresa_id uuid, vinculo_id uuid, codigo text);
     CREATE FUNCTION mimo_normalizar_telefone(text) RETURNS text LANGUAGE sql AS $$ SELECT $1 $$;
   `);
-  // Exact table DDL, except the missing legacy constraint described in #80.
+  // Match the live catalog read on 2026-12-05: partial uniqueness for these two
+  // slots, with legacy principal/pool/commercial slots outside that predicate.
   const ddl = read("supabase/migrations/20260714120000_ia_engine_hardening.sql")
     .match(/CREATE TABLE public\.uazapi_instancias \([\s\S]*?\n\);/)![0]
     .replace(/,\s*UNIQUE \(user_id, tipo\)/, "");
   await pg.exec(ddl);
+  await pg.exec(`
+    ALTER TABLE uazapi_instancias DROP CONSTRAINT uazapi_instancias_tipo_check;
+    ALTER TABLE uazapi_instancias ADD CONSTRAINT uazapi_instancias_tipo_check
+      CHECK (tipo = ANY (ARRAY['prospeccao','secundaria','principal','pool','comercial_1','comercial_2','comercial_3']::text[]));
+    ALTER TABLE uazapi_instancias ADD COLUMN status_disparo text NOT NULL DEFAULT 'disponivel'
+      CHECK (status_disparo = ANY (ARRAY['disponivel','em_uso','restrito']::text[]));
+    CREATE UNIQUE INDEX uazapi_instancias_user_tipo_unico ON public.uazapi_instancias
+      USING btree (user_id, tipo) WHERE (tipo = ANY (ARRAY['prospeccao'::text, 'secundaria'::text]));
+    CREATE TABLE ia_conversas(id integer PRIMARY KEY, uazapi_instancia_id uuid
+      REFERENCES uazapi_instancias(id) ON DELETE SET NULL);
+  `);
   const canonical = read("drizzle/migrations/0043_mimo_comercial_numeros_avisos.sql");
   await pg.exec(
     canonical.slice(
@@ -57,9 +69,7 @@ async function fixture(atomic = true) {
       canonical.indexOf("-- Replace commercial core"),
     ),
   );
-  // Apply the actual later role patch to that real function (0076), retaining its identity guard.
-  const later = read("drizzle/migrations/0076_mimo_whatsapp_fechamento_por_ator.sql");
-  await pg.exec(later.slice(later.lastIndexOf("DO $migration$")));
+  // Production still uses the administrator-only function, without the 0076 role patch.
   if (atomic) await pg.exec(prepared);
   await seed(pg);
   return pg;
@@ -111,22 +121,38 @@ beforeEach(async () => {
   provider.connect.mockResolvedValue({ status: "connecting", qrcode: "sintetico" });
 });
 
-it("reproduz o bloqueio canônico com duas referências legadas ao mesmo token", async () => {
+it("instala sem índice global e preserva duplicatas legadas e suas 40 referências", async () => {
   const legacy = await fixture(false);
   try {
     const inserted = await Promise.all(
-      [1, 2].map(() =>
+      [A, B].map((actor) =>
         legacy.query<Row>(
-          "INSERT INTO uazapi_instancias(user_id,tipo,token) VALUES($1,'secundaria','token-orfao') RETURNING id,token,status,numero",
-          [A],
+          "INSERT INTO uazapi_instancias(user_id,tipo,token) VALUES($1,'principal','token-legado') RETURNING id,token,status,numero",
+          [actor],
         ),
       ),
     );
+    await legacy.query("INSERT INTO ia_conversas SELECT n,$1 FROM generate_series(1,40) n", [
+      inserted[0].rows[0].id,
+    ]);
+    const before = (await legacy.query("SELECT * FROM uazapi_instancias ORDER BY id")).rows;
+    const references = (await legacy.query("SELECT * FROM ia_conversas ORDER BY id")).rows;
     await expect(confirm(legacy, inserted[0].rows[0])).rejects.toThrow("Identidade ambígua");
-    // Installing the safety index must refuse duplicates; never silently delete them.
-    await expect(legacy.exec(prepared)).rejects.toThrow(/unique index/);
-    await legacy.exec("ROLLBACK");
-    expect((await legacy.query("SELECT id FROM uazapi_instancias")).rows).toHaveLength(2);
+    await legacy.exec(prepared);
+    expect((await legacy.query("SELECT * FROM uazapi_instancias ORDER BY id")).rows).toEqual(
+      before,
+    );
+    expect((await legacy.query("SELECT * FROM ia_conversas ORDER BY id")).rows).toEqual(references);
+    expect(
+      (
+        await legacy.query(
+          "SELECT indexname FROM pg_indexes WHERE indexname='uazapi_instancias_token_unico'",
+        )
+      ).rows,
+    ).toHaveLength(0);
+    const candidate = (await save(legacy, A, "token-novo"))!;
+    expect((await confirm(legacy, candidate)).rows).toHaveLength(1);
+    await expect(save(legacy, B, "token-legado")).rejects.toThrow("Identidade ambígua");
   } finally {
     await legacy.close();
   }
@@ -145,7 +171,7 @@ it("duas chamadas reais do helper adotam a mesma órfã uma única vez e o RPC c
   });
   // Separate facades model two application processes; all persistence runs the real SQL.
   // PGlite serializes SQL statements on one backend; PostgreSQL's transaction advisory
-  // locks and unique index are the cross-process guarantee, not a JavaScript mutex.
+  // locks serialize participating RPC callers, not a JavaScript mutex.
   const client = () =>
     ({
       rpc: async (_name: string, p: Record<string, string | null>) => {
@@ -181,7 +207,7 @@ it("duas chamadas reais do helper adotam a mesma órfã uma única vez e o RPC c
 
 it("a mesma credencial concorrente em dois usuários ou tipos tem um único vencedor", async () => {
   for (const differentUser of [true, false]) {
-    await db.exec("RESET ROLE; TRUNCATE uazapi_instancias");
+    await db.exec("RESET ROLE; TRUNCATE uazapi_instancias CASCADE");
     const results = await Promise.allSettled([
       save(db, A, "token-comum"),
       save(
@@ -227,14 +253,39 @@ it("revalida referências em profiles, mesmo após a leitura inicial do slot", a
   expect((await db.query("SELECT id FROM uazapi_instancias")).rows).toHaveLength(0);
 });
 
-it("índice protege contra INSERT legado fora do RPC", async () => {
+it("escritor legado fora do protocolo não recebe garantia global e continua recusado pela confirmação", async () => {
   await save(db, A, "token-unico");
+  await db.query(
+    "INSERT INTO uazapi_instancias(user_id,tipo,token) VALUES($1,'secundaria','token-unico')",
+    [B],
+  );
+  await expect(save(db, A, null)).rejects.toThrow("Identidade ambígua");
+  const row = (
+    await db.query<Row>("SELECT id,token,status,numero FROM uazapi_instancias WHERE user_id=$1", [
+      A,
+    ])
+  ).rows[0];
+  await expect(confirm(db, row)).rejects.toThrow("Identidade ambígua");
+});
+
+it("reproduz 42P10 com ON CONFLICT sem predicado, mesmo havendo índice parcial", async () => {
   await expect(
     db.query(
-      "INSERT INTO uazapi_instancias(user_id,tipo,token) VALUES($1,'secundaria','token-unico')",
-      [B],
+      "INSERT INTO uazapi_instancias(user_id,tipo) VALUES($1,'secundaria') ON CONFLICT(user_id,tipo) DO NOTHING",
+      [A],
     ),
-  ).rejects.toThrow(/unique constraint/);
+  ).rejects.toMatchObject({ code: "42P10" });
+});
+
+it("usa a definição comercial viva sem ampliar a confirmação para gestor", async () => {
+  const definition = await db.query<{ hash: string }>(
+    "SELECT encode(sha256(convert_to(pg_get_functiondef('public.mimo_comercial_vincular(uuid,uuid,uuid,text,text,text)'::regprocedure),'UTF8')),'hex') hash",
+  );
+  expect(definition.rows[0].hash).toBe(
+    "843db0f68b20474a32296efbe9deb674c170c06343cd4df7f01b92c735750b2f",
+  );
+  const row = (await save(db, B, "token-gestor"))!;
+  await expect(confirm(db, row, B)).rejects.toThrow("Acesso negado");
 });
 
 it.each(["anon", "authenticated"])("%s não pode executar a operação service-only", async (role) => {

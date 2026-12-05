@@ -225,3 +225,14 @@ it("concorrência com candidato diferente não sobrescreve a conexão vencedora"
   await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow("A conexão mudou");
   expect(f.connect).not.toHaveBeenCalled();
 });
+
+it("falha de leitura encerra o fluxo antes de consultar ou modificar o provedor", async () => {
+  const { db } = banco([{ data: null, error: { code: "42501", message: "detalhe-privado" } }]);
+  await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow(
+    "Não foi possível consultar ou salvar",
+  );
+  expect(f.orfa).not.toHaveBeenCalled();
+  expect(f.init).not.toHaveBeenCalled();
+  expect(f.connect).not.toHaveBeenCalled();
+  expect(f.webhook).not.toHaveBeenCalled();
+});

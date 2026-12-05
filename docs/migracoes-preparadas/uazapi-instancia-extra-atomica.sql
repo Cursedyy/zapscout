@@ -2,12 +2,12 @@
 -- Requires public.uazapi_instancias, public.profiles and auth.users.
 -- No data is deduplicated, deleted, bound to MiMo or sent to a provider here.
 BEGIN;
-
--- Abort on existing repeated tokens. Resolve their ownership/references separately;
--- deleting an arbitrary duplicate can orphan conversations or commercial bindings.
--- The index also protects against writers outside this RPC.
-CREATE UNIQUE INDEX uazapi_instancias_token_unico
-  ON public.uazapi_instancias(token) WHERE token IS NOT NULL;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '60s';
+-- Preserve all existing indexes and legacy duplicate tokens/references. Production
+-- already has UNIQUE(user_id,tipo) WHERE tipo IN ('prospeccao','secundaria').
+-- Token serialization below protects participating RPC callers only, not legacy
+-- writers outside this protocol; commercial confirmation still rejects ambiguity.
 
 CREATE FUNCTION public.uazapi_instancia_extra_obter_ou_salvar(
   _ator uuid,
@@ -27,8 +27,8 @@ BEGIN
   PERFORM 1 FROM auth.users WHERE id = _ator FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Acesso negado' USING ERRCODE = '42501'; END IF;
 
-  -- Transaction-scoped database lock: effective across server processes, even when
-  -- the slot has no row and UNIQUE(user_id,tipo) is absent in the legacy database.
+  -- Transaction-scoped database lock: effective across participating server processes,
+  -- including a slot that has no row. Keep the existing partial unique index intact.
   PERFORM pg_advisory_xact_lock(hashtextextended('uazapi-extra:' || _ator::text || ':' || _tipo, 0));
   SELECT * INTO atual FROM public.uazapi_instancias
     WHERE user_id = _ator AND tipo = _tipo
@@ -45,7 +45,7 @@ BEGIN
       RAISE EXCEPTION 'Identidade inválida' USING ERRCODE = '22023';
     END IF;
     -- Revalidate the candidate inside the transaction, not from a prior HTTP read.
-    -- The unique index protects competing slots and legacy INSERT/UPDATE writers.
+    -- The token lock serializes competing slots that use this same RPC protocol.
     PERFORM pg_advisory_xact_lock(hashtextextended('uazapi-token:' || _token, 0));
     IF EXISTS (SELECT 1 FROM public.profiles WHERE uazapi_instance_token = _token)
       OR EXISTS (SELECT 1 FROM public.uazapi_instancias
