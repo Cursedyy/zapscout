@@ -513,7 +513,16 @@ export async function pausarConexaoMimo(c: Contexto, id: string) {
 export async function ativarConexaoSecundariaMimo(c: Contexto, numero: string) {
   const { a, db } = await recursos(c, "pessoal");
   if (!["administrador", "gestor"].includes(a.papel)) throw Error("Acesso negado.");
-  const i = await db.from("uazapi_instancias").select("id,token,status,numero").eq("user_id", c.userId).eq("tipo", "secundaria").maybeSingle();
+  // Same deterministic selection used by pairing and status, even without a unique constraint.
+  const i = await db
+    .from("uazapi_instancias")
+    .select("id,token,status,numero")
+    .eq("user_id", c.userId)
+    .eq("tipo", "secundaria")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (i.error || !i.data?.id || !i.data.token) throw Error("Conecte o WhatsApp para responder leads antes de confirmar.");
   const s = await uazStatus(i.data.token, AbortSignal.timeout(7000));
   const confirmado = numeroConectado(s.profileNumber);

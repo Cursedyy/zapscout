@@ -26,7 +26,7 @@ vi.mock("./uazapi.server", async (original) => ({
   uazTokenInstanciaNaoPareada: f.orfa,
   uazStatus: f.status,
 }));
-import { garantirInstanciaExtra } from "./uazapi-instancias.functions";
+import { garantirInstanciaExtra } from "./uazapi-instancias.server";
 
 type Chamada = { metodo: string; args: unknown[] };
 /** Fake Supabase table: every chained call is recorded; maybeSingle answers from the queue. */
