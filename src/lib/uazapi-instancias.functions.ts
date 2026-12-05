@@ -32,9 +32,24 @@ type Tipo = z.infer<typeof tipoSchema>;
 type Db = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
 const MUDOU = "A conexão mudou em outra tentativa. Atualize o status antes de tentar de novo.";
 
-/** Token the provider no longer knows (instance deleted in the UAZAPI panel). */
-const tokenRecusado = (e: unknown) =>
-  e instanceof UazApiError && e.tipo === "http" && (e.status === 401 || e.status === 404);
+const httpStatus = (e: unknown) =>
+  e instanceof UazApiError && e.tipo === "http" ? e.status : undefined;
+
+/**
+ * Whether the provider no longer knows this token (instance deleted in the UAZAPI panel).
+ * Only 401 counts; a 404 may be a missing route, so it is confirmed with a status read.
+ * Recreating on a false positive would spend a plan slot and orphan the saved instance.
+ */
+async function tokenInexistente(e: unknown, token: string) {
+  if (httpStatus(e) === 401) return true;
+  if (httpStatus(e) !== 404) return false;
+  try {
+    await uazStatus(token);
+    return false;
+  } catch (confirmacao) {
+    return httpStatus(confirmacao) === 401;
+  }
+}
 
 /**
  * Adopts this member's own never-paired instance left at the provider by an attempt whose
@@ -105,7 +120,7 @@ async function parear(token: string) {
   try {
     await uazUpdateWebhook(token, publicWebhookUrl(), ["messages"]);
   } catch (e) {
-    if (tokenRecusado(e)) throw e;
+    if (httpStatus(e) === 401 || httpStatus(e) === 404) throw e;
     console.warn("Falha ao configurar webhook UAZAPI (instância extra):", e);
   }
   return uazConnect(token);
@@ -128,7 +143,8 @@ export async function garantirInstanciaExtra(db: Db, userId: string, tipo: Tipo)
     const conn = await parear(row.token!);
     return { id: row.id, status: conn.status, qrcode: conn.qrcode ?? null };
   } catch (e) {
-    if (!tokenRecusado(e)) throw new Error(mensagemFalhaConexaoMimo(e, "pareamento"));
+    if (!(await tokenInexistente(e, row.token!)))
+      throw new Error(mensagemFalhaConexaoMimo(e, "pareamento"));
   }
   row = await novaInstancia(db, userId, tipo, row);
   try {

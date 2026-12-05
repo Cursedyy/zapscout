@@ -1,7 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { UazApiError } from "./uazapi.server";
 
-const f = vi.hoisted(() => ({ init: vi.fn(), connect: vi.fn(), webhook: vi.fn(), orfa: vi.fn() }));
+const f = vi.hoisted(() => ({
+  init: vi.fn(),
+  connect: vi.fn(),
+  webhook: vi.fn(),
+  orfa: vi.fn(),
+  status: vi.fn(),
+}));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     const b = { middleware: () => b, inputValidator: () => b, handler: (h: unknown) => h };
@@ -18,6 +24,7 @@ vi.mock("./uazapi.server", async (original) => ({
   uazConnect: f.connect,
   uazUpdateWebhook: f.webhook,
   uazTokenInstanciaNaoPareada: f.orfa,
+  uazStatus: f.status,
 }));
 import { garantirInstanciaExtra } from "./uazapi-instancias.functions";
 
@@ -99,6 +106,7 @@ it("recria somente quando o provedor não reconhece mais o token salvo, com grav
 
 it("não substitui token quando outra tentativa já gravou um novo", async () => {
   f.connect.mockRejectedValueOnce(new UazApiError("http", "/instance/connect", 404));
+  f.status.mockRejectedValue(new UazApiError("http", "/instance/status", 401));
   f.init.mockResolvedValue({ token: "token-novo" });
   const { db } = banco([{ data: linha("token-apagado") }, { data: null }]);
   await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow("Atualize o status");
@@ -163,4 +171,22 @@ it("erro do banco ao salvar vira mensagem em português, sem texto do Postgres",
     "Não foi possível salvar a conexão do seu WhatsApp. Tente de novo: a conexão já criada será reaproveitada.",
   );
   expect(f.connect).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a instância ainda responde", () => f.status.mockResolvedValue({ status: "disconnected" })],
+  [
+    "a consulta também dá 404",
+    () => f.status.mockRejectedValue(new UazApiError("http", "/instance/status", 404)),
+  ],
+])("404 no pareamento não recria quando %s (não gasta vaga do plano)", async (_, preparar) => {
+  preparar();
+  f.connect.mockRejectedValue(new UazApiError("http", "/instance/connect", 404));
+  const { db } = banco([{ data: linha("token-salvo") }]);
+  await expect(garantirInstanciaExtra(db, "u", "secundaria")).rejects.toThrow(
+    "Não foi possível concluir o pareamento",
+  );
+  expect(f.status).toHaveBeenCalledWith("token-salvo");
+  expect(f.init).not.toHaveBeenCalled();
+  expect(f.orfa).not.toHaveBeenCalled();
 });

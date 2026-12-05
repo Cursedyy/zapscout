@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MessageCircle, QrCode, RefreshCw } from "lucide-react";
@@ -78,11 +78,18 @@ export function MimoWhatsAppPage() {
     } else if (q.data?.qrcode) setQr(q.data.qrcode);
   }, [q.data?.numero, q.data?.status, q.data?.qrcode]);
   const gestaoSecundaria = q.data?.papel === "administrador" || q.data?.papel === "gestor";
+  const consultandoSecundaria = useRef(false);
   async function atualizarSecundaria() {
+    // A slow answer must not stack another request from the 12 s timer.
+    if (consultandoSecundaria.current) return;
+    consultandoSecundaria.current = true;
     try {
       setSecundaria(await statusSecundaria());
+      setErroSecundaria("");
     } catch {
       setErroSecundaria("Não foi possível consultar a linha própria. Tente atualizar de novo.");
+    } finally {
+      consultandoSecundaria.current = false;
     }
   }
   useEffect(() => { if (gestaoSecundaria) void atualizarSecundaria(); }, [gestaoSecundaria]);
