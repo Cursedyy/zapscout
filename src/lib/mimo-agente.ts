@@ -828,7 +828,7 @@ export function assuntoAtendimentoAgente(
   return "indefinido";
 }
 const PEDIDO_DE_PESSOA_AGENTE =
-  /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
+  /\b(quero|preciso|gostaria|posso|pode).{0,40}\b(humano|pessoa(?! fisica)|atendente|vendedor)\b|\b(falar|conversar|chamar).{0,30}\b(alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|\bme\s+passa\s+(?:para|pra|pro|a)?\s*(?:um\s+|uma\s+|o\s+|a\s+)?(?:alguem|responsavel|consultor|gerente|pessoa(?! fisica)|humano|vendedor|atendente)\b|^(humano|atendente|vendedor)[!. ]*$/;
 /** Intent markers before the person asked for: a negation ("não", "nem", "sem", "nunca", "jamais") or a
  * request verb ("quero", "preciso", "posso"...). */
 const MARCA_INTENCAO_AGENTE =
@@ -850,19 +850,15 @@ const PEDIDO_ATE_O_ALVO_AGENTE = new RegExp(`(?:${PEDIDO_DE_PESSOA_AGENTE.source
  * asks for the attendant and refuses only the seller. #81 reviews: a negated mention never skips the
  * handoff data, and a negation of another action or person never holds a real request back. */
 function pedidoDePessoaAgente(t: string) {
-  // Em “não A e sim B”, “sim” reabre a intenção para B; não confundir com
-  // “não A nem B”, que continua recusando todos os alvos.
-  const contraste = /\b(?:e|mas)\s+sim\s+(?:com\s+)?(?:um\s+|uma\s+|o\s+|a\s+)?(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.exec(t);
-  if (contraste) {
-    const antes = t.slice(0, contraste.index);
-    // A alternativa só substitui o alvo de um pedido real de contato; não
-    // transforma descrições de cargo, terceiros ou citações em encaminhamento.
-    if (/\b(?:quero|queria|preciso|gostaria|posso|pode)\b/.test(antes) && /\b(?:fal\w*|convers\w*|cham\w*|pass\w*|atend\w*)\b/.test(antes)) {
-      return true;
-    }
-  }
   return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
+    const contraste = /\b(?:e|mas)\s+sim\s+(?:com\s+)?(?:um\s+|uma\s+|o\s+|a\s+)?(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.exec(trecho);
+    if (contraste) {
+      const antes = trecho.slice(0, contraste.index);
+      // “sim B” substitui A somente dentro da mesma ação que pediu A;
+      // descrições, terceiros, citações e outras orações não autorizam o handoff.
+      if (/\b(?:quero|queria|preciso|gostaria|posso|pode)\b[^.!?\n]{0,30}\b(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.test(antes)) return true;
+    }
     return [...trecho.matchAll(ALVO_DE_PEDIDO_AGENTE)].some((alvo) => {
       const ate = trecho.slice(0, alvo.index + alvo[0].length);
       return PEDIDO_ATE_O_ALVO_AGENTE.test(ate) && !pedidoNegadoAgente(ate);

@@ -150,12 +150,18 @@ const contrastesSemPedido = [
   "Meu irmão não é vendedor e sim um gerente.",
   "Meu cargo não é vendedor, mas sim consultor.",
   'Não quero que a resposta seja "e sim com um atendente".',
+  "Quero saber o horário de atendimento. Não sou vendedor e sim gerente.",
+  "Quero falar sobre produtos. Meu irmão não é vendedor e sim um gerente.",
+  'Não quero falar a frase "e sim com um atendente".',
 ];
 it.each(contrastesSemPedido)("contraste sem pedido de atendimento mantém a coleta: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).not.toBe("atendimento_humano");
   for (const bruto of saidasDoModelo) {
     expect(finalizarResultadoAgente(configInicialAgente, [{ role: "user", content }], {}, bruto)).toMatchObject({ estado: "agente", encaminhar: false });
   }
+});
+it("imperativo abreviado de atendimento encaminha", () => {
+  expect(motivoObrigatorioAgente("Me passa pra um atendente e não vendedor")).toBe("atendimento_humano");
 });
 it.each(pedidos)("pedido afirmativo de pessoa encaminha na hora e avisa o que falta: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");
