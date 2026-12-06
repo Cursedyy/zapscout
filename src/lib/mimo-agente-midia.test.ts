@@ -120,7 +120,7 @@ it("pedido de humano em mensagem fragmentada não é perdido", () => {
     {},
     { resposta: "Qual sua cidade?", encaminhar: false, dados: {} },
   );
-  expect(r).toMatchObject({ estado: "agente", motivo: "atendimento_humano", encaminhar: false });
+  expect(r).toMatchObject({ estado: "humano", motivo: "atendimento_humano", encaminhar: true });
 });
 it("pergunta sobre automação recebe transparência sem falso pedido de humano", () =>
   expect(motivoObrigatorioAgente("Você é uma pessoa ou um robô?")).toBeNull());
