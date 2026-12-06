@@ -141,6 +141,9 @@ const pedidos = [
   "Quero falar com um gerente e não com vendedor.",
   "Não com um vendedor, quero falar com um atendente",
   "Quero falar com uma pessoa, não com robô nem vendedor",
+  // recusa parcial: “e sim” reinicia a intenção afirmativa para o segundo alvo
+  "Não quero falar com vendedor e sim com um atendente.",
+  "Não quero falar com vendedor e sim com um gerente.",
 ];
 it.each(pedidos)("pedido afirmativo de pessoa encaminha na hora e avisa o que falta: %s", (content) => {
   expect(motivoObrigatorioAgente(content)).toBe("atendimento_humano");

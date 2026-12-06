@@ -850,6 +850,11 @@ const PEDIDO_ATE_O_ALVO_AGENTE = new RegExp(`(?:${PEDIDO_DE_PESSOA_AGENTE.source
  * asks for the attendant and refuses only the seller. #81 reviews: a negated mention never skips the
  * handoff data, and a negation of another action or person never holds a real request back. */
 function pedidoDePessoaAgente(t: string) {
+  // Em “não A e sim B”, “sim” reabre a intenção para B; não confundir com
+  // “não A nem B”, que continua recusando todos os alvos.
+  if (/\b(?:e|mas)\s+sim\s+(?:com\s+)?(?:um\s+|uma\s+|o\s+|a\s+)?(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.test(t)) {
+    return true;
+  }
   return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
     return [...trecho.matchAll(ALVO_DE_PEDIDO_AGENTE)].some((alvo) => {
