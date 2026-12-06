@@ -852,8 +852,14 @@ const PEDIDO_ATE_O_ALVO_AGENTE = new RegExp(`(?:${PEDIDO_DE_PESSOA_AGENTE.source
 function pedidoDePessoaAgente(t: string) {
   // Em “não A e sim B”, “sim” reabre a intenção para B; não confundir com
   // “não A nem B”, que continua recusando todos os alvos.
-  if (/\b(?:e|mas)\s+sim\s+(?:com\s+)?(?:um\s+|uma\s+|o\s+|a\s+)?(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.test(t)) {
-    return true;
+  const contraste = /\b(?:e|mas)\s+sim\s+(?:com\s+)?(?:um\s+|uma\s+|o\s+|a\s+)?(?:humano|pessoa(?! fisica)|atendente|vendedor|alguem|responsavel|consultor|gerente)\b/.exec(t);
+  if (contraste) {
+    const antes = t.slice(0, contraste.index);
+    // A alternativa só substitui o alvo de um pedido real de contato; não
+    // transforma descrições de cargo, terceiros ou citações em encaminhamento.
+    if (/\b(?:quero|queria|preciso|gostaria|posso|pode)\b/.test(antes) && /\b(?:fal\w*|convers\w*|cham\w*|pass\w*|atend\w*)\b/.test(antes)) {
+      return true;
+    }
   }
   return t.split(/[.,;!?\n]+|\b(?:mas|porem)\b/).some((oracao) => {
     const trecho = oracao.trim();
