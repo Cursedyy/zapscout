@@ -148,7 +148,7 @@ it.each([new SyntaxError("JSON inválido"), new Error("gateway_indisponivel")])(
     const dados = { nome: { valor: "Ana", evidencia: "Meu nome é Ana" } };
     f.ficha.mockResolvedValue(null);
     f.fila.mockImplementation(async acao => acao === "reservar"
-      ? { ...tarefa, dados, mensagens: [{ role: "user", content: "Meu nome é Ana e quero revender." }] }
+      ? { ...tarefa, dados, mensagens: [{ role: "assistant", content: "O que melhor descreve você?" }, { role: "user", content: "Meu nome é Ana e quero revender." }] }
       : true);
     f.modelo.mockRejectedValue(erro);
     f.processar.mockImplementation(async (d) => {
@@ -169,7 +169,9 @@ it.each([new SyntaxError("JSON inválido"), new Error("gateway_indisponivel")])(
 it.each(["confirmada", "outra conversa", "reserva cancelada"])("verifica uma foto antes de enviá-la ao modelo (%s)", async (cenario) => {
   const foto = { role: "user", messageId: "foto-original", content: "[imagem] Qual é essa embalagem?" };
   const imagem = { bytes: Uint8Array.of(137, 80, 78, 71), mime: "image/png" };
-  const trabalho = { ...tarefa, mensagens: [foto] };
+  // Conversation already past the opening sequence (name and profile buttons).
+  const menu = { role: "assistant", content: "O que melhor descreve você?" };
+  const trabalho = { ...tarefa, mensagens: [menu, foto] };
   f.fila.mockImplementation(async (acao) => acao === "reservar" ? trabalho : cenario !== "reserva cancelada");
   f.remetente.mockResolvedValue("token-sintetico");
   f.buscarMensagem.mockResolvedValue({
@@ -183,12 +185,12 @@ it.each(["confirmada", "outra conversa", "reserva cancelada"])("verifica uma fot
   expect(f.buscarMensagem).toHaveBeenCalledWith("token-sintetico", foto.messageId);
   if (cenario === "outra conversa") {
     expect(f.baixarImagem).not.toHaveBeenCalled();
-    expect(f.modelo.mock.calls[0][1]).toEqual([foto]);
+    expect(f.modelo.mock.calls[0][1]).toEqual([menu, foto]);
   } else if (cenario === "reserva cancelada") {
     expect(f.modelo).not.toHaveBeenCalled();
   } else {
     expect(f.baixarImagem).toHaveBeenCalledWith("token-sintetico", foto.messageId);
-    expect(f.modelo.mock.calls[0][1]).toEqual([{ ...foto, content: "Qual é essa embalagem?", imagem }]);
+    expect(f.modelo.mock.calls[0][1]).toEqual([menu, { ...foto, content: "Qual é essa embalagem?", imagem }]);
   }
 });
 
@@ -235,7 +237,7 @@ it("o catálogo vigente mais recente é enviado sem depender da versão. A apres
   const apresentacao = {
     ...pedido,
     materiais: [{ ...pedido.materiais[1], tipo: "apresentacao" }],
-    mensagens: [{ role: "user", content: "Pode enviar a apresentação?" }],
+    mensagens: [{ role: "assistant", content: "O que melhor descreve você?" }, { role: "user", content: "Pode enviar a apresentação?" }],
   };
   f.fila.mockImplementation(async acao => acao === "reservar" ? apresentacao : true);
   f.link.mockResolvedValue({ data: { signedUrl: "https://example.test/apresentacao" } });
