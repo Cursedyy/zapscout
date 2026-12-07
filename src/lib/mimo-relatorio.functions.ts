@@ -33,13 +33,15 @@ export const relatorioMimo = createServerFn({ method: 'POST' })
         return leads;
       })(),
       (async()=>{
+    const { campanhasDesativadas, somenteCaptadas } = await import('./mimo-meta-captacao.server');
+    const desativadas = await campanhasDesativadas(context.supabase, acesso.empresaId);
     const metricas: MetricaRel[] = [];
     for (let off = 0; off < MAX; off += 1000) {
       const { data: rows, error } = await context.supabase.from('mimo_meta_ads_metricas')
-        .select('data_inicio,data_fim,campanha,conjunto,anuncio,investimento,leads_meta,impressoes,alcance,cliques')
+        .select('chave,data_inicio,data_fim,campanha,conjunto,anuncio,investimento,leads_meta,impressoes,alcance,cliques')
         .eq('empresa_id', acesso.empresaId).lte('data_inicio', data.fim).gte('data_fim', ant.inicio).order('id').range(off, off + 999);
       if (error) throw new Error('Não foi possível carregar o Meta Ads.');
-      metricas.push(...rows.map(r => ({ ...r, investimento: n(r.investimento), leads_meta: n(r.leads_meta), impressoes: n(r.impressoes), alcance: n(r.alcance), cliques: n(r.cliques) })));
+      metricas.push(...somenteCaptadas(rows, desativadas).map(({ chave: _c, ...r }) => ({ ...r, investimento: n(r.investimento), leads_meta: n(r.leads_meta), impressoes: n(r.impressoes), alcance: n(r.alcance), cliques: n(r.cliques) })));
       if (rows.length < 1000) break;
     }
         return metricas;

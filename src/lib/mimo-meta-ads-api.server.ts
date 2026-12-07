@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { exigirMimo } from "@/lib/mimo-leads.server";
+import { campanhasDesativadas, somenteCaptadas } from "@/lib/mimo-meta-captacao.server";
 import { separarDoBanco } from "@/lib/mimo-meta-ads-sobreposicao.server";
 import {
   chaveMeta,
@@ -180,7 +181,10 @@ export async function sincronizarMetaAds(db: SupabaseClient<Database>, userId: s
   if (Date.now() - ultimaTentativa < INTERVALO_MINIMO_MS)
     throw new Error("O Meta Ads foi consultado há pouco. Aguarde alguns minutos.");
   ultimaTentativa = Date.now();
-  const recebidas = (await buscarInsightsMeta(config)).map(({ linha: _l, ...l }) => l);
+  const desativadas = await campanhasDesativadas(db, acesso.empresaId);
+  const recebidas = somenteCaptadas(await buscarInsightsMeta(config), desativadas).map(
+    ({ linha: _l, ...l }) => l,
+  );
   const { livres: linhas, sobrepostas } = await separarDoBanco(db, acesso.empresaId, recebidas);
   if (!linhas.length) return { novas: 0, atualizadas: 0, semCodigos: false, sobrepostas };
   // O horário entra no resumo para permitir reler os mesmos números; a chave por linha evita soma em dobro.
