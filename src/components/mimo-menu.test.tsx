@@ -116,6 +116,10 @@ it("divide o Dashboard em Tráfego pago, Tele-venda e DRE conforme o cargo", () 
   expect(marketing.getByRole("link", { name: "Tráfego pago" })).toBeTruthy();
   expect(marketing.queryByRole("link", { name: "DRE" })).toBeNull();
   cleanup();
+  const administrador = renderMenu("administrador", "/mimo");
+  expect(administrador.getByRole("link", { name: "Tele-venda" })).toBeTruthy();
+  expect(administrador.queryByRole("link", { name: "DRE" })).toBeNull();
+  cleanup();
   const vendedor = renderMenu("vendedor", "/mimo");
   expect(vendedor.queryByRole("button", { name: "Dashboard" })).toBeNull();
   expect(vendedor.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/mimo");
