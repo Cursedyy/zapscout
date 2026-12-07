@@ -306,3 +306,41 @@ it("#81: aviso quente usa os dados que o agente já confirmou", async () => {
     "*👤 Quem é*\nPessoa sintética · MG\n⚠️ Faltou coletar: ramo de atuação",
   );
 });
+
+it.each(["sem permissão nas tabelas do agente", "conversa do agente sem dados"])(
+  "caso 07/12/2026 (%s): o aviso usa o que o lead respondeu nas mensagens",
+  async (cenario) => {
+    // Newest first, as the query orders them.
+    const eventos = [
+      ["enviada", "Qual é o ramo de atuação da sua distribuidora?"],
+      ["recebida", "Uberaba MG"],
+      ["enviada", "Em qual estado você pretende distribuir?"],
+      ["recebida", "Distribuidor(a)"],
+      ["enviada", "O que melhor descreve você?"],
+      ["recebida", "Hércules"],
+      ["enviada", "Como você se chama?"],
+      ["recebida", "Olá! Quero ser distribuidor MiMo no Sudeste."],
+    ].map(([direcao, texto]) => ({ direcao, texto }));
+    f.from.mockImplementation((tabela: string) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "order"]) q[m] = () => q;
+      q.maybeSingle = async () => cenario.startsWith("sem")
+        ? { data: null, error: { code: "42501" } }
+        : { data: { id: "conversa", estado: "humano", vinculo_id: "vinculo", dados: {} }, error: null };
+      q.limit = () => tabela === "mimo_whatsapp_eventos" ? Promise.resolve({ data: eventos, error: null }) : q;
+      return q;
+    });
+    const anterior = f.rpc.getMockImplementation()!;
+    f.rpc.mockImplementation(async (nome, p) => p._acao === "reservar_alerta"
+      ? { error: null, data: { ...fila, tipo: "lead", nome: "Mercado sintético", telefone: "5511999999999",
+          lead_id: "10000000-0000-4000-8000-000000000001",
+          sinal: { quente: true, motivos: ["revenda_confirmada", "estado_informado", "perfil_comercial_informado"],
+            evidencias: [{ evento: "1", trecho: "Olá! Quero ser distribuidor MiMo no Sudeste." }, { evento: "2", trecho: "Uberaba MG" }, { evento: "3", trecho: "Distribuidor(a)" }] } } }
+      : anterior(nome, p));
+    expect(await executarObservacaoMimo()).toBe("aceita");
+    const texto = f.grupoEnviar.mock.calls[0][2];
+    expect(texto).toContain("*👤 Quem é*\nHércules · Uberaba MG\n⚠️ Faltou coletar: ramo de atuação\n");
+    expect(texto).toContain("Quer distribuir produtos da MiMo.");
+    expect(texto).not.toContain("revend");
+  },
+);
