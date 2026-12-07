@@ -103,6 +103,36 @@ it("representante já orientado que volta a escrever: segue pausado e sem perfil
       await receber(outro.conversa, outro.lead, "Me envia o catálogo por favor");
       expect((await estado(outro)).avisos).toBe(0);
     }
+
+    // 0085: the agent answers instead of notifying, then pauses again; the lead stays lost.
+    await db.exec("ALTER TABLE mimo_leads ADD COLUMN IF NOT EXISTS motivo_perda_codigo text");
+    const responde = sql("drizzle/migrations/0085_mimo_agente_responde_representante.sql");
+    await db.exec(responde);
+    await db.exec(responde); // idempotent
+    const worker = async (a: string, p: unknown = {}) => (await db.query<{ r: any }>("SELECT mimo_agente_worker($1,$2::jsonb) r", [a, JSON.stringify(p)])).rows[0].r;
+    const novo = await seed(6);
+    await db.query("UPDATE mimo_leads SET etapa='perdido',qualificacao='nao_qualificado',motivo_perda='sem perfil' WHERE id=$1", [novo.lead]).catch(() =>
+      db.query("UPDATE mimo_leads SET etapa='perdido',qualificacao='nao_qualificado' WHERE id=$1", [novo.lead]));
+    await db.query("UPDATE mimo_leads SET motivo_perda_codigo='sem_perfil' WHERE id=$1", [novo.lead]);
+    // Real webhook path: linking the event to the lead fires the triggers.
+    const chega = async (texto: string) => {
+      const ev = crypto.randomUUID();
+      await db.query("INSERT INTO mimo_whatsapp_eventos(id,empresa_id,vinculo_id,message_id,direcao,texto,contato_em) VALUES($1,$2,$3,$4,'recebida',$5,teste_agora())", [ev, emp, binding, "in-" + ev, texto]);
+      await db.query("UPDATE mimo_whatsapp_eventos SET lead_id=$1 WHERE id=$2", [novo.lead, ev]);
+    };
+    const perdido = { etapa: "perdido", qualificacao: "nao_qualificado", avisos: 0 };
+    await chega("Obrigada!");
+    expect(await estado(novo)).toEqual({ ...perdido, estado: "pausada", motivo: "representacao", fila: 0 });
+    for (const texto of ["Mas gostaria de saber como funciona", "E qual a comissão?"]) {
+      await chega(texto);
+      expect(await estado(novo)).toEqual({ ...perdido, estado: "agente", motivo: "representante_duvida", fila: 1 });
+      await db.exec("UPDATE teste_relogio SET t=t+interval '1 minute'");
+      const tarefa = await worker("reservar");
+      expect(tarefa.conversa).toBe(novo.conversa);
+      expect(await worker("autorizar", { ...tarefa, resultado: { resposta: "Funciona assim", dados: {}, estado: "agente", encaminhar: false, motivo: "representante_respondido", resumo: "" } })).toBe(true);
+      expect(await worker("enviada", { ...tarefa, messageId: "resp-" + texto.length })).toBe(true);
+      expect(await estado(novo)).toEqual({ ...perdido, estado: "pausada", motivo: "representacao", fila: 0 });
+    }
   } finally {
     await db.close();
   }
