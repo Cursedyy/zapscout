@@ -179,6 +179,7 @@ export function MimoVendasVendedor() {
                 <TableHead className="text-right">Faturado total</TableHead>
                 <TableHead className="text-right">Meta do mês</TableHead>
                 <TableHead className="text-right">Vendido no mês</TableHead>
+                <TableHead className="text-right">Falta para a meta</TableHead>
                 <TableHead className="text-right">Atingido</TableHead>
                 <TableHead>Bateu a meta</TableHead>
                 {FORMAS_COMISSAO.map((f) => (
@@ -206,6 +207,9 @@ export function MimoVendasVendedor() {
                     {l.meta === null ? "sem meta" : dinheiro(l.meta)}
                   </TableCell>
                   <TableCell className={num}>{dinheiro(l.realizadoMeta)}</TableCell>
+                  <TableCell className={num}>
+                    {l.meta === null ? "—" : dinheiro(Math.max(0, l.meta - l.realizadoMeta))}
+                  </TableCell>
                   <TableCell className={num}>
                     {l.atingidoBps === null ? "—" : formatarBps(l.atingidoBps)}
                   </TableCell>
@@ -242,7 +246,7 @@ export function MimoVendasVendedor() {
                   </TableCell>
                 ))}
                 <TableCell className={num}>{dinheiro(soma.faturado)}</TableCell>
-                <TableCell colSpan={4} />
+                <TableCell colSpan={5} />
                 {FORMAS_COMISSAO.map((f) => (
                   <TableCell key={f} className={num}>
                     {dinheiro(soma.comissaoForma[f])}

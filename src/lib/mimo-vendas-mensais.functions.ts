@@ -126,7 +126,7 @@ export const consultarVendasMensais = createServerFn({ method: "GET" })
     const escolhido = data?.competencia ? registros.find((r) => r.competencia === data.competencia) : registros[0];
     if (!escolhido) return null;
     const pedidos = await pedidosDoMes(context.supabase, empresaId, escolhido.competencia);
-    return { ...calcularVendasMensais(escolhido, pedidos), competencias: registros.map((r) => r.competencia) };
+    return { ...calcularVendasMensais(escolhido, pedidos, hojeMimo()), competencias: registros.map((r) => r.competencia) };
   });
 
 export const salvarValorVendas = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -138,5 +138,5 @@ export const salvarValorVendas = createServerFn({ method: "POST" }).middleware([
     });
     if (resposta.error?.code === "40001") throw Error("Outra pessoa alterou este valor. Cancele a edição e confira o valor atualizado.");
     if (resposta.error) throw Error("Não foi possível salvar. Atualize a tabela e tente novamente.");
-    return calcularVendasMensais(resposta.data, await pedidosDoMes(context.supabase, empresaId, data.competencia));
+    return calcularVendasMensais(resposta.data, await pedidosDoMes(context.supabase, empresaId, data.competencia), hojeMimo());
   });

@@ -32,10 +32,91 @@ const diaMes = new Intl.DateTimeFormat("pt-BR", {
 const diaSemana = new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" });
 const foco = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function Valores({ linha, realizado }: { linha: TotaisVendas; realizado?: ReactNode }) {
+function ResumoMeta({ dados }: { dados: VendasMensais }) {
+  const a = dados.andamento;
+  if (!a) return null;
+  const { orcado, realizado, coberturaBps } = dados.total;
+  const dias = `${a.diasRestantes} ${a.diasRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`;
+  const cartoes = [
+    [
+      "Já vendido",
+      `R$ ${dinheiro(realizado)}`,
+      coberturaBps === null ? "Sem meta definida" : `${cobertura.format(coberturaBps / 10000)} da meta`,
+    ],
+    [
+      "Falta vender",
+      `R$ ${dinheiro(a.falta)}`,
+      orcado === 0
+        ? "Sem meta definida"
+        : a.falta > 0
+          ? `para a meta de R$ ${dinheiro(orcado)}`
+          : `Meta batida${a.excedente ? `, R$ ${dinheiro(a.excedente)} acima` : ""}`,
+    ],
+    [
+      "Meta por dia útil",
+      a.metaPorDia === null ? "—" : `R$ ${dinheiro(a.metaPorDia)}`,
+      a.metaPorDia === null
+        ? "Sem dias úteis restantes"
+        : a.faltaHoje === null
+          ? dias
+          : `${a.faltaHoje > 0 ? `Hoje faltam R$ ${dinheiro(a.faltaHoje)}` : "Meta de hoje batida"} · ${dias}`,
+    ],
+    [
+      "Projeção do mês",
+      a.projecao === null ? "—" : `R$ ${dinheiro(a.projecao)}`,
+      a.projecao === null ? "Só com o mês em andamento" : "no ritmo dos dias já encerrados",
+    ],
+  ];
+  return (
+    <div className="space-y-3 border-t border-border px-5 py-4">
+      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cartoes.map(([rotulo, valor, nota]) => (
+          <div key={rotulo}>
+            <dt className="text-sm text-muted-foreground">{rotulo}</dt>
+            <dd className="font-display text-xl tabular-nums">{valor}</dd>
+            <dd className="text-xs text-muted-foreground">{nota}</dd>
+          </div>
+        ))}
+      </dl>
+      {coberturaBps !== null && (
+        <div
+          role="progressbar"
+          aria-label="Meta do mês atingida"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(100, Math.floor(coberturaBps / 100))}
+          className="h-2 overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className="h-full rounded-full bg-primary"
+            style={{ width: `${Math.min(100, coberturaBps / 100)}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Valores({
+  linha,
+  realizado,
+  original,
+}: {
+  linha: TotaisVendas;
+  realizado?: ReactNode;
+  original?: number;
+}) {
   return (
     <>
-      <td>{dinheiro(linha.orcado)}</td>
+      <td
+        title={
+          original !== undefined && original !== linha.orcado
+            ? `Meta original: R$ ${dinheiro(original)}`
+            : undefined
+        }
+      >
+        {dinheiro(linha.orcado)}
+      </td>
       <td>{realizado ?? dinheiro(linha.realizado)}</td>
       <td>{linha.coberturaBps === null ? "—" : cobertura.format(linha.coberturaBps / 10000)}</td>
       <td>{dinheiro(linha.diferenca)}</td>
@@ -184,6 +265,7 @@ export function TabelaVendasMensais({
           className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
+      <ResumoMeta dados={dados} />
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">Meta mensal</span>
@@ -193,6 +275,9 @@ export function TabelaVendasMensais({
           {dados.diasUteis > 0
             ? `Meta distribuída entre ${dados.diasUteis} dias úteis.`
             : "Sem dias úteis cadastrados para distribuir a meta."}{" "}
+          {dados.andamento &&
+            dados.andamento.diasRestantes > 0 &&
+            "O que falta é redividido a cada dia entre os dias úteis restantes; os dias passados mantêm a meta original. "}
           O realizado soma sozinho os pedidos do dia (menos rascunhos e cancelados); clique nele
           para lançar vendas fora do sistema.
         </p>
@@ -231,6 +316,7 @@ export function TabelaVendasMensais({
                     </td>
                     <Valores
                       linha={linha}
+                      original={linha.orcadoOriginal}
                       realizado={controle(
                         linha.data,
                         linha.manual,

@@ -52,3 +52,11 @@ it("edita a meta mensal no painel, valida o valor e permite cancelar", async () 
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(gravar).toHaveBeenCalledTimes(1);
 });
+
+it("mostra o que já foi vendido, o que falta e a meta por dia restante", () => {
+  render(<TabelaVendasMensais dados={calcularVendasMensais(registro, {}, "2025-01-02")} salvar={async () => {}} />);
+  expect(screen.getByText("Já vendido").nextElementSibling?.textContent).toBe("R$ 250,50");
+  expect(screen.getByText("Falta vender").nextElementSibling?.textContent).toBe("R$ 749,50");
+  expect(screen.getByText("Meta por dia útil").nextElementSibling?.textContent).toBe("R$ 749,50");
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+});
