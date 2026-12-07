@@ -63,6 +63,7 @@ import { Route as AuthenticatedMimoCampanhasRouteImport } from './routes/_authen
 import { Route as AuthenticatedMimoCarteiraRouteImport } from './routes/_authenticated/mimo.carteira'
 import { Route as AuthenticatedMimoCatalogoRouteImport } from './routes/_authenticated/mimo.catalogo'
 import { Route as AuthenticatedMimoCondicoesComerciaisRouteImport } from './routes/_authenticated/mimo.condicoes-comerciais'
+import { Route as AuthenticatedMimoDreRouteImport } from './routes/_authenticated/mimo.dre'
 import { Route as AuthenticatedMimoEquipeRouteImport } from './routes/_authenticated/mimo.equipe'
 import { Route as AuthenticatedMimoFeedbacksRouteImport } from './routes/_authenticated/mimo.feedbacks'
 import { Route as AuthenticatedMimoInadimplenciaRouteImport } from './routes/_authenticated/mimo.inadimplencia'
@@ -80,6 +81,7 @@ import { Route as AuthenticatedMimoRelatoriosOmieRouteImport } from './routes/_a
 import { Route as AuthenticatedMimoRepresentantesRouteImport } from './routes/_authenticated/mimo.representantes'
 import { Route as AuthenticatedMimoRepresentantesComerciaisRouteImport } from './routes/_authenticated/mimo.representantes-comerciais'
 import { Route as AuthenticatedMimoTiraPedidoRouteImport } from './routes/_authenticated/mimo.tira-pedido'
+import { Route as AuthenticatedMimoTrafegoPagoRouteImport } from './routes/_authenticated/mimo.trafego-pago'
 import { Route as AuthenticatedMimoVendasPorCanalRouteImport } from './routes/_authenticated/mimo.vendas-por-canal'
 import { Route as AuthenticatedMimoWhatsappRouteImport } from './routes/_authenticated/mimo.whatsapp'
 import { Route as ApiPublicKiwifyWebhookRouteImport } from './routes/api/public/kiwify-webhook'
@@ -381,6 +383,11 @@ const AuthenticatedMimoCondicoesComerciaisRoute =
     path: '/condicoes-comerciais',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
+const AuthenticatedMimoDreRoute = AuthenticatedMimoDreRouteImport.update({
+  id: '/dre',
+  path: '/dre',
+  getParentRoute: () => AuthenticatedMimoRoute,
+} as any)
 const AuthenticatedMimoEquipeRoute = AuthenticatedMimoEquipeRouteImport.update({
   id: '/equipe',
   path: '/equipe',
@@ -477,6 +484,12 @@ const AuthenticatedMimoTiraPedidoRoute =
   AuthenticatedMimoTiraPedidoRouteImport.update({
     id: '/tira-pedido',
     path: '/tira-pedido',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoTrafegoPagoRoute =
+  AuthenticatedMimoTrafegoPagoRouteImport.update({
+    id: '/trafego-pago',
+    path: '/trafego-pago',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
 const AuthenticatedMimoVendasPorCanalRoute =
@@ -664,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
   '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
@@ -681,6 +695,7 @@ export interface FileRoutesByFullPath {
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/trafego-pago': typeof AuthenticatedMimoTrafegoPagoRoute
   '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
@@ -757,6 +772,7 @@ export interface FileRoutesByTo {
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
   '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
@@ -774,6 +790,7 @@ export interface FileRoutesByTo {
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/mimo/trafego-pago': typeof AuthenticatedMimoTrafegoPagoRoute
   '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
@@ -854,6 +871,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/_authenticated/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/_authenticated/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/_authenticated/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/_authenticated/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/_authenticated/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
   '/_authenticated/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
@@ -871,6 +889,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/_authenticated/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
   '/_authenticated/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
+  '/_authenticated/mimo/trafego-pago': typeof AuthenticatedMimoTrafegoPagoRoute
   '/_authenticated/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/_authenticated/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
   '/api/public/kiwify-webhook': typeof ApiPublicKiwifyWebhookRoute
@@ -951,6 +970,7 @@ export interface FileRouteTypes {
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
+    | '/mimo/dre'
     | '/mimo/equipe'
     | '/mimo/feedbacks'
     | '/mimo/inadimplencia'
@@ -968,6 +988,7 @@ export interface FileRouteTypes {
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
+    | '/mimo/trafego-pago'
     | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
@@ -1044,6 +1065,7 @@ export interface FileRouteTypes {
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
+    | '/mimo/dre'
     | '/mimo/equipe'
     | '/mimo/feedbacks'
     | '/mimo/inadimplencia'
@@ -1061,6 +1083,7 @@ export interface FileRouteTypes {
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
     | '/mimo/tira-pedido'
+    | '/mimo/trafego-pago'
     | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
@@ -1140,6 +1163,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/carteira'
     | '/_authenticated/mimo/catalogo'
     | '/_authenticated/mimo/condicoes-comerciais'
+    | '/_authenticated/mimo/dre'
     | '/_authenticated/mimo/equipe'
     | '/_authenticated/mimo/feedbacks'
     | '/_authenticated/mimo/inadimplencia'
@@ -1157,6 +1181,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/representantes'
     | '/_authenticated/mimo/representantes-comerciais'
     | '/_authenticated/mimo/tira-pedido'
+    | '/_authenticated/mimo/trafego-pago'
     | '/_authenticated/mimo/vendas-por-canal'
     | '/_authenticated/mimo/whatsapp'
     | '/api/public/kiwify-webhook'
@@ -1609,6 +1634,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoCondicoesComerciaisRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/dre': {
+      id: '/_authenticated/mimo/dre'
+      path: '/dre'
+      fullPath: '/mimo/dre'
+      preLoaderRoute: typeof AuthenticatedMimoDreRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/equipe': {
       id: '/_authenticated/mimo/equipe'
       path: '/equipe'
@@ -1726,6 +1758,13 @@ declare module '@tanstack/react-router' {
       path: '/tira-pedido'
       fullPath: '/mimo/tira-pedido'
       preLoaderRoute: typeof AuthenticatedMimoTiraPedidoRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/trafego-pago': {
+      id: '/_authenticated/mimo/trafego-pago'
+      path: '/trafego-pago'
+      fullPath: '/mimo/trafego-pago'
+      preLoaderRoute: typeof AuthenticatedMimoTrafegoPagoRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
     '/_authenticated/mimo/vendas-por-canal': {
@@ -1902,6 +1941,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoCarteiraRoute: typeof AuthenticatedMimoCarteiraRoute
   AuthenticatedMimoCatalogoRoute: typeof AuthenticatedMimoCatalogoRoute
   AuthenticatedMimoCondicoesComerciaisRoute: typeof AuthenticatedMimoCondicoesComerciaisRoute
+  AuthenticatedMimoDreRoute: typeof AuthenticatedMimoDreRoute
   AuthenticatedMimoEquipeRoute: typeof AuthenticatedMimoEquipeRoute
   AuthenticatedMimoFeedbacksRoute: typeof AuthenticatedMimoFeedbacksRoute
   AuthenticatedMimoInadimplenciaRoute: typeof AuthenticatedMimoInadimplenciaRoute
@@ -1919,6 +1959,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoRepresentantesRoute: typeof AuthenticatedMimoRepresentantesRoute
   AuthenticatedMimoRepresentantesComerciaisRoute: typeof AuthenticatedMimoRepresentantesComerciaisRoute
   AuthenticatedMimoTiraPedidoRoute: typeof AuthenticatedMimoTiraPedidoRoute
+  AuthenticatedMimoTrafegoPagoRoute: typeof AuthenticatedMimoTrafegoPagoRoute
   AuthenticatedMimoVendasPorCanalRoute: typeof AuthenticatedMimoVendasPorCanalRoute
   AuthenticatedMimoWhatsappRoute: typeof AuthenticatedMimoWhatsappRoute
   AuthenticatedMimoIndexRoute: typeof AuthenticatedMimoIndexRoute
@@ -1936,6 +1977,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoCatalogoRoute: AuthenticatedMimoCatalogoRoute,
   AuthenticatedMimoCondicoesComerciaisRoute:
     AuthenticatedMimoCondicoesComerciaisRoute,
+  AuthenticatedMimoDreRoute: AuthenticatedMimoDreRoute,
   AuthenticatedMimoEquipeRoute: AuthenticatedMimoEquipeRoute,
   AuthenticatedMimoFeedbacksRoute: AuthenticatedMimoFeedbacksRoute,
   AuthenticatedMimoInadimplenciaRoute: AuthenticatedMimoInadimplenciaRoute,
@@ -1954,6 +1996,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoRepresentantesComerciaisRoute:
     AuthenticatedMimoRepresentantesComerciaisRoute,
   AuthenticatedMimoTiraPedidoRoute: AuthenticatedMimoTiraPedidoRoute,
+  AuthenticatedMimoTrafegoPagoRoute: AuthenticatedMimoTrafegoPagoRoute,
   AuthenticatedMimoVendasPorCanalRoute: AuthenticatedMimoVendasPorCanalRoute,
   AuthenticatedMimoWhatsappRoute: AuthenticatedMimoWhatsappRoute,
   AuthenticatedMimoIndexRoute: AuthenticatedMimoIndexRoute,

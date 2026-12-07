@@ -12,6 +12,7 @@ import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
 import {
   BarChart3,
   Globe2,
+  Calculator,
   ChevronDown,
   KanbanSquare,
   Users,
@@ -72,7 +73,15 @@ type GrupoMenu = { grupo: string; icon: LucideIcon; itens: LinkMenu[] };
  * page by podeAbrirPagina; a group shows only the pages the role can open, and a
  * group left with a single page renders that page as a plain link. */
 const nav: (LinkMenu | GrupoMenu)[] = [
-  { to: "/mimo", label: "Dashboard", icon: LayoutDashboard },
+  {
+    grupo: "Dashboard",
+    icon: LayoutDashboard,
+    itens: [
+      { to: "/mimo/trafego-pago", label: "Tráfego pago", icon: Megaphone },
+      { to: "/mimo", label: "Tele-venda", icon: Headset },
+      { to: "/mimo/dre", label: "DRE", icon: Calculator },
+    ],
+  },
   {
     grupo: "Comercial",
     icon: Store,
@@ -225,7 +234,10 @@ function MimoLayout() {
     if (!("grupo" in item)) return podeAbrirPagina(papel, item.to) ? [item] : [];
     const itens = item.itens.filter((i) => podeAbrirPagina(papel, i.to));
     if (itens.length === 0) return [];
-    return itens.length === 1 ? itens : [{ ...item, itens }];
+    // Quem só abre a página inicial vê o dashboard completo, não a divisão por área.
+    if (itens.length === 1)
+      return itens[0].to === "/mimo" ? [{ ...itens[0], label: item.grupo, icon: item.icon }] : itens;
+    return [{ ...item, itens }];
   });
   const grupoAberto =
     grupoAbertoManual?.caminho === caminho

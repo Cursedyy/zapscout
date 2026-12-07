@@ -23,6 +23,20 @@ export const TELAS_MIMUS: TelaMimus[] = [
     ],
   },
   {
+    rota: "/mimo/trafego-pago",
+    nome: "Tráfego pago",
+    finalidade: "acompanhar investimento, leads e retorno dos anúncios",
+    comoUsar: "Escolha o período, a campanha ou a origem para ver custos e retorno por campanha.",
+    sugestoes: ["O que é CPL?", "Como comparo campanhas?", "O que são leads não atribuídos?"],
+  },
+  {
+    rota: "/mimo/dre",
+    nome: "DRE",
+    finalidade: "consultar o resultado gerencial do Tele-venda, orçado e realizado",
+    comoUsar: "Escolha o mês e confira cada linha. A gestão atualiza os valores importando a planilha.",
+    sugestoes: ["O que é EBITDA?", "Como atualizo a DRE?", "O que significa cobertura?"],
+  },
+  {
     rota: "/mimo/leads",
     nome: "Leads",
     finalidade: "organizar contatos e oportunidades comerciais",
