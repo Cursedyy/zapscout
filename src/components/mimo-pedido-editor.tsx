@@ -38,6 +38,7 @@ import {
   CAMPOS_FATURAMENTO,
   carregarModelo,
   cobreDescontoPix,
+  DESCONTO_SUFRAMA_BPS,
   DIA_BOLETO_MAXIMO,
   dinheiro,
   itemDeProduto,
@@ -718,6 +719,44 @@ export function EditorPedido({
                             })
                           }
                         />
+                        <label className="flex items-center gap-2 text-sm sm:self-center">
+                          <input
+                            type="checkbox"
+                            checked={!!p.suframa}
+                            onChange={(e) =>
+                              alterar({
+                                suframa: e.target.checked
+                                  ? { inscricao: "", bps: DESCONTO_SUFRAMA_BPS }
+                                  : undefined,
+                              })
+                            }
+                          />
+                          Cliente SUFRAMA · {DESCONTO_SUFRAMA_BPS / 100}% de desconto
+                        </label>
+                        {p.suframa && (
+                          <label className="grid gap-2 text-sm">
+                            Inscrição SUFRAMA
+                            <Input
+                              inputMode="numeric"
+                              placeholder="9 dígitos"
+                              value={p.suframa.inscricao}
+                              onChange={(e) =>
+                                alterar({
+                                  suframa: {
+                                    bps: DESCONTO_SUFRAMA_BPS,
+                                    inscricao: e.target.value.replace(/\D/g, "").slice(0, 9),
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+                        {p.suframa && (
+                          <p className="text-xs text-muted-foreground sm:col-span-2">
+                            Desconto SUFRAMA: {dinheiro(resultado?.descontoSuframa ?? 0)}, aplicado
+                            antes do Pix e do desconto do pedido. O frete fica de fora.
+                          </p>
+                        )}
                       </section>
                     )}
                     {painel === "linha" && (
@@ -1251,6 +1290,11 @@ export function EditorPedido({
                   <div className="xl:flex xl:items-baseline xl:justify-between">
                     <p className="text-xs text-muted-foreground">Descontos</p>
                     <strong>{dinheiro(resultado?.descontos ?? 0)}</strong>
+                    {p.suframa && (
+                      <p className="text-xs text-muted-foreground">
+                        SUFRAMA: {dinheiro(resultado?.descontoSuframa ?? 0)}
+                      </p>
+                    )}
                   </div>
                   <div className="xl:flex xl:items-baseline xl:justify-between">
                     <p className="text-xs text-muted-foreground">Frete ao cliente</p>

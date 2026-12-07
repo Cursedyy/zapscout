@@ -48,11 +48,12 @@ export function montarInclusaoPedidoOmie(
   }
   if (
     documento.descontoGeral.valor ||
+    documento.suframa ||
     totais.brutoProdutos !== totais.produtos ||
     documento.itens.some((item) => item.brinde)
   ) {
     throw Error(
-      "Pedido com desconto geral, acréscimo de cartão ou brinde exige regra fiscal específica.",
+      "Pedido com desconto geral, SUFRAMA, acréscimo de cartão ou brinde exige regra fiscal específica.",
     );
   }
   if (totais.entrada > 0) {

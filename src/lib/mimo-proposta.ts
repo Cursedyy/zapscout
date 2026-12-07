@@ -14,6 +14,7 @@ function pagamentoBase(p: Pedido, total: number, parcelas: number[]) {
   if (p.pagamento.forma === 'cartao') return `Cartão em ${parcelas.length}x${cartaoSemJuros(p.pagamento) ? ' sem juros' : ''}: ${parcelas.map(dinheiro).join(' + ')}`;
   return `Boleto: ${vencimentosBoleto(total, p.pagamento.diasBoleto, p.pagamento.faturadoEm).map(v => `${v.dias} ${v.dias === 1 ? 'dia' : 'dias'} ${dinheiro(v.valor)}`).join(', ')}`;
 }
+function rotuloSuframa(s: NonNullable<Pedido['suframa']>) { return `Desconto SUFRAMA (${s.bps / 100}%${s.inscricao ? `, inscrição ${s.inscricao}` : ''})`; }
 /** Texto destinado ao cliente: sem versão, status ou rótulos internos de rascunho. */
 export function linhasProposta({ numero, cliente, pedido }: DadosProposta) {
   const r = calcularPedido(pedido);
@@ -21,7 +22,7 @@ export function linhasProposta({ numero, cliente, pedido }: DadosProposta) {
   const faturamento = camposFaturamentoPreenchidos(pedido.faturamento).map(c => `${c.rotulo}: ${c.valor}`);
   return [
     tituloProposta(numero), `Cliente: ${cliente || 'Não informado'}`, ...faturamento, '', ...itens, '',
-    `Produtos: ${dinheiro(r.negociado)}`, `Descontos: ${dinheiro(r.descontos)}`, `Frete: ${pedido.fretePagador === 'cliente' ? dinheiro(r.frete) : 'por conta da MiMo'}`,
+    `Produtos: ${dinheiro(r.negociado)}`, `Descontos: ${dinheiro(r.descontos - r.descontoSuframa)}`, ...(pedido.suframa ? [`${rotuloSuframa(pedido.suframa)}: ${dinheiro(r.descontoSuframa)}`] : []), `Frete: ${pedido.fretePagador === 'cliente' ? dinheiro(r.frete) : 'por conta da MiMo'}`,
     `Pagamento: ${pagamento(pedido, r.aCobrar, r.parcelas, r.freteAntecipado, r.entrada)}`, `Total: ${dinheiro(r.total)}`, ...(pedido.observacoes.trim() ? ['', `Observações: ${pedido.observacoes.trim()}`] : []),
   ];
 }
@@ -106,7 +107,8 @@ export async function gerarPdfProposta(d: DadosProposta) {
   });
   // Resumo
   const resumo: [string, string, boolean?][] = [
-    ['Produtos', dinheiro(r.negociado)], ['Descontos', r.descontos ? `- ${dinheiro(r.descontos)}` : dinheiro(0)],
+    ['Produtos', dinheiro(r.negociado)], ['Descontos', r.descontos - r.descontoSuframa ? `- ${dinheiro(r.descontos - r.descontoSuframa)}` : dinheiro(0)],
+    ...(p.suframa ? [[`Desconto SUFRAMA (${p.suframa.bps / 100}%)`, `- ${dinheiro(r.descontoSuframa)}`] as [string, string]] : []),
     ...(r.bonificacoes ? [['Bonificações (sem cobrança)', dinheiro(r.bonificacoes)] as [string, string]] : []),
     ['Frete', p.fretePagador === 'cliente' ? dinheiro(r.frete) : p.fretePagador === 'mimo' ? 'Por conta da MiMo' : 'A definir'],
     ['Total', dinheiro(r.total), true],
@@ -120,6 +122,7 @@ export async function gerarPdfProposta(d: DadosProposta) {
   }
   // Outras informações
   const outras: [string, string][] = [['Pagamento', pagamento(p, r.aCobrar, r.parcelas, r.freteAntecipado, r.entrada)]];
+  if (p.suframa?.inscricao) outras.push(['SUFRAMA', `Inscrição ${p.suframa.inscricao}`]);
   const separados = p.itens.filter(i => i.brinde && ehEnvioSeparado(i));
   if (separados.length) outras.push(['Envio separado', separados.map(i => `${i.quantidade} × ${i.nome}`).join('; ')]);
   if (p.observacoes.trim()) outras.push(['Observações', p.observacoes.trim()]);
