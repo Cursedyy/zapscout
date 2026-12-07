@@ -443,3 +443,19 @@ it("os botões do menu descrevem o perfil e respondem com o texto que as regras 
     "Quero revender", "Quero distribuir", "Quero ser representante", "Quero parceria como influenciador", "Consumo próprio",
   ]);
 });
+
+it("anúncio com assunto pronto começa pelo nome e segue para os botões, sem chamar o modelo", async () => {
+  f.ficha.mockResolvedValue(null);
+  const passo = async (mensagens: { role: string; content: string }[]) => {
+    let r: any;
+    f.fila.mockImplementation(async acao => acao === "reservar" ? { ...tarefa, dados: {}, mensagens } : true);
+    f.processar.mockImplementation(async d => { r = await d.gerar(); });
+    await executarAgenteMimo();
+    return r.resposta;
+  };
+  const anuncio = { role: "user", content: "Quero ser representante" };
+  expect(await passo([anuncio])).toBe("Como você se chama?");
+  expect(await passo([anuncio, { role: "assistant", content: "Como você se chama?" }, { role: "user", content: "Ana" }]))
+    .toBe("O que melhor descreve você?");
+  expect(f.modelo).not.toHaveBeenCalled();
+});
