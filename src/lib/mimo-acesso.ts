@@ -70,11 +70,11 @@ for (const papel of ["administrador", "gestor", "vendedor", "marketing", "lider_
 for (const papel of ["administrador", "gestor", "vendedor", "administrativo"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/condicoes-comerciais"];
 }
-// Dashboard: Tráfego pago para quem vê o painel geral; DRE (resultado financeiro) só para a gestão.
+// Dashboard: Tráfego pago para quem vê o painel geral; DRE só para Gestor e Líder de marketing (papel gestor; pedido de 07/12/2026).
 for (const papel of ["administrador", "gestor", "marketing", "lider_marketing"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/trafego-pago"];
 }
-for (const papel of ["administrador", "gestor"] as const) {
+for (const papel of ["gestor"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/dre"];
 }
 export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_POR_PAPEL[papel].includes(caminho);

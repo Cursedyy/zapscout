@@ -3,11 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMimo } from "./mimo-leads.server";
+import { podeAbrirPagina, type PapelMimo } from "./mimo-acesso";
 import { dreSchema, type Dre } from "./mimo-dre";
 
 async function gestao(context: { supabase: SupabaseClient<Database>; userId: string }) {
   const { empresaId, papel } = await exigirMimo(context.supabase, context.userId);
-  if (papel !== "administrador" && papel !== "gestor") throw Error("Acesso negado.");
+  if (!podeAbrirPagina(papel as PapelMimo, "/mimo/dre")) throw Error("Acesso negado.");
   // Tabela e RPC da 0084 ainda não estão nos tipos gerados.
   return { empresaId, db: context.supabase as unknown as SupabaseClient };
 }
