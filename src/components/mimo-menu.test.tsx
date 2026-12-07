@@ -74,7 +74,7 @@ const grupo = (menu: ReturnType<typeof renderMenu>, nome: string) =>
 
 it("agrupa as páginas por setor e abre o grupo da página atual", () => {
   const menu = renderMenu("administrador", "/mimo/rastreamento");
-  expect(menu.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/mimo");
+  expect(grupo(menu, "Dashboard").getAttribute("aria-expanded")).toBe("false");
   for (const nome of ["Comercial", "Pedidos e entregas", "Marketing", "Atendimento", "Gestão"])
     expect(grupo(menu, nome)).toBeTruthy();
   expect(grupo(menu, "Pedidos e entregas").getAttribute("aria-expanded")).toBe("true");
@@ -100,6 +100,25 @@ it("abre e fecha o grupo Marketing mantendo Campanhas e Campanha de desenhos jun
   expect(menu.queryByRole("link", { name: "Campanha de desenhos" })).toBeNull();
   fireEvent.click(toggle);
   expect(menu.getByRole("link", { name: "Campanha de desenhos" })).toBeTruthy();
+});
+
+it("divide o Dashboard em Tráfego pago, Tele-venda e DRE conforme o cargo", () => {
+  const gestor = renderMenu("gestor", "/mimo");
+  expect(grupo(gestor, "Dashboard").getAttribute("aria-expanded")).toBe("true");
+  for (const [nome, rota] of [
+    ["Tráfego pago", "/mimo/trafego-pago"],
+    ["Tele-venda", "/mimo"],
+    ["DRE", "/mimo/dre"],
+  ])
+    expect(gestor.getByRole("link", { name: nome }).getAttribute("href")).toBe(rota);
+  cleanup();
+  const marketing = renderMenu("marketing", "/mimo/trafego-pago");
+  expect(marketing.getByRole("link", { name: "Tráfego pago" })).toBeTruthy();
+  expect(marketing.queryByRole("link", { name: "DRE" })).toBeNull();
+  cleanup();
+  const vendedor = renderMenu("vendedor", "/mimo");
+  expect(vendedor.queryByRole("button", { name: "Dashboard" })).toBeNull();
+  expect(vendedor.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/mimo");
 });
 
 it("abre somente um grupo por vez", () => {

@@ -67,7 +67,18 @@ const pagina = "mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-8 md:py-8";
 const detalhe = "mt-1 block font-sans text-xs font-normal text-muted-foreground";
 const textos = (itens: (string | false)[]) => itens.filter((t): t is string => !!t);
 
-export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
+/** Sem secao: tudo numa tela só (histórico pessoal do vendedor). */
+export function MimoDashboardPage({
+  papel,
+  secao,
+}: {
+  papel?: PapelMimo;
+  secao?: "trafego" | "televenda";
+}) {
+  const trafego = secao !== "televenda";
+  const televenda = secao !== "trafego";
+  const nomeSecao =
+    secao === "trafego" ? "Tráfego pago" : secao === "televenda" ? "Tele-venda" : "Dashboard";
   const fn = useServerFn(dashboardMimo);
   const [filtro, setFiltro] = useState<{
     inicio: string;
@@ -115,7 +126,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
   if (papel === "administrativo" || (d && !d.permitido))
     return (
       <section className={pagina}>
-        <MimoCabecalho faixa="Dashboard" titulo="Dashboard" icon={LayoutDashboard} />
+        <MimoCabecalho faixa="Dashboard" titulo={nomeSecao} icon={LayoutDashboard} />
         <MimoAviso tom="atencao">Seu cargo não tem acesso ao dashboard da MiMo.</MimoAviso>
       </section>
     );
@@ -180,7 +191,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
     <section className={pagina}>
       <MimoCabecalho
         faixa="Dashboard"
-        titulo={pessoal ? "Meu histórico de estatísticas" : "Dashboard"}
+        titulo={pessoal ? "Meu histórico de estatísticas" : nomeSecao}
         icon={LayoutDashboard}
         descricao={
           <>
@@ -287,7 +298,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
 
       {d?.permitido && (
         <>
-          {valido && <MimoEvolucaoClientes dias={d.evolucaoClientes} />}
+          {televenda && valido && <MimoEvolucaoClientes dias={d.evolucaoClientes} />}
           {valido && (
             <MimoConversaoPedidos
               filtro={filtro}
@@ -301,28 +312,32 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
               }
             />
           )}
-          <div className="space-y-3">
-            {!gestao && (
-              <h2 className="text-lg">
-                Histórico legado do CRM · não somado aos pedidos canônicos
-              </h2>
-            )}
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {(gestao ? cards.slice(0, 5) : cards).map(([t, v, s]) => (
-                <MimoIndicador
-                  key={t}
-                  rotulo={t}
-                  valor={
-                    <>
-                      {v}
-                      <span className={detalhe}>{s}</span>
-                    </>
-                  }
-                />
-              ))}
-            </dl>
-          </div>
-          {gestao && (
+          {(trafego || !gestao) && (
+            <div className="space-y-3">
+              {!gestao && televenda && (
+                <h2 className="text-lg">
+                  Histórico legado do CRM · não somado aos pedidos canônicos
+                </h2>
+              )}
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {(gestao || !televenda ? cards.slice(0, 5) : !trafego ? cards.slice(5) : cards).map(
+                  ([t, v, s]) => (
+                    <MimoIndicador
+                      key={t}
+                      rotulo={t}
+                      valor={
+                        <>
+                          {v}
+                          <span className={detalhe}>{s}</span>
+                        </>
+                      }
+                    />
+                  ),
+                )}
+              </dl>
+            </div>
+          )}
+          {gestao && televenda && (
             <MimoRecolhivel titulo="Histórico legado do CRM · fechamentos manuais">
               <p className="text-muted-foreground">
                 Somente histórico. Estes registros não compõem a conversão nem o CAC oficiais do
@@ -345,7 +360,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
             </MimoRecolhivel>
           )}
 
-          {alertas.length > 0 && (
+          {trafego && alertas.length > 0 && (
             <ul className="space-y-1.5 rounded-xl border border-accent-foreground/20 bg-accent/60 px-4 py-3 text-sm">
               {alertas.map((a) => (
                 <li key={a} className="flex gap-2">
@@ -388,211 +403,219 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
             </div>
           ) : (
             <>
-              <div className="grid gap-6 lg:grid-cols-2">
-                <figure className={cn(mimoCartao, "min-w-0")}>
-                  <figcaption className="mb-3 font-display text-lg">
-                    Evolução por {d.granularidade === "mes" ? "mês" : "dia"}
-                  </figcaption>
-                  <div className="h-72">
-                    <ResponsiveContainer>
-                      <LineChart data={d.serie}>
-                        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="periodo"
-                          tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                          tickFormatter={(v) =>
-                            v.length === 10 ? dia(v).slice(0, 5) : v.split("-").reverse().join("/")
-                          }
-                        />
-                        {!pessoal && (
-                          <YAxis
-                            yAxisId="r"
-                            tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                          />
-                        )}
-                        <YAxis
-                          yAxisId="q"
-                          orientation="right"
-                          allowDecimals={false}
-                          tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                        />
-                        <Tooltip
-                          formatter={(v: number, n: string) =>
-                            n === "Investimento" ? brl(v) : num(v)
-                          }
-                        />
-                        <Legend />
-                        {!pessoal && (
-                          <Line
-                            yAxisId="r"
-                            dataKey="investimento"
-                            name="Investimento"
-                            stroke="var(--primary)"
-                            dot={false}
-                          />
-                        )}
-                        <Line
-                          yAxisId="q"
-                          dataKey="leads"
-                          name="Leads"
-                          stroke="var(--chart-2, var(--foreground))"
-                          dot={false}
-                        />
-                        <Line
-                          yAxisId="q"
-                          dataKey="pedidos"
-                          name={d.pedidosDoTira ? "Pedidos (Tira-pedido)" : "Pedidos fechados"}
-                          stroke="var(--chart-3, var(--muted-foreground))"
-                          dot={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </figure>
-                <figure className={cn(mimoCartao, "min-w-0")}>
-                  <figcaption className="mb-3 font-display text-lg">Leads por perfil</figcaption>
-                  {d.leadsPorPerfil.length ? (
+              <div className={cn("grid gap-6", !secao && "lg:grid-cols-2")}>
+                {trafego && (
+                  <figure className={cn(mimoCartao, "min-w-0")}>
+                    <figcaption className="mb-3 font-display text-lg">
+                      Evolução por {d.granularidade === "mes" ? "mês" : "dia"}
+                    </figcaption>
                     <div className="h-72">
                       <ResponsiveContainer>
-                        <BarChart
-                          data={d.leadsPorPerfil.map((p) => ({
-                            ...p,
-                            nome: PERFIS[p.perfil as keyof typeof PERFIS] ?? p.perfil,
-                          }))}
-                          layout="vertical"
-                          margin={{ left: 20 }}
-                        >
+                        <LineChart data={d.serie}>
                           <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
                           <XAxis
-                            type="number"
+                            dataKey="periodo"
+                            tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                            tickFormatter={(v) =>
+                              v.length === 10
+                                ? dia(v).slice(0, 5)
+                                : v.split("-").reverse().join("/")
+                            }
+                          />
+                          {!pessoal && (
+                            <YAxis
+                              yAxisId="r"
+                              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                            />
+                          )}
+                          <YAxis
+                            yAxisId="q"
+                            orientation="right"
                             allowDecimals={false}
                             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                           />
-                          <YAxis
-                            type="category"
-                            dataKey="nome"
-                            width={100}
-                            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+                          <Tooltip
+                            formatter={(v: number, n: string) =>
+                              n === "Investimento" ? brl(v) : num(v)
+                            }
                           />
-                          <Tooltip />
-                          <Bar dataKey="total" name="Leads" fill="var(--primary)" />
-                        </BarChart>
+                          <Legend />
+                          {!pessoal && (
+                            <Line
+                              yAxisId="r"
+                              dataKey="investimento"
+                              name="Investimento"
+                              stroke="var(--primary)"
+                              dot={false}
+                            />
+                          )}
+                          <Line
+                            yAxisId="q"
+                            dataKey="leads"
+                            name="Leads"
+                            stroke="var(--chart-2, var(--foreground))"
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="q"
+                            dataKey="pedidos"
+                            name={d.pedidosDoTira ? "Pedidos (Tira-pedido)" : "Pedidos fechados"}
+                            stroke="var(--chart-3, var(--muted-foreground))"
+                            dot={false}
+                          />
+                        </LineChart>
                       </ResponsiveContainer>
                     </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Nenhum lead no período.</p>
-                  )}
-                </figure>
+                  </figure>
+                )}
+                {televenda && (
+                  <figure className={cn(mimoCartao, "min-w-0")}>
+                    <figcaption className="mb-3 font-display text-lg">Leads por perfil</figcaption>
+                    {d.leadsPorPerfil.length ? (
+                      <div className="h-72">
+                        <ResponsiveContainer>
+                          <BarChart
+                            data={d.leadsPorPerfil.map((p) => ({
+                              ...p,
+                              nome: PERFIS[p.perfil as keyof typeof PERFIS] ?? p.perfil,
+                            }))}
+                            layout="vertical"
+                            margin={{ left: 20 }}
+                          >
+                            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+                            <XAxis
+                              type="number"
+                              allowDecimals={false}
+                              tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                            />
+                            <YAxis
+                              type="category"
+                              dataKey="nome"
+                              width={100}
+                              tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+                            />
+                            <Tooltip />
+                            <Bar dataKey="total" name="Leads" fill="var(--primary)" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Nenhum lead no período.</p>
+                    )}
+                  </figure>
+                )}
               </div>
 
-              <div className="space-y-3">
-                <h2 className="text-lg">
-                  {pessoal ? "Comparação por campanha" : "Retorno por campanha"}
-                </h2>
-                {pessoal ? (
-                  d.porCampanha.length ? (
+              {trafego && (
+                <div className="space-y-3">
+                  <h2 className="text-lg">
+                    {pessoal ? "Comparação por campanha" : "Retorno por campanha"}
+                  </h2>
+                  {pessoal ? (
+                    d.porCampanha.length ? (
+                      <>
+                        <div className={cn(mimoCartao, "overflow-x-auto p-0")}>
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                {["Campanha", "Leads", "Qualificados", "Clientes"].map((h) => (
+                                  <TableHead key={h}>{h}</TableHead>
+                                ))}
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {d.porCampanha.map((c) => (
+                                <TableRow key={c.campanha}>
+                                  <TableCell className="font-medium">{c.campanha}</TableCell>
+                                  <TableCell>{num(c.leads)}</TableCell>
+                                  <TableCell>{num(c.qualificados)}</TableCell>
+                                  <TableCell>{num(c.clientes)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Campanhas registradas nos seus leads.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Sem campanhas no período.</p>
+                    )
+                  ) : d.avisoRetorno ? (
+                    <MimoAviso tom="erro" role="alert">
+                      {d.avisoRetorno}
+                    </MimoAviso>
+                  ) : d.retorno?.campanhas.length ? (
                     <>
                       <div className={cn(mimoCartao, "overflow-x-auto p-0")}>
-                        <Table>
+                        <Table aria-label="Performance por campanha">
                           <TableHeader>
                             <TableRow>
-                              {["Campanha", "Leads", "Qualificados", "Clientes"].map((h) => (
+                              {[
+                                "Campanha",
+                                "Alcance",
+                                "Impressões",
+                                "Investimento",
+                                "Leads Meta",
+                                "Leads CRM",
+                                "Origem dos leads",
+                                "Qualificados",
+                                "Triagem",
+                                "Não qualificados",
+                                "Atendidos",
+                                "Pedidos",
+                                "Valor",
+                                "CAC",
+                              ].map((h) => (
                                 <TableHead key={h}>{h}</TableHead>
                               ))}
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {d.porCampanha.map((c) => (
-                              <TableRow key={c.campanha}>
-                                <TableCell className="font-medium">{c.campanha}</TableCell>
-                                <TableCell>{num(c.leads)}</TableCell>
+                            {campanhasRetorno.map((c) => (
+                              <TableRow key={c.identidade}>
+                                <TableCell className="font-medium">
+                                  {c.campanha}
+                                  <span className="block text-xs font-normal text-muted-foreground">
+                                    {c.campanhaId ? `ID ${c.campanhaId}` : "Sem ID estável"}
+                                  </span>
+                                </TableCell>
+                                <TableCell>{num(c.alcance)}</TableCell>
+                                <TableCell>{num(c.impressoes)}</TableCell>
+                                <TableCell>{brlCentavos(c.investimento)}</TableCell>
+                                <TableCell>{num(c.leadsMeta)}</TableCell>
+                                <TableCell>{num(c.leadsCrm)}</TableCell>
+                                <TableCell className="min-w-56 text-xs">
+                                  {origens(c.origens)}
+                                </TableCell>
                                 <TableCell>{num(c.qualificados)}</TableCell>
-                                <TableCell>{num(c.clientes)}</TableCell>
+                                <TableCell>{num(c.emTriagem)}</TableCell>
+                                <TableCell>{num(c.naoQualificados)}</TableCell>
+                                <TableCell>{num(c.atendidos)}</TableCell>
+                                <TableCell>{num(c.pedidosFechados)}</TableCell>
+                                <TableCell>{brlCentavos(c.receitaAtribuida)}</TableCell>
+                                <TableCell>{brlCentavos(c.cac)}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
                         </Table>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Campanhas registradas nos seus leads.
+                        Atribuição somente pelo ID exato do anúncio preservado no contato
+                        autenticado do WhatsApp e no CSV da Meta. Nomes e UTMs não criam vínculo.
+                        Alcance e impressões são as somas informadas pelo relatório importado.
                       </p>
                     </>
                   ) : (
-                    <p className="text-sm text-muted-foreground">Sem campanhas no período.</p>
-                  )
-                ) : d.avisoRetorno ? (
-                  <MimoAviso tom="erro" role="alert">
-                    {d.avisoRetorno}
-                  </MimoAviso>
-                ) : d.retorno?.campanhas.length ? (
-                  <>
-                    <div className={cn(mimoCartao, "overflow-x-auto p-0")}>
-                      <Table aria-label="Performance por campanha">
-                        <TableHeader>
-                          <TableRow>
-                            {[
-                              "Campanha",
-                              "Alcance",
-                              "Impressões",
-                              "Investimento",
-                              "Leads Meta",
-                              "Leads CRM",
-                              "Origem dos leads",
-                              "Qualificados",
-                              "Triagem",
-                              "Não qualificados",
-                              "Atendidos",
-                              "Pedidos",
-                              "Valor",
-                              "CAC",
-                            ].map((h) => (
-                              <TableHead key={h}>{h}</TableHead>
-                            ))}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {campanhasRetorno.map((c) => (
-                            <TableRow key={c.identidade}>
-                              <TableCell className="font-medium">
-                                {c.campanha}
-                                <span className="block text-xs font-normal text-muted-foreground">
-                                  {c.campanhaId ? `ID ${c.campanhaId}` : "Sem ID estável"}
-                                </span>
-                              </TableCell>
-                              <TableCell>{num(c.alcance)}</TableCell>
-                              <TableCell>{num(c.impressoes)}</TableCell>
-                              <TableCell>{brlCentavos(c.investimento)}</TableCell>
-                              <TableCell>{num(c.leadsMeta)}</TableCell>
-                              <TableCell>{num(c.leadsCrm)}</TableCell>
-                              <TableCell className="min-w-56 text-xs">
-                                {origens(c.origens)}
-                              </TableCell>
-                              <TableCell>{num(c.qualificados)}</TableCell>
-                              <TableCell>{num(c.emTriagem)}</TableCell>
-                              <TableCell>{num(c.naoQualificados)}</TableCell>
-                              <TableCell>{num(c.atendidos)}</TableCell>
-                              <TableCell>{num(c.pedidosFechados)}</TableCell>
-                              <TableCell>{brlCentavos(c.receitaAtribuida)}</TableCell>
-                              <TableCell>{brlCentavos(c.cac)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Atribuição somente pelo ID exato do anúncio preservado no contato autenticado
-                      do WhatsApp e no CSV da Meta. Nomes e UTMs não criam vínculo. Alcance e
-                      impressões são as somas informadas pelo relatório importado.
-                    </p>
-                  </>
-                ) : (
-                  <MimoAviso tom="atencao" role="alert">
-                    Relatório Meta Ads ausente para este período. Importe o relatório para ver
-                    alcance, impressões e investimento; esses dados não são tratados como zero.
-                  </MimoAviso>
-                )}
-              </div>
-              {!pessoal && campanhasRetorno.length > 0 && (
+                    <MimoAviso tom="atencao" role="alert">
+                      Relatório Meta Ads ausente para este período. Importe o relatório para ver
+                      alcance, impressões e investimento; esses dados não são tratados como zero.
+                    </MimoAviso>
+                  )}
+                </div>
+              )}
+              {trafego && !pessoal && campanhasRetorno.length > 0 && (
                 <section aria-label="Funil da jornada por campanha" className="space-y-3">
                   <h2 className="text-lg">Funil da jornada por campanha</h2>
                   <div className="grid gap-4 xl:grid-cols-2">
@@ -634,7 +657,7 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
                   </div>
                 </section>
               )}
-              {!pessoal && d.retorno && (
+              {trafego && !pessoal && d.retorno && (
                 <div className={cn(mimoCartao, "space-y-3")}>
                   <div>
                     <h3 className="text-base">Não atribuídos</h3>
@@ -655,9 +678,11 @@ export function MimoDashboardPage({ papel }: { papel?: PapelMimo }) {
                   </dl>
                 </div>
               )}
-              {!pessoal && <MimoMetaConexao />}
-              {!pessoal && d.retorno && <MimoRetornoCodigos dados={d.retorno.porCodigo} />}
-              {!pessoal && d.retorno && (
+              {trafego && !pessoal && <MimoMetaConexao />}
+              {trafego && !pessoal && d.retorno && (
+                <MimoRetornoCodigos dados={d.retorno.porCodigo} />
+              )}
+              {televenda && !pessoal && d.retorno && (
                 <MimoSituacaoLeads
                   dados={d.retorno.situacoes}
                   comPedidos={d.retorno.situacoesComPedidos}

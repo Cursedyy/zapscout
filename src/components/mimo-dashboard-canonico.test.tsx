@@ -110,3 +110,15 @@ it('mostra performance, qualidade e funil da campanha sem inferir dados ausentes
 });
 
 vi.mock("./mimo-meta-conexao", () => ({ MimoMetaConexao: () => null }));
+it('separa Tráfego pago e Tele-venda sem repetir os blocos', async () => {
+  const pagina = (secao: 'trafego' | 'televenda') => render(<QueryClientProvider client={qc}><MimoDashboardPage papel="gestor" secao={secao}/></QueryClientProvider>);
+  pagina('trafego');
+  await waitFor(() => expect(screen.getByText('Investimento')).toBeTruthy());
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tráfego pago');
+  expect(screen.queryByText(/Histórico legado/)).toBeNull();
+  cleanup();
+  pagina('televenda');
+  await waitFor(() => expect(screen.getByText(/Histórico legado/)).toBeTruthy());
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tele-venda');
+  expect(screen.queryByText('Investimento')).toBeNull();
+});

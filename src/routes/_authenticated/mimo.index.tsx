@@ -1,6 +1,7 @@
 import { MimoCarregando } from "@/components/mimo-carregando";
 import { createFileRoute } from "@tanstack/react-router";
 import { MimoDashboardPage } from "@/components/mimo-dashboard-page";
+import { vePainelGeral } from "@/lib/mimo-acesso";
 import { MimoPainelPedidos } from "@/components/mimo-painel-pedidos";
 
 import { MimoVendasMensais } from "@/components/mimo-vendas-mensais";
@@ -28,7 +29,7 @@ function MimoIndex() {
   const { papel } = mimoAcesso;
   return <>
     {(papel === "administrador" || papel === "gestor") && <MimoVendasMensais />}
-    <MimoDashboardPage papel={papel} />
+    <MimoDashboardPage papel={papel} secao={vePainelGeral(papel) ? "televenda" : undefined} />
     {(papel === "administrador" || papel === "gestor") && <MimoPainelPedidos integrado />}
   </>;
 }
