@@ -104,6 +104,10 @@ export function removerDiaBoleto(dias:string[],dia:string){const resto=dias.filt
 export const PARCELAS_SEM_JUROS=3;
 /** Pix tem 5% de desconto permanente e automático (decisão de 03/12/2026; deixou de ser campanha de dezembro). */
 export const DESCONTO_PIX_BPS=500;
+/** Cliente com inscrição SUFRAMA: 7% (ICMS) sobre os produtos após os descontos dos itens e antes do desconto geral/Pix; frete fora (decisão de 07/12/2026). */
+export const DESCONTO_SUFRAMA_BPS=700;
+/** O percentual fica gravado no pedido para que uma mudança futura da regra não altere valores salvos. */
+export const suframaSchema=z.object({inscricao:z.string().regex(/^\d{0,9}$/,'Inscrição SUFRAMA: só números, até 9 dígitos.'),bps:z.literal(DESCONTO_SUFRAMA_BPS)});
 export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),
   // Taxa da maquininha para as parcelas escolhidas (configuração do Tira-pedido). É repassada ao cliente, salvo no "sem juros".
   taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,
@@ -131,7 +135,9 @@ export const pedidoSchema=z.object({
   responsavelPedidoId:z.string().uuid().nullable().optional(),
   itens:z.array(itemSchema).max(100),descontoGeral:descontoSchema,
   // O desconto geral atual é o 5% do Pix aplicado automaticamente; sai sozinho ao trocar de forma. Desconto digitado não tem a marca.
-  descontoPixAutomatico:z.boolean().optional(),volumes:z.array(volumeSchema).max(300),
+  descontoPixAutomatico:z.boolean().optional(),
+  // Presente = vendedor marcou "Cliente SUFRAMA".
+  suframa:suframaSchema.optional(),volumes:z.array(volumeSchema).max(300),
   origemCep:z.string().regex(/^\d{8}$/),destinoCep:z.string().regex(/^(\d{8})?$/),endereco:z.string().max(1000),
   declarado:inteiro,declaradoProvisorio:z.boolean(),cotacoes:z.array(cotacaoSchema).max(30),cotacaoId:z.string().nullable(),fretePagador:z.enum(['mimo','cliente']).nullable(),
   // Frete do cliente já recebido antes (PIX): segue no total do pedido, mas fica fora das parcelas de boleto ou cartão.
@@ -166,8 +172,9 @@ export function descontar(valor:number,d:Desconto){const desconto=d.modo==='fixo
 export function taxaCartao(parcelas:number){if(!Number.isInteger(parcelas)||parcelas<1||parcelas>12)throw new Error('Cartão permite 1 a 12 parcelas.');return parcelas===1?313:parcelas<=6?368:589;}
 /** Cartão sem juros: só com a marca gravada no pedido e parcelas dentro dela. A taxa da maquininha vira custo da MiMo. */
 export function cartaoSemJuros(pg:Pick<Pedido['pagamento'],'forma'|'parcelas'|'semJurosAte'>){return pg.forma==='cartao'&&pg.semJurosAte!==undefined&&pg.parcelas<=pg.semJurosAte;}
-/** Produtos após descontos dos itens, antes do desconto geral (base do desconto do Pix). */
-function baseDescontoGeral(p:Pedido){try{return p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0);}catch{return 0;}}
+function descontarSuframa(p:Pedido,valor:number){return p.suframa?descontar(valor,{modo:'percentual',valor:p.suframa.bps}):valor;}
+/** Produtos após descontos dos itens e SUFRAMA, antes do desconto geral (base do desconto do Pix). */
+function baseDescontoGeral(p:Pedido){try{return descontarSuframa(p,p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0));}catch{return 0;}}
 /** O desconto geral já é igual ou maior que os 5% do Pix. */
 export function cobreDescontoPix(p:Pedido){const d=p.descontoGeral;return d.modo==='percentual'?d.valor>=DESCONTO_PIX_BPS:d.valor>0&&d.valor>=Math.round(baseDescontoGeral(p)*DESCONTO_PIX_BPS/10000);}
 /** Aplica os 5% do Pix como desconto geral marcado como automático, salvo desconto geral igual ou maior já existente. */
@@ -188,7 +195,9 @@ export function calcularPedido(p:Pedido){
   const original=p.itens.reduce((s,i)=>s+(i.brinde?0:i.precoOriginal*i.quantidade),0);
   const negociado=p.itens.reduce((s,i)=>s+(i.brinde?0:i.precoNegociado*i.quantidade),0);
   const aposIndividual=p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0);
-  const produtos=descontar(aposIndividual,p.descontoGeral);
+  // Ordem (07/12/2026): primeiro SUFRAMA, depois o desconto geral (Pix).
+  const aposSuframa=descontarSuframa(p,aposIndividual);const descontoSuframa=aposIndividual-aposSuframa;
+  const produtos=descontar(aposSuframa,p.descontoGeral);
   const volumes=volumesRemessaPrincipal(p.itens,p.volumes);
   const c=temRemessaPrincipal(p)?p.cotacoes.find(c=>c.id===p.cotacaoId&&c.assinatura===assinaturaFrete(p)):undefined;const frete=c?valorCotacao(c,volumes):0;
   const freteCliente=p.fretePagador==='cliente'?frete:0;
@@ -206,7 +215,7 @@ export function calcularPedido(p:Pedido){
   const absorvido=cartao?Math.max(0,produtos+freteCliente-(total-tarifa)):0;
   const parcelas=p.pagamento.forma==='boleto'?dividirParcelas(aCobrar,p.pagamento.diasBoleto.length):dividirParcelas(aCobrar,cartao?p.pagamento.parcelas:1);
   if(!Number.isSafeInteger(total)||total>100_000_000)throw new Error('Total fora do limite permitido.');
-  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,semJuros,parcelas,descontos:negociado-produtos,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
+  return {original,negociado,aposIndividual,produtos,frete,freteCliente,freteAntecipado,entrada,aCobrar,brutoProdutos,total,tarifa,absorvido,semJuros,parcelas,descontos:negociado-produtos,descontoSuframa,bonificacoes:p.itens.reduce((s,i)=>s+(i.brinde?i.precoOriginal*i.quantidade:0),0)};
 }
 export function itemDeProduto(p:Produto,quantidade=1,brinde=false):ItemPedido{if(produtoSemEstoque(p))throw new Error(`${p.nome} está sem estoque.`);if(!p.ativo||p.preco===null||p.pesoG===null||!p.unidade)throw new Error('Produto sem dados comerciais confirmados.');return {id:crypto.randomUUID(),codigo:p.codigo,nome:p.nome,unidade:p.unidade,tipo:p.tipo,quantidade,precoOriginal:p.preco,precoNegociado:p.preco,desconto:{...SEM_DESCONTO},brinde,custoInterno:null,pesoG:p.pesoG};}
 /** Itens do modelo; produtos sem estoque ficam de fora (veja produtosSemEstoqueDoModelo). */
@@ -246,7 +255,7 @@ export function sugerirCaixas(itens:ItemPedido[],caixas:ReadonlyArray<CaixaCapac
 }
 export function moverItem(volumes:Volume[],de:string,para:string,itemId:string,quantidade:number){if(de===para||!Number.isInteger(quantidade)||quantidade<1)throw new Error('Movimentação inválida.');const origem=volumes.find(v=>v.id===de),destino=volumes.find(v=>v.id===para);if(!origem||!destino||(origem.conteudo.find(c=>c.itemId===itemId)?.quantidade??0)<quantidade)throw new Error('Quantidade indisponível.');return volumes.map(v=>{if(v.id!==de&&v.id!==para)return v;const conteudo=v.conteudo.map(c=>({...c}));const c=conteudo.find(c=>c.itemId===itemId);if(v.id===de&&c)c.quantidade-=quantidade;else if(c)c.quantidade+=quantidade;else conteudo.push({itemId,quantidade});return {...v,conteudo:conteudo.filter(c=>c.quantidade>0),confirmado:false,pesoAjustadoG:null};});}
 export function assinaturaFrete(p:Pedido){return JSON.stringify({itens:itensRemessaPrincipal(p.itens).map(i=>({id:i.id,quantidade:i.quantidade,pesoG:i.pesoG,tipo:i.tipo,precoOriginal:i.precoOriginal,precoNegociado:i.precoNegociado,brinde:i.brinde,desconto:i.desconto})),descontoGeral:p.descontoGeral,volumes:volumesRemessaPrincipal(p.itens,p.volumes),origem:p.origemCep,destino:p.destinoCep,endereco:p.endereco,declarado:p.declarado,provisorio:p.declaradoProvisorio});}
-export function pendenciasPedido(p:Pedido,pix:Recebimento=null){const erros:string[]=[];if(!p.leadId)erros.push('Selecione um lead.');if(!p.itens.length)erros.push('Adicione ao menos um produto ou brinde.');if(!p.destinoCep||!p.endereco.trim())erros.push('Informe CEP e endereço de destino.');if(temRemessaPrincipal(p)){const volumes=volumesRemessaPrincipal(p.itens,p.volumes);if(!p.fretePagador)erros.push('Defina quem paga o frete.');if(!conferirDistribuicao(p.itens,volumes)||!volumes.length)erros.push('Distribua todos os itens nas caixas.');if(volumes.some(v=>!v.confirmado||avaliarVolume(v,p.itens).pesoCotacaoG===null||!v.conteudo.length))erros.push('Confirme os volumes e seus pesos.');const c=p.cotacoes.find(c=>c.id===p.cotacaoId);if(!c||c.assinatura!==assinaturaFrete(p))erros.push('Registre e selecione uma cotação atual.');}if(['faturado','enviado','entregue'].includes(p.status)){if(p.pagamento.forma==='pix'&&!pix)erros.push('Confirme o recebimento PIX antes de faturar ou enviar.');if(!p.pagamento.faturadoEm)erros.push('Registre a data de faturamento.');}return erros;}
+export function pendenciasPedido(p:Pedido,pix:Recebimento=null){const erros:string[]=[];if(!p.leadId)erros.push('Selecione um lead.');if(!p.itens.length)erros.push('Adicione ao menos um produto ou brinde.');if(p.suframa&&!/^\d{8,9}$/.test(p.suframa.inscricao))erros.push('Informe a inscrição SUFRAMA do cliente (8 ou 9 dígitos).');if(!p.destinoCep||!p.endereco.trim())erros.push('Informe CEP e endereço de destino.');if(temRemessaPrincipal(p)){const volumes=volumesRemessaPrincipal(p.itens,p.volumes);if(!p.fretePagador)erros.push('Defina quem paga o frete.');if(!conferirDistribuicao(p.itens,volumes)||!volumes.length)erros.push('Distribua todos os itens nas caixas.');if(volumes.some(v=>!v.confirmado||avaliarVolume(v,p.itens).pesoCotacaoG===null||!v.conteudo.length))erros.push('Confirme os volumes e seus pesos.');const c=p.cotacoes.find(c=>c.id===p.cotacaoId);if(!c||c.assinatura!==assinaturaFrete(p))erros.push('Registre e selecione uma cotação atual.');}if(['faturado','enviado','entregue'].includes(p.status)){if(p.pagamento.forma==='pix'&&!pix)erros.push('Confirme o recebimento PIX antes de faturar ou enviar.');if(!p.pagamento.faturadoEm)erros.push('Registre a data de faturamento.');}return erros;}
 export function validarSalvar(p:Pedido,pix:Recebimento=null){pedidoSchema.parse(p);calcularPedido(p);if(!p.leadId||!p.itens.length)throw new Error('Selecione um lead e adicione itens.');if(p.status!=='rascunho'&&p.status!=='cancelado'){const e=pendenciasPedido(p,pix);if(e.length)throw new Error(e[0]);}return p;}
 export function indicadoresPedidos(pedidos:PedidoSalvo[]){const ativos=pedidos.filter(p=>p.status!=='cancelado');// Amostras ficam fora das vendas (pedidos e receita); fretes, recebimentos e bonificações seguem contando.
 const vendas=ativos.filter(p=>contaNasVendas(p.documento.amostra));return {confirmados:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).length,faturados:vendas.filter(p=>['faturado','enviado','entregue'].includes(p.status)).length,receitaCobrada:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).reduce((s,p)=>s+p.total,0),recebidos:ativos.reduce((s,p)=>s+p.recebimentos.reduce((a,r)=>a+(r?.valor??0),0),0),fretes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+p.frete,0),bonificacoes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+calcularPedido(p.documento).bonificacoes,0)};}

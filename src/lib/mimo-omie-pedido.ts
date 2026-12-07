@@ -277,7 +277,7 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
   const t = calcularPedido(d);
   const naNota = d.itens.filter((i) => !ehEnvioSeparado(i));
   const vendidos = naNota.filter((i) => !i.brinde);
-  // Desconto geral (ex.: 5% do Pix) repartido entre os itens vendidos, para a soma bater centavo a centavo.
+  // Desconto geral (ex.: 5% do Pix) e SUFRAMA repartidos entre os itens vendidos, para a soma bater centavo a centavo.
   const aposItem = vendidos.map((i) => descontar(i.precoNegociado * i.quantidade, i.desconto));
   const geral = repartir(t.aposIndividual - t.produtos, aposItem);
   const linhas: LinhaPrevia[] = [];
@@ -323,7 +323,15 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
   const contribuinte = !!ie && !/isent/i.test(ie);
   const email = d.faturamento.email.trim();
   const obsNf = textoBonificacao(d.itens);
-  const obsVenda = [`Pedido #${pedido.numero} do painel MiMo.`, d.observacoes.trim()]
+  // Quem fatura precisa saber que os 7% já estão nos itens, para o Omie não abater o ICMS de novo.
+  const obsSuframa = d.suframa
+    ? `Cliente SUFRAMA, inscrição ${d.suframa.inscricao}. Desconto de ${d.suframa.bps / 100}% (R$ ${reais(t.descontoSuframa).toFixed(2).replace(".", ",")}) já incluído no desconto dos itens.`
+    : "";
+  const obsVenda = [
+    `Pedido #${pedido.numero} do painel MiMo.`,
+    obsSuframa,
+    d.observacoes.trim(),
+  ]
     .filter(Boolean)
     .join("\n")
     .slice(0, 2000);

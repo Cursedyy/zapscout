@@ -8,7 +8,7 @@ const MAPA: [RegExp, string][] = [
   [/^taxa divergente$|^taxa inválida$|^parcelamento sem juros inválido$/, 'A taxa do cartão mudou nas configurações. Aba Pagamento: escolha de novo as parcelas e salve.'],
   [/^totais financeiros inconsistentes$|^total inválido$/, 'Os totais não conferem com os itens. Revise itens, descontos e frete e salve de novo.'],
   [/^item inválido$/, 'Há item com quantidade ou preço inválido. Aba Itens: confira quantidades e preços.'],
-  [/^desconto inválido$|^desconto geral inválido$/, 'Há desconto maior que o valor do item ou do pedido. Aba Itens: reduza o desconto.'],
+  [/^desconto inválido$|^desconto geral inválido$|^desconto SUFRAMA inválido$/, 'Há desconto maior que o valor do item ou do pedido. Aba Itens: reduza o desconto.'],
   [/^frete incompleto$|^frete inválido$|cotação desatualizada/, 'Caixas ou cotação de frete desatualizadas. Aba Logística: confira caixas, pesos e origem e registre uma nova cotação.'],
   [/^responsabilidade do frete obrigatória$/, 'Aba Logística: defina quem paga o frete.'],
   [/^PIX não confirmado$/, 'Confirme o recebimento PIX antes de faturar ou enviar.'],
@@ -21,6 +21,9 @@ const MAPA: [RegExp, string][] = [
 /** Cartão sem juros (1x a 3x) gravado antes da migração 0080: o banco ainda soma a taxa e recusa os totais. */
 export const MENSAGEM_SEM_JUROS_PENDENTE = 'O cartão de 1x a 3x sem juros ainda não foi liberado no banco (migração 0080 pendente). Até lá, use Pix, boleto ou cartão em 4x ou mais.';
 export function semJurosPendenteNoBanco(erro: ErroBanco, semJuros: boolean) { return semJuros && /^totais financeiros inconsistentes$/.test((erro?.message ?? '').trim()); }
+/** Desconto SUFRAMA gravado antes da migração 0087: o banco ainda não abate os 7% e recusa os totais. */
+export const MENSAGEM_SUFRAMA_PENDENTE = 'O desconto SUFRAMA ainda não foi liberado no banco (migração 0087 pendente). Até lá, desmarque Cliente SUFRAMA para salvar.';
+export function suframaPendenteNoBanco(erro: ErroBanco, suframa: boolean) { return suframa && /^totais financeiros inconsistentes$/.test((erro?.message ?? '').trim()); }
 /** Banco ou gateway demorou demais (ou a conexão caiu): a gravação pode ou não ter acontecido. */
 export function ehTempoEsgotado(erro: ErroBanco) {
   const msg = (erro?.message ?? '').toLowerCase();

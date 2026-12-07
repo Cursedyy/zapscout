@@ -37,7 +37,10 @@ export function atualizarPedidoAutomatico(
   }
   if (
     proximo.declaradoProvisorio &&
-    (alteracoes.itens || alteracoes.descontoGeral || alteracoes.declaradoProvisorio === true)
+    (alteracoes.itens ||
+      alteracoes.descontoGeral ||
+      'suframa' in alteracoes ||
+      alteracoes.declaradoProvisorio === true)
   ) {
     const total = calcularPedido(proximo);
     proximo.declarado = total.produtos + total.bonificacoes;
