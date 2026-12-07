@@ -135,10 +135,12 @@ export function textoAlertaQuente(
   const querRevender = sinal.motivos.includes("revenda_confirmada") ||
     (!relatos.some(t => desinteresse.test(normal(t))) &&
       [interesse, ...relatos].some(t => /^revenda[.! ]*$/.test(normal(t)) || revenda.test(normal(t))));
+  // A distributor is not announced as a reseller.
+  const querDistribuir = querRevender && [interesse, ...relatos].some(t => /^distribuidor(?:a|\(a\))?$|\b(?<!nao )quero (?:ser )?distribui\w*/.test(normal(t)));
   const deCasa = [perfil, ...relatos].some(t => trabalharEmCasa.test(normal(t)));
   const atencao = encaminhamento && sinalDesconfianca.test(normal(relatos[0] ?? ""));
   const contexto = pediuPedido ? "Quer fazer ou fechar um pedido."
-    : querRevender ? (deCasa ? "Quer revender de casa." : "Quer revender produtos da MiMo.")
+    : querRevender ? (deCasa ? "Quer revender de casa." : querDistribuir ? "Quer distribuir produtos da MiMo." : "Quer revender produtos da MiMo.")
     : "";
 
   const relatoComplementar = !perfil && !local && relatos.find(t => {
@@ -153,6 +155,7 @@ export function textoAlertaQuente(
     : sobreProdutos ? "Apresentar a linha de produtos da MiMo."
     : sobrePrecos ? "Confirmar os itens de interesse e informar os valores."
     : pergunta ? "Responder à dúvida citada e alinhar a continuidade."
+    : querDistribuir ? "Apresentar as condições de distribuição e combinar o próximo passo."
     : querRevender ? "Apresentar as condições de revenda e combinar o próximo passo."
     : "Abrir a conversa e retomar o atendimento com o cliente.";
 

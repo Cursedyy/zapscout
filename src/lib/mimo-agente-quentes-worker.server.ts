@@ -7,7 +7,7 @@ import {
   type SinalQuente,
 } from "./mimo-agente-quentes";
 import { obterRemetenteAgente } from "./mimo-agente-worker.server";
-import { dadosAgenteSchema, recusaMinimoParaConsumoAgente } from "./mimo-agente";
+import { dadosAgenteSchema, memoriaClienteAgente, recusaMinimoParaConsumoAgente } from "./mimo-agente";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { resumoFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarAvisoInterno } from "./mimo-follow-aviso-processador";
@@ -52,6 +52,24 @@ async function conversaAgenteDoLead(db: SupabaseClient<Db>, empresa: string, lea
     return { atendendo, dados };
   } catch {
     return null;
+  }
+}
+/**
+ * Name, state and branch for a hot-signal notice: what the agent saved plus what the lead answered in
+ * the recorded messages. The service role may lack SELECT on the agent tables (migration 0088), so the
+ * messages alone must be enough (case 07/12/2026: "Hércules", "Uberaba MG" reported as not collected).
+ */
+async function dadosDoLead(db: SupabaseClient<Db>, empresa: string, lead: string) {
+  const salvos = (await conversaAgenteDoLead(db, empresa, lead))?.dados;
+  try {
+    const e = await db.from("mimo_whatsapp_eventos").select("direcao,texto").eq("empresa_id", empresa)
+      .eq("lead_id", lead).order("contato_em", { ascending: false }).order("id", { ascending: false }).limit(40);
+    if (e.error || !e.data?.length) return salvos;
+    return memoriaClienteAgente([...e.data].reverse().map(m => ({
+      role: m.direcao === "recebida" ? "user" as const : "assistant" as const, content: m.texto ?? "",
+    })), salvos ?? {});
+  } catch {
+    return salvos;
   }
 }
 export async function executarObservacaoMimo() {
@@ -161,7 +179,7 @@ export async function executarObservacaoMimo() {
       const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
       // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
       const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
-        (q.tipo === "lead" && q.lead_id ? (await conversaAgenteDoLead(db, q.empresa_id, q.lead_id))?.dados : undefined);
+        (q.tipo === "lead" && q.lead_id ? await dadosDoLead(db, q.empresa_id, q.lead_id) : undefined);
       return {
         token,
         numero: q.destino,

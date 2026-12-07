@@ -610,6 +610,13 @@
       "when": 1796646838889,
       "tag": "0087_mimo_tira_desconto_suframa",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796646898889,
+      "tag": "0088_mimo_quentes_esperar_agente",
+      "breakpoints": true
     }
   ]
 }
