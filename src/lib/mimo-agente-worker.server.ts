@@ -32,6 +32,8 @@ import { workerAgente } from "./mimo-agente-db.server";
 import { transcreverAudiosAgente } from "./mimo-agente-audio.server";
 import {lerAprendizadoAgente} from './mimo-agente-aprendizado.server';
 import { gerarRespostaAgente, type MensagemAgenteComImagem } from "./mimo-agente-modelo.server";
+import { duvidaRepresentanteAgente, responderRepresentanteAgente } from "./mimo-agente-representante.server";
+import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarRespostaAgente } from "./mimo-agente-processador.server";
@@ -144,6 +146,10 @@ export async function executarAgenteMimo() {
   let material: z.infer<typeof materiaisSchema>[number] | undefined,
     url: string | null = null;
   let token: string | null = null;
+  const buscarMaterial = (tipo: "catalogo" | "apresentacao") => materiais
+    .filter((m) => m.tipo === tipo && m.empresa_id === t.empresa &&
+      (tipo === "catalogo" || t.config.materiais.includes(m.id)) && m.path.startsWith(`${t.empresa}/${m.id}.`))
+    .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))[0];
   const validar = async () => (await workerAgente("validar", chave)) === true;
   await processarRespostaAgente({
     config: t.config,
@@ -185,6 +191,16 @@ export async function executarAgenteMimo() {
           motivo: "",
           resumo: t.resumo,
         };
+      }
+      // A representative who already got the form is answered, never qualified or escalated (migration 0085).
+      if (t.mensagens.some((m) => m.role === "assistant" && m.content.includes(FORMULARIO_REPRESENTANTE_AGENTE)) &&
+        await duvidaRepresentanteAgente(t.empresa, t.conversa)) {
+        const mensagens = await transcreverAudiosAgente(chave, t.mensagens, () => obterRemetenteAgente(t.empresa, t.vinculo));
+        const catalogo = buscarMaterial("catalogo");
+        const r = await responderRepresentanteAgente(t.config, mensagens, t.dados, !!catalogo);
+        if (r.materialSolicitado !== "catalogo" || !catalogo) return r;
+        material = catalogo;
+        return { ...r, materialId: catalogo.id } as ResultadoAgente;
       }
       // Terminal commercial outcomes need the database capability; without it nothing is sent.
       const terminal = (m: typeof t.mensagens) => {
@@ -245,15 +261,7 @@ export async function executarAgenteMimo() {
         const tipo = r.materialSolicitado;
         // The catalog is swapped by marketing on its own page: the newest active one is sent
         // without republishing the agent. Presentations still need to be approved in the version.
-        material = materiais
-          .filter(
-            (m) =>
-              m.tipo === tipo &&
-              m.empresa_id === t.empresa &&
-              (tipo === "catalogo" || t.config.materiais.includes(m.id)) &&
-              m.path.startsWith(`${t.empresa}/${m.id}.`),
-          )
-          .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))[0];
+        material = buscarMaterial(tipo);
         if (!material)
           return exigirDadosEncaminhamentoAgente({
             ...r,
