@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { conexaoMetaAdsMimo, sincronizarMetaAdsMimo } from "@/lib/mimo-meta-ads.functions";
 import { atualizarConsultasMimo } from "@/lib/mimo-cache";
 import { cn } from "@/lib/utils";
+import { MimoMetaCaptacao } from "./mimo-meta-captacao";
 import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
 
 export function MimoMetaConexao() {
@@ -51,13 +52,14 @@ export function MimoMetaConexao() {
           </Button>
         )}
       </div>
+      {data.configurada && data.podeAtualizar && <MimoMetaCaptacao />}
       {mut.error && (
         <MimoAviso tom="erro" role="alert">
           {mut.error.message}
         </MimoAviso>
       )}
       {mut.data && !mut.data.novas && !mut.data.atualizadas && !mut.data.sobrepostas && (
-        <p className="text-muted-foreground">O Meta não informou anúncios nos últimos 30 dias.</p>
+        <p className="text-muted-foreground">Nenhum dado das campanhas captadas nos últimos 30 dias.</p>
       )}
       {!!mut.data?.sobrepostas && (
         <MimoAviso tom="erro" role="alert">

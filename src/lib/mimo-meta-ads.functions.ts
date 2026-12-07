@@ -58,3 +58,18 @@ export const enviarConversoesMetaMimo = createServerFn({ method: 'POST' })
     await situacaoConversoesMetaMimo(context.supabase, context.userId); // confere empresa e papel
     return processarConversoesMetaMimo();
   });
+
+export const captacaoMetaMimo = createServerFn({ method: 'GET' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { listarCaptacao } = await import('@/lib/mimo-meta-captacao.server');
+    return listarCaptacao(context.supabase, context.userId);
+  });
+
+export const definirCaptacaoMetaMimo = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(v => z.object({ id: z.string().regex(/^\d{1,40}$/), nome: z.string().max(300), captar: z.boolean() }).parse(v))
+  .handler(async ({ data, context }) => {
+    const { definirCaptacao } = await import('@/lib/mimo-meta-captacao.server');
+    await definirCaptacao(context.supabase, context.userId, data);
+  });

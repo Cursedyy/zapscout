@@ -51,10 +51,12 @@ async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoD
     })(),
     (async () => {
       if (pessoal) return [] as MetricaDash[];
+      const { campanhasDesativadas, somenteCaptadas } = await import('./mimo-meta-captacao.server');
+      const desativadas = await campanhasDesativadas(context.supabase, acesso.empresaId);
       const rows = await lerPaginasComerciais((off, fim) => context.supabase.from('mimo_meta_ads_metricas')
-        .select('data_inicio,data_fim,campanha,investimento,leads_meta', { count: 'exact' })
+        .select('chave,data_inicio,data_fim,campanha,investimento,leads_meta', { count: 'exact' })
         .eq('empresa_id', acesso.empresaId).lte('data_inicio', periodo.fim).gte('data_fim', periodo.inicio).order('id').range(off, fim), MAX);
-      const metricas: MetricaDash[] = rows.map(r => ({ ...r, investimento: r.investimento === null ? null : Number(r.investimento), leads_meta: r.leads_meta === null ? null : Number(r.leads_meta) }));
+      const metricas: MetricaDash[] = somenteCaptadas(rows, desativadas).map(({ chave: _c, ...r }) => ({ ...r, investimento: r.investimento === null ? null : Number(r.investimento), leads_meta: r.leads_meta === null ? null : Number(r.leads_meta) }));
       return metricas;
     })(),
   ]);

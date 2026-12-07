@@ -16,6 +16,7 @@ import type {
   VinculoMetaRetorno,
 } from "./mimo-campanhas-codigos";
 import { codigosDb, faltaMigracaoCodigos } from "./mimo-campanhas-codigos-db";
+import { campanhasDesativadas, somenteCaptadas } from "./mimo-meta-captacao.server";
 import { lerPaginasComerciais } from "./mimo-comercial-paginacao";
 
 type Acesso = { empresaId: string; papel: string };
@@ -117,7 +118,8 @@ async function carregarMetricasMeta(db: SupabaseClient<Database>, empresaId: str
       data: legado.data?.map(linha => ({ ...linha, campanha_id: "", conjunto_id: "", anuncio_id: "" })) ?? null,
     };
   });
-  return { linhas, comIds: usarIds };
+  const desativadas = await campanhasDesativadas(db, empresaId);
+  return { linhas: somenteCaptadas(linhas, desativadas), comIds: usarIds };
 }
 
 const CAMPOS_LEAD = "id,empresa_id,entrada_em,origem,qualificacao,etapa,ultimo_contato_whatsapp_em";
