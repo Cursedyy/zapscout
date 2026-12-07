@@ -58,7 +58,19 @@ export function pedidosNasLinhas(competencia: string, datas: string[], pedidos: 
   return linhas;
 }
 
-export function calcularVendasMensais(bruto: unknown, pedidosPorData: Record<string, number> = {}) {
+/** Divide um valor em centavos entre as datas sem perder nenhum centavo. */
+function dividirMeta(valor: number, datas: string[]) {
+  const base = datas.length ? Math.floor(valor / datas.length) : 0;
+  const resto = datas.length ? valor % datas.length : 0;
+  return new Map(datas.map((data, i) => [data, base + (i < resto ? 1 : 0)]));
+}
+
+/**
+ * Com `hoje` (data de Brasília), a meta se atualiza pelo que já foi vendido: os dias encerrados mantêm a
+ * meta original e o que faltava no começo de hoje é dividido entre os dias úteis restantes (hoje incluso).
+ * As vendas de hoje não mexem na meta de hoje; passam a valer para os outros dias a partir de amanhã.
+ */
+export function calcularVendasMensais(bruto: unknown, pedidosPorData: Record<string, number> = {}, hoje?: string) {
   const { competencia, demonstrativo, ajustes } = registroSchema.parse(bruto);
   const meta = ajustes.meta ?? demonstrativo.total.orcado;
   const dias = demonstrativo.semanas.flatMap(s => s.dias);
@@ -66,22 +78,39 @@ export function calcularVendasMensais(bruto: unknown, pedidosPorData: Record<str
     const dia = new Date(d.data + "T00:00:00Z").getUTCDay();
     return !d.feriado && dia !== 0 && dia !== 6;
   }).map(d => d.data).sort();
-  const base = datasUteis.length ? Math.floor(meta / datasUteis.length) : 0;
-  const resto = datasUteis.length ? meta % datasUteis.length : 0;
-  const metasDiarias = new Map(datasUteis.map((data, i) => [data, base + (i < resto ? 1 : 0)]));
+  const metasOriginais = dividirMeta(meta, datasUteis);
   const doDia = pedidosNasLinhas(competencia, dias.map(d => d.data), pedidosPorData);
+  const realizadoDe = (d: (typeof dias)[number]) => (ajustes[d.data] ?? d.realizado) + (doDia.get(d.data) ?? 0);
+  const restantes = hoje ? datasUteis.filter(d => d >= hoje) : [];
+  const encerrados = datasUteis.length - restantes.length;
+  const vendidoAntes = hoje ? dias.filter(d => d.data < hoje).reduce((s, d) => s + realizadoDe(d), 0) : 0;
+  const metasAtuais = dividirMeta(Math.max(0, meta - vendidoAntes), restantes);
   const semanas = demonstrativo.semanas.map(semana => {
     const linhas = semana.dias.map(d => {
       // `manual` é o que a gestão lança fora do sistema (ou o importado); os pedidos somam por cima.
       const manual = ajustes[d.data] ?? d.realizado, pedidos = doDia.get(d.data) ?? 0;
-      return { ...d, manual, pedidos, ...totais(metasDiarias.get(d.data) ?? 0, manual + pedidos) };
+      return { ...d, manual, pedidos, orcadoOriginal: metasOriginais.get(d.data) ?? 0,
+        ...totais(metasAtuais.get(d.data) ?? metasOriginais.get(d.data) ?? 0, manual + pedidos) };
     });
     return { numero: semana.numero, dias: linhas, total: totais(
       linhas.reduce((s, d) => s + d.orcado, 0), linhas.reduce((s, d) => s + d.realizado, 0),
     ) };
   });
-  return { competencia, semanas, diasUteis: datasUteis.length,
-    total: totais(meta, semanas.reduce((s, semana) => s + semana.total.realizado, 0)) };
+  const total = totais(meta, semanas.reduce((s, semana) => s + semana.total.realizado, 0));
+  const linhaHoje = semanas.flatMap(s => s.dias).find(d => d.data === hoje);
+  const andamento = hoje ? {
+    falta: Math.max(0, meta - total.realizado),
+    excedente: Math.max(0, total.realizado - meta),
+    diasRestantes: restantes.length,
+    /** Meta por dia útil a partir de hoje; nula quando o mês não tem mais dias úteis. */
+    metaPorDia: restantes.length ? metasAtuais.get(restantes[0])! : null,
+    /** Quanto falta para a meta de hoje; nulo se hoje não é dia útil deste mês. */
+    faltaHoje: linhaHoje && restantes[0] === hoje ? Math.max(0, linhaHoje.orcado - linhaHoje.realizado) : null,
+    /** Fechamento no ritmo dos dias úteis já encerrados; nulo no começo e depois do fim do mês. */
+    projecao: encerrados && restantes.length
+      ? Math.max(total.realizado, Math.round(vendidoAntes / encerrados * datasUteis.length)) : null,
+  } : null;
+  return { competencia, semanas, diasUteis: datasUteis.length, total, andamento };
 }
 export type VendasMensais = ReturnType<typeof calcularVendasMensais>;
 

@@ -54,3 +54,23 @@ it("não soma pedidos nos meses importados da planilha", () => {
   const nov = { ...registro, competencia: "2026-11-01" };
   expect(calcularVendasMensais(nov, { "2026-11-03": 5000 }).total.realizado).toBe(7020);
 });
+
+it("redivide o que falta da meta entre os dias úteis restantes", () => {
+  const r = (hoje: string) => calcularVendasMensais({ ...registro, ajustes: { "2025-01-02": 5200 } }, {}, hoje);
+  // Até 02/01: 500 (feriado) + 5200. Falta 10001 - 5700 = 4301 para 03 e 06.
+  const meio = r("2025-01-03");
+  expect(meio.semanas.flatMap(s => s.dias.map(d => d.orcado))).toEqual([0, 3334, 2151, 0, 2150]);
+  expect(meio.semanas[0].dias[2]).toMatchObject({ orcadoOriginal: 3334, diferenca: 1000 - 2151 });
+  expect(meio.total.orcado).toBe(10001);
+  expect(meio.andamento).toEqual({ falta: 2981, excedente: 0, diasRestantes: 2, metaPorDia: 2151, faltaHoje: 1151, projecao: 17100 });
+  // Fim de semana: hoje não tem meta própria. Mês encerrado: tudo na meta original.
+  expect(r("2025-01-05").andamento).toMatchObject({ diasRestantes: 1, metaPorDia: 3001, faltaHoje: null });
+  const fim = r("2025-02-01");
+  expect(fim.semanas.flatMap(s => s.dias.map(d => d.orcado))).toEqual([0, 3334, 3334, 0, 3333]);
+  expect(fim.andamento).toMatchObject({ falta: 2981, diasRestantes: 0, metaPorDia: null, projecao: null });
+});
+
+it("zera o que falta quando a meta já foi batida", () => {
+  const r = calcularVendasMensais({ ...registro, ajustes: { meta: 3000 } }, {}, "2025-01-06");
+  expect(r.andamento).toMatchObject({ falta: 0, excedente: 4020, metaPorDia: 0, faltaHoje: 0 });
+});
