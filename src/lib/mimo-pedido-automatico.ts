@@ -16,6 +16,9 @@ export function atualizarPedidoAutomatico(
   caixas: CaixaTipo[] = CAIXAS_PADRAO,
 ): Pedido {
   let proximo = { ...p, ...alteracoes };
+  // O comprovante SUFRAMA pertence ao cliente: trocou o cliente, sai do pedido.
+  if (proximo.leadId !== p.leadId && proximo.suframa?.comprovante)
+    proximo = { ...proximo, suframa: { inscricao: "", bps: proximo.suframa.bps } };
   proximo = normalizarRemessaPrincipal(proximo);
   const composicao = (x: Pedido) =>
     JSON.stringify(x.itens.filter(i=>!ehEnvioSeparado(i)).map((i) => [i.id, i.quantidade, i.pesoG, i.tipo]));

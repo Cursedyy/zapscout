@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { AcoesPedido, HistoricoPedido, PropostasPedido } from "@/components/mimo-pedido-acoes";
 import { TabelaProdutosPedido } from "@/components/mimo-pedido-itens";
 import { comCaixas, type Embalagem } from "@/lib/mimo-pedido-embalagem";
+import { SuframaPedido } from "@/components/mimo-pedido-suframa";
 import { PoliticaCreditoPedido, useContextoCredito } from "@/components/mimo-pedido-credito";
 import {
   Plus,
@@ -38,7 +39,6 @@ import {
   CAMPOS_FATURAMENTO,
   carregarModelo,
   cobreDescontoPix,
-  DESCONTO_SUFRAMA_BPS,
   DIA_BOLETO_MAXIMO,
   dinheiro,
   itemDeProduto,
@@ -719,44 +719,13 @@ export function EditorPedido({
                             })
                           }
                         />
-                        <label className="flex items-center gap-2 text-sm sm:self-center">
-                          <input
-                            type="checkbox"
-                            checked={!!p.suframa}
-                            onChange={(e) =>
-                              alterar({
-                                suframa: e.target.checked
-                                  ? { inscricao: "", bps: DESCONTO_SUFRAMA_BPS }
-                                  : undefined,
-                              })
-                            }
-                          />
-                          Cliente SUFRAMA · {DESCONTO_SUFRAMA_BPS / 100}% de desconto
-                        </label>
-                        {p.suframa && (
-                          <label className="grid gap-2 text-sm">
-                            Inscrição SUFRAMA
-                            <Input
-                              inputMode="numeric"
-                              placeholder="9 dígitos"
-                              value={p.suframa.inscricao}
-                              onChange={(e) =>
-                                alterar({
-                                  suframa: {
-                                    bps: DESCONTO_SUFRAMA_BPS,
-                                    inscricao: e.target.value.replace(/\D/g, "").slice(0, 9),
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                        )}
-                        {p.suframa && (
-                          <p className="text-xs text-muted-foreground sm:col-span-2">
-                            Desconto SUFRAMA: {dinheiro(resultado?.descontoSuframa ?? 0)}, aplicado
-                            antes do Pix e do desconto do pedido. O frete fica de fora.
-                          </p>
-                        )}
+                        <SuframaPedido
+                          leadId={p.leadId}
+                          valor={p.suframa}
+                          desconto={resultado?.descontoSuframa ?? 0}
+                          editavel={editavel}
+                          onChange={(suframa) => alterar({ suframa })}
+                        />
                       </section>
                     )}
                     {painel === "linha" && (
@@ -806,6 +775,13 @@ export function EditorPedido({
                   </fieldset>
                 </TabsContent>
                 <TabsContent value="pagamento" className="space-y-5 pt-4">
+                  <SuframaPedido
+                    leadId={p.leadId}
+                    valor={p.suframa}
+                    desconto={resultado?.descontoSuframa ?? 0}
+                    editavel={editavel}
+                    onChange={(suframa) => alterar({ suframa })}
+                  />
                   <fieldset disabled={!editavel} className="space-y-5 min-w-0">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Escolha
