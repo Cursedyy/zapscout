@@ -79,6 +79,7 @@ import { Route as AuthenticatedMimoRelatoriosRouteImport } from './routes/_authe
 import { Route as AuthenticatedMimoRelatoriosOmieRouteImport } from './routes/_authenticated/mimo.relatorios-omie'
 import { Route as AuthenticatedMimoRepresentantesRouteImport } from './routes/_authenticated/mimo.representantes'
 import { Route as AuthenticatedMimoRepresentantesComerciaisRouteImport } from './routes/_authenticated/mimo.representantes-comerciais'
+import { Route as AuthenticatedMimoTelevendasRouteImport } from './routes/_authenticated/mimo.televendas'
 import { Route as AuthenticatedMimoTiraPedidoRouteImport } from './routes/_authenticated/mimo.tira-pedido'
 import { Route as AuthenticatedMimoVendasPorCanalRouteImport } from './routes/_authenticated/mimo.vendas-por-canal'
 import { Route as AuthenticatedMimoWhatsappRouteImport } from './routes/_authenticated/mimo.whatsapp'
@@ -473,6 +474,12 @@ const AuthenticatedMimoRepresentantesComerciaisRoute =
     path: '/representantes-comerciais',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
+const AuthenticatedMimoTelevendasRoute =
+  AuthenticatedMimoTelevendasRouteImport.update({
+    id: '/televendas',
+    path: '/televendas',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoTiraPedidoRoute =
   AuthenticatedMimoTiraPedidoRouteImport.update({
     id: '/tira-pedido',
@@ -680,6 +687,7 @@ export interface FileRoutesByFullPath {
   '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/mimo/televendas': typeof AuthenticatedMimoTelevendasRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
   '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
@@ -773,6 +781,7 @@ export interface FileRoutesByTo {
   '/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/mimo/televendas': typeof AuthenticatedMimoTelevendasRoute
   '/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
   '/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
@@ -870,6 +879,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/relatorios-omie': typeof AuthenticatedMimoRelatoriosOmieRoute
   '/_authenticated/mimo/representantes': typeof AuthenticatedMimoRepresentantesRoute
   '/_authenticated/mimo/representantes-comerciais': typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  '/_authenticated/mimo/televendas': typeof AuthenticatedMimoTelevendasRoute
   '/_authenticated/mimo/tira-pedido': typeof AuthenticatedMimoTiraPedidoRoute
   '/_authenticated/mimo/vendas-por-canal': typeof AuthenticatedMimoVendasPorCanalRoute
   '/_authenticated/mimo/whatsapp': typeof AuthenticatedMimoWhatsappRoute
@@ -967,6 +977,7 @@ export interface FileRouteTypes {
     | '/mimo/relatorios-omie'
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
+    | '/mimo/televendas'
     | '/mimo/tira-pedido'
     | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
@@ -1060,6 +1071,7 @@ export interface FileRouteTypes {
     | '/mimo/relatorios-omie'
     | '/mimo/representantes'
     | '/mimo/representantes-comerciais'
+    | '/mimo/televendas'
     | '/mimo/tira-pedido'
     | '/mimo/vendas-por-canal'
     | '/mimo/whatsapp'
@@ -1156,6 +1168,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/relatorios-omie'
     | '/_authenticated/mimo/representantes'
     | '/_authenticated/mimo/representantes-comerciais'
+    | '/_authenticated/mimo/televendas'
     | '/_authenticated/mimo/tira-pedido'
     | '/_authenticated/mimo/vendas-por-canal'
     | '/_authenticated/mimo/whatsapp'
@@ -1721,6 +1734,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoRepresentantesComerciaisRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/televendas': {
+      id: '/_authenticated/mimo/televendas'
+      path: '/televendas'
+      fullPath: '/mimo/televendas'
+      preLoaderRoute: typeof AuthenticatedMimoTelevendasRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/tira-pedido': {
       id: '/_authenticated/mimo/tira-pedido'
       path: '/tira-pedido'
@@ -1918,6 +1938,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoRelatoriosOmieRoute: typeof AuthenticatedMimoRelatoriosOmieRoute
   AuthenticatedMimoRepresentantesRoute: typeof AuthenticatedMimoRepresentantesRoute
   AuthenticatedMimoRepresentantesComerciaisRoute: typeof AuthenticatedMimoRepresentantesComerciaisRoute
+  AuthenticatedMimoTelevendasRoute: typeof AuthenticatedMimoTelevendasRoute
   AuthenticatedMimoTiraPedidoRoute: typeof AuthenticatedMimoTiraPedidoRoute
   AuthenticatedMimoVendasPorCanalRoute: typeof AuthenticatedMimoVendasPorCanalRoute
   AuthenticatedMimoWhatsappRoute: typeof AuthenticatedMimoWhatsappRoute
@@ -1953,6 +1974,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoRepresentantesRoute: AuthenticatedMimoRepresentantesRoute,
   AuthenticatedMimoRepresentantesComerciaisRoute:
     AuthenticatedMimoRepresentantesComerciaisRoute,
+  AuthenticatedMimoTelevendasRoute: AuthenticatedMimoTelevendasRoute,
   AuthenticatedMimoTiraPedidoRoute: AuthenticatedMimoTiraPedidoRoute,
   AuthenticatedMimoVendasPorCanalRoute: AuthenticatedMimoVendasPorCanalRoute,
   AuthenticatedMimoWhatsappRoute: AuthenticatedMimoWhatsappRoute,

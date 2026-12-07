@@ -127,6 +127,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     itens: [
       { to: "/mimo/relatorios", label: "Relatórios", icon: BarChart3 },
       { to: "/mimo/vendas-por-canal", label: "Vendas por canal", icon: BarChart3 },
+      { to: "/mimo/televendas", label: "Tele Vendas", icon: BarChart3 },
       { to: "/mimo/mercado", label: "Inteligência de mercado", icon: Globe2 },
       { to: "/mimo/relatorios-omie", label: "Relatórios Omie", icon: Receipt },
       { to: "/mimo/inadimplencia", label: "Inadimplência", icon: Wallet },
