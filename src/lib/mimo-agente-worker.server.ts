@@ -1,3 +1,4 @@
+import { sequenciaInicialAgente } from "./mimo-agente-sequencia";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
@@ -199,11 +200,24 @@ export async function executarAgenteMimo() {
       // Two profile buttons tapped: ask for a single choice before any terminal outcome.
       const duplas = escolhasDuplasAgente(t.mensagens, t.dados);
       if (duplas) return duplas;
+      // Every new lead: name, then the profile buttons, before any subject is followed.
+      const sequencia = async (m: typeof t.mensagens) => {
+        if (!sequenciaInicialAgente(m, memoria)) return null;
+        // The name may already be known from the resale form.
+        const ficha = await lerFichaRevendaAgente(t.empresa, t.telefone);
+        return sequenciaInicialAgente(m, dadosFichaRevendaAgente(ficha, memoriaClienteAgente(m, memoria)));
+      };
+      if (!/[[aá]udio]/i.test(ultimoBlocoAgente(t.mensagens))) {
+        const inicio = await sequencia(t.mensagens);
+        if (inicio) return inicio;
+      }
       const finalTexto = terminal(t.mensagens);
       if (finalTexto !== undefined) return finalTexto || null;
       const perguntaMarketing = marketing(t.mensagens);
       if (perguntaMarketing) return perguntaMarketing;
       const transcritas = await transcreverAudiosAgente(chave, t.mensagens, () => obterRemetenteAgente(t.empresa, t.vinculo));
+      const inicioAudio = await sequencia(transcritas);
+      if (inicioAudio) return inicioAudio;
       const finalAudio = terminal(transcritas);
       if (finalAudio !== undefined) return finalAudio || null;
       const mensagens = await carregarImagensAgente(t, transcritas);

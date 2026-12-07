@@ -200,7 +200,8 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
     });
     // Management-only diagnostics: provider, key presence (never its value) and Claude's failure category.
     const diagnostico: DiagnosticoModeloAgente = { chaveAnthropic: !!process.env.ANTHROPIC_API_KEY };
-    const r = await gerarRespostaAgente(
+    const { sequenciaInicialAgente } = await import("./mimo-agente-sequencia");
+    const r = sequenciaInicialAgente(data.mensagens, data.dados) ?? await gerarRespostaAgente(
       configAgenteSchema.parse(painel.config.rascunho),
       data.mensagens,
       data.dados,
