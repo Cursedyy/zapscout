@@ -107,7 +107,10 @@ export const DESCONTO_PIX_BPS=500;
 /** Cliente com inscrição SUFRAMA: 7% (ICMS) sobre os produtos após os descontos dos itens e antes do desconto geral/Pix; frete fora (decisão de 07/12/2026). */
 export const DESCONTO_SUFRAMA_BPS=700;
 /** O percentual fica gravado no pedido para que uma mudança futura da regra não altere valores salvos. */
-export const suframaSchema=z.object({inscricao:z.string().regex(/^\d{0,9}$/,'Inscrição SUFRAMA: só números, até 9 dígitos.'),bps:z.literal(DESCONTO_SUFRAMA_BPS)});
+export const suframaSchema=z.object({inscricao:z.string().regex(/^\d{0,9}$/,'Inscrição SUFRAMA: só números, até 9 dígitos.'),bps:z.literal(DESCONTO_SUFRAMA_BPS),
+  // PDF do comprovante no armazenamento privado, guardado por cliente (mimo-suframa.functions.ts).
+  comprovante:z.object({id:z.string().uuid(),nome:z.string().min(1).max(160)}).optional()});
+export type Suframa=z.infer<typeof suframaSchema>;
 export const pagamentoSchema=z.object({forma:z.enum(['pix','cartao','boleto']),parcelas:z.number().int().min(1).max(12),
   // Taxa da maquininha para as parcelas escolhidas (configuração do Tira-pedido). É repassada ao cliente, salvo no "sem juros".
   taxaBps:z.number().int().min(0).max(9999),diasBoleto:diasBoletoSchema,
