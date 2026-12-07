@@ -185,10 +185,22 @@ const recusaValorMinimoAgente = /\b(?:(?:muito|bem|meio|um pouco|mt) car[oa]|car
 const valorNegadoMinimoAgente = /\b(?:nao|nem) (?:[a-z]+ ){0,3}(?:car[oa]|alto|absurdo|salgado)\b/;
 const semProblemaMinimoAgente = /^(?:sem problemas?|(?:nao|nem) (?:[a-z]+ ){0,2}problemas?(?: (?:nenhum|algum))?(?: (?:com|n[oa]|nesse|neste) [a-z0-9$., ]{0,30})?)[!. ]*$/;
 const aceiteExplicitoMinimoAgente = /(?<!\bnao )\b(?:aceito|concordo|sim|pode ser|fechado|tudo bem|de acordo)\b/;
+// Anything in the same block that questions, conditions, bargains or takes back the "sim".
+const ressalvaMinimoAgente = /\?|r\$|\b(?:nao|nem|n|mas|porem|se|so|somente|apenas|talvez|pensar|pensando|avaliar|analisar|depois|antes|primeiro|desist\w*|cancel\w*|parar|errad[oa]|errei|engano|sem querer|menos|menor|metade|desconto|parcel\w*|car[oa]|alto|valor|minimo|reais|mil|comecar|investir)\b/;
+/**
+ * The lead taps "Sim" and keeps typing (name, CNPJ, greeting) before the agent answers, so it all
+ * arrives as one block. One line that plainly accepts decides it, unless another line has a reservation.
+ */
+function aceitouMinimoEmRajadaAgente(texto: string) {
+  const linhas = normal(texto).split(/\n+/).map(linha => linha.replace(/\s+/g, " ").trim()).filter(Boolean);
+  return linhas.length > 1 && linhas.some(linha => aceiteMinimoAgente.test(linha)) &&
+    !linhas.some(linha => ressalvaMinimoAgente.test(linha));
+}
 /** Never records a refusal when in doubt: unclear answers return null and get the rephrased question. */
 function respostaMinimoRevendaAgente(texto: string): boolean | null {
-  const t = normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ").trim();
-  if (aceiteMinimoAgente.test(t)) return true;
+  const literal = retirarMarcadorDeAudioAgente(texto);
+  const t = normal(literal).replace(/\s+/g, " ").trim();
+  if (aceiteMinimoAgente.test(t) || aceitouMinimoEmRajadaAgente(literal)) return true;
   // A question or a condition ("não, mas dá para parcelar?", "se parcelar eu aceito") is not a decision.
   if (t.includes("?") || /\b(?:mas|porem|se)\b/.test(t)) return null;
   // "Sem problema" / "não vejo problema" accept; "Não, sem problema" mixes a no with it and stays unclear.
