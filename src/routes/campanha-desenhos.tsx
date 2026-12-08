@@ -3,7 +3,7 @@ import { MimoCampanhaDesenhosForm } from "@/components/mimo-campanha-desenhos-fo
 
 export const Route = createFileRoute("/campanha-desenhos")({
   head: () => ({
-    meta: [{ title: "Envie seu desenho | MiMo" }, { name: "robots", content: "noindex, nofollow" }],
+    meta: [{ title: "Campanha de desenhos | MiMo" }, { name: "robots", content: "noindex, nofollow" }],
   }),
   component: MimoCampanhaDesenhosForm,
 });

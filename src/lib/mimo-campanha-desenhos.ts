@@ -45,3 +45,7 @@ export function tipoArquivoDesenho(arquivo: File): string {
   if (extensao === "jpeg" || extensao === "jpg") return "image/jpeg";
   return extensao === "png" ? "image/png" : "";
 }
+
+// Campanha encerrada em 08/12/2026. Para reabrir, volte para false.
+export const CAMPANHA_DESENHOS_ENCERRADA = true;
+export const AVISO_CAMPANHA_ENCERRADA = "A campanha de desenhos foi encerrada.";

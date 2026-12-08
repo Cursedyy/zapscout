@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  AVISO_CAMPANHA_ENCERRADA,
+  CAMPANHA_DESENHOS_ENCERRADA,
   ERRO_FORMATO_DESENHO,
   instagramDesenho,
   LIMITE_DESENHO,
@@ -83,15 +85,23 @@ export function MimoCampanhaDesenhosForm() {
         <header className="flex flex-col justify-center bg-[#ffdfad] p-7 text-[#462408] sm:p-10">
           <ImageUp aria-hidden="true" className="mb-7 size-10" strokeWidth={1.5} />
           <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-            Envie seu desenho para a MiMo
+            {CAMPANHA_DESENHOS_ENCERRADA
+              ? "Campanha de desenhos da MiMo"
+              : "Envie seu desenho para a MiMo"}
           </h1>
           <p className="mt-4 max-w-xs text-base leading-relaxed">
-            Compartilhe uma imagem do seu desenho e deixe seu @ do Instagram para a equipe
-            identificar o envio.
+            {CAMPANHA_DESENHOS_ENCERRADA
+              ? "Obrigada a todos que enviaram seus desenhos."
+              : "Compartilhe uma imagem do seu desenho e deixe seu @ do Instagram para a equipe identificar o envio."}
           </p>
         </header>
         <div className="p-7 sm:p-10">
-          {recebido ? (
+          {CAMPANHA_DESENHOS_ENCERRADA ? (
+            <div role="status" className="flex h-full min-h-52 flex-col justify-center gap-3">
+              <h2 className="text-xl font-semibold">{AVISO_CAMPANHA_ENCERRADA}</h2>
+              <p className="text-sm text-muted-foreground">Não estamos mais recebendo envios.</p>
+            </div>
+          ) : recebido ? (
             <div role="status" className="flex h-full min-h-52 flex-col justify-center gap-3">
               <CheckCircle2 aria-hidden="true" className="size-9 text-primary" />
               <h2 className="text-xl font-semibold">Desenho recebido!</h2>
