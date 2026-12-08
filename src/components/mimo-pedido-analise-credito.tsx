@@ -6,7 +6,8 @@ import { FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MimoAviso } from "@/components/mimo-ui";
 import { CartaoAnalise, NovaAnalise } from "@/components/mimo-analise-credito-page";
-import { decideAnaliseCredito } from "@/lib/mimo-acesso";
+import { PedirAnaliseCredito } from "@/components/mimo-credito-solicitacoes";
+import { decideAnaliseCredito, veAnaliseCredito } from "@/lib/mimo-acesso";
 import { historicoCreditoClienteMimo } from "@/lib/mimo-credito-historico.functions";
 import { documentoAnaliseSchema } from "@/lib/mimo-credito-historico";
 
@@ -20,12 +21,17 @@ export function AnaliseCreditoDoPedido({
   papel,
   documento,
   nome,
+  contato = "",
+  valorCentavos = 0,
 }: {
   papel: string;
   documento: string;
   nome: string;
+  contato?: string;
+  valorCentavos?: number;
 }) {
   const [anexando, setAnexando] = useState(false);
+  const [pedindo, setPedindo] = useState(false);
   const carregar = useServerFn(historicoCreditoClienteMimo);
   const lido = documentoAnaliseSchema.safeParse(documento);
   const valido = lido.success ? lido.data : null;
@@ -37,7 +43,23 @@ export function AnaliseCreditoDoPedido({
     enabled: permitido && !!valido,
     staleTime: 30_000,
   });
-  if (!permitido) return null;
+  const pedir = veAnaliseCredito(papel) && (
+    <div className="space-y-2">
+      <Button type="button" size="sm" variant="outline" onClick={() => setPedindo((v) => !v)}>
+        {pedindo ? "Fechar pedido de análise" : "Pedir análise ao financeiro"}
+      </Button>
+      {pedindo && (
+        <PedirAnaliseCredito
+          inicial={{
+            nome,
+            contato,
+            valor: valorCentavos ? (valorCentavos / 100).toFixed(2).replace(".", ",") : "",
+          }}
+        />
+      )}
+    </div>
+  );
+  if (!permitido) return pedir || null;
   const d = q.data;
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
@@ -100,6 +122,7 @@ export function AnaliseCreditoDoPedido({
           onCancelar={() => setAnexando(false)}
         />
       )}
+      {pedir}
     </div>
   );
 }

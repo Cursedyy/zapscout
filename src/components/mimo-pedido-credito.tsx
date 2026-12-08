@@ -13,7 +13,7 @@ import {
   type AvaliacaoCredito,
   type ContextoCredito,
 } from "@/lib/mimo-politica-credito";
-import type { Pedido, PedidoSalvo } from "@/lib/mimo-pedido";
+import { calcularPedido, type Pedido, type PedidoSalvo } from "@/lib/mimo-pedido";
 import type { ContextoTira } from "@/components/mimo-pedido-editor";
 import { AnaliseCreditoDoPedido } from "@/components/mimo-pedido-analise-credito";
 
@@ -40,6 +40,14 @@ export function avaliarComSeguranca(pedido: Pedido, ctx: ContextoCredito | null,
     return avaliarPoliticaCredito(pedido, ctx, { faturar });
   } catch {
     return null;
+  }
+}
+
+function totalOuZero(pedido: Pedido) {
+  try {
+    return calcularPedido(pedido).total;
+  } catch {
+    return 0;
   }
 }
 
@@ -143,6 +151,8 @@ export function PoliticaCreditoPedido({
         papel={contexto.papel}
         documento={pedido.faturamento.cnpj}
         nome={pedido.faturamento.razaoSocial || pedido.cliente}
+        contato={pedido.faturamento.telefone || pedido.faturamento.email}
+        valorCentavos={totalOuZero(pedido)}
       />
       {(podeAprovarCredito(contexto.papel) || podeAprovarExcecao(contexto.papel)) &&
         (bloqueadas.has("aprovacao") || exigeExcecao) && (

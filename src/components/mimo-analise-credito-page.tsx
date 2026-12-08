@@ -674,6 +674,7 @@ function AnaliseFinanceiro({
     arquivo?: File;
     observacao?: string;
   } | null>(null);
+  const [pedindo, setPedindo] = useState(false);
   const client = useQueryClient();
   const atender = useServerFn(atenderSolicitacaoCreditoMimo);
   /** Pedido do vendedor que a próxima análise registrada vai responder. */
@@ -758,6 +759,12 @@ function AnaliseFinanceiro({
               </div>
             </MimoAviso>
           )}
+          {!documento && !nova && (
+            <Button variant="outline" onClick={() => setPedindo((v) => !v)}>
+              {pedindo ? "Fechar pedido de análise" : "Novo pedido de análise (nome, contato e valor)"}
+            </Button>
+          )}
+          {!documento && !nova && pedindo && <PedirAnaliseCredito />}
           {!documento && !nova && (
             <SolicitacoesCredito
               financeiro
