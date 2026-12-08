@@ -6,6 +6,7 @@ import { MimoPainelPedidos } from "@/components/mimo-painel-pedidos";
 
 import { MimoCanaisDashboard } from "@/components/mimo-dashboard-canal-page";
 import { MimoVendasMensais } from "@/components/mimo-vendas-mensais";
+import { MimoIndicadoresTelevendas } from "@/components/mimo-indicadores-televendas";
 
 export const Route = createFileRoute("/_authenticated/mimo/")({
   pendingComponent: MimoCarregando,
@@ -35,6 +36,8 @@ function MimoIndex() {
       </div>
     )}
     {(papel === "administrador" || papel === "gestor") && <MimoVendasMensais />}
+    {/* Planilhas modelo de dez/2026: indicadores diários, leads e consolidado do ano. */}
+    {(papel === "administrador" || papel === "gestor") && <MimoIndicadoresTelevendas />}
     <MimoDashboardPage papel={papel} secao={vePainelGeral(papel) ? "televenda" : undefined} />
     {/* Pedidos, cobertura e vendas por vendedor ficam na própria área (feedback de 06/12/2026: cada informação no seu setor). */}
     {(papel === "administrador" || papel === "gestor") && (

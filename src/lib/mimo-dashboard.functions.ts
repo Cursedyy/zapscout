@@ -10,7 +10,7 @@ import { ErroConsultaComercial, lerPaginasComerciais } from './mimo-comercial-pa
 const MAX = 20000;
 type Contexto = { supabase: SupabaseClient<Database>; userId: string };
 
-async function acessoDashboard(context: Contexto) {
+export async function acessoDashboard(context: Contexto) {
   const { exigirMimo } = await import('@/lib/mimo-leads.server');
   const acesso = await exigirMimo(context.supabase, context.userId);
   const { vePainelGeral } = await import('@/lib/mimo-acesso');
@@ -20,10 +20,10 @@ async function acessoDashboard(context: Contexto) {
   const db = (acesso.papel === 'marketing' || acesso.papel === 'lider_marketing') ? (await import('@/integrations/supabase/client.server')).supabaseAdmin : context.supabase;
   return { acesso, pessoal, db };
 }
-type AcessoDashboard = NonNullable<Awaited<ReturnType<typeof acessoDashboard>>>;
+export type AcessoDashboard = NonNullable<Awaited<ReturnType<typeof acessoDashboard>>>;
 
 /** Coorte de leads e linhas do Meta do período, com o mesmo escopo do dashboard. */
-async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoDashboard, periodo: { inicio: string; fim: string }) {
+export async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoDashboard, periodo: { inicio: string; fim: string }) {
   const { de, ate } = limitesPeriodo(periodo);
   return Promise.all([
     (async () => {
@@ -64,7 +64,7 @@ async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoD
 
 const STATUS_VENDIDOS = ['confirmado', 'faturado', 'enviado', 'entregue'];
 /** Primeira confirmação de pedido (sem amostras) de cada lead, no intervalo do período. */
-async function primeirasConfirmacoes(supabase: SupabaseClient<Database>, empresaId: string, de: string, ate: string) {
+export async function primeirasConfirmacoes(supabase: SupabaseClient<Database>, empresaId: string, de: string, ate: string) {
   const { comercialV2 } = await import('./mimo-comercial-v2-db');
   const pedidos = (await lerPaginasComerciais((off, fim) => comercialV2(supabase).from('mimo_pedidos_conversao')
     .select('id,lead_id,status,primeira_confirmacao', { count: 'exact' })

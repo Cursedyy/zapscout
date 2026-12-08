@@ -14,6 +14,8 @@ export default defineConfig({
       "src/components/mimo-dashboard-vendedor.test.tsx",
       "src/components/mimo-dashboard-evolucao.test.tsx",
       "src/components/mimo-dashboard-canal.test.tsx",
+      "src/lib/mimo-indicadores.test.ts",
+      "src/components/mimo-indicadores-televendas.test.tsx",
     ],
     testTimeout: 30000,
   },
