@@ -10,6 +10,18 @@ const f = vi.hoisted(() => ({
   listar: vi.fn(),
   contexto: vi.fn(),
   alterar: vi.fn(),
+  comprovantes: vi.fn(),
+  listarAnexos: vi.fn(),
+  abrirAnexo: vi.fn(),
+}));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/lib/mimo-comprovante-pix.functions", () => ({
+  listarComprovantesPedidosMimo: f.comprovantes,
+  listarComprovantesPixMimo: f.listarAnexos,
+  abrirComprovantePixMimo: f.abrirAnexo,
+  prepararComprovantePixMimo: vi.fn(),
+  conferirComprovantePixMimo: vi.fn(),
+  removerComprovantePixMimo: vi.fn(),
 }));
 vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => null }));
 vi.mock("@/components/mimo-faturar-omie", () => ({ MimoFaturarOmie: () => null }));
@@ -68,6 +80,8 @@ beforeEach(() => {
     papel: "vendedor",
   });
   f.listar.mockResolvedValue(resposta);
+  f.comprovantes.mockResolvedValue({ disponivel: true, porPedido: {} });
+  f.listarAnexos.mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -184,4 +198,123 @@ it("exibe o faturamento sem oferecer teste do Omie nos pedidos confirmados", asy
   expect(await screen.findByRole("button", { name: "Faturar pedido 42" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Enviar pedido 42 ao Omie" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Testar no Omie" })).toBeNull();
+});
+
+const arquivo = "30000000-0000-4000-8000-000000000001__comprovante-sintetico.pdf";
+const boletoFreteAntecipado = {
+  ...pedido,
+  status: "confirmado",
+  frete: 3000,
+  recebimentos: [],
+  documento: {
+    ...pedido.documento,
+    itens: [
+      {
+        id: "i1",
+        codigo: "M001",
+        nome: "Produto sintético",
+        unidade: "Unidade",
+        tipo: "misturinha",
+        quantidade: 1,
+        precoOriginal: 9345,
+        precoNegociado: 9345,
+        desconto: { modo: "percentual", valor: 0 },
+        brinde: false,
+        custoInterno: null,
+        pesoG: 300,
+      },
+    ],
+    fretePagador: "cliente",
+    fretePagoAntecipado: true,
+    pagamento: { ...pedido.documento.pagamento, forma: "boleto", diasBoleto: ["28"] },
+  },
+};
+
+it("mostra pagamento, frete e comprovantes de cada pedido sem abrir o editor", async () => {
+  montar();
+  const tabela = within(await screen.findByRole("table"));
+  expect(tabela.getByText("Não pago")).toBeTruthy();
+  expect(tabela.getByText("Pix sem recebimento confirmado")).toBeTruthy();
+  expect(tabela.getByText("Frete a definir")).toBeTruthy();
+  expect(
+    await tabela.findByRole("button", {
+      name: "Comprovantes de pagamento do pedido 42: Sem comprovante",
+    }),
+  ).toBeTruthy();
+  expect(f.comprovantes).toHaveBeenCalledTimes(1);
+  expect(f.comprovantes).toHaveBeenCalledWith({ data: { pedidoIds: ["pedido-1"] } });
+});
+
+it("marca Pago e Pago em parte pelos recebimentos confirmados", async () => {
+  const recebimento = { valor: 12345, usuarioId: usuario, confirmadoEm: "2026-11-20T12:00:00Z" };
+  f.listar.mockResolvedValue({
+    ...resposta,
+    itens: [
+      { ...pedido, recebimentos: [recebimento] },
+      {
+        ...boletoFreteAntecipado,
+        id: "pedido-2",
+        numero: 43,
+        recebimentos: [{ ...recebimento, valor: 3000 }],
+      },
+    ],
+  });
+  montar();
+  const tabela = within(await screen.findByRole("table"));
+  expect(tabela.getByText("Pago")).toBeTruthy();
+  expect(tabela.getByText("Pago em parte")).toBeTruthy();
+  expect(tabela.getByText("Frete pago antecipado (Pix)")).toBeTruthy();
+});
+
+it("aponta frete antecipado sem comprovante como pendência, sem tirar ações", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrador",
+    disponivel: true,
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [boletoFreteAntecipado] });
+  montar();
+  const tabela = within(await screen.findByRole("table"));
+  expect(await tabela.findByText("Frete antecipado sem comprovante")).toBeTruthy();
+  expect(tabela.getByText("Boleto · a vencer")).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: "Faturar pedido 42" }) as HTMLButtonElement).disabled,
+  ).toBe(false);
+});
+
+it("conta os comprovantes e abre o arquivo pelo link assinado", async () => {
+  f.listar.mockResolvedValue({ ...resposta, itens: [boletoFreteAntecipado] });
+  const anexo = { arquivo, enviadoEm: "2026-11-21T12:00:00Z" };
+  f.comprovantes.mockResolvedValue({ disponivel: true, porPedido: { "pedido-1": [anexo] } });
+  f.listarAnexos.mockResolvedValue([anexo]);
+  f.abrirAnexo.mockResolvedValue({ url: "https://exemplo.invalid/assinado" });
+  const janela = { location: { href: "" }, close: vi.fn() };
+  vi.spyOn(window, "open").mockReturnValue(janela as unknown as Window);
+  const user = montar();
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Comprovantes de pagamento do pedido 42: 1 comprovante",
+    }),
+  );
+  expect(screen.getByText("Frete pago antecipado (Pix)")).toBeTruthy();
+  const dialogo = within(await screen.findByRole("dialog"));
+  expect(dialogo.getByText("Comprovantes de pagamento · Pedido #42")).toBeTruthy();
+  expect(await dialogo.findByText(/comprovante-sintetico.pdf/)).toBeTruthy();
+  expect(dialogo.getByText("Anexar comprovante")).toBeTruthy();
+  expect(dialogo.queryByRole("button", { name: /Remover/ })).toBeNull();
+  await user.click(dialogo.getByRole("button", { name: "Ver" }));
+  await waitFor(() => expect(janela.location.href).toBe("https://exemplo.invalid/assinado"));
+  expect(f.abrirAnexo).toHaveBeenCalledWith({ data: { pedidoId: "pedido-1", arquivo } });
+});
+
+it("avisa quando o anexo de comprovantes ainda não foi ativado no banco", async () => {
+  f.listar.mockResolvedValue({ ...resposta, itens: [boletoFreteAntecipado] });
+  f.comprovantes.mockResolvedValue({ disponivel: false, porPedido: {} });
+  montar();
+  expect(await screen.findByText(/ainda não foi ativado no banco/)).toBeTruthy();
+  expect(screen.getByText("Frete antecipado (Pix) declarado")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Comprovantes de pagamento do pedido 42: Comprovantes" }),
+  ).toBeTruthy();
 });

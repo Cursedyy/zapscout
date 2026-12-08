@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     include: [
       "src/lib/mimo-pedidos*.test.ts",
+      "src/lib/mimo-comprovante-pix.test.ts",
       "src/lib/mimo-comissao-time*.test.ts",
       "src/components/mimo-painel-pedidos.test.tsx",
       "src/lib/mimo-tira-regras.test.ts",

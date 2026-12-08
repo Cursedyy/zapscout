@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { buscaSegura } from "./mimo-tira-regras";
 import type { Cotacao, PedidoSalvo, StatusPedido } from "./mimo-pedido";
+import { situacaoFrete } from "./mimo-pedidos-pagamento-frete";
 
 export const STATUS_ENTREGA = ["faturado", "enviado", "entregue"] as const;
 export type StatusEntrega = (typeof STATUS_ENTREGA)[number];
@@ -50,6 +51,8 @@ export type EntregaMimo = {
   codigoServicoFrenet: string | null;
   prazo: string | null;
   postagem: Cotacao["postagem"] | null;
+  /** Rótulo da situação do frete (quem paga e se foi pago), sem valores. */
+  frete: string;
 };
 
 export function entregaDoPedido(pedido: PedidoSalvo): EntregaMimo | null {
@@ -70,6 +73,7 @@ export function entregaDoPedido(pedido: PedidoSalvo): EntregaMimo | null {
     codigoServicoFrenet: cotacao?.provedor === "frenet" ? (cotacao.servicoCodigo ?? null) : null,
     prazo: cotacao?.prazo ?? null,
     postagem: cotacao?.postagem ?? null,
+    frete: situacaoFrete(pedido, null).rotulo,
   };
 }
 
