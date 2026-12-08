@@ -12,21 +12,23 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  categoriasDemandaOmie,
   referenciaDemandaOmie,
   relatorioDemandaMesOmie,
 } from "@/lib/mimo-relatorios-omie.functions";
 import {
+  avisosForaDoTotal,
   csvDemanda,
   JANELAS_DEMANDA,
   mesesDemanda,
   montarDemanda,
+  ordenarDemanda,
   rotuloMes,
   totaisDemanda,
   type DemandaMes,
-  type JanelaDemanda,
-  type LinhaDemanda,
   type MedidaDemanda,
   type Medidas,
+  type OrdemDemanda,
   type TotalDemanda,
 } from "@/lib/mimo-demanda";
 import type { LinhaEstoque } from "@/lib/mimo-estoque";
@@ -46,7 +48,6 @@ const quantidade = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDig
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const dataCurta = (iso: string) => iso.slice(5).split("-").reverse().join("/");
 
-type Ordem = "produto" | JanelaDemanda | "cobertura";
 type Execucao =
   | { estado: "parado" | "interrompido" | "concluido" }
   | { estado: "lendo"; atual: number }
@@ -57,6 +58,9 @@ const ROTULO_MEDIDA: Record<MedidaDemanda, string> = {
   custo: "R$ a preço de custo",
   venda: "R$ a preço de venda (Venda Direta)",
 };
+const MEDIDAS = Object.keys(ROTULO_MEDIDA) as MedidaDemanda[];
+/** Valor do filtro para as linhas sem categoria no catálogo. */
+const SEM_CATEGORIA = "(sem categoria)";
 
 function celula(m: Medidas | null, medida: MedidaDemanda) {
   if (m === null) return "—";
@@ -79,8 +83,10 @@ function baixar(conteudo: string, nome: string) {
 }
 
 /**
- * Demanda faturada por produto (M0, M-1, L3, L6, L12) ao lado do estoque. O Omie só é lido por
- * clique, um mês por requisição; medida, agrupamento, ordem e filtros são calculados aqui.
+ * Estoque e demanda no modelo da planilha da gestão: Código, Categoria, Produto, Estoque e a
+ * demanda faturada (M0, M-1, L3, L6, L12), uma linha por item do Omie. O Omie só é lido por
+ * clique, um mês por requisição; as medidas (uma para o estoque, outra para a demanda),
+ * agrupamento, ordem e filtros são calculados aqui.
  */
 export function MimoDemandaPainel({
   estoque,
@@ -99,11 +105,14 @@ export function MimoDemandaPainel({
   const qc = useQueryClient();
   const lerMes = useServerFn(relatorioDemandaMesOmie);
   const lerReferencia = useServerFn(referenciaDemandaOmie);
+  const lerCategorias = useServerFn(categoriasDemandaOmie);
   const hoje = hojeMimo();
   const meses = useMemo(() => mesesDemanda(hoje), [hoje]);
-  const [medida, setMedida] = useState<MedidaDemanda>("unidades");
-  const [agrupar, setAgrupar] = useState<"produto" | "item">("produto");
-  const [ordem, setOrdem] = useState<Ordem>("produto");
+  const [medidaEstoque, setMedidaEstoque] = useState<MedidaDemanda>("unidades");
+  const [medidaDemanda, setMedidaDemanda] = useState<MedidaDemanda>("unidades");
+  const [agrupar, setAgrupar] = useState<"produto" | "item">("item");
+  const [ordem, setOrdem] = useState<OrdemDemanda>("codigo");
+  const [categoria, setCategoria] = useState("");
   const [execucao, setExecucao] = useState<Execucao>({ estado: "parado" });
   const [recado, setRecado] = useState("");
   const parar = useRef(false);
@@ -135,11 +144,20 @@ export function MimoDemandaPainel({
     gcTime: GUARDAR_MS,
     retry: false as const,
   };
+  // Catálogo do Tira-pedido (código e categoria): leitura do Supabase, nunca do Omie.
+  const opcoesCategorias = {
+    queryKey: ["mimo-omie-demanda-categorias"],
+    queryFn: () => lerCategorias(),
+    staleTime: 5 * 60_000,
+    gcTime: GUARDAR_MS,
+    retry: false as const,
+  };
   // Só observam o cache: nada é lido ao abrir a aba.
   const consultas = useQueries({
     queries: meses.map((m, i) => ({ ...opcoesMes(m, i), enabled: false })),
   });
   const referencia = useQuery({ ...opcoesReferencia, enabled: false });
+  const categorias = useQuery({ ...opcoesCategorias, enabled: false });
   const versao = consultas.map((c) => c.dataUpdatedAt).join(",");
   const lidos = useMemo(
     () => Object.fromEntries(meses.map((m, i) => [m, consultas[i].data])),
@@ -161,7 +179,11 @@ export function MimoDemandaPainel({
     let leu = false;
     try {
       setExecucao({ estado: "lendo", atual: 0 });
-      await qc.fetchQuery(opcoesReferencia);
+      // Sem as categorias a tabela segue: a coluna fica em branco e a tela avisa.
+      await Promise.all([
+        qc.fetchQuery(opcoesReferencia),
+        qc.fetchQuery(opcoesCategorias).catch(() => null),
+      ]);
       for (let i = 0; i < meses.length; i++) {
         if (parar.current) return setExecucao({ estado: "interrompido" });
         const o = opcoesMes(meses[i], i);
@@ -205,48 +227,41 @@ export function MimoDemandaPainel({
             referencia: referencia.data ?? [],
             base,
             agrupar,
+            categorias: categorias.data,
           })
         : null,
-    [quantosLidos, hoje, lidos, estoque, referencia.data, base, agrupar],
+    [quantosLidos, hoje, lidos, estoque, referencia.data, base, agrupar, categorias.data],
   );
+  // Categorias das linhas, na ordem do modelo; "sem categoria" só quando convive com alguma.
+  const opcoesCategoria = useMemo(() => {
+    const nomes = [...new Set((resultado?.linhas ?? []).flatMap((l) => l.categoria ?? []))];
+    return nomes.length && resultado?.linhas.some((l) => l.categoria === null)
+      ? [...nomes, SEM_CATEGORIA]
+      : nomes;
+  }, [resultado]);
+  const categoriaAtiva = opcoesCategoria.includes(categoria) ? categoria : "";
   const linhas = useMemo(() => {
     if (!resultado) return [];
     const termo = semAcento(busca.trim());
     const filtradas = resultado.linhas.filter(
       (l) =>
         (grupo === "todos" || (grupo === "minimo" ? l.abaixoMinimo : l.grupo === grupo)) &&
-        (!termo || semAcento(`${l.produto} ${l.codigo} ${l.detalhe}`).includes(termo)),
+        (!categoriaAtiva || (l.categoria ?? SEM_CATEGORIA) === categoriaAtiva) &&
+        (!termo ||
+          semAcento(`${l.produto} ${l.codigo} ${l.categoria ?? ""} ${l.detalhe}`).includes(termo)),
     );
-    if (ordem === "produto") return filtradas;
-    const valor = (l: LinhaDemanda) =>
-      ordem === "cobertura" ? l.coberturaMeses : (l.demanda[ordem]?.[medida] ?? null);
-    // Sem valor sempre no fim; cobertura da menor para a maior, demanda da maior para a menor.
-    return [...filtradas].sort((a, b) => {
-      const x = valor(a),
-        y = valor(b);
-      if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
-      return ordem === "cobertura" ? x - y : y - x;
-    });
-  }, [resultado, grupo, busca, ordem, medida]);
+    return ordenarDemanda(filtradas, ordem, medidaDemanda);
+  }, [resultado, grupo, busca, categoriaAtiva, ordem, medidaDemanda]);
   const totais = useMemo(() => totaisDemanda(linhas), [linhas]);
-  const filtrado = grupo !== "todos" || busca.trim() !== "";
+  const filtrado = grupo !== "todos" || busca.trim() !== "" || categoriaAtiva !== "";
   const lendo = execucao.estado === "lendo";
   const faltam = meses.length - quantosLidos;
   const rotuloBase = base === "omie" ? "Omie" : "Árvore";
-  const foraDoTotal = (() => {
-    if (medida === "unidades") {
-      const n = Math.max(totais.estoque?.foraUnidades ?? 0, ...JANELAS_DEMANDA.map((j) => totais.demanda[j.id]?.foraUnidades ?? 0));
-      return n > 0
-        ? `${n} linha(s) sem embalagem identificada estão na unidade do item no Omie e ficam fora do total em unidades.`
-        : "";
-    }
-    const campo = medida === "custo" ? "semCusto" : "semPreco";
-    const n = Math.max(totais.estoque?.[campo] ?? 0, ...JANELAS_DEMANDA.map((j) => totais.demanda[j.id]?.[campo] ?? 0));
-    if (n === 0) return "";
-    return medida === "custo"
-      ? `${n} linha(s) sem custo na base ${rotuloBase} ficam fora do total a preço de custo.`
-      : `${n} produto(s) de venda sem preço na Venda Direta ficam fora do total a preço de venda.`;
-  })();
+  const foraDoTotal = avisosForaDoTotal(
+    totais,
+    { estoque: medidaEstoque, demanda: medidaDemanda },
+    rotuloBase,
+  );
   const subtitulo = (j: (typeof JANELAS_DEMANDA)[number]) => {
     const info = resultado?.janelas[j.id];
     if (!info) return "";
@@ -331,21 +346,46 @@ export function MimoDemandaPainel({
       {resultado && (
         <>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1.5 text-sm">
-              Unidade de medida
-              <select
-                aria-label="Unidade de medida"
-                className={cn(mimoCampo, "h-10")}
-                value={medida}
-                onChange={(e) => setMedida(e.target.value as MedidaDemanda)}
-              >
-                {(Object.keys(ROTULO_MEDIDA) as MedidaDemanda[]).map((m) => (
-                  <option key={m} value={m}>
-                    {ROTULO_MEDIDA[m]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {(
+              [
+                ["Estoque em", medidaEstoque, setMedidaEstoque],
+                ["Demanda em", medidaDemanda, setMedidaDemanda],
+              ] as const
+            ).map(([rotulo, valor, definir]) => (
+              <label key={rotulo} className="grid gap-1.5 text-sm">
+                {rotulo}
+                <select
+                  aria-label={rotulo}
+                  className={cn(mimoCampo, "h-10")}
+                  value={valor}
+                  onChange={(e) => definir(e.target.value as MedidaDemanda)}
+                >
+                  {MEDIDAS.map((m) => (
+                    <option key={m} value={m}>
+                      {ROTULO_MEDIDA[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            {opcoesCategoria.length > 0 && (
+              <label className="grid gap-1.5 text-sm">
+                Categoria
+                <select
+                  aria-label="Categoria"
+                  className={cn(mimoCampo, "h-10")}
+                  value={categoriaAtiva}
+                  onChange={(e) => setCategoria(e.target.value)}
+                >
+                  <option value="">Todas</option>
+                  {opcoesCategoria.map((c) => (
+                    <option key={c} value={c}>
+                      {c === SEM_CATEGORIA ? "Sem categoria" : c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="grid gap-1.5 text-sm">
               Agrupar
               <select
@@ -354,8 +394,8 @@ export function MimoDemandaPainel({
                 value={agrupar}
                 onChange={(e) => setAgrupar(e.target.value as "produto" | "item")}
               >
+                <option value="item">Por item do Omie (caixa, display e unidade)</option>
                 <option value="produto">Por produto (embalagens somadas)</option>
-                <option value="item">Por item do Omie (embalagem)</option>
               </select>
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -364,9 +404,10 @@ export function MimoDemandaPainel({
                 aria-label="Ordenar por"
                 className={cn(mimoCampo, "h-10")}
                 value={ordem}
-                onChange={(e) => setOrdem(e.target.value as Ordem)}
+                onChange={(e) => setOrdem(e.target.value as OrdemDemanda)}
               >
-                <option value="produto">Produto</option>
+                <option value="codigo">Código (modelo da planilha)</option>
+                <option value="produto">Produto (A a Z)</option>
                 {JANELAS_DEMANDA.map((j) => (
                   <option key={j.id} value={j.id}>
                     Maior demanda {j.rotulo}
@@ -376,6 +417,16 @@ export function MimoDemandaPainel({
               </select>
             </label>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Estoque e demanda podem ser vistos em medidas diferentes. A cobertura é sempre estoque
+            ÷ L3 em unidades, qualquer que seja a medida escolhida.
+          </p>
+          {categorias.isError && (
+            <MimoAviso role="status">
+              Não foi possível ler as categorias no catálogo do Tira-pedido: a coluna Categoria
+              fica em branco. Clique no botão da demanda acima para tentar de novo.
+            </MimoAviso>
+          )}
           {faltam > 0 && !lendo && (
             <MimoAviso tom="atencao" role="status">
               Histórico incompleto: {quantosLidos} de {meses.length} meses lidos. As janelas que
@@ -388,7 +439,7 @@ export function MimoDemandaPainel({
               cobertura.
             </MimoAviso>
           )}
-          {medida === "custo" && base === "omie" && !estoque?.length && (
+          {medidaDemanda === "custo" && base === "omie" && !estoque?.length && (
             <MimoAviso role="status">
               O custo médio do Omie vem da posição de estoque, que está vazia. Escolha "Custo da
               Árvore Comercial" em Base do custo para valorizar a demanda.
@@ -407,11 +458,13 @@ export function MimoDemandaPainel({
               <Table aria-label="Estoque e demanda">
                 <TableHeader>
                   <TableRow>
+                    <TableHead>Código</TableHead>
+                    <TableHead>Categoria</TableHead>
                     <TableHead>Produto</TableHead>
                     <TableHead className="whitespace-nowrap">Estoque</TableHead>
                     {JANELAS_DEMANDA.map((j) => (
                       <TableHead key={j.id} className="whitespace-nowrap">
-                        {j.rotulo}
+                        Demanda ({j.rotulo})
                         <span className="block text-xs font-normal text-muted-foreground">
                           {subtitulo(j)}
                         </span>
@@ -420,7 +473,7 @@ export function MimoDemandaPainel({
                     <TableHead className="whitespace-nowrap">
                       Cobertura
                       <span className="block text-xs font-normal text-muted-foreground">
-                        estoque ÷ L3
+                        estoque ÷ L3, em unidades
                       </span>
                     </TableHead>
                   </TableRow>
@@ -428,6 +481,8 @@ export function MimoDemandaPainel({
                 <TableBody>
                   {linhas.map((l) => (
                     <TableRow key={l.chave} className="align-top">
+                      <TableCell className="whitespace-nowrap font-medium">{l.codigo}</TableCell>
+                      <TableCell>{l.categoria ?? "—"}</TableCell>
                       <TableCell>
                         <p className="font-medium">{l.produto}</p>
                         <p className="text-xs text-muted-foreground">
@@ -447,12 +502,12 @@ export function MimoDemandaPainel({
                         )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap tabular-nums">
-                        {celula(l.estoque, medida)}
+                        {celula(l.estoque, medidaEstoque)}
                         {l.abaixoMinimo && <MimoSelo className="ml-2">Abaixo</MimoSelo>}
                       </TableCell>
                       {JANELAS_DEMANDA.map((j) => (
                         <TableCell key={j.id} className="whitespace-nowrap tabular-nums">
-                          {celula(l.demanda[j.id], medida)}
+                          {celula(l.demanda[j.id], medidaDemanda)}
                         </TableCell>
                       ))}
                       <TableCell className="whitespace-nowrap tabular-nums">
@@ -465,18 +520,20 @@ export function MimoDemandaPainel({
                     </TableRow>
                   ))}
                   <TableRow className="bg-muted/50 font-semibold tabular-nums">
-                    <TableCell>
+                    <TableCell colSpan={3}>
                       {filtrado ? `Totais do filtro (${linhas.length} linhas)` : "Totais"}
                       <span className="block text-xs font-normal text-muted-foreground">
-                        {ROTULO_MEDIDA[medida]}
+                        {medidaEstoque === medidaDemanda
+                          ? ROTULO_MEDIDA[medidaEstoque]
+                          : `Estoque: ${ROTULO_MEDIDA[medidaEstoque]} · Demanda: ${ROTULO_MEDIDA[medidaDemanda]}`}
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {celulaTotal(totais.estoque, medida)}
+                      {celulaTotal(totais.estoque, medidaEstoque)}
                     </TableCell>
                     {JANELAS_DEMANDA.map((j) => (
                       <TableCell key={j.id} className="whitespace-nowrap">
-                        {celulaTotal(totais.demanda[j.id], medida)}
+                        {celulaTotal(totais.demanda[j.id], medidaDemanda)}
                       </TableCell>
                     ))}
                     <TableCell />
@@ -491,7 +548,11 @@ export function MimoDemandaPainel({
                 : "Nenhuma venda faturada nos meses lidos e nenhum item com saldo."}
             </p>
           )}
-          {foraDoTotal && <p className="text-xs text-muted-foreground">{foraDoTotal}</p>}
+          {foraDoTotal.map((aviso) => (
+            <p key={aviso} className="text-xs text-muted-foreground">
+              {aviso}
+            </p>
+          ))}
           {(resultado.pendencias.parciaisSemDetalhe > 0 ||
             resultado.pendencias.itensSemBase > 0 ||
             resultado.pendencias.invalidas > 0) && (
@@ -529,9 +590,19 @@ export function MimoDemandaPainel({
             janela fica em branco.
           </li>
           <li>
-            Unidades: display vale 15 unidades e caixa vale a quantidade da descrição no Omie ("CX
-            C/ N UN"); unidade, display e caixa do mesmo produto são somados. Item sem embalagem
-            identificada (insumos, por exemplo) fica na unidade em que está no Omie.
+            Cada linha é um item do Omie, na ordem dos códigos: caixa (M), display (DP) e unidade
+            (UN) do mesmo produto ficam em linhas seguidas. "Por produto" soma as três embalagens
+            numa linha só.
+          </li>
+          <li>
+            Categoria = a do produto no catálogo do Tira-pedido (Configurações), pelo código M;
+            display e unidade usam a categoria da caixa. Produto fora do catálogo ou sem categoria
+            fica com "—".
+          </li>
+          <li>
+            Unidades: toda quantidade é convertida em unidades. Display vale 15 unidades e caixa
+            vale a quantidade da descrição no Omie ("CX C/ N UN"). Item sem embalagem identificada
+            (insumos, por exemplo) fica na unidade em que está no Omie.
           </li>
           <li>
             R$ a preço de custo = quantidade × custo atual (a mesma "Base do custo" escolhida
@@ -540,13 +611,13 @@ export function MimoDemandaPainel({
             custo ou sem preço a célula mostra "sem custo" ou "sem preço", nunca zero.
           </li>
           <li>
-            Cobertura = estoque da posição consultada ÷ demanda L3, em meses de venda. "Sem
-            demanda" quando a L3 é zero.
+            Cobertura = estoque da posição consultada ÷ demanda L3, em meses de venda, sempre em
+            unidades (não muda com "Estoque em" e "Demanda em"). "Sem demanda" quando a L3 é zero.
           </li>
           <li>
             A leitura só começa pelo botão, um mês por vez, com pausa entre os meses, porque o Omie
-            bloqueia consultas repetidas ou em excesso. Trocar medida, agrupamento, ordem ou filtro
-            não consulta o Omie de novo.
+            bloqueia consultas repetidas ou em excesso. Trocar medida, categoria, agrupamento, ordem
+            ou filtro não consulta o Omie de novo.
           </li>
         </ul>
       </MimoRecolhivel>

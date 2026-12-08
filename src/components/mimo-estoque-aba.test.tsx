@@ -6,12 +6,18 @@ import { afterEach, expect, it, vi } from "vitest";
 import { montarEstoque } from "@/lib/mimo-estoque";
 import { MimoEstoqueAba } from "./mimo-estoque-aba";
 
-const api = vi.hoisted(() => ({ estoque: vi.fn(), demandaMes: vi.fn(), referencia: vi.fn() }));
+const api = vi.hoisted(() => ({
+  estoque: vi.fn(),
+  demandaMes: vi.fn(),
+  referencia: vi.fn(),
+  categorias: vi.fn(),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-relatorios-omie.functions", () => ({
   relatorioEstoqueOmie: api.estoque,
   relatorioDemandaMesOmie: api.demandaMes,
   referenciaDemandaOmie: api.referencia,
+  categoriasDemandaOmie: api.categorias,
 }));
 
 const resultado = () => ({
