@@ -20,6 +20,7 @@ import {
   tipoDaCaixa,
   moverItem,
   assinaturaFrete,
+  calcularPedido,
   centavos,
   dinheiro,
   valorCotacao,
@@ -397,6 +398,21 @@ export function LogisticaPedido({
   const antigas = p.cotacoes.filter((c) => c.assinatura !== assinatura || expirada(c));
   const comparacao = compararFretes(atuais);
   const menor = comparacao.menor ? valorCotacao(comparacao.menor, p.volumes) : null;
+  // Peso do frete sobre os produtos líquidos, independentemente de quem paga.
+  let produtosLiquidos = 0;
+  try {
+    produtosLiquidos = calcularPedido(p).produtos;
+  } catch {
+    /* Pedido com valor inválido: não mostra o percentual. */
+  }
+  const percentualFrete = (c: Cotacao) =>
+    produtosLiquidos > 0
+      ? `${(valorCotacao(c, p.volumes) / produtosLiquidos).toLocaleString("pt-BR", {
+          style: "percent",
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })} do pedido`
+      : null;
   const caixasAtivas = caixas.filter((caixa) => caixa.ativo);
   const pesoEmGramas = new Intl.NumberFormat("pt-BR", { style: "unit", unit: "gram" });
   const distribuicaoCompleta = conferirDistribuicao(p.itens, p.volumes);
@@ -828,6 +844,8 @@ export function LogisticaPedido({
               <p role="status" className="text-sm">
                 <strong>{dinheiro(valorCotacao(selecionada, p.volumes))}</strong> ·{" "}
                 {selecionada.modalidade} · {selecionada.prazo}
+                {percentualFrete(selecionada) &&
+                  ` · frete = ${percentualFrete(selecionada)}`}
               </p>
             ) : atuais.length > 0 ? (
               <p role="status" className="text-sm">
@@ -911,9 +929,12 @@ export function LogisticaPedido({
                       )}
                     </span>
                   </label>
-                  <strong className="text-sm tabular-nums">
-                    {dinheiro(valorCotacao(c, p.volumes))}
-                  </strong>
+                  <span className="text-right tabular-nums">
+                    <strong className="block text-sm">{dinheiro(valorCotacao(c, p.volumes))}</strong>
+                    {percentualFrete(c) && (
+                      <small className="block text-muted-foreground">{percentualFrete(c)}</small>
+                    )}
+                  </span>
                   {postagemConfirmada(c) && valorCotacao(c, p.volumes) === menor && (
                     <span className="text-xs text-success">Menor valor</span>
                   )}
