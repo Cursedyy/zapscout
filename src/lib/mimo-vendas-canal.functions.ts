@@ -4,6 +4,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { exigirMimo } from "./mimo-leads.server";
 import { agregarVendasPorCanal, type NotaCanalOmie, type VendaCanalEntrada } from "./mimo-vendas-canal";
+import type { IgnoradosLoja, PedidoLoja } from "./mimo-vendas-ecommerce";
 
 const entrada = z.object({ inicio: z.iso.date(), fim: z.iso.date() }).superRefine((v, c) => {
   if (v.inicio > v.fim) c.addIssue({ code: "custom", message: "Período inválido." });
@@ -105,30 +106,56 @@ export const consultarVendasEcommerce = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth]).inputValidator((v: unknown) => entrada.parse(v))
   .handler(async ({ context, data }) => {
     const acesso = await exigirGestao(context);
-    const { agregarVendasEcommerce, normalizarPedidosNuvem, normalizarPedidosShopify } = await import("./mimo-vendas-ecommerce");
-    const nuvem = await context.supabase.from("mimo_nuvem_pedidos")
-      .select("pedido_id,numero,status,pagamento,total,moeda,origem_created_at").eq("empresa_id", acesso.empresaId)
-      .gte("origem_created_at", `${data.inicio}T00:00:00-03:00`).lte("origem_created_at", `${data.fim}T23:59:59.999-03:00`)
-      .range(0, 100000);
-    if (nuvem.error) throw Error("Não foi possível carregar os pedidos da Nuvem Shop.");
-    const daNuvem = normalizarPedidosNuvem(nuvem.data ?? []);
-    const { configShopify, listarPedidosShopify, ErroShopify } = await import("./mimo-shopify.server");
-    const cfg = configShopify();
-    let shopify: { conectada: false } | { conectada: true; erro: string } | { conectada: true; erro: null; pedidos: number; ignorados: ReturnType<typeof normalizarPedidosShopify>["ignorados"] } = { conectada: false };
-    let daShopify: ReturnType<typeof normalizarPedidosShopify>["pedidos"] = [];
-    if (cfg) {
-      try {
-        const r = normalizarPedidosShopify(await listarPedidosShopify(cfg, data));
-        daShopify = r.pedidos;
-        shopify = { conectada: true, erro: null, pedidos: r.pedidos.length, ignorados: r.ignorados };
-      } catch (erro) {
-        console.error("[mimo-vendas-canal] Consulta à Shopify recusada");
-        shopify = { conectada: true, erro: erro instanceof ErroShopify ? erro.message : "Não foi possível consultar a Shopify." };
-      }
+    const { agregarVendasEcommerce } = await import("./mimo-vendas-ecommerce");
+    const { pedidos, shopify, nuvem } = await lerPedidosLoja(context.supabase, acesso.empresaId, data);
+    return { ...agregarVendasEcommerce(pedidos, data.inicio, data.fim), shopify, nuvem };
+  });
+
+type SituacaoShopify =
+  | { conectada: false }
+  | { conectada: true; erro: string }
+  | { conectada: true; erro: null; pedidos: number; ignorados: IgnoradosLoja };
+
+/** Pedidos pagos da loja virtual no período: Shopify (API) mais o histórico da Nuvem Shop. */
+async function lerPedidosLoja(
+  supabase: Parameters<typeof exigirMimo>[0],
+  empresaId: string,
+  data: { inicio: string; fim: string },
+) {
+  const { normalizarPedidosNuvem, normalizarPedidosShopify } = await import("./mimo-vendas-ecommerce");
+  const nuvem = await supabase.from("mimo_nuvem_pedidos")
+    .select("pedido_id,numero,status,pagamento,total,moeda,origem_created_at").eq("empresa_id", empresaId)
+    .gte("origem_created_at", `${data.inicio}T00:00:00-03:00`).lte("origem_created_at", `${data.fim}T23:59:59.999-03:00`)
+    .range(0, 100000);
+  if (nuvem.error) throw Error("Não foi possível carregar os pedidos da Nuvem Shop.");
+  const daNuvem = normalizarPedidosNuvem(nuvem.data ?? []);
+  const { configShopify, listarPedidosShopify, ErroShopify } = await import("./mimo-shopify.server");
+  const cfg = configShopify();
+  let shopify: SituacaoShopify = { conectada: false };
+  let daShopify: PedidoLoja[] = [];
+  if (cfg) {
+    try {
+      const r = normalizarPedidosShopify(await listarPedidosShopify(cfg, data));
+      daShopify = r.pedidos;
+      shopify = { conectada: true, erro: null, pedidos: r.pedidos.length, ignorados: r.ignorados };
+    } catch (erro) {
+      console.error("[mimo-vendas-canal] Consulta à Shopify recusada");
+      shopify = { conectada: true, erro: erro instanceof ErroShopify ? erro.message : "Não foi possível consultar a Shopify." };
     }
-    return {
-      ...agregarVendasEcommerce([...daShopify, ...daNuvem.pedidos], data.inicio, data.fim),
-      shopify,
-      nuvem: { pedidos: daNuvem.pedidos.length },
-    };
+  }
+  return { pedidos: [...daShopify, ...daNuvem.pedidos], shopify, nuvem: { pedidos: daNuvem.pedidos.length } };
+}
+
+const ate62Dias = (v: { inicio: string; fim: string }) => (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 61;
+/**
+ * Dashboard do canal Site: os pedidos pagos da loja virtual, um a um (número, data e valor, sem dados
+ * do comprador), para a página montar os indicadores por dia. Mesma leitura e autorização do canal
+ * E-commerce de Vendas por canal.
+ */
+export const consultarPedidosSite = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth]).inputValidator((v: unknown) => entrada.parse(v))
+  .handler(async ({ context, data }) => {
+    const acesso = await exigirGestao(context);
+    if (!ate62Dias(data)) throw Error("O dashboard do site consulta no máximo 62 dias por vez.");
+    return lerPedidosLoja(context.supabase, acesso.empresaId, data);
   });

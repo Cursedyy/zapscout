@@ -4,6 +4,7 @@ import { MimoDashboardPage } from "@/components/mimo-dashboard-page";
 import { vePainelGeral } from "@/lib/mimo-acesso";
 import { MimoPainelPedidos } from "@/components/mimo-painel-pedidos";
 
+import { MimoCanaisDashboard } from "@/components/mimo-dashboard-canal-page";
 import { MimoVendasMensais } from "@/components/mimo-vendas-mensais";
 
 export const Route = createFileRoute("/_authenticated/mimo/")({
@@ -28,6 +29,11 @@ function MimoIndex() {
   if (mimoAcesso.papel === "administrativo") return <MimoPainelPedidos />;
   const { papel } = mimoAcesso;
   return <>
+    {(papel === "administrador" || papel === "gestor") && (
+      <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-8">
+        <MimoCanaisDashboard atual="televendas" />
+      </div>
+    )}
     {(papel === "administrador" || papel === "gestor") && <MimoVendasMensais />}
     <MimoDashboardPage papel={papel} secao={vePainelGeral(papel) ? "televenda" : undefined} />
     {(papel === "administrador" || papel === "gestor") && <MimoPainelPedidos integrado />}
