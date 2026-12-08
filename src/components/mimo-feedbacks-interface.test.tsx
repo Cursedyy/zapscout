@@ -84,6 +84,6 @@ it.each([false, true])("exibe a sugestão e limita o seletor de status à admini
   } else {
     expect(podeGerenciar).toBe(false);
     expect(seletor).toBeNull();
-    expect(screen.getByText("Recebido")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Recebido" }).textContent).toContain(sugestao.titulo);
   }
 });
