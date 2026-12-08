@@ -13,6 +13,7 @@ export default defineConfig({
       "src/lib/mimo-representantes*.test.ts",
       "src/components/mimo-dashboard-vendedor.test.tsx",
       "src/components/mimo-dashboard-evolucao.test.tsx",
+      "src/components/mimo-dashboard-canal.test.tsx",
     ],
     testTimeout: 30000,
   },

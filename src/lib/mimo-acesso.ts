@@ -1,3 +1,4 @@
+import { PAGINAS_CANAIS_DASHBOARD } from "./mimo-dashboard-canais";
 export const MIMO_SLUG = "mimo";
 export const PAPEIS_MIMO = ["administrador", "gestor", "vendedor", "marketing", "lider_marketing", "administrativo"] as const;
 /**
@@ -76,6 +77,10 @@ for (const papel of ["administrador", "gestor", "marketing", "lider_marketing"] 
 }
 for (const papel of ["gestor"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/dre"];
+}
+// Dashboard por canal (Site, Mercado Livre, TikTok, Amazon): vendas da empresa inteira, só para a gestão.
+for (const papel of ["administrador", "gestor"] as const) {
+  PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], ...PAGINAS_CANAIS_DASHBOARD];
 }
 export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_POR_PAPEL[papel].includes(caminho);
 /** Dashboard e relatórios gerais (marketing recebe sem nomes de clientes). */
