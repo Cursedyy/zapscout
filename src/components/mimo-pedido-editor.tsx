@@ -1,3 +1,4 @@
+import { ComprovantesPix } from "@/components/mimo-pedido-comprovante-pix";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useMimoDebounce } from "@/lib/use-mimo-debounce";
 import { MimoClientePicker } from "@/components/mimo-cliente-picker";
@@ -1060,6 +1061,7 @@ export function EditorPedido({
                   {atual && (
                     <section className="space-y-3 border-t border-border pt-5">
                       <h2 className="text-lg">Recebimentos registrados</h2>
+                      <ComprovantesPix pedidoId={id} gestao={ehGestao(contexto.papel)} />
                       <ul className="text-sm">
                         {atual.recebimentos.map(
                           (r, i) =>
