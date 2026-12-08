@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   historico: vi.fn(),
   consultar: vi.fn(),
   preVenda: vi.fn(),
+  solicitar: vi.fn(async () => ({ ok: true })),
   fluxo: vi.fn(async (): Promise<unknown> => ({
     disponivel: true,
     podeEditar: false,
@@ -53,6 +54,9 @@ vi.mock("@/lib/mimo-credito-historico.functions", () => ({
   fluxoCreditoMimo: api.fluxo,
   salvarFluxoCreditoMimo: api.salvarFluxo,
   decidirEtapaCreditoMimo: api.decidirEtapa,
+  listarSolicitacoesCreditoMimo: async () => ({ pendente: false, solicitacoes: [] }),
+  solicitarCreditoMimo: api.solicitar,
+  atenderSolicitacaoCreditoMimo: vi.fn(),
 }));
 
 const renderizar = (no: ReactNode) =>
@@ -92,7 +96,7 @@ it("avisa que a migração 0077 está pendente em vez de quebrar", async () => {
     pendente: true,
     mensagem: "Ainda não ativado (migração 0077 pendente).",
   });
-  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={vi.fn()} />);
   expect(await screen.findByText(/migração 0077 pendente/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Anexar análise/ })).toBeNull();
 });
@@ -105,7 +109,7 @@ it("vendedor vê o histórico sem ações de decisão e anexa só aguardando dec
     documento: CNPJ,
     analises: [analise],
   });
-  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" documento={CNPJ} onDocumento={vi.fn()} />);
   expect(await screen.findByRole("heading", { name: /Mercado Sintético Ltda/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Registrar decisão|Anular/ })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Anexar análise" }));
@@ -133,7 +137,7 @@ it("gestão vê decidir e anular; lista filtra por nome", async () => {
     ],
   });
   const abrir = vi.fn();
-  renderizar(<MimoAnaliseCreditoPage onDocumento={abrir} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={abrir} />);
   const linha = await screen.findByRole("button", { name: /Mercado Sintético Ltda/ });
   expect(linha.textContent).toMatch(/Aprovado/);
   await userEvent.type(screen.getByPlaceholderText("Buscar por CNPJ/CPF ou nome"), "outro");
@@ -149,7 +153,7 @@ it("gestão vê decidir e anular; lista filtra por nome", async () => {
     documento: CNPJ,
     analises: [analise],
   });
-  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" documento={CNPJ} onDocumento={vi.fn()} />);
   expect(await screen.findByRole("button", { name: /Registrar decisão/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Anular/ })).toBeTruthy();
 });
@@ -196,7 +200,7 @@ it("consulta antes da venda mostra o parecer e leva o PDF para o registro da an�
     },
   });
   const user = userEvent.setup();
-  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={vi.fn()} />);
   await user.type(await screen.findByLabelText("CNPJ ou CPF"), "11.222.333/0001-81");
   await user.type(screen.getByLabelText(/Valor do pedido/), "3.500,00");
   await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
@@ -219,7 +223,7 @@ it("consulta antes da venda recusa CEP incompleto sem chamar o servidor", async 
   api.listar.mockResolvedValue({ pendente: false, podeDecidir: false, clientes: [] });
   api.preVenda.mockClear();
   const user = userEvent.setup();
-  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={vi.fn()} />);
   await user.type(await screen.findByLabelText("CNPJ ou CPF"), CNPJ);
   await user.type(screen.getByLabelText(/CEP de entrega/), "9601");
   await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
@@ -266,7 +270,7 @@ it("birô só é consultado depois de confirmar a consulta paga, com o mesmo ped
     },
   });
   const user = userEvent.setup();
-  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={vi.fn()} />);
   await user.type(await screen.findByLabelText("CNPJ ou CPF"), CNPJ);
   await user.click(screen.getByRole("button", { name: /^Consultar$/ }));
   await user.click(await screen.findByRole("button", { name: /Consultar birô · R\$\s*6,99/ }));
@@ -327,7 +331,7 @@ it("comercial vê cada etapa, quem aprovou e onde a análise está parada", asyn
     clientes: [],
   });
   historicoEtapas(U(9), false);
-  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" documento={CNPJ} onDocumento={vi.fn()} />);
   expect(await screen.findByText(/Parada em Diretoria \(Pessoa B\)/)).toBeTruthy();
   const etapa1 = screen.getByText("1. Administrativo").closest("li");
   expect(etapa1?.textContent).toMatch(/Aprovado por Pessoa A/);
@@ -342,14 +346,14 @@ it("comercial vê cada etapa, quem aprovou e onde a análise está parada", asyn
 
 it("só o aprovador da etapa da vez decide; o limite vale na última", async () => {
   historicoEtapas(U(1));
-  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" documento={CNPJ} onDocumento={vi.fn()} />);
   await screen.findByText(/Parada em Diretoria/);
   expect(screen.queryByRole("button", { name: /Decidir etapa|Registrar decisão/ })).toBeNull();
   expect(screen.getByRole("button", { name: /Anular/ })).toBeTruthy();
 
   cleanup();
   historicoEtapas(U(2));
-  renderizar(<MimoAnaliseCreditoPage documento={CNPJ} onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" documento={CNPJ} onDocumento={vi.fn()} />);
   await userEvent.click(await screen.findByRole("button", { name: "Decidir etapa 2 (Diretoria)" }));
   const decisao = screen.getByLabelText("Decisão") as HTMLSelectElement;
   expect([...decisao.options].map((o) => o.value)).toEqual([
@@ -391,7 +395,7 @@ it("gestão configura as etapas escolhendo as pessoas", async () => {
     ],
   });
   const user = userEvent.setup();
-  renderizar(<MimoAnaliseCreditoPage onDocumento={vi.fn()} />);
+  renderizar(<MimoAnaliseCreditoPage papel="gestor" onDocumento={vi.fn()} />);
   await user.click(await screen.findByRole("button", { name: "Configurar etapas" }));
   const [adm, dir] = screen.getAllByRole("group");
   expect(
@@ -414,4 +418,23 @@ it("gestão configura as etapas escolhendo as pessoas", async () => {
       },
     }),
   );
+});
+
+it("vendedor só pede a análise: nome, contato e valor", async () => {
+  renderizar(<MimoAnaliseCreditoPage papel="vendedor" onDocumento={() => {}} />);
+  await userEvent.type(screen.getByLabelText("Nome do cliente"), "Mercado Sintético");
+  await userEvent.type(screen.getByLabelText(/^Contato/), "53 90000-0000");
+  await userEvent.type(screen.getByLabelText("Valor do pedido (R$)"), "2.500,00");
+  await userEvent.click(screen.getByRole("button", { name: /Enviar ao financeiro/ }));
+  await waitFor(() =>
+    expect(api.solicitar).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        clienteNome: "Mercado Sintético",
+        contato: "53 90000-0000",
+        valor: 250000,
+      }),
+    }),
+  );
+  expect(screen.queryByText(/Clientes com análise/)).toBeNull();
+  expect(screen.queryByLabelText("CNPJ ou CPF do cliente")).toBeNull();
 });

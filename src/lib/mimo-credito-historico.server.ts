@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { decideAnaliseCredito, veAnaliseCredito, type PapelMimo } from "./mimo-acesso";
+import { decideAnaliseCredito, type PapelMimo } from "./mimo-acesso";
 import {
   BUCKET_ANALISE_CREDITO,
   EXTENSAO_MIME,
@@ -40,8 +40,9 @@ export class MigracaoCreditoPendente extends Error {
 }
 
 export function exigirVerCredito(a: AcessoCredito) {
-  if (!veAnaliseCredito(a.papel))
-    throw Error("Acesso exclusivo à administração, gestão, administrativo e vendedores.");
+  // Consulta, validação e decisão são do financeiro; o vendedor só pede a análise.
+  if (!decideAnaliseCredito(a.papel))
+    throw Error("A análise de crédito é do financeiro. Vendedores só enviam o pedido de análise.");
 }
 export function exigirDecidirCredito(a: AcessoCredito) {
   exigirVerCredito(a);
