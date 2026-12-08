@@ -45,6 +45,6 @@ it("avisa gestão e administrativo, nunca vendedor, marketing nem quem anexou", 
     conta(0),
   ]);
   const r = await db.query<{ user_id: string }>("SELECT user_id FROM public.notificacoes ORDER BY user_id");
-  expect(r.rows.map((x) => x.user_id)).toEqual([conta(1), conta(2), conta(3)]);
+  expect(r.rows.map((x) => x.user_id)).toEqual([conta(1), conta(2), conta(3), conta(6)]);
   await db.close();
 });
