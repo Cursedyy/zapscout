@@ -267,6 +267,10 @@ export function MimoRastreamentoPage() {
                     <dt className="text-xs text-muted-foreground">Prazo cotado</dt>
                     <dd>{entrega.prazo ?? "Não informado"}</dd>
                   </div>
+                  <div className="col-span-2">
+                    <dt className="text-xs text-muted-foreground">Frete</dt>
+                    <dd>{entrega.frete}</dd>
+                  </div>
                 </dl>
                 <Button asChild variant="outline">
                   <Link to="/mimo/tira-pedido" search={{ busca: String(entrega.numero) }}>

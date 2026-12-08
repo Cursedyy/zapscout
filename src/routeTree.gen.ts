@@ -60,6 +60,10 @@ import { Route as AuthenticatedMimoArvoreComercialRouteImport } from './routes/_
 import { Route as AuthenticatedMimoAutomacoesRouteImport } from './routes/_authenticated/mimo.automacoes'
 import { Route as AuthenticatedMimoCampanhaDesenhosRouteImport } from './routes/_authenticated/mimo.campanha-desenhos'
 import { Route as AuthenticatedMimoCampanhasRouteImport } from './routes/_authenticated/mimo.campanhas'
+import { Route as AuthenticatedMimoCanalAmazonRouteImport } from './routes/_authenticated/mimo.canal-amazon'
+import { Route as AuthenticatedMimoCanalMercadoLivreRouteImport } from './routes/_authenticated/mimo.canal-mercado-livre'
+import { Route as AuthenticatedMimoCanalSiteRouteImport } from './routes/_authenticated/mimo.canal-site'
+import { Route as AuthenticatedMimoCanalTiktokRouteImport } from './routes/_authenticated/mimo.canal-tiktok'
 import { Route as AuthenticatedMimoCarteiraRouteImport } from './routes/_authenticated/mimo.carteira'
 import { Route as AuthenticatedMimoCatalogoRouteImport } from './routes/_authenticated/mimo.catalogo'
 import { Route as AuthenticatedMimoCondicoesComerciaisRouteImport } from './routes/_authenticated/mimo.condicoes-comerciais'
@@ -363,6 +367,30 @@ const AuthenticatedMimoCampanhasRoute =
   AuthenticatedMimoCampanhasRouteImport.update({
     id: '/campanhas',
     path: '/campanhas',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCanalAmazonRoute =
+  AuthenticatedMimoCanalAmazonRouteImport.update({
+    id: '/canal-amazon',
+    path: '/canal-amazon',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCanalMercadoLivreRoute =
+  AuthenticatedMimoCanalMercadoLivreRouteImport.update({
+    id: '/canal-mercado-livre',
+    path: '/canal-mercado-livre',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCanalSiteRoute =
+  AuthenticatedMimoCanalSiteRouteImport.update({
+    id: '/canal-site',
+    path: '/canal-site',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
+const AuthenticatedMimoCanalTiktokRoute =
+  AuthenticatedMimoCanalTiktokRouteImport.update({
+    id: '/canal-tiktok',
+    path: '/canal-tiktok',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
 const AuthenticatedMimoCarteiraRoute =
@@ -674,6 +702,10 @@ export interface FileRoutesByFullPath {
   '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
   '/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/mimo/canal-amazon': typeof AuthenticatedMimoCanalAmazonRoute
+  '/mimo/canal-mercado-livre': typeof AuthenticatedMimoCanalMercadoLivreRoute
+  '/mimo/canal-site': typeof AuthenticatedMimoCanalSiteRoute
+  '/mimo/canal-tiktok': typeof AuthenticatedMimoCanalTiktokRoute
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
@@ -769,6 +801,10 @@ export interface FileRoutesByTo {
   '/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
   '/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/mimo/canal-amazon': typeof AuthenticatedMimoCanalAmazonRoute
+  '/mimo/canal-mercado-livre': typeof AuthenticatedMimoCanalMercadoLivreRoute
+  '/mimo/canal-site': typeof AuthenticatedMimoCanalSiteRoute
+  '/mimo/canal-tiktok': typeof AuthenticatedMimoCanalTiktokRoute
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
@@ -868,6 +904,10 @@ export interface FileRoutesById {
   '/_authenticated/mimo/automacoes': typeof AuthenticatedMimoAutomacoesRoute
   '/_authenticated/mimo/campanha-desenhos': typeof AuthenticatedMimoCampanhaDesenhosRoute
   '/_authenticated/mimo/campanhas': typeof AuthenticatedMimoCampanhasRoute
+  '/_authenticated/mimo/canal-amazon': typeof AuthenticatedMimoCanalAmazonRoute
+  '/_authenticated/mimo/canal-mercado-livre': typeof AuthenticatedMimoCanalMercadoLivreRoute
+  '/_authenticated/mimo/canal-site': typeof AuthenticatedMimoCanalSiteRoute
+  '/_authenticated/mimo/canal-tiktok': typeof AuthenticatedMimoCanalTiktokRoute
   '/_authenticated/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/_authenticated/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/_authenticated/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
@@ -967,6 +1007,10 @@ export interface FileRouteTypes {
     | '/mimo/automacoes'
     | '/mimo/campanha-desenhos'
     | '/mimo/campanhas'
+    | '/mimo/canal-amazon'
+    | '/mimo/canal-mercado-livre'
+    | '/mimo/canal-site'
+    | '/mimo/canal-tiktok'
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
@@ -1062,6 +1106,10 @@ export interface FileRouteTypes {
     | '/mimo/automacoes'
     | '/mimo/campanha-desenhos'
     | '/mimo/campanhas'
+    | '/mimo/canal-amazon'
+    | '/mimo/canal-mercado-livre'
+    | '/mimo/canal-site'
+    | '/mimo/canal-tiktok'
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
@@ -1160,6 +1208,10 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/automacoes'
     | '/_authenticated/mimo/campanha-desenhos'
     | '/_authenticated/mimo/campanhas'
+    | '/_authenticated/mimo/canal-amazon'
+    | '/_authenticated/mimo/canal-mercado-livre'
+    | '/_authenticated/mimo/canal-site'
+    | '/_authenticated/mimo/canal-tiktok'
     | '/_authenticated/mimo/carteira'
     | '/_authenticated/mimo/catalogo'
     | '/_authenticated/mimo/condicoes-comerciais'
@@ -1613,6 +1665,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoCampanhasRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/canal-amazon': {
+      id: '/_authenticated/mimo/canal-amazon'
+      path: '/canal-amazon'
+      fullPath: '/mimo/canal-amazon'
+      preLoaderRoute: typeof AuthenticatedMimoCanalAmazonRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/canal-mercado-livre': {
+      id: '/_authenticated/mimo/canal-mercado-livre'
+      path: '/canal-mercado-livre'
+      fullPath: '/mimo/canal-mercado-livre'
+      preLoaderRoute: typeof AuthenticatedMimoCanalMercadoLivreRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/canal-site': {
+      id: '/_authenticated/mimo/canal-site'
+      path: '/canal-site'
+      fullPath: '/mimo/canal-site'
+      preLoaderRoute: typeof AuthenticatedMimoCanalSiteRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
+    '/_authenticated/mimo/canal-tiktok': {
+      id: '/_authenticated/mimo/canal-tiktok'
+      path: '/canal-tiktok'
+      fullPath: '/mimo/canal-tiktok'
+      preLoaderRoute: typeof AuthenticatedMimoCanalTiktokRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/carteira': {
       id: '/_authenticated/mimo/carteira'
       path: '/carteira'
@@ -1938,6 +2018,10 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoAutomacoesRoute: typeof AuthenticatedMimoAutomacoesRoute
   AuthenticatedMimoCampanhaDesenhosRoute: typeof AuthenticatedMimoCampanhaDesenhosRoute
   AuthenticatedMimoCampanhasRoute: typeof AuthenticatedMimoCampanhasRoute
+  AuthenticatedMimoCanalAmazonRoute: typeof AuthenticatedMimoCanalAmazonRoute
+  AuthenticatedMimoCanalMercadoLivreRoute: typeof AuthenticatedMimoCanalMercadoLivreRoute
+  AuthenticatedMimoCanalSiteRoute: typeof AuthenticatedMimoCanalSiteRoute
+  AuthenticatedMimoCanalTiktokRoute: typeof AuthenticatedMimoCanalTiktokRoute
   AuthenticatedMimoCarteiraRoute: typeof AuthenticatedMimoCarteiraRoute
   AuthenticatedMimoCatalogoRoute: typeof AuthenticatedMimoCatalogoRoute
   AuthenticatedMimoCondicoesComerciaisRoute: typeof AuthenticatedMimoCondicoesComerciaisRoute
@@ -1973,6 +2057,11 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoCampanhaDesenhosRoute:
     AuthenticatedMimoCampanhaDesenhosRoute,
   AuthenticatedMimoCampanhasRoute: AuthenticatedMimoCampanhasRoute,
+  AuthenticatedMimoCanalAmazonRoute: AuthenticatedMimoCanalAmazonRoute,
+  AuthenticatedMimoCanalMercadoLivreRoute:
+    AuthenticatedMimoCanalMercadoLivreRoute,
+  AuthenticatedMimoCanalSiteRoute: AuthenticatedMimoCanalSiteRoute,
+  AuthenticatedMimoCanalTiktokRoute: AuthenticatedMimoCanalTiktokRoute,
   AuthenticatedMimoCarteiraRoute: AuthenticatedMimoCarteiraRoute,
   AuthenticatedMimoCatalogoRoute: AuthenticatedMimoCatalogoRoute,
   AuthenticatedMimoCondicoesComerciaisRoute:

@@ -11,6 +11,12 @@ export const pedidoComprovanteSchema = z.object({ pedidoId: z.string().uuid() })
 export const arquivoComprovanteSchema = z
   .string()
   .regex(/^[0-9a-f-]{36}__[A-Za-z0-9_-]{1,80}\.(pdf|jpg|png)$/, "Arquivo inválido.");
+/** Leitura em lote do Painel de pedidos: uma chamada para os pedidos da página. */
+export const MAXIMO_PEDIDOS_COMPROVANTES = 50;
+export const pedidosComprovanteSchema = z
+  .object({ pedidoIds: z.array(z.string().uuid()).max(MAXIMO_PEDIDOS_COMPROVANTES) })
+  .strict();
+export type ComprovantePedido = { arquivo: string; enviadoEm: string | null };
 export const itemComprovanteSchema = pedidoComprovanteSchema
   .extend({ arquivo: arquivoComprovanteSchema })
   .strict();

@@ -6,6 +6,9 @@ import {
   hojeSaoPaulo,
   normalizarTitulos,
   periodoInadimplenciaSchema,
+  resultadoDaBase,
+  type BaseInadimplencia,
+  type NomesInadimplencia,
   type PeriodoInadimplencia,
   type ResultadoInadimplencia,
 } from "./mimo-inadimplencia";
@@ -59,6 +62,12 @@ const MENSAGEM_ADDON_OMIE =
   "Para consultar o Omie, é preciso ativar o add-on de API na Omie Store. Solicite a ativação à administração.";
 const MENSAGEM_CREDENCIAIS_OMIE =
   "O Omie recusou as credenciais configuradas. Solicite à administração a conferência do aplicativo Omie.";
+/**
+ * Bloqueios temporários do Omie por consulta repetida ou em excesso. Vêm antes da checagem de
+ * credenciais: várias dessas mensagens citam "bloqueado"/"bloqueada" e não têm a ver com a chave.
+ */
+const BLOQUEIO_TEMPORARIO_OMIE =
+  /too many requests|consumo indevido|consumo redundante|redundan|limite de requisi|j[aá] (foi|est[aá] sendo) (processad|executad)|sendo executad|tente novamente (em|[aà]s) \d|aguarde \d+ ?(s|seg|min)|bloquead[oa] (por|temporari|at[eé])/i;
 
 /** Única saída para o Omie nos painéis de leitura: recusa qualquer chamada fora da lista. */
 export async function chamarOmie(
@@ -104,10 +113,7 @@ export async function chamarOmie(
     .slice(0, 200);
   const temFalha = falha.success && Boolean(falha.data.faultcode || falha.data.faultstring);
   // Limite de consumo antes de credenciais: a mensagem de bloqueio por consumo cita "bloqueado".
-  if (
-    resposta.status === 429 ||
-    /too many requests|consumo indevido|consumo redundante|limite de requisi/i.test(texto)
-  )
+  if (resposta.status === 429 || resposta.status === 425 || BLOQUEIO_TEMPORARIO_OMIE.test(texto))
     throw new LimiteOmieError(
       "O Omie limitou as consultas (consumo repetido ou excessivo). Aguarde alguns minutos e tente novamente.",
     );
@@ -119,7 +125,11 @@ export async function chamarOmie(
       texto,
     )
   )
-    throw new AcessoOmieError(MENSAGEM_CREDENCIAIS_OMIE);
+    throw new AcessoOmieError(
+      motivoSeguro && !/app[_ -]?(key|secret)/i.test(motivoSeguro)
+        ? `${MENSAGEM_CREDENCIAIS_OMIE} Resposta do Omie: ${motivoSeguro}`
+        : MENSAGEM_CREDENCIAIS_OMIE,
+    );
   if (/n[aã]o existem registros|nenhum registro encontrado/i.test(texto))
     throw new SemRegistros(motivoSeguro || "Não existem registros.");
   if (!resposta.ok || temFalha || bruto === undefined) {
@@ -201,9 +211,14 @@ async function completarNomes(
   resultado: ResultadoInadimplencia,
   fetcher: typeof fetch,
   esperar: (ms: number) => Promise<void>,
+  nomes: NomesInadimplencia = { clientes: {}, vendedores: {} },
 ) {
   let falhouCliente = false;
   for (const c of resultado.clientes.slice(0, LIMITES_INADIMPLENCIA.maxNomesClientes)) {
+    if (nomes.clientes[String(c.cliente)]) {
+      c.nome = nomes.clientes[String(c.cliente)];
+      continue;
+    }
     await esperar(LIMITES_INADIMPLENCIA.pausaMs);
     try {
       const bruto = await chamarOmie(
@@ -216,6 +231,7 @@ async function completarNomes(
       const r = clienteSchema.safeParse(bruto);
       const nome = r.success ? textoOmie(r.data.nome_fantasia || r.data.razao_social || "").trim() : "";
       c.nome = nome ? nome.slice(0, 120) : null;
+      if (c.nome) nomes.clientes[String(c.cliente)] = c.nome;
     } catch (erro) {
       falhouCliente = true;
       if (erro instanceof LimiteOmieError) break;
@@ -227,7 +243,7 @@ async function completarNomes(
     );
 
   if (!resultado.vendedores.some((v) => v.vendedor !== null)) return;
-  const nomes = new Map<number, string>();
+  const nomesVendedores = new Map<number, string>();
   try {
     for (let pagina = 1, total = 1; pagina <= total; pagina++) {
       await esperar(LIMITES_INADIMPLENCIA.pausaMs);
@@ -242,7 +258,7 @@ async function completarNomes(
       );
       if (!r.success) throw Error("formato");
       total = Math.min(r.data.total_de_paginas, LIMITES_INADIMPLENCIA.maxPaginasVendedores);
-      for (const v of r.data.cadastro ?? []) if (v.nome?.trim()) nomes.set(v.codigo, v.nome.trim());
+      for (const v of r.data.cadastro ?? []) if (v.nome?.trim()) nomesVendedores.set(v.codigo, v.nome.trim());
     }
   } catch {
     resultado.avisos.push(
@@ -250,14 +266,19 @@ async function completarNomes(
     );
   }
   for (const v of resultado.vendedores)
-    if (v.vendedor !== null) v.nome = nomes.get(v.vendedor)?.slice(0, 120) ?? null;
+    if (v.vendedor !== null) v.nome = nomesVendedores.get(v.vendedor)?.slice(0, 120) ?? null;
+  for (const [codigo, nome] of nomesVendedores) nomes.vendedores[String(codigo)] = nome.slice(0, 120);
 }
 
-export async function consultarInadimplenciaOmie(
+/**
+ * Lê as contas a receber uma vez e devolve os indicadores do período pedido junto com a base
+ * (títulos normalizados e nomes consultados), para o painel trocar o período sem nova leitura.
+ */
+export async function consultarBaseInadimplenciaOmie(
   cfg: ConfigOmie,
   periodoBruto: PeriodoInadimplencia,
   deps: DependenciasOmie = {},
-): Promise<ResultadoInadimplencia> {
+): Promise<{ resultado: ResultadoInadimplencia; base: BaseInadimplencia }> {
   const periodo = periodoInadimplenciaSchema.parse(periodoBruto);
   const fetcher = deps.fetcher ?? fetchOmie;
   const esperar = deps.esperar ?? pausar;
@@ -268,24 +289,55 @@ export async function consultarInadimplenciaOmie(
     throw Error(
       "O Omie retornou títulos sem os campos necessários (vencimento, valor, cliente ou status). Nenhum indicador foi calculado.",
     );
-  const calculo = calcularInadimplencia(titulos, periodo, hojeSaoPaulo(agora));
-  const avisos: string[] = [];
-  if (invalidos)
-    avisos.push(
-      `${invalidos} título(s) sem campos obrigatórios válidos foram ignorados. Confira-os no Omie.`,
-    );
-  if (calculo.naoClassificados.quantidade)
-    avisos.push(
-      `${calculo.naoClassificados.quantidade} título(s) com status não reconhecido (${calculo.statusDesconhecidos.join(", ")}) ficaram fora dos indicadores.`,
-    );
-  const resultado: ResultadoInadimplencia = {
-    ...calculo,
+  const base: BaseInadimplencia = {
+    titulos,
+    hoje: hojeSaoPaulo(agora),
     geradoEm: agora.toISOString(),
     titulosLidos: registros.length,
     invalidos,
     duplicados,
-    avisos,
+    nomes: { clientes: {}, vendedores: {} },
   };
-  await completarNomes(cfg, resultado, fetcher, esperar);
-  return resultado;
+  const resultado = resultadoDaBase(base, periodo);
+  await completarNomes(cfg, resultado, fetcher, esperar, base.nomes);
+  return { resultado, base };
+}
+
+export async function consultarInadimplenciaOmie(
+  cfg: ConfigOmie,
+  periodo: PeriodoInadimplencia,
+  deps: DependenciasOmie = {},
+): Promise<ResultadoInadimplencia> {
+  return (await consultarBaseInadimplenciaOmie(cfg, periodo, deps)).resultado;
+}
+
+/** Nomes de alguns clientes (ranking de outro período), uma chamada por cliente. */
+export async function consultarNomesClientesOmie(
+  cfg: ConfigOmie,
+  codigos: number[],
+  deps: DependenciasOmie = {},
+): Promise<Record<string, string>> {
+  const fetcher = deps.fetcher ?? fetchOmie;
+  const esperar = deps.esperar ?? pausar;
+  const nomes: Record<string, string> = {};
+  const unicos = [...new Set(codigos)].slice(0, LIMITES_INADIMPLENCIA.maxNomesClientes);
+  for (const [i, codigo] of unicos.entries()) {
+    if (i) await esperar(LIMITES_INADIMPLENCIA.pausaMs);
+    try {
+      const r = clienteSchema.safeParse(
+        await chamarOmie(
+          cfg,
+          "geral/clientes/",
+          "ConsultarCliente",
+          { codigo_cliente_omie: codigo },
+          fetcher,
+        ),
+      );
+      const nome = r.success ? textoOmie(r.data.nome_fantasia || r.data.razao_social || "").trim() : "";
+      if (nome) nomes[String(codigo)] = nome.slice(0, 120);
+    } catch (erro) {
+      if (erro instanceof LimiteOmieError) break;
+    }
+  }
+  return nomes;
 }

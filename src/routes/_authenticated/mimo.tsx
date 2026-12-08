@@ -11,6 +11,10 @@ import { useMimoPreload } from "@/lib/use-mimo-preload";
 import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
 import {
   BarChart3,
+  ShoppingCart,
+  ShoppingBag,
+  Music2,
+  PackageSearch,
   Globe2,
   Calculator,
   ChevronDown,
@@ -79,6 +83,10 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     itens: [
       { to: "/mimo/trafego-pago", label: "Tráfego pago", icon: Megaphone },
       { to: "/mimo", label: "Tele-venda", icon: Headset },
+      { to: "/mimo/canal-site", label: "Site", icon: ShoppingCart },
+      { to: "/mimo/canal-mercado-livre", label: "Mercado Livre", icon: ShoppingBag },
+      { to: "/mimo/canal-tiktok", label: "TikTok", icon: Music2 },
+      { to: "/mimo/canal-amazon", label: "Amazon", icon: PackageSearch },
       { to: "/mimo/dre", label: "DRE", icon: Calculator },
     ],
   },
