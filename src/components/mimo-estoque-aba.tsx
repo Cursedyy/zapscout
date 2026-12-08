@@ -16,6 +16,7 @@ import {
 import { relatorioEstoqueOmie } from "@/lib/mimo-relatorios-omie.functions";
 import { csvEstoque, rotuloEmbalagem, totaisEstoque, type LinhaEstoque } from "@/lib/mimo-estoque";
 import { hojeMimo } from "@/lib/mimo-periodo";
+import { MimoDemandaPainel } from "./mimo-demanda-painel";
 import { MimoAviso, MimoIndicador, MimoRecolhivel, MimoSelo, mimoCampo } from "./mimo-ui";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,10 @@ function baixar(conteudo: string, nome: string) {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 }
 
-/** Gestão de estoque: quantidade do Omie, valor a preço de custo e a preço da Venda Direta. */
+/**
+ * Estoque e demanda: posição do Omie valorizada a custo e a preço da Venda Direta, e a demanda
+ * faturada por produto (lida só por clique, em lotes mensais).
+ */
 export function MimoEstoqueAba() {
   const consultar = useServerFn(relatorioEstoqueOmie);
   const [data, setData] = useState(() => hojeMimo());
@@ -124,7 +128,7 @@ export function MimoEstoqueAba() {
           onClick={() => baixar(csvEstoque(linhas), `mimo-estoque-${data}.csv`)}
         >
           <Download />
-          CSV
+          CSV do estoque
         </Button>
       </div>
       {!dataValida && (
@@ -145,8 +149,10 @@ export function MimoEstoqueAba() {
             : "Não foi possível consultar o Omie. Tente novamente em instantes."}
         </MimoAviso>
       )}
+      <MimoDemandaPainel estoque={q.data?.linhas ?? null} base={base} grupo={grupo} busca={busca} />
       {q.data && (
         <>
+          <h2 className="text-base font-semibold">Posição de estoque</h2>
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <MimoIndicador rotulo="Itens com saldo" valor={`${t.comSaldo} de ${t.itens}`} />
             <MimoIndicador

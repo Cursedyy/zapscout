@@ -87,9 +87,12 @@ function valorDevolvidoCentavos(itens: z.infer<typeof notaSchema>["det"]) {
   }
   return total;
 }
+/** Item faturado de uma NF válida, já sem a quantidade devolvida (base da demanda por produto). */
+export type ItemVendido = { sku: string; produto: string; quantidade: number };
 export function normalizarNotasRelatorios(registros: unknown[], periodo: PeriodoOmie) {
   const notas: NotaLiquida[] = [], notasParciais: NotaLiquida[] = [], notasSku: NotaLiquida[] = [];
   const compras = new Map<number, Set<string>>(); let invalidas = 0;
+  const itensVendidos: ItemVendido[] = []; let itensSemBase = 0;
   for (const bruto of registros) {
     const r = notaSchema.safeParse(bruto); if (!r.success) { invalidas++; continue; }
     const n = r.data, data = isoOmie(n.ide.dEmi);
@@ -106,16 +109,21 @@ export function normalizarNotasRelatorios(registros: unknown[], periodo: Periodo
     if (!parcial || detalheDevolucao) notasSku.push(nota);
     const set = compras.get(n.nfDestInt.nCodCli) ?? new Set<string>();
     for (const item of n.det ?? []) {
-      if (!item.prod.cProd || (parcial && !detalheDevolucao)) continue;
+      if (parcial && !detalheDevolucao) continue;
+      if (!item.prod.cProd) { itensSemBase++; continue; }
       const devolvida = item.itemPedido?.nItemQtdDevolvida ?? 0;
       const inteira = item.itemPedido?.cItemDevolvido === "S" && (item.prod.qCom === undefined || devolvida >= item.prod.qCom);
-      if (!inteira) set.add(item.prod.cProd);
+      if (inteira) continue;
+      set.add(item.prod.cProd);
+      // Demanda: quantidade faturada menos a devolvida; sem quantidade o item é só contado, nunca presumido.
+      if (item.prod.qCom === undefined) { itensSemBase++; continue; }
+      if (item.prod.qCom > devolvida) itensVendidos.push({ sku: item.prod.cProd, produto: item.prod.xProd, quantidade: item.prod.qCom - devolvida });
     }
     if (!parcial || detalheDevolucao) compras.set(n.nfDestInt.nCodCli, set);
   }
   notas.sort((a,b) => a.data.localeCompare(b.data) || a.nf.localeCompare(b.nf));
   notasParciais.sort((a,b) => a.data.localeCompare(b.data) || a.nf.localeCompare(b.nf));
-  return { notas, notasParciais, notasSku, compras, invalidas };
+  return { notas, notasParciais, notasSku, compras, invalidas, itensVendidos, itensSemBase };
 }
 
 export type SkuCatalogo = { sku: string; produto: string };
