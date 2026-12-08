@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   alterarFeedbackMimoSchema,
+  avisoFeedbackConcluido,
   baixarAnexoFeedbackSchema,
   BUCKET_FEEDBACK_ANEXOS,
   FEEDBACK_ANEXO_BYTES,
@@ -172,6 +173,15 @@ export const alterarFeedbackMimo = createServerFn({ method: "POST" })
     if (acesso.papel !== "administrador")
       throw new Error("Somente o administrador pode gerenciar feedbacks.");
 
+    // Situação anterior, para avisar o autor só quando o feedback passa a concluído.
+    const { data: anterior } = await supabase
+      .from("mimo_feedbacks")
+      .select("estado,titulo,criado_por")
+      .eq("empresa_id", acesso.empresaId)
+      .eq("id", data.id)
+      .eq("versao", data.versao)
+      .maybeSingle();
+
     const { data: atualizado, error } = await supabase
       .from("mimo_feedbacks")
       .update({ estado: data.estado })
@@ -183,5 +193,19 @@ export const alterarFeedbackMimo = createServerFn({ method: "POST" })
     if (error) throw new Error("Não foi possível atualizar o feedback. Tente novamente.");
     if (!atualizado)
       throw new Error("O feedback foi alterado. Confira o status atual e tente novamente.");
+
+    const aviso = anterior
+      ? avisoFeedbackConcluido({ ...anterior, novoEstado: data.estado, alteradoPor: userId })
+      : null;
+    if (aviso) {
+      // O aviso nunca impede a mudança de situação.
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { error: falha } = await supabaseAdmin.from("notificacoes").insert(aviso);
+        if (falha) console.error("[mimo-feedback] Aviso de conclusão não gravado");
+      } catch {
+        console.error("[mimo-feedback] Aviso de conclusão não gravado");
+      }
+    }
     return atualizado;
   });

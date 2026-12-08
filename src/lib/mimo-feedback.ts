@@ -59,3 +59,28 @@ export const alterarFeedbackMimoSchema = z.object({
 }).strict();
 
 export const lerEstadoFeedbackMimo = (estado: string) => estadoSchema.parse(estado);
+
+export const TIPO_AVISO_FEEDBACK_CONCLUIDO = "feedback_concluido";
+/**
+ * Aviso no sino para quem enviou o feedback, quando ele passa a concluído (pedido de 08/12/2026).
+ * Não avisa de novo um feedback que já estava concluído nem a própria pessoa que o concluiu.
+ */
+export function avisoFeedbackConcluido(f: {
+  estado: string;
+  novoEstado: string;
+  titulo: string;
+  criado_por: string;
+  alteradoPor: string;
+}) {
+  if (f.novoEstado !== "concluido" || f.estado === "concluido") return null;
+  if (!f.criado_por || f.criado_por === f.alteradoPor) return null;
+  const titulo = f.titulo.trim().replace(/\s+/g, " ");
+  const curto = titulo.length > 80 ? `${titulo.slice(0, 79).trimEnd()}…` : titulo;
+  return {
+    user_id: f.criado_por,
+    tipo: TIPO_AVISO_FEEDBACK_CONCLUIDO,
+    titulo: "Seu feedback foi concluído 🎉",
+    descricao: `"${curto}" já está no painel. Obrigado por ajudar a melhorar a MiMo! Toque para ver.`,
+    link: "/mimo/feedbacks",
+  };
+}

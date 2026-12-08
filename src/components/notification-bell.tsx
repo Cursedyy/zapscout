@@ -57,6 +57,7 @@ const TIPO_EMOJI: Record<string, string> = {
   ia: "🤖",
   sistema: "ℹ️",
   feedback: "📝",
+  feedback_concluido: "✅",
   credito: "🛡️",
 };
 
@@ -69,6 +70,7 @@ const TIPO_LABEL: Record<string, string> = {
   ia: "IA",
   sistema: "Sistema",
   feedback: "Feedbacks",
+  feedback_concluido: "Feedback concluído",
   credito: "Crédito",
 };
 
