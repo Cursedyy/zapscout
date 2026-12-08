@@ -85,14 +85,14 @@ it("mostra a última análise anexada e o link para o histórico completo", asyn
     documento: CNPJ,
     analises: [analise, { ...analise, id: "30000000-0000-4000-8000-000000000002" }],
   });
-  renderizar(<AnaliseCreditoDoPedido papel="vendedor" documento={CNPJ} nome="Cliente" />);
+  renderizar(<AnaliseCreditoDoPedido papel="administrativo" documento={CNPJ} nome="Cliente" />);
   expect(await screen.findByText(/consulta\.pdf/)).toBeTruthy();
   expect(screen.getByRole("link", { name: /Ver as 2 análises/ }).getAttribute("href")).toBe(
     `/mimo/analise-credito?documento=${CNPJ}`,
   );
 });
 
-it("papel sem acesso à análise de crédito não vê o bloco", () => {
+it("marketing não vê o bloco", () => {
   const { container } = renderizar(<AnaliseCreditoDoPedido papel="marketing" documento={CNPJ} nome="Cliente" />);
   expect(container.textContent).toBe("");
   expect(api.historico).not.toHaveBeenCalled();

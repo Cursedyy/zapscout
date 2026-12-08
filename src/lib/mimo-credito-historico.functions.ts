@@ -10,6 +10,7 @@ import {
   registrarAnaliseSchema,
   salvarFluxoSchema,
 } from "./mimo-credito-historico";
+import { atenderSolicitacaoSchema, solicitarCreditoSchema } from "./mimo-credito-solicitacoes";
 
 /**
  * Histórico de análise de crédito (migração 0077). Cada chamada revalida empresa fixa, vínculo
@@ -109,4 +110,30 @@ export const baixarAnexoCreditoMimo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { acesso, db, admin, srv } = await contexto(context);
     return srv.urlArquivoAnalise(db, admin, acesso, data.id);
+  });
+
+export const listarSolicitacoesCreditoMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { acesso, db, admin } = await contexto(context);
+    const { listarSolicitacoes } = await import("./mimo-credito-solicitacoes.server");
+    return listarSolicitacoes(db, admin, acesso);
+  });
+
+export const solicitarCreditoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => solicitarCreditoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { acesso, admin } = await contexto(context);
+    const { solicitarCredito } = await import("./mimo-credito-solicitacoes.server");
+    return solicitarCredito(admin, acesso, data);
+  });
+
+export const atenderSolicitacaoCreditoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => atenderSolicitacaoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { acesso, admin } = await contexto(context);
+    const { atenderSolicitacao } = await import("./mimo-credito-solicitacoes.server");
+    return atenderSolicitacao(admin, acesso, data);
   });

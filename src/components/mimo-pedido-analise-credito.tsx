@@ -6,7 +6,7 @@ import { FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MimoAviso } from "@/components/mimo-ui";
 import { CartaoAnalise, NovaAnalise } from "@/components/mimo-analise-credito-page";
-import { decideAnaliseCredito, veAnaliseCredito } from "@/lib/mimo-acesso";
+import { decideAnaliseCredito } from "@/lib/mimo-acesso";
 import { historicoCreditoClienteMimo } from "@/lib/mimo-credito-historico.functions";
 import { documentoAnaliseSchema } from "@/lib/mimo-credito-historico";
 
@@ -29,7 +29,7 @@ export function AnaliseCreditoDoPedido({
   const carregar = useServerFn(historicoCreditoClienteMimo);
   const lido = documentoAnaliseSchema.safeParse(documento);
   const valido = lido.success ? lido.data : null;
-  const permitido = veAnaliseCredito(papel);
+  const permitido = decideAnaliseCredito(papel);
   // Mesma chave do histórico da página Análise de crédito: anexar ou decidir atualiza os dois.
   const q = useQuery({
     queryKey: ["mimo-analise-credito", valido],

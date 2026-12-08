@@ -193,7 +193,7 @@ describe("servidor das etapas", () => {
       mimo_analises_credito_eventos: [semColuna, { data: [], error: null }],
       mimo_credito_fluxo: [semTabela],
     });
-    const r = await historicoCliente(f.client, acesso("vendedor"), CNPJ);
+    const r = await historicoCliente(f.client, acesso("administrativo"), CNPJ);
     expect(r).toMatchObject({ pendente: false, etapasFluxo: null, usuarioId: U(1) });
     expect(r.pendente === false && r.analises[0].etapas).toBeNull();
     expect(f.selects.filter((s) => s.includes("etapa_"))).toHaveLength(2);
@@ -201,7 +201,7 @@ describe("servidor das etapas", () => {
   it("só aprovador da administração decide etapa; vendedor nem chega no banco", async () => {
     const f = falso({});
     const d = { id: ID, versao: 1, etapa: 1, resultado: "aprovado" as const };
-    await expect(decidirEtapa(f.client, acesso("vendedor"), d)).rejects.toThrow(/Só administração/);
+    await expect(decidirEtapa(f.client, acesso("vendedor"), d)).rejects.toThrow(/do financeiro/);
     expect(f.rpc).not.toHaveBeenCalled();
     await decidirEtapa(f.client, acesso("administrativo"), { ...d, limite: 100000 });
     expect(f.rpc).toHaveBeenCalledWith(
@@ -229,7 +229,7 @@ describe("servidor das etapas", () => {
       mimo_credito_fluxo: [{ data: fluxo, error: null }],
       profiles: [{ data: [{ id: U(2), nome: "Pessoa B" }], error: null }],
     });
-    expect(await fluxoCredito(vend.client, vend.client, acesso("vendedor"))).toEqual({
+    expect(await fluxoCredito(vend.client, vend.client, acesso("administrativo"))).toEqual({
       disponivel: true,
       podeEditar: false,
       versao: 3,

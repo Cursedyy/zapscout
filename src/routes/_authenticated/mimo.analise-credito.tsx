@@ -19,8 +19,10 @@ export const Route = createFileRoute("/_authenticated/mimo/analise-credito")({
 function Pagina() {
   const { documento } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { mimoAcesso } = Route.useRouteContext();
   return (
     <MimoAnaliseCreditoPage
+      papel={mimoAcesso.autorizado ? mimoAcesso.papel : "vendedor"}
       documento={documento}
       onDocumento={(d) => void navigate({ search: d ? { documento: d } : {} })}
     />

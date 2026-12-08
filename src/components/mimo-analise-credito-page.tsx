@@ -15,11 +15,12 @@ import {
   type MimoTom,
 } from "@/components/mimo-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { ROTULO_PAPEL, type PapelMimo } from "@/lib/mimo-acesso";
+import { ROTULO_PAPEL, decideAnaliseCredito, type PapelMimo } from "@/lib/mimo-acesso";
 import { centavos } from "@/lib/mimo-pedido";
 import { reais } from "@/lib/mimo-inadimplencia";
 import {
   anularAnaliseCreditoMimo,
+  atenderSolicitacaoCreditoMimo,
   baixarAnexoCreditoMimo,
   decidirAnaliseCreditoMimo,
   decidirEtapaCreditoMimo,
@@ -46,6 +47,12 @@ import {
 } from "@/lib/mimo-credito-historico";
 import { MimoCreditoPreVenda } from "@/components/mimo-credito-pre-venda";
 import { EtapasAnalise, FluxoCredito } from "@/components/mimo-credito-etapas";
+import {
+  CHAVE_SOLICITACOES,
+  PedirAnaliseCredito,
+  SolicitacoesCredito,
+} from "@/components/mimo-credito-solicitacoes";
+import type { SolicitacaoCredito } from "@/lib/mimo-credito-solicitacoes";
 
 const CHAVE = ["mimo-analise-credito"] as const;
 const TOM_DECISAO: Record<DecisaoCredito, MimoTom> = {
@@ -143,7 +150,7 @@ export function NovaAnalise({
   nomeInicial: string;
   arquivoInicial?: File;
   observacaoInicial?: string;
-  onRegistrada: (documento: string) => void;
+  onRegistrada: (documento: string, id: string) => void;
   onCancelar: () => void;
 }) {
   const client = useQueryClient();
@@ -189,11 +196,11 @@ export function NovaAnalise({
           condicao: podeDecidir ? condicao : null,
         },
       });
-      return doc.data;
+      return { doc: doc.data, id: p.id };
     },
-    onSuccess: (doc) => {
+    onSuccess: ({ doc, id }) => {
       void client.invalidateQueries({ queryKey: CHAVE });
-      onRegistrada(doc);
+      onRegistrada(doc, id);
     },
   });
   return (
@@ -623,8 +630,35 @@ function HistoricoCliente({
   );
 }
 
-/** Histórico de análises de crédito por CNPJ/CPF (anexos + decisões append-only). */
+/**
+ * Vendedor só pede a análise (nome, contato e valor); o financeiro vê os pedidos, consulta, valida
+ * e decide, com o histórico por CNPJ/CPF.
+ */
 export function MimoAnaliseCreditoPage({
+  papel: papelAtual,
+  ...props
+}: {
+  papel: string;
+  documento?: string;
+  onDocumento: (documento: string | undefined) => void;
+}) {
+  if (decideAnaliseCredito(papelAtual)) return <AnaliseFinanceiro {...props} />;
+  return (
+    <section className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8 md:py-8">
+      <MimoCabecalho
+        faixa="Comercial"
+        titulo="Análise de crédito"
+        icon={ShieldCheck}
+        descricao="Informe o nome, o contato e o valor do pedido. O financeiro faz a consulta, confere os dados e responde aqui."
+      />
+      <PedirAnaliseCredito />
+      <SolicitacoesCredito financeiro={false} />
+    </section>
+  );
+}
+
+/** Histórico de análises de crédito por CNPJ/CPF (anexos + decisões append-only). */
+function AnaliseFinanceiro({
   documento,
   onDocumento,
 }: {
@@ -640,6 +674,14 @@ export function MimoAnaliseCreditoPage({
     arquivo?: File;
     observacao?: string;
   } | null>(null);
+  const client = useQueryClient();
+  const atender = useServerFn(atenderSolicitacaoCreditoMimo);
+  /** Pedido do vendedor que a próxima análise registrada vai responder. */
+  const [emAnalise, setEmAnalise] = useState<SolicitacaoCredito | null>(null);
+  const vinculo = useMutation({
+    mutationFn: (v: { id: string; analiseId: string }) => atender({ data: v }),
+    onSettled: () => void client.invalidateQueries({ queryKey: CHAVE_SOLICITACOES }),
+  });
   const d = q.data;
   const clientes = d && !d.pendente ? filtrarClientes(d.clientes, busca) : [];
   return (
@@ -678,9 +720,50 @@ export function MimoAnaliseCreditoPage({
               arquivoInicial={nova.arquivo}
               observacaoInicial={nova.observacao}
               onCancelar={() => setNova(null)}
-              onRegistrada={(doc) => {
+              onRegistrada={(doc, analiseId) => {
+                if (emAnalise) vinculo.mutate({ id: emAnalise.id, analiseId });
+                setEmAnalise(null);
                 setNova(null);
                 onDocumento(doc);
+              }}
+            />
+          )}
+          {vinculo.isError && (
+            <MimoAviso tom="erro" role="alert">
+              A análise foi registrada, mas o pedido do vendedor não foi atualizado:{" "}
+              {msg(vinculo.error, "tente de novo.")}
+            </MimoAviso>
+          )}
+          {emAnalise && (
+            <MimoAviso tom="atencao">
+              <p>
+                Analisando o pedido de <strong>{emAnalise.cliente_nome}</strong> (
+                {emAnalise.contato}, {reais(emAnalise.valor_centavos)}). Consulte o CNPJ abaixo ou
+                anexe a análise: a próxima análise registrada responde este pedido.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {!nova && (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      setNova({ documento: documento ?? "", nome: emAnalise.cliente_nome })
+                    }
+                  >
+                    Anexar análise
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => setEmAnalise(null)}>
+                  Parar
+                </Button>
+              </div>
+            </MimoAviso>
+          )}
+          {!documento && !nova && (
+            <SolicitacoesCredito
+              financeiro
+              onAnalisar={(s) => {
+                setEmAnalise(s);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             />
           )}

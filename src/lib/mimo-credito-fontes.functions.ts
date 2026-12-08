@@ -50,7 +50,7 @@ const MAX_PEDIDOS_LIDOS = 2000;
 /**
  * Consulta antes da venda: Receita (CNPJ), pedidos do painel e, para administração/gestão/
  * administrativo, a situação no Omie e — só quando pedido — o birô (Direct Data, pago por
- * consulta). Somente leitura; nada é gravado. Vendedores veem Receita e pedidos.
+ * consulta). Somente leitura; nada é gravado. Exclusiva do financeiro.
  */
 export const consultarPreVendaMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -58,9 +58,8 @@ export const consultarPreVendaMimo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ResultadoPreVenda> => {
     const { exigirMimo } = await import("./mimo-leads.server");
     const acesso = await exigirMimo(context.supabase, context.userId);
-    const { veAnaliseCredito, veFinanceiroOmie } = await import("./mimo-acesso");
-    if (!veAnaliseCredito(acesso.papel))
-      throw Error("Acesso exclusivo à administração, gestão, administrativo e vendedores.");
+    const { decideAnaliseCredito, veFinanceiroOmie } = await import("./mimo-acesso");
+    if (!decideAnaliseCredito(acesso.papel)) throw Error("A consulta de crédito é do financeiro.");
     if (data.biro && !veFinanceiroOmie(acesso.papel))
       throw Error("Só administração, gestão e administrativo consultam o birô (consulta paga).");
     const { biroConfigurado, consultarBiro, consultarDividaAtiva, consultarReceita } =

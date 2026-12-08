@@ -200,37 +200,32 @@ describe("servidor", () => {
     const { client } = falso({
       select: { data: null, error: { code: "PGRST205", message: "Could not find the table" } },
     });
-    expect(await listarClientesCredito(client, acesso("vendedor"))).toEqual({
+    expect(await listarClientesCredito(client, acesso("administrativo"))).toEqual({
       pendente: true,
       mensagem: MIGRACAO_CREDITO_PENDENTE,
     });
     expect(MIGRACAO_CREDITO_PENDENTE).toMatch(/migração 0077 pendente/);
   });
-  it("marketing não lê; vendedor lê sem poder decidir", async () => {
+  it("marketing e vendedor não leem o histórico", async () => {
     const { client } = falso({ select: { data: [], error: null } });
     await expect(listarClientesCredito(client, acesso("marketing"))).rejects.toThrow(
-      /Acesso exclusivo/,
+      /do financeiro/,
     );
-    expect(await listarClientesCredito(client, acesso("vendedor"))).toEqual({
-      pendente: false,
-      podeDecidir: false,
-      etapasFluxo: null,
-      clientes: [],
-    });
+    await expect(listarClientesCredito(client, acesso("vendedor"))).rejects.toThrow(/do financeiro/);
   });
   it("vendedor não decide nem anexa já decidido; nenhuma RPC é chamada", async () => {
     const { client, rpc } = falso({ download: pdf });
     await expect(
       decidirAnalise(client, acesso("vendedor"), { id: ID, versao: 1, decisao: "aprovado" }),
-    ).rejects.toThrow(/Só administração/);
+    ).rejects.toThrow(/do financeiro/);
     await expect(
       registrarAnalise(client, acesso("vendedor"), { ...entrada, decisao: "aprovado" }),
-    ).rejects.toThrow(/Só administração/);
+    ).rejects.toThrow(/do financeiro/);
     expect(rpc).not.toHaveBeenCalled();
   });
   it("registra quando os bytes conferem e descarta arquivo falso", async () => {
     const ok = falso({ download: pdf });
-    await expect(registrarAnalise(ok.client, acesso("vendedor"), entrada)).resolves.toEqual({
+    await expect(registrarAnalise(ok.client, acesso("administrativo"), entrada)).resolves.toEqual({
       id: ID,
     });
     expect(ok.rpc).toHaveBeenCalledWith(
@@ -259,7 +254,7 @@ describe("servidor", () => {
   it("download só de análise visível pela RLS", async () => {
     const nada = falso({ select: { data: null, error: null } });
     await expect(
-      urlArquivoAnalise(nada.client, nada.client, acesso("vendedor"), ID),
+      urlArquivoAnalise(nada.client, nada.client, acesso("administrativo"), ID),
     ).rejects.toThrow(/não encontrado/);
     const ok = falso({
       select: {
@@ -276,7 +271,7 @@ describe("servidor", () => {
       });
       return q as { maybeSingle: unknown };
     };
-    await expect(urlArquivoAnalise(ok.client, ok.client, acesso("vendedor"), ID)).resolves.toEqual({
+    await expect(urlArquivoAnalise(ok.client, ok.client, acesso("administrativo"), ID)).resolves.toEqual({
       url: "https://exemplo.invalid/assinada",
     });
   });
