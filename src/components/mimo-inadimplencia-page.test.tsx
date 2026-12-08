@@ -15,10 +15,11 @@ import {
   titulosSinteticos,
 } from "@/lib/mimo-inadimplencia.fixtures";
 
-const api = vi.hoisted(() => ({ consultar: vi.fn() }));
+const api = vi.hoisted(() => ({ consultar: vi.fn(), nomes: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-inadimplencia.functions", () => ({
   consultarInadimplenciaMimo: api.consultar,
+  nomesClientesInadimplenciaMimo: api.nomes,
 }));
 
 vi.mock("@/lib/mimo-credito.functions", () => ({ consultarCreditoMimo: vi.fn() }));
@@ -107,4 +108,36 @@ it("valida o período no navegador antes de consultar", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Consultar" }));
   expect(await screen.findByText(/data inicial precisa ser anterior/)).toBeTruthy();
   await waitFor(() => expect(api.consultar).toHaveBeenCalledTimes(1));
+});
+
+it("trocar o período recalcula com os títulos já lidos, sem consultar o Omie de novo", async () => {
+  const { titulos } = normalizarTitulos(titulosSinteticos());
+  const r = resultado();
+  api.consultar.mockResolvedValue({
+    disponivel: true,
+    resultado: r,
+    base: {
+      titulos,
+      hoje: HOJE_FIXTURE,
+      geradoEm: r.geradoEm,
+      titulosLidos: r.titulosLidos,
+      invalidos: 0,
+      duplicados: 0,
+      nomes: { clientes: {}, vendedores: {} },
+    },
+  });
+  api.nomes.mockResolvedValue({});
+  montar();
+  expect(await screen.findByText("73,83%")).toBeTruthy();
+  const de = screen.getByLabelText("Vencimento de");
+  await userEvent.clear(de);
+  await userEvent.type(de, "2031-01-01");
+  const ate = screen.getByLabelText("até");
+  await userEvent.clear(ate);
+  await userEvent.type(ate, "2031-06-30");
+  await userEvent.click(screen.getByRole("button", { name: "Consultar" }));
+  await waitFor(() => expect(screen.queryByText("73,83%")).toBeNull());
+  expect(screen.getByText(/Nenhum título com vencimento neste período/)).toBeTruthy();
+  expect(api.consultar).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: /Atualizar do Omie/ })).toBeTruthy();
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CHAMADAS_PERMITIDAS,
   LIMITES_INADIMPLENCIA,
+  chamarOmie,
   consultarInadimplenciaOmie,
   listarContasReceberOmie,
 } from "./mimo-inadimplencia.server";
@@ -241,5 +242,19 @@ describe("consulta ao Omie (somente leitura)", () => {
     expect(r.clientes.every((c) => c.nome === null)).toBe(true);
     expect(r.avisos.join(" ")).toMatch(/nomes de clientes/);
     expect(r.avisos.join(" ")).toMatch(/nomes dos vendedores/);
+  });
+
+  it.each([
+    ["ERROR: Consumo redundante detectado. Aguarde 30 segundos.", 500],
+    ["ERROR: Esta requisição já foi processada ou está sendo processada e você pode tentar novamente às 10:20:30. (REDUNDANT)", 500],
+    ["ERROR: API bloqueada por consumo indevido. Tente novamente em 1800 segundos.", 425],
+    ["ERROR: Aplicativo bloqueado temporariamente por excesso de requisições.", 403],
+  ])("trata bloqueio temporário como limite, não como credencial recusada: %s", async (faultstring, status) => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ faultstring, faultcode: "SOAP-ENV:Client-6" }), { status }),
+    ) as unknown as typeof fetch;
+    await expect(
+      chamarOmie(cfg, "financas/contareceber/", "ListarContasReceber", {}, fetcher),
+    ).rejects.toThrow(/limitou as consultas/);
   });
 });
