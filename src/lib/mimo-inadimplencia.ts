@@ -300,6 +300,62 @@ export type ResultadoInadimplencia = ReturnType<typeof calcularInadimplencia> & 
   avisos: string[];
 };
 
+/** Nomes já consultados no Omie, por código (chave em texto para trafegar como JSON). */
+export type NomesInadimplencia = {
+  clientes: Record<string, string>;
+  vendedores: Record<string, string>;
+};
+/**
+ * Títulos já lidos do Omie. O filtro de datas recalcula a partir daqui, no navegador,
+ * sem nova leitura: consultas repetidas em sequência são bloqueadas pelo Omie.
+ */
+export type BaseInadimplencia = {
+  titulos: Titulo[];
+  hoje: string;
+  geradoEm: string;
+  titulosLidos: number;
+  invalidos: number;
+  duplicados: number;
+  nomes: NomesInadimplencia;
+};
+export const MAX_NOMES_CLIENTES = 15;
+
+/** Indicadores do período a partir da base lida, com os avisos e os nomes já conhecidos. */
+export function resultadoDaBase(
+  base: BaseInadimplencia,
+  periodo: PeriodoInadimplencia,
+  avisosExtras: string[] = [],
+): ResultadoInadimplencia {
+  const calculo = calcularInadimplencia(base.titulos, periodo, base.hoje);
+  const avisos: string[] = [];
+  if (base.invalidos)
+    avisos.push(
+      `${base.invalidos} título(s) sem campos obrigatórios válidos foram ignorados. Confira-os no Omie.`,
+    );
+  if (calculo.naoClassificados.quantidade)
+    avisos.push(
+      `${calculo.naoClassificados.quantidade} título(s) com status não reconhecido (${calculo.statusDesconhecidos.join(", ")}) ficaram fora dos indicadores.`,
+    );
+  for (const c of calculo.clientes) c.nome = base.nomes.clientes[String(c.cliente)] ?? null;
+  for (const v of calculo.vendedores)
+    if (v.vendedor !== null) v.nome = base.nomes.vendedores[String(v.vendedor)] ?? null;
+  return {
+    ...calculo,
+    geradoEm: base.geradoEm,
+    titulosLidos: base.titulosLidos,
+    invalidos: base.invalidos,
+    duplicados: base.duplicados,
+    avisos: [...avisos, ...avisosExtras],
+  };
+}
+/** Clientes do topo do ranking ainda sem nome consultado. */
+export function clientesSemNome(r: ResultadoInadimplencia, nomes: NomesInadimplencia) {
+  return r.clientes
+    .slice(0, MAX_NOMES_CLIENTES)
+    .map((c) => c.cliente)
+    .filter((codigo) => !nomes.clientes[String(codigo)]);
+}
+
 // ---------- Formatação e CSV ----------
 export const reais = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

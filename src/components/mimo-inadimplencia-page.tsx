@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, Loader2, Wallet } from "lucide-react";
+import { Download, Loader2, RefreshCw, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoCabecalho, MimoAviso, MimoRecolhivel, mimoCartao } from "@/components/mimo-ui";
 import { MimoCreditoConsulta } from "@/components/mimo-credito-consulta";
-import { consultarInadimplenciaMimo } from "@/lib/mimo-inadimplencia.functions";
 import {
+  consultarInadimplenciaMimo,
+  nomesClientesInadimplenciaMimo,
+} from "@/lib/mimo-inadimplencia.functions";
+import {
+  clientesSemNome,
   csvInadimplencia,
   dataBrIso,
   nomeCliente,
@@ -17,6 +21,7 @@ import {
   periodoInadimplenciaSchema,
   periodoPadrao,
   reais,
+  resultadoDaBase,
   type PeriodoInadimplencia,
   type ResultadoInadimplencia,
 } from "@/lib/mimo-inadimplencia";
@@ -269,16 +274,43 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
 
 export function MimoInadimplenciaPage() {
   const consultar = useServerFn(consultarInadimplenciaMimo);
+  const consultarNomes = useServerFn(nomesClientesInadimplenciaMimo);
   const [rascunho, setRascunho] = useState<PeriodoInadimplencia>(() => periodoPadrao());
   const [periodo, setPeriodo] = useState<PeriodoInadimplencia>(rascunho);
   const [erroPeriodo, setErroPeriodo] = useState("");
+  // Uma leitura do Omie serve a todos os períodos: trocar as datas recalcula aqui, sem nova
+  // consulta (leituras repetidas em sequência são bloqueadas pelo Omie).
   const consulta = useQuery({
-    queryKey: ["mimo-inadimplencia", periodo.de, periodo.ate],
+    queryKey: ["mimo-inadimplencia"],
     queryFn: () => consultar({ data: periodo }),
     retry: false,
-    staleTime: 5 * 60_000,
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
+  const base = consulta.data?.disponivel ? consulta.data.base : undefined;
+  const semNomes = useMemo(
+    () =>
+      base ? clientesSemNome(resultadoDaBase(base, periodo), base.nomes) : [],
+    [base, periodo],
+  );
+  const nomesExtras = useQuery({
+    queryKey: ["mimo-inadimplencia-nomes", semNomes.join(",")],
+    queryFn: () => consultarNomes({ data: { codigos: semNomes } }),
+    enabled: semNomes.length > 0,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const resultado = useMemo(() => {
+    if (!consulta.data?.disponivel) return null;
+    if (!base) return consulta.data.resultado;
+    const servidor = consulta.data.resultado;
+    if (servidor.periodo.de === periodo.de && servidor.periodo.ate === periodo.ate) return servidor;
+    return resultadoDaBase({
+      ...base,
+      nomes: { ...base.nomes, clientes: { ...base.nomes.clientes, ...nomesExtras.data } },
+    }, periodo);
+  }, [consulta.data, base, periodo, nomesExtras.data]);
   return (
     <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8" aria-labelledby="inad-titulo">
       <MimoCabecalho
@@ -319,6 +351,17 @@ export function MimoInadimplenciaPage() {
           />
         </label>
         <Button disabled={consulta.isFetching}>Consultar</Button>
+        {base && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={consulta.isFetching}
+            title="Lê de novo as contas a receber no Omie"
+            onClick={() => void consulta.refetch()}
+          >
+            <RefreshCw aria-hidden="true" className="size-4" /> Atualizar do Omie
+          </Button>
+        )}
       </form>
       {erroPeriodo && (
         <MimoAviso tom="erro" role="alert">
@@ -344,8 +387,8 @@ export function MimoInadimplenciaPage() {
         </div>
       ) : consulta.data && !consulta.data.disponivel ? (
         <MimoAviso tom="atencao">{consulta.data.mensagem}</MimoAviso>
-      ) : consulta.data?.disponivel ? (
-        <Painel r={consulta.data.resultado} />
+      ) : resultado ? (
+        <Painel r={resultado} />
       ) : null}
     </section>
   );

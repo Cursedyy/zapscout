@@ -26,7 +26,8 @@ vi.mock("@tanstack/react-start", () => ({
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 vi.mock("./mimo-leads.server", () => ({ exigirMimo: f.acesso }));
 vi.mock("./mimo-omie.server", () => ({ configOmie: f.cfg }));
-vi.mock("./mimo-inadimplencia.server", () => ({ consultarInadimplenciaOmie: f.consultar }));
+vi.mock("./mimo-inadimplencia.server", () => ({ consultarBaseInadimplenciaOmie: async (...a: unknown[]) => ({ resultado: await f.consultar(...a) }),
+}));
 
 const empresaId = "10000000-0000-4000-8000-000000000001";
 const context = { userId: "20000000-0000-4000-8000-000000000001", supabase: {} };
