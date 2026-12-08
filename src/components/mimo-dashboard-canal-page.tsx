@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoAviso, MimoCabecalho, MimoRecolhivel, MimoSelo, mimoCartao } from "@/components/mimo-ui";
+import { MimoSiteAcompanhamento } from "@/components/mimo-site-acompanhamento";
 import {
   CANAIS_DASHBOARD,
   mesAnterior,
@@ -22,14 +23,6 @@ import { consultarPedidosSite } from "@/lib/mimo-vendas-canal.functions";
 const moeda = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
-const diaSemana = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", timeZone: "UTC" });
-const nomeMes = (mes: string) =>
-  new Date(`${mes}-15T12:00:00Z`).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 
 /** Barra que troca o Dashboard entre os canais de venda (o "flag" pedido pela equipe). */
 export function MimoCanaisDashboard({ atual }: { atual: CanalDashboard }) {
@@ -113,7 +106,6 @@ function DashboardSite() {
     () => (passado.data ? resumoSite(passado.data.pedidos, anterior.inicio, anterior.fim) : null),
     [passado.data, anterior],
   );
-  const maiorDia = r ? Math.max(1, ...r.dias.map((d) => d.valor)) : 1;
   const shopify = atual.data?.shopify;
   return (
     <>
@@ -216,70 +208,44 @@ function DashboardSite() {
                 .join(" · ")}
             </p>
           )}
-          <section className="space-y-3" aria-labelledby="site-dias">
-            <h2 id="site-dias" className="font-display text-lg">
-              Vendas por dia · {nomeMes(mes)}
-            </h2>
-            <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-xs text-muted-foreground [&_th]:font-medium">
-                  <tr>
-                    <th scope="col" className="px-4 py-2 text-left">
-                      Dia
-                    </th>
-                    <th scope="col" className="px-4 py-2 text-right">
-                      Pedidos
-                    </th>
-                    <th scope="col" className="px-4 py-2 text-right">
-                      Faturamento
-                    </th>
-                    <th scope="col" className="w-1/3 px-4 py-2 text-left">
-                      <span className="sr-only">Proporção</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.dias.map((d) => (
-                    <tr key={d.dia} className="border-t border-border">
-                      <th scope="row" className="px-4 py-2 text-left font-normal tabular-nums">
-                        {dataBr(d.dia).slice(0, 5)}{" "}
-                        <span className="text-xs text-muted-foreground">{diaSemana(d.dia)}</span>
-                      </th>
-                      <td className="px-4 py-2 text-right tabular-nums">{d.pedidos}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{moeda(d.valor)}</td>
-                      <td className="px-4 py-2">
-                        <div
-                          aria-hidden="true"
-                          className="h-2 rounded-full bg-primary"
-                          style={{ width: `${Math.round((d.valor * 100) / maiorDia)}%` }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-border bg-muted/50 font-medium">
-                    <th scope="row" className="px-4 py-2 text-left">
-                      Total
-                    </th>
-                    <td className="px-4 py-2 text-right tabular-nums">{r.pedidos}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{moeda(r.valor)}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </section>
-          <MimoRecolhivel titulo="Como estes números são calculados">
-            <p className="text-muted-foreground">
-              Pedidos pagos da loja virtual (Shopify, e Nuvem Shop até a migração), pelo dia em que
-              foram feitos. Não entram pedidos cancelados, de teste ou ainda não pagos. O valor da
-              Shopify é o dos produtos depois de descontos e devoluções, sem o frete. É a mesma
-              leitura da linha E-commerce em Vendas por canal.
-              {shopify?.conectada && shopify.erro === null
-                ? ` Fora da conta neste período: ${shopify.ignorados.naoPagos} não pago(s), ${shopify.ignorados.cancelados} cancelado(s), ${shopify.ignorados.teste} de teste.`
-                : ""}
-            </p>
+          <MimoSiteAcompanhamento mes={mes} hoje={hoje} dias={r.dias} />
+          <MimoRecolhivel titulo="De onde vem cada número">
+            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+              <li>
+                <strong className="text-foreground">Automático (Shopify):</strong> Realizado, Pedidos
+                concluídos e Ticket médio são os pedidos pagos da loja virtual (Shopify, e Nuvem Shop até a
+                migração), pelo dia em que foram feitos. Não entram pedidos cancelados, de teste ou ainda
+                não pagos. O valor da Shopify é o dos produtos depois de descontos e devoluções, sem o
+                frete. É a mesma leitura da linha E-commerce em Vendas por canal.
+                {shopify?.conectada && shopify.erro === null
+                  ? ` Fora da conta neste período: ${shopify.ignorados.naoPagos} não pago(s), ${shopify.ignorados.cancelados} cancelado(s), ${shopify.ignorados.teste} de teste.`
+                  : ""}
+              </li>
+              <li>
+                <strong className="text-foreground">Orçado:</strong> a meta de faturamento do site no mês
+                (botão Metas), dividida igualmente por todos os dias do mês.
+              </li>
+              <li>
+                <strong className="text-foreground">Lançado à mão, por dia:</strong> Investimento, Cliques
+                no link, Visitas, Adição ao carrinho e Checkouts iniciados, pelo lápis ao lado da data. A
+                Shopify conectada ao painel só entrega pedidos: visitas, carrinho e checkout exigem liberar
+                os relatórios no app da Shopify, e investimento e cliques exigem dizer quais campanhas do
+                Meta são do site. Dia sem lançamento fica com “—”.
+              </li>
+              <li>
+                <strong className="text-foreground">Fórmulas:</strong> Cob.% = realizado ÷ orçado; Delta =
+                realizado − orçado; Tx Conversão = pedidos ÷ visitas; Conversão do checkout = pedidos ÷
+                checkouts iniciados; Tx adição ao carrinho = adições ao carrinho ÷ visitas; CPA =
+                investimento ÷ pedidos; Ticket médio = realizado ÷ pedidos; ROI simplificado = (realizado −
+                investimento) ÷ investimento; ROAS = realizado ÷ investimento. Sem base para a conta,
+                aparece “—”.
+              </li>
+              <li>
+                <strong className="text-foreground">Totais:</strong> semanas de domingo a sábado. As razões
+                são recalculadas das somas, nunca somadas, e as que dependem de lançamento consideram só os
+                dias lançados (um dia de venda sem investimento lançado não entra no ROAS, por exemplo).
+              </li>
+            </ul>
           </MimoRecolhivel>
         </>
       ) : null}
@@ -331,7 +297,7 @@ const TITULOS: Record<Exclude<CanalDashboard, "televendas">, { titulo: string; d
   {
     site: {
       titulo: "Site",
-      descricao: "Vendas da loja virtual da MiMo: pedidos pagos, faturamento e ticket médio por dia.",
+      descricao: "Loja virtual da MiMo: orçado, realizado, funil e retorno do investimento por dia.",
     },
     mercado_livre: { titulo: "Mercado Livre", descricao: "Vendas da MiMo no Mercado Livre." },
     tiktok: { titulo: "TikTok", descricao: "Vendas da MiMo no TikTok Shop." },

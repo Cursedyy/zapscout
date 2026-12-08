@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  comMetasHerdadas,
   competenciaMetaSchema,
   resolverMetasDoMes,
   salvarMetasIndicadoresSchema,
@@ -59,11 +60,15 @@ export const salvarMetasIndicadores = createServerFn({ method: "POST" })
     const { empresaId, papel } = await exigirMimo(context.supabase, context.userId);
     if (!EDITAM.includes(papel)) throw Error("Somente a gestão pode alterar as metas.");
     const db = context.supabase as unknown as SupabaseClient;
+    const metas =
+      data.versao === 0
+        ? comMetasHerdadas(data.metas, await lerMetasIndicadores(context, data.competencia))
+        : data.metas;
     const { error } = await db.rpc("mimo_metas_indicadores_salvar", {
       _empresa: empresaId,
       _competencia: data.competencia,
       _versao: data.versao,
-      _metas: data.metas,
+      _metas: metas,
     });
     if (error?.code === "40001")
       throw Error("Outra pessoa alterou as metas deste mês. Feche, confira os valores e tente de novo.");
