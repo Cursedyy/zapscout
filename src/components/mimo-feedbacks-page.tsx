@@ -5,14 +5,7 @@ import { MessageSquare, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { MimoCarregando } from "@/components/mimo-carregando";
-import {
-  MimoCabecalho,
-  MimoAviso,
-  MimoSelo,
-  mimoCampo,
-  mimoCartao,
-  type MimoTom,
-} from "@/components/mimo-ui";
+import { MimoCabecalho, MimoAviso, mimoCampo, mimoCartao } from "@/components/mimo-ui";
 import {
   alterarFeedbackMimo,
   baixarAnexoFeedbackMimo,
@@ -27,12 +20,6 @@ import {
 } from "@/lib/mimo-feedback";
 
 type Estado = (typeof estadosFeedbackMimo)[number];
-const tomEstadoFeedback: Record<Estado, MimoTom> = {
-  recebido: "neutro",
-  em_analise: "atencao",
-  concluido: "ativo",
-  arquivado: "neutro",
-};
 const corEstadoFeedback: Record<Estado, string> = {
   recebido: "bg-primary",
   em_analise: "bg-[var(--warning)]",
@@ -68,7 +55,7 @@ export function MimoFeedbacksPage() {
 
   return (
     <section
-      className="mx-auto max-w-6xl space-y-6 p-4 pb-24 md:p-8 md:pb-24"
+      className="mx-auto max-w-[100rem] space-y-6 p-4 pb-24 md:p-8 md:pb-24"
       aria-labelledby="mimo-feedbacks-titulo"
     >
       <MimoCabecalho
@@ -113,76 +100,96 @@ export function MimoFeedbacksPage() {
         </div>
       )}
       {lista.data && lista.data.feedbacks.length > 0 && (
-        <ul className="space-y-3">
-          {lista.data.feedbacks.map((feedback) => (
-            <li key={feedback.id} className={mimoCartao}>
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-base">{feedback.titulo}</h2>
-                  <time dateTime={feedback.created_at} className="text-xs text-muted-foreground">
-                    {formatoData.format(new Date(feedback.created_at))}
-                  </time>
-                </div>
-                {lista.data.podeGerenciar ? (
-                  <div className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "size-2.5 shrink-0 rounded-full",
-                        corEstadoFeedback[feedback.estado],
-                      )}
-                    />
-                    <select
-                      aria-label={`Status de ${feedback.titulo}`}
-                      className={cn(mimoCampo, "w-auto")}
-                      value={feedback.estado}
-                      disabled={mudanca.isPending}
-                      onChange={(e) =>
-                        mudanca.mutate({
-                          data: {
-                            id: feedback.id,
-                            versao: feedback.versao,
-                            estado: lerEstadoFeedbackMimo(e.target.value),
-                          },
-                        })
-                      }
-                    >
-                      {estadosFeedbackMimo.map((estado) => (
-                        <option key={estado} value={estado}>
-                          {rotuloFeedbackMimo[estado]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <MimoSelo tom={tomEstadoFeedback[feedback.estado]}>
-                    {rotuloFeedbackMimo[feedback.estado]}
-                  </MimoSelo>
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {estadosFeedbackMimo.map((situacao) => {
+            const daColuna = lista.data.feedbacks.filter((f) => f.estado === situacao);
+            return (
+              <section
+                key={situacao}
+                aria-label={rotuloFeedbackMimo[situacao]}
+                className="min-w-0 space-y-3"
+              >
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-2.5 rounded-full", corEstadoFeedback[situacao])}
+                  />
+                  {rotuloFeedbackMimo[situacao]}
+                  <span className="text-muted-foreground">({daColuna.length})</span>
+                </h2>
+                {daColuna.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                    Nenhum
+                  </p>
                 )}
-              </div>
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
-                {feedback.mensagem}
-              </p>
-              {feedback.anexos?.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {feedback.anexos.map((arquivo) => (
-                    <Button
-                      key={arquivo}
-                      variant="outline"
-                      size="sm"
-                      className="h-auto max-w-full whitespace-normal break-all text-left"
-                      disabled={download.isPending}
-                      onClick={() => download.mutate({ data: { feedbackId: feedback.id, arquivo } })}
-                    >
-                      <Paperclip aria-hidden="true" className="size-4 shrink-0" />
-                      {arquivo.slice(2)}
-                    </Button>
+                <ul className="space-y-3">
+                  {daColuna.map((feedback) => (
+                    <li key={feedback.id} className={mimoCartao}>
+                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words text-base">{feedback.titulo}</h3>
+                          <time
+                            dateTime={feedback.created_at}
+                            className="text-xs text-muted-foreground"
+                          >
+                            {formatoData.format(new Date(feedback.created_at))}
+                          </time>
+                        </div>
+                        {lista.data.podeGerenciar && (
+                          <div className="flex items-center gap-2">
+                            <select
+                              aria-label={`Status de ${feedback.titulo}`}
+                              className={cn(mimoCampo, "w-auto")}
+                              value={feedback.estado}
+                              disabled={mudanca.isPending}
+                              onChange={(e) =>
+                                mudanca.mutate({
+                                  data: {
+                                    id: feedback.id,
+                                    versao: feedback.versao,
+                                    estado: lerEstadoFeedbackMimo(e.target.value),
+                                  },
+                                })
+                              }
+                            >
+                              {estadosFeedbackMimo.map((estado) => (
+                                <option key={estado} value={estado}>
+                                  {rotuloFeedbackMimo[estado]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
+                        {feedback.mensagem}
+                      </p>
+                      {feedback.anexos?.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {feedback.anexos.map((arquivo) => (
+                            <Button
+                              key={arquivo}
+                              variant="outline"
+                              size="sm"
+                              className="h-auto max-w-full whitespace-normal break-all text-left"
+                              disabled={download.isPending}
+                              onClick={() =>
+                                download.mutate({ data: { feedbackId: feedback.id, arquivo } })
+                              }
+                            >
+                              <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+                              {arquivo.slice(2)}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
                   ))}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
       {(cursores.length > 1 || proximo) && (
         <nav aria-label="Paginação dos feedbacks" className="flex flex-wrap justify-end gap-2">
