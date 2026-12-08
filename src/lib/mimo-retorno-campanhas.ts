@@ -180,6 +180,8 @@ export function calcularRetornoCampanhas(
         naoQualificados: 0,
         atendidos: 0,
         pedidosFechados: pedidos === null ? null : 0,
+        /** Leads da coorte com ao menos um pedido fechado atribuído à campanha. */
+        leadsComPedido: pedidos === null ? null : 0,
         receitaAtribuida: pedidos === null ? null : 0,
         cac: null as number | null,
         roas: pedidos === null || investimento === null || investimento === 0 ? null : 0,
@@ -247,9 +249,11 @@ export function calcularRetornoCampanhas(
             }),
         );
   if (daCoorte) {
+    const comPedido = new Set<string>();
     for (const pedido of daCoorte) {
       const identidade = atribuicao.get(pedido.lead_id); if (!identidade) continue;
       const campanha = campanhasPorIdentidade.get(identidade)!; campanha.pedidosFechados!++;
+      if (!comPedido.has(pedido.lead_id)) { comPedido.add(pedido.lead_id); campanha.leadsComPedido!++; }
       if (['faturado', 'enviado', 'entregue'].includes(pedido.status)) campanha.receitaAtribuida! += pedido.total;
     }
     for (const campanha of campanhas) {
@@ -265,7 +269,7 @@ export function calcularRetornoCampanhas(
     porCodigo,
     campanhas: campanhas.map(c => c.temChaveAtribuicao ? c : {
       ...c, leadsCrm: null, origens: null, qualificados: null, emTriagem: null,
-      naoQualificados: null, atendidos: null, pedidosFechados: null,
+      naoQualificados: null, atendidos: null, pedidosFechados: null, leadsComPedido: null,
       receitaAtribuida: null, cac: null, roas: null,
     }),
     naoAtribuidos: {

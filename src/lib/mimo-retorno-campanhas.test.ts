@@ -77,6 +77,15 @@ it("atribui Meta → lead → pedido apenas pelo ID exato autenticado", () => {
     cac: 1234, roas: 12345 / 1234 });
   expect(r.naoAtribuidos).toMatchObject({ leads: 0, pedidos: 0, receitaFaturada: 0, leadsAtribuidos: 1 });
 });
+it("leadsComPedido conta cada lead uma vez, mesmo com mais de um pedido", () => {
+  const outro = { ...pedido, id: "p2", status: "confirmado" };
+  const r = calcular([meta], [lead], [pedido, outro], [evento]);
+  expect(r.campanhas[0]).toMatchObject({ pedidosFechados: 2, leadsComPedido: 1, receitaAtribuida: 12345 });
+  expect(calcular([meta], [lead], [], [evento]).campanhas[0].leadsComPedido).toBe(0);
+  expect(calcular([meta], [lead], null, [evento]).campanhas[0].leadsComPedido).toBeNull();
+  const semChave = { ...meta, campanha_id: "", anuncio_id: "" };
+  expect(calcular([semChave], [lead], [pedido], [evento]).campanhas[0].leadsComPedido).toBeNull();
+});
 it("não atribui sem chave, com chave não autenticada ou com múltiplas campanhas", () => {
   const outra = { ...meta, id: "m2", chave: "outra", campanha_id: "1002", campanha: "B", anuncio_id: "3002" };
   expect(calcular([meta], [lead], [pedido], [{ ...evento, referencia_anuncio: { id: "3001", fonte: "texto_livre" } }]).naoAtribuidos.leads).toBe(1);
