@@ -10,6 +10,7 @@ describe("server functions dos Relatórios Omie", () => {
     expect(modulo.relatorioEstoqueOmie).toBeDefined();
     expect(modulo.relatorioDemandaMesOmie).toBeDefined();
     expect(modulo.referenciaDemandaOmie).toBeDefined();
+    expect(modulo.categoriasDemandaOmie).toBeDefined();
   });
   it("período sem vendedor recusa vendedor e mantém as regras de datas", () => {
     const p = { inicio: "2026-11-01", fim: "2026-11-30" };

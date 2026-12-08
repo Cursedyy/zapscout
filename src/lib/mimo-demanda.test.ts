@@ -3,10 +3,13 @@ import { montarEstoque } from "./mimo-estoque";
 import { normalizarNotasRelatorios } from "./mimo-relatorios-omie";
 import {
   agregarItensVendidos,
+  avisosForaDoTotal,
+  categoriasDoCatalogo,
   csvDemanda,
   mesDemandaSchema,
   mesesDemanda,
   montarDemanda,
+  ordenarDemanda,
   periodoDoMesDemanda,
   rotuloMes,
   totaisDemanda,
@@ -18,7 +21,7 @@ const referencia = [
   { codigo: "M001", produto: "Barra sintética", custo: "1.00", preco: "3.00" },
   { codigo: "M002", produto: "Geleia sintética", custo: null, preco: null },
 ];
-const estoque = () =>
+const estoque = (tabela = referencia) =>
   montarEstoque(
     [
       { nCodProd: 1, cCodigo: "UN001", cDescricao: "BARRA SINTÉTICA - UNIDADE", nSaldo: 30, nCMC: 1.2 },
@@ -28,7 +31,7 @@ const estoque = () =>
       { nCodProd: 5, cCodigo: "PRD1", cDescricao: "FARINHA SINTÉTICA 20KG", nSaldo: 5, nCMC: 50 },
       { nCodProd: 6, cCodigo: "PRD2", cDescricao: "ITEM SEM MOVIMENTO", nSaldo: 0 },
     ],
-    referencia,
+    tabela,
   ).linhas;
 const mes = (m: string, itens: [string, number][], extra: Partial<DemandaMes> = {}): DemandaMes => ({
   mes: m,
@@ -150,7 +153,7 @@ describe("montarDemanda", () => {
       agrupar: "item",
     });
     const display = r.linhas.find((l) => l.codigo === "DP001")!;
-    expect(display.detalhe).toBe("DP001 · Display com 15");
+    expect(display.detalhe).toBe("Display com 15");
     expect(display.demanda.m1).toEqual({ unidades: 60, custo: 7200, venda: 18000 });
     expect(display.estoque).toEqual({ unidades: 30, custo: 3600, venda: 9000 });
   });
@@ -291,12 +294,109 @@ describe("totais e CSV da demanda", () => {
   it("gera o CSV com as três medidas por janela e células vazias quando não há base", () => {
     const csv = csvDemanda(r.linhas, "Árvore");
     const [cab, ...linhas] = csv.replace("﻿", "").trim().split("\r\n");
-    expect(cab.split(";")).toHaveLength(7 + 15 + 2);
+    expect(cab.split(";")).toHaveLength(8 + 15 + 2);
+    expect(cab.startsWith("Código;Categoria;Produto;")).toBe(true);
     expect(cab).toContain("Demanda L12 a preço de venda (R$)");
-    const barra = linhas.find((l) => l.startsWith("Barra sintética"))!.split(";");
-    expect(barra.slice(0, 7)).toEqual(["Barra sintética", "M001", "Produto de venda", "Unidades", "120", "120", "360"]);
-    expect(barra.slice(10, 13)).toEqual(["10", "10", "30"]);
-    const geleia = linhas.find((l) => l.startsWith("Geleia sintética"))!.split(";");
-    expect(geleia.slice(10, 13)).toEqual(["6", "", ""]);
+    const barra = linhas.find((l) => l.startsWith("M001;"))!.split(";");
+    expect(barra.slice(0, 8)).toEqual(["M001", "", "Barra sintética", "Produto de venda", "Unidades", "120", "120", "360"]);
+    expect(barra.slice(11, 14)).toEqual(["10", "10", "30"]);
+    const geleia = linhas.find((l) => l.startsWith("M002;"))!.split(";");
+    expect(geleia.slice(11, 14)).toEqual(["6", "", ""]);
+  });
+  it("avisa o que ficou fora do total na medida de cada seletor", () => {
+    const t = totaisDemanda(r.linhas);
+    const unidades = "1 linha(s) sem embalagem identificada estão na unidade do item no Omie e ficam fora do total";
+    // A mesma medida nos dois seletores: um aviso só.
+    expect(avisosForaDoTotal(t, { estoque: "unidades", demanda: "unidades" }, "Árvore")).toEqual([
+      `${unidades} em unidades.`,
+    ]);
+    // Estoque em unidades e demanda em R$: cada um com o seu aviso.
+    expect(avisosForaDoTotal(t, { estoque: "unidades", demanda: "custo" }, "Árvore")).toEqual([
+      `${unidades} do estoque em unidades.`,
+      "2 linha(s) sem custo na base Árvore ficam fora do total da demanda a preço de custo.",
+    ]);
+    expect(avisosForaDoTotal(t, { estoque: "venda", demanda: "unidades" }, "Árvore")).toEqual([
+      "1 produto(s) de venda sem preço na Venda Direta ficam fora do total do estoque a preço de venda.",
+      `${unidades} da demanda em unidades.`,
+    ]);
+    const soBarra = totaisDemanda(r.linhas.filter((l) => l.codigo === "M001"));
+    expect(avisosForaDoTotal(soBarra, { estoque: "custo", demanda: "venda" }, "Árvore")).toEqual([]);
+  });
+});
+
+describe("modelo da planilha: código, categoria e medidas separadas", () => {
+  // Catálogo sintético do Tira-pedido: a categoria fica na referência M0xx.
+  const categorias = [
+    { codigo: "M001", categoria: " Barras sintéticas " },
+    { codigo: "M002", categoria: "" },
+    { codigo: "PRD1", categoria: "Insumos sintéticos" },
+  ];
+  const montar = (agrupar: "produto" | "item", comCategorias = true) =>
+    montarDemanda({
+      hoje,
+      meses: todosOsMeses({ "2026-11": [["UN001", 10], ["UN002", 6], ["PRD1", 3], ["dp003", 1]] }),
+      estoque: estoque(),
+      referencia,
+      base: "arvore",
+      agrupar,
+      ...(comCategorias ? { categorias } : {}),
+    });
+  const categoriaDe = (linhas: ReturnType<typeof montar>["linhas"]) =>
+    Object.fromEntries(linhas.map((l) => [l.codigo, l.categoria]));
+
+  it("display e unidade herdam a categoria da caixa; fora do catálogo ou sem categoria fica nulo", () => {
+    expect(categoriaDe(montar("item").linhas)).toEqual({
+      M001: "Barras sintéticas",
+      DP001: "Barras sintéticas",
+      UN001: "Barras sintéticas",
+      UN002: null, // categoria em branco no catálogo
+      DP003: null, // fora do catálogo
+      PRD1: "Insumos sintéticos", // código fora do padrão M/DP/UN: vale o próprio código
+    });
+    expect(categoriaDe(montar("produto").linhas)).toMatchObject({ M001: "Barras sintéticas", M002: null });
+    // Sem o catálogo (falha na leitura), a tabela é a mesma, só sem categoria.
+    const sem = montar("item", false).linhas;
+    expect(sem.map((l) => l.codigo)).toEqual(montar("item").linhas.map((l) => l.codigo));
+    expect(sem.every((l) => l.categoria === null)).toBe(true);
+  });
+  it("lê só código e categoria do catálogo e tolera catálogo ilegível", () => {
+    expect(
+      categoriasDoCatalogo([{ codigo: "M001", nome: "Barra sintética", categoria: "Barras sintéticas", preco: 100 }]),
+    ).toEqual([{ codigo: "M001", categoria: "Barras sintéticas" }]);
+    expect(categoriasDoCatalogo(null)).toEqual([]);
+    expect(categoriasDoCatalogo([{ codigo: "M001" }])).toEqual([]);
+  });
+  it("ordena pelo código de referência e, nele, caixa, display e unidade; o resto vem depois", () => {
+    expect(montar("item").linhas.map((l) => l.codigo)).toEqual(["M001", "DP001", "UN001", "UN002", "DP003", "PRD1"]);
+    expect(montar("produto").linhas.map((l) => l.codigo)).toEqual(["M001", "M002", "DP003", "PRD1"]);
+  });
+  it("o CSV começa por código e categoria", () => {
+    const [, primeira] = csvDemanda(montar("item").linhas, "Árvore").replace("\uFEFF", "").trim().split("\r\n");
+    expect(primeira.split(";").slice(0, 3)).toEqual(["M001", "Barras sintéticas", "BARRA SINTÉTICA CX C/ 60 UN"]);
+  });
+  it("a ordem por demanda usa a medida do seletor da demanda; a cobertura é sempre em unidades", () => {
+    // Unidade barata que vende mais (10 × R$ 3) e unidade cara que vende menos (6 × R$ 9).
+    const comPreco = [referencia[0], { ...referencia[1], custo: "5.00", preco: "9.00" }];
+    const linhas = montarDemanda({
+      hoje,
+      meses: todosOsMeses({ "2026-11": [["UN001", 10], ["UN002", 6]], "2026-10": [["UN002", 60]] }),
+      estoque: estoque(comPreco),
+      referencia: comPreco,
+      base: "arvore",
+      agrupar: "item",
+    }).linhas;
+    const codigos = (l: typeof linhas) => l.map((x) => x.codigo);
+    expect(codigos(ordenarDemanda(linhas, "m1", "unidades")).slice(0, 2)).toEqual(["UN001", "UN002"]);
+    expect(codigos(ordenarDemanda(linhas, "m1", "venda")).slice(0, 2)).toEqual(["UN002", "UN001"]);
+    // Cobertura: estoque ÷ L3 em unidades (UN001: 30 ÷ 10/3 = 9; UN002: 10 ÷ 22 ≈ 0,45), com qualquer medida.
+    expect(linhas.find((l) => l.codigo === "UN001")!.coberturaMeses).toBeCloseTo(9);
+    expect(codigos(ordenarDemanda(linhas, "cobertura", "venda")).slice(0, 2)).toEqual(["UN002", "UN001"]);
+    expect(codigos(ordenarDemanda(linhas, "cobertura", "venda"))).toEqual(
+      codigos(ordenarDemanda(linhas, "cobertura", "unidades")),
+    );
+    // "codigo" mantém a ordem do modelo; "produto" volta à ordem alfabética, sem alterar a lista original.
+    expect(ordenarDemanda(linhas, "codigo", "venda")).toBe(linhas);
+    expect(codigos(ordenarDemanda(linhas, "produto", "unidades"))).toEqual(["DP001", "UN001", "M001", "UN002", "PRD1"]);
+    expect(codigos(linhas)).toEqual(["M001", "DP001", "UN001", "UN002", "PRD1"]);
   });
 });

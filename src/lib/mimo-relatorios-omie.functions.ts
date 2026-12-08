@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { dataEstoqueSchema } from "./mimo-estoque";
-import { mesDemandaSchema } from "./mimo-demanda";
+import { categoriasDoCatalogo, mesDemandaSchema } from "./mimo-demanda";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { periodoOmieSchema, periodoOmieSemVendedorSchema } from "./mimo-relatorios-omie";
 
@@ -40,6 +40,14 @@ export const relatorioDemandaMesOmie=createServerFn({method:"POST"}).middleware(
 /** Custo e preço atuais da Venda Direta para valorizar a demanda. Não consulta o Omie. */
 export const referenciaDemandaOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   await contexto(context,true); return referenciaVendaDireta(context);
+});
+/** Categoria por código no catálogo do Tira-pedido (o mesmo que o Tira-pedido mostra): uma leitura do Supabase. Não consulta o Omie. */
+export const categoriasDemandaOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  const cfg=await contexto(context,true); const {tiraClient}=await import("./mimo-pedido-db");
+  const r=await tiraClient(context.supabase).from("mimo_tira_config_segura").select("catalogo").eq("empresa_id",cfg.empresaId).maybeSingle();
+  const ausente=r.error?.code==="PGRST205"||r.error?.code==="42P01";
+  if(r.error&&!ausente) throw Error("Não foi possível carregar o catálogo do Tira-pedido.");
+  const {CATALOGO}=await import("./mimo-pedido"); return categoriasDoCatalogo(r.data?r.data.catalogo:CATALOGO);
 });
 export const relatorioSeparacaoOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const cfg=await contexto(context); const {consultarSeparacaoOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarSeparacaoOmie(cfg));

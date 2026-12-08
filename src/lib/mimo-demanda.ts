@@ -2,6 +2,7 @@ import { z } from "zod";
 import { gerarCsv } from "./mimo-relatorio";
 import { limitesMes } from "./mimo-periodo";
 import {
+  embalagemOmie,
   rotuloEmbalagem,
   tabelaVendaDireta,
   valoresDaEmbalagem,
@@ -92,9 +93,30 @@ export const JANELAS_DEMANDA: { id: JanelaDemanda; rotulo: string; indices: numb
 export type Medidas = { unidades: number; custo: number | null; venda: number | null };
 export type MedidaDemanda = keyof Medidas;
 
+/** Categoria de um produto no catálogo do Tira-pedido, pelo código (M0xx). */
+export type CategoriaProduto = { codigo: string; categoria: string };
+const catalogoCategoriasSchema = z.array(z.object({ codigo: z.string(), categoria: z.string() }));
+/** Só código e categoria do catálogo do Tira-pedido; catálogo ilegível vira lista vazia. */
+export function categoriasDoCatalogo(catalogo: unknown): CategoriaProduto[] {
+  const r = catalogoCategoriasSchema.safeParse(catalogo);
+  return r.success ? r.data.map(({ codigo, categoria }) => ({ codigo, categoria })) : [];
+}
+/** Posição no modelo da planilha: código M0xx e, nele, caixa (M) → display (DP) → unidade (UN). */
+function posicaoModelo(codigo: string) {
+  const referencia = embalagemOmie(codigo, "").referencia;
+  if (referencia === null) return null;
+  const c = codigo.trim().toUpperCase();
+  return { referencia, embalagem: c.startsWith("DP") ? 1 : c.startsWith("UN") ? 2 : 0 };
+}
+/** Caixa (M001), display (DP001) e unidade (UN001) são o mesmo M001 do catálogo. */
+const referenciaModelo = (codigo: string) =>
+  posicaoModelo(codigo)?.referencia ?? codigo.trim().toUpperCase();
+
 export type LinhaDemanda = {
   chave: string;
   codigo: string;
+  /** Categoria do catálogo do Tira-pedido; display e unidade herdam a da caixa. Nulo: sem categoria. */
+  categoria: string | null;
   produto: string;
   detalhe: string;
   grupo: "venda" | "outros";
@@ -142,6 +164,12 @@ const somar = (a: Medidas | null, b: Medidas | null): Medidas | null =>
         venda: a.venda === null || b.venda === null ? null : a.venda + b.venda,
       };
 
+/** Produtos de venda antes dos insumos e, em cada grupo, por nome. */
+const porProduto = (a: LinhaDemanda, b: LinhaDemanda) =>
+  (a.grupo === b.grupo ? 0 : a.grupo === "venda" ? -1 : 1) ||
+  a.produto.localeCompare(b.produto, "pt-BR") ||
+  a.chave.localeCompare(b.chave);
+
 export type EntradaDemanda = {
   /** Hoje em São Paulo (AAAA-MM-DD). */
   hoje: string;
@@ -153,6 +181,8 @@ export type EntradaDemanda = {
   base: "omie" | "arvore";
   /** produto: UN/DP/M do mesmo produto somados em unidades; item: cada item do Omie. */
   agrupar: "produto" | "item";
+  /** Catálogo do Tira-pedido (código e categoria); sem ele, as linhas ficam sem categoria. */
+  categorias?: CategoriaProduto[];
 };
 
 export function montarDemanda(e: EntradaDemanda) {
@@ -163,6 +193,11 @@ export function montarDemanda(e: EntradaDemanda) {
     return d && (i === 0 || d.fechado) ? d : undefined;
   });
   const tabela = tabelaVendaDireta(e.referencia);
+  const categorias = new Map<string, string>();
+  for (const c of e.categorias ?? []) {
+    const chave = referenciaModelo(c.codigo);
+    if (c.categoria.trim() && !categorias.has(chave)) categorias.set(chave, c.categoria.trim());
+  }
   const itens = new Map<string, Item>();
   for (const l of e.estoque ?? []) {
     const chave = l.codigo.trim().toUpperCase() || `#${l.id}`;
@@ -263,13 +298,13 @@ export function montarDemanda(e: EntradaDemanda) {
     const avisos = [...new Set(membros.flatMap((m) => m.avisos))];
     if (junta && comEstoque.length > 0 && comEstoque.length < membros.length)
       avisos.push("Parte das embalagens sem posição de estoque no Omie");
+    const codigo = junta ? (primeiro.referencia as string) : primeiro.codigo;
     return {
       chave,
-      codigo: junta ? (primeiro.referencia as string) : primeiro.codigo,
+      codigo,
+      categoria: categorias.get(referenciaModelo(codigo)) ?? null,
       produto: junta ? (primeiro.nomeReferencia ?? primeiro.produto) : primeiro.produto,
-      detalhe: junta
-        ? `Itens do Omie: ${codigos.join(", ")}`
-        : [primeiro.codigo, primeiro.rotulo].filter(Boolean).join(" · "),
+      detalhe: junta ? `Itens do Omie: ${codigos.join(", ")}` : primeiro.rotulo,
       grupo: primeiro.grupo,
       emUnidades: primeiro.unidades !== null,
       abaixoMinimo: membros.some((m) => m.abaixoMinimo),
@@ -280,12 +315,18 @@ export function montarDemanda(e: EntradaDemanda) {
       avisos,
     };
   });
-  linhas.sort(
-    (a, b) =>
-      (a.grupo === b.grupo ? 0 : a.grupo === "venda" ? -1 : 1) ||
-      a.produto.localeCompare(b.produto, "pt-BR") ||
-      a.chave.localeCompare(b.chave),
-  );
+  // Ordem do modelo da planilha: M001, DP001, UN001, M002...; o que não segue o padrão vem depois.
+  const posicoes = new Map(linhas.map((l) => [l.chave, posicaoModelo(l.codigo)]));
+  linhas.sort((a, b) => {
+    const x = posicoes.get(a.chave) ?? null,
+      y = posicoes.get(b.chave) ?? null;
+    if (x === null || y === null) return x !== null ? -1 : y !== null ? 1 : porProduto(a, b);
+    return (
+      x.referencia.localeCompare(y.referencia) ||
+      x.embalagem - y.embalagem ||
+      a.chave.localeCompare(b.chave)
+    );
+  });
   const fechadosLidos = lidos.slice(1).filter(Boolean) as DemandaMes[];
   const todos = lidos.filter(Boolean) as DemandaMes[];
   return {
@@ -303,6 +344,27 @@ export function montarDemanda(e: EntradaDemanda) {
   };
 }
 export type ResultadoDemanda = ReturnType<typeof montarDemanda>;
+
+/** Medida de cada seletor da tela: o estoque e a demanda são escolhidos em separado. */
+export type MedidasEscolhidas = { estoque: MedidaDemanda; demanda: MedidaDemanda };
+export type OrdemDemanda = "codigo" | "produto" | JanelaDemanda | "cobertura";
+/**
+ * Ordem da tabela. "codigo" mantém a do modelo (a de montarDemanda). A demanda ordena pela medida
+ * do seletor da demanda, da maior para a menor; a cobertura, sempre em unidades, da menor para a
+ * maior. Sem valor fica no fim.
+ */
+export function ordenarDemanda(linhas: LinhaDemanda[], ordem: OrdemDemanda, medidaDemanda: MedidaDemanda) {
+  if (ordem === "codigo") return linhas;
+  if (ordem === "produto") return [...linhas].sort(porProduto);
+  const valor = (l: LinhaDemanda) =>
+    ordem === "cobertura" ? l.coberturaMeses : (l.demanda[ordem]?.[medidaDemanda] ?? null);
+  return [...linhas].sort((a, b) => {
+    const x = valor(a),
+      y = valor(b);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return ordem === "cobertura" ? x - y : y - x;
+  });
+}
 
 export type TotalDemanda = {
   /** Soma só das linhas em unidades; as demais ficam em `foraUnidades`. */
@@ -343,13 +405,46 @@ export function totaisDemanda(linhas: LinhaDemanda[]) {
   };
 }
 
+/**
+ * Avisos do que ficou fora dos totais do rodapé, na medida de cada seletor. Com a mesma medida nos
+ * dois, um aviso só; com medidas diferentes, um para o estoque e outro para a demanda.
+ */
+export function avisosForaDoTotal(
+  totais: ReturnType<typeof totaisDemanda>,
+  medidas: MedidasEscolhidas,
+  baseCusto: string,
+): string[] {
+  const aviso = (medida: MedidaDemanda, lista: (TotalDemanda | null)[], onde: string) => {
+    const campo = medida === "unidades" ? "foraUnidades" : medida === "custo" ? "semCusto" : "semPreco";
+    const n = Math.max(0, ...lista.map((t) => t?.[campo] ?? 0));
+    if (n === 0) return [];
+    if (medida === "unidades")
+      return [
+        `${n} linha(s) sem embalagem identificada estão na unidade do item no Omie e ficam fora do total${onde} em unidades.`,
+      ];
+    return [
+      medida === "custo"
+        ? `${n} linha(s) sem custo na base ${baseCusto} ficam fora do total${onde} a preço de custo.`
+        : `${n} produto(s) de venda sem preço na Venda Direta ficam fora do total${onde} a preço de venda.`,
+    ];
+  };
+  const demandas = JANELAS_DEMANDA.map((j) => totais.demanda[j.id]);
+  return medidas.estoque === medidas.demanda
+    ? aviso(medidas.estoque, [totais.estoque, ...demandas], "")
+    : [
+        ...aviso(medidas.estoque, [totais.estoque], " do estoque"),
+        ...aviso(medidas.demanda, demandas, " da demanda"),
+      ];
+}
+
 const reais = (c: number | null | undefined) => (c == null ? "" : c / 100);
 const numero = (n: number | null | undefined) => (n == null ? "" : Math.round(n * 100) / 100);
 export const csvDemanda = (linhas: LinhaDemanda[], baseCusto: string) =>
   gerarCsv(
     [
-      "Produto",
       "Código",
+      "Categoria",
+      "Produto",
       "Tipo",
       "Quantidade em",
       "Estoque (qtd)",
@@ -364,8 +459,9 @@ export const csvDemanda = (linhas: LinhaDemanda[], baseCusto: string) =>
       "Observações",
     ],
     linhas.map((l) => [
-      l.produto,
       l.codigo,
+      l.categoria ?? "",
+      l.produto,
       l.grupo === "venda" ? "Produto de venda" : "Insumo/outros",
       l.emUnidades ? "Unidades" : "Unidade do item no Omie",
       numero(l.estoque?.unidades),
