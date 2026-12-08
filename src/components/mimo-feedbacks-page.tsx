@@ -32,6 +32,33 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 
+function Mensagem({ texto }: { texto: string }) {
+  const [inteira, setInteira] = useState(false);
+  const longa = texto.length > 160 || texto.split("\n").length > 4;
+  return (
+    <>
+      <p
+        className={cn(
+          "mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground",
+          longa && !inteira && "line-clamp-4",
+        )}
+      >
+        {texto}
+      </p>
+      {longa && (
+        <button
+          type="button"
+          className="mt-1 text-xs font-medium text-primary"
+          aria-expanded={inteira}
+          onClick={() => setInteira((v) => !v)}
+        >
+          {inteira ? "Ver menos" : "Ver mais"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function MimoFeedbacksPage() {
   const [cursores, setCursores] = useState<(CursorFeedbackMimo | null)[]>([null]);
   const cursor = cursores.at(-1) ?? null;
@@ -100,89 +127,90 @@ export function MimoFeedbacksPage() {
         </div>
       )}
       {lista.data && lista.data.feedbacks.length > 0 && (
-        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
           {estadosFeedbackMimo.map((situacao) => {
             const daColuna = lista.data.feedbacks.filter((f) => f.estado === situacao);
             return (
               <section
                 key={situacao}
                 aria-label={rotuloFeedbackMimo[situacao]}
-                className="min-w-0 space-y-3"
+                className="flex min-w-0 flex-col rounded-2xl bg-muted/50 p-2"
               >
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <h2 className="flex items-center gap-2 px-2 py-1.5 text-sm font-semibold">
                   <span
                     aria-hidden="true"
                     className={cn("size-2.5 rounded-full", corEstadoFeedback[situacao])}
                   />
                   {rotuloFeedbackMimo[situacao]}
-                  <span className="text-muted-foreground">({daColuna.length})</span>
+                  <span className="ml-auto rounded-full bg-card px-2 text-xs text-muted-foreground">
+                    {daColuna.length}
+                  </span>
                 </h2>
                 {daColuna.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-                    Nenhum
+                  <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+                    Nada por aqui
                   </p>
                 )}
-                <ul className="space-y-3">
+                <ul className="mt-1 space-y-2 md:max-h-[calc(100vh-17rem)] md:overflow-y-auto">
                   {daColuna.map((feedback) => (
-                    <li key={feedback.id} className={mimoCartao}>
-                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                        <div className="min-w-0 flex-1">
-                          <h3 className="break-words text-base">{feedback.titulo}</h3>
-                          <time
-                            dateTime={feedback.created_at}
-                            className="text-xs text-muted-foreground"
-                          >
-                            {formatoData.format(new Date(feedback.created_at))}
-                          </time>
-                        </div>
-                        {lista.data.podeGerenciar && (
-                          <div className="flex items-center gap-2">
-                            <select
-                              aria-label={`Status de ${feedback.titulo}`}
-                              className={cn(mimoCampo, "w-auto")}
-                              value={feedback.estado}
-                              disabled={mudanca.isPending}
-                              onChange={(e) =>
-                                mudanca.mutate({
-                                  data: {
-                                    id: feedback.id,
-                                    versao: feedback.versao,
-                                    estado: lerEstadoFeedbackMimo(e.target.value),
-                                  },
-                                })
-                              }
-                            >
-                              {estadosFeedbackMimo.map((estado) => (
-                                <option key={estado} value={estado}>
-                                  {rotuloFeedbackMimo[estado]}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
-                        {feedback.mensagem}
-                      </p>
+                    <li
+                      key={feedback.id}
+                      className="rounded-xl border border-border bg-card p-3 shadow-sm"
+                    >
+                      <h3 className="break-words text-sm font-semibold leading-snug">
+                        {feedback.titulo}
+                      </h3>
+                      <Mensagem texto={feedback.mensagem} />
                       {feedback.anexos?.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className="mt-2 flex flex-wrap gap-1.5">
                           {feedback.anexos.map((arquivo) => (
                             <Button
                               key={arquivo}
                               variant="outline"
                               size="sm"
-                              className="h-auto max-w-full whitespace-normal break-all text-left"
+                              className="h-auto max-w-full whitespace-normal break-all px-2 py-1 text-left text-xs"
                               disabled={download.isPending}
                               onClick={() =>
                                 download.mutate({ data: { feedbackId: feedback.id, arquivo } })
                               }
                             >
-                              <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+                              <Paperclip aria-hidden="true" className="size-3 shrink-0" />
                               {arquivo.slice(2)}
                             </Button>
                           ))}
                         </div>
                       )}
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <time
+                          dateTime={feedback.created_at}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {formatoData.format(new Date(feedback.created_at))}
+                        </time>
+                        {lista.data.podeGerenciar && (
+                          <select
+                            aria-label={`Status de ${feedback.titulo}`}
+                            className="rounded-md border border-border bg-transparent px-1.5 py-1 text-xs text-muted-foreground"
+                            value={feedback.estado}
+                            disabled={mudanca.isPending}
+                            onChange={(e) =>
+                              mudanca.mutate({
+                                data: {
+                                  id: feedback.id,
+                                  versao: feedback.versao,
+                                  estado: lerEstadoFeedbackMimo(e.target.value),
+                                },
+                              })
+                            }
+                          >
+                            {estadosFeedbackMimo.map((estado) => (
+                              <option key={estado} value={estado}>
+                                {rotuloFeedbackMimo[estado]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
