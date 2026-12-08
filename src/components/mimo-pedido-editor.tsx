@@ -8,6 +8,7 @@ import { atualizarPedidoAutomatico } from "@/lib/mimo-pedido-automatico";
 import { ultimaEntregaClienteMimo } from "@/lib/mimo-frete.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { AcoesPedido, HistoricoPedido, PropostasPedido } from "@/components/mimo-pedido-acoes";
+import { SituacaoPagamentoFrete } from "@/components/mimo-pedido-situacao";
 import { TabelaProdutosPedido } from "@/components/mimo-pedido-itens";
 import { comCaixas, type Embalagem } from "@/lib/mimo-pedido-embalagem";
 import { SuframaPedido } from "@/components/mimo-pedido-suframa";
@@ -515,6 +516,7 @@ export function EditorPedido({
             onSaved={onSaved}
             credito={credito}
           />
+          {atual && <SituacaoPagamentoFrete pedido={atual} />}
           {!editavel && (
             <p role="status" className="text-sm text-muted-foreground">
               Pedido {STATUS[p.status]}: edição comercial bloqueada.

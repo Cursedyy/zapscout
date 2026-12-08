@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, Loader2, Paperclip, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,12 @@ export function ComprovantesPix({ pedidoId, gestao }: { pedidoId: string; gestao
   const remover = useServerFn(removerComprovantePixMimo);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  const client = useQueryClient();
+  // O Painel de pedidos mostra a contagem por pedido; ela é relida quando um anexo entra ou sai.
+  const atualizar = async () => {
+    await q.refetch();
+    void client.invalidateQueries({ queryKey: ["mimo-comprovantes-pedidos"] });
+  };
   const q = useQuery({
     queryKey: ["mimo-comprovante-pix", pedidoId],
     queryFn: () => listar({ data: { pedidoId } }),
@@ -58,13 +64,13 @@ export function ComprovantesPix({ pedidoId, gestao }: { pedidoId: string; gestao
         .uploadToSignedUrl(alvo.path, alvo.token, file, { contentType: mime });
       if (up.error) throw Error("Falha ao enviar o arquivo. Tente de novo.");
       await conferir({ data: { pedidoId, arquivo: alvo.arquivo } });
-      await q.refetch();
+      await atualizar();
     });
 
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Comprovante de pagamento Pix</h3>
+        <h3 className="text-sm font-semibold">Comprovante de pagamento</h3>
         <Button asChild size="sm" variant="outline">
           <label className="cursor-pointer focus-within:ring-2 focus-within:ring-ring">
             {ocupado ? (
@@ -139,7 +145,7 @@ export function ComprovantesPix({ pedidoId, gestao }: { pedidoId: string; gestao
                     if (!window.confirm("Remover este comprovante?")) return;
                     void executar(async () => {
                       await remover({ data: { pedidoId, arquivo: c.arquivo } });
-                      await q.refetch();
+                      await atualizar();
                     });
                   }}
                 >
@@ -153,7 +159,8 @@ export function ComprovantesPix({ pedidoId, gestao }: { pedidoId: string; gestao
         q.data && <p className="text-sm text-muted-foreground">Nenhum comprovante anexado.</p>
       )}
       <p className="text-xs text-muted-foreground">
-        PDF, JPG ou PNG até 10 MB. Anexar não confirma o recebimento.
+        Pix, entrada ou frete antecipado: PDF, JPG ou PNG até 10 MB. Anexar não confirma o
+        recebimento.
       </p>
     </div>
   );

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardList, Package, ReceiptText, Send } from "lucide-react";
+import { ClipboardList, Package, Paperclip, ReceiptText, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +31,7 @@ import {
 import { alterarStatusPedidoMimo, listarPedidosMimo } from "@/lib/mimo-pedido.functions";
 import { tiraOptions } from "@/lib/mimo-tira.queries";
 import {
+  ehGestao,
   erroTransicao,
   filtroPedidosSchema,
   opcoesStatus,
@@ -45,6 +46,13 @@ import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
 import { ESTADOS_ENVIO_OMIE } from "@/lib/mimo-omie-pedido";
 import {
+  MAXIMO_PEDIDOS_COMPROVANTES,
+  MIGRACAO_COMPROVANTE_PENDENTE,
+} from "@/lib/mimo-comprovante-pix";
+import { listarComprovantesPedidosMimo } from "@/lib/mimo-comprovante-pix.functions";
+import { ComprovantesPix } from "@/components/mimo-pedido-comprovante-pix";
+import { SeloFrete, SeloPagamento } from "@/components/mimo-pedido-situacao";
+import {
   MimoAviso,
   MimoCabecalho,
   MimoSelo,
@@ -54,7 +62,7 @@ import {
 } from "@/components/mimo-ui";
 
 const DESCRICAO =
-  "Pedidos registrados no Tira-pedido MiMo, conforme seu acesso. O período considera a data de criação. Esta lista não sincroniza pedidos externos do OMIE.";
+  "Pedidos registrados no Tira-pedido MiMo, conforme seu acesso. O período considera a data de criação. Esta lista não sincroniza pedidos externos do OMIE. Pagamento mostra só os recebimentos confirmados no painel.";
 const TOM_STATUS: Record<StatusPedido, MimoTom> = {
   rascunho: "neutro",
   aguardando_pagamento: "atencao",
@@ -92,6 +100,19 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
     queryFn: () => listar({ data: filtro }),
     enabled: !!tira && !contexto.isError,
   });
+  // Comprovantes dos pedidos da página numa leitura só, autorizada no servidor.
+  const listarComprovantes = useServerFn(listarComprovantesPedidosMimo);
+  const idsPagina = (pedidos.data?.itens ?? [])
+    .map((pedido) => pedido.id)
+    .slice(0, MAXIMO_PEDIDOS_COMPROVANTES);
+  const comprovantes = useQuery({
+    queryKey: ["mimo-comprovantes-pedidos", tira?.empresaId, tira?.usuarioId, idsPagina],
+    queryFn: () => listarComprovantes({ data: { pedidoIds: idsPagina } }),
+    enabled: idsPagina.length > 0,
+  });
+  const comprovantesDoPedido = (id: string) =>
+    comprovantes.data?.disponivel ? (comprovantes.data.porPedido[id]?.length ?? 0) : null;
+  const [anexos, setAnexos] = useState<{ id: string; numero: number } | null>(null);
   const [selecionado, setSelecionado] = useState<PedidoSalvo | null>(null);
   const [paraOmie, setParaOmie] = useState<PedidoParaOmie | null>(null);
   const paginas = totalPaginas(pedidos.data?.total ?? 0, filtro.porPagina);
@@ -330,119 +351,169 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
             </div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
-            <Table aria-labelledby="mimo-pedidos-recentes">
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Número</TableHead>
-                  <TableHead scope="col">Cliente</TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                  <TableHead scope="col" className="text-right">
-                    Total
-                  </TableHead>
-                  <TableHead scope="col">Criado em</TableHead>
-                  <TableHead scope="col">Atualizado em</TableHead>
-                  <TableHead scope="col">Origem do lead</TableHead>
-                  <TableHead scope="col">Responsável do pedido</TableHead>
-                  {podeFaturar && (
-                    <TableHead scope="col" className="sticky right-0 bg-card">
-                      Ação
+          <>
+            {comprovantes.data && !comprovantes.data.disponivel && (
+              <MimoAviso tom="atencao" className="mb-3">
+                {MIGRACAO_COMPROVANTE_PENDENTE}
+              </MimoAviso>
+            )}
+            {comprovantes.isError && (
+              <MimoAviso tom="atencao" className="mb-3">
+                Não foi possível contar os comprovantes anexados. Abra “Comprovantes” no pedido para
+                conferir.
+              </MimoAviso>
+            )}
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
+              <Table aria-labelledby="mimo-pedidos-recentes">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Número</TableHead>
+                    <TableHead scope="col">Cliente</TableHead>
+                    <TableHead scope="col">Status e frete</TableHead>
+                    <TableHead scope="col">Pagamento</TableHead>
+                    <TableHead scope="col" className="text-right">
+                      Total
                     </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pedidos.data.itens.map((pedido) => (
-                  <TableRow key={pedido.id}>
-                    <TableCell>
-                      <Button asChild variant="link" className="h-auto p-0">
-                        <Link
-                          to="/mimo/tira-pedido"
-                          search={{ busca: String(pedido.numero) }}
-                          aria-label={`Abrir pedido ${pedido.numero}`}
-                        >
-                          #{pedido.numero}
-                        </Link>
-                      </Button>
-                    </TableCell>
-                    <TableCell className="min-w-32 wrap-anywhere">
-                      {pedido.documento.cliente}
-                    </TableCell>
-                    <TableCell>
-                      <MimoSelo tom={TOM_STATUS[pedido.status]} className="whitespace-nowrap">
-                        {STATUS[pedido.status]}
-                      </MimoSelo>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {dinheiro(pedido.total)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      <time dateTime={pedido.created_at}>
-                        {dataAtualizacao.format(new Date(pedido.created_at))}
-                      </time>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      <time dateTime={pedido.updated_at}>
-                        {dataAtualizacao.format(new Date(pedido.updated_at))}
-                      </time>
-                    </TableCell>
-                    <TableCell>
-                      {ORIGENS[
-                        pedidos.data.contextoPedidos?.[pedido.id]
-                          ?.origemLead as keyof typeof ORIGENS
-                      ] ?? "Não informada"}
-                    </TableCell>
-                    <TableCell>
-                      {pedidos.data.contextoPedidos?.[pedido.id]?.responsavelNome ??
-                        (responsavelDoPedido(pedido.documento) === tira?.usuarioId
-                          ? "Você"
-                          : responsavelDoPedido(pedido.documento)
-                            ? "Responsável não disponível"
-                            : "Sem responsável")}
-                    </TableCell>
+                    <TableHead scope="col">Criado em</TableHead>
+                    <TableHead scope="col">Atualizado em</TableHead>
+                    <TableHead scope="col">Origem do lead</TableHead>
+                    <TableHead scope="col">Responsável do pedido</TableHead>
                     {podeFaturar && (
-                      <TableCell className="sticky right-0 bg-card">
-                        {ESTADOS_ENVIO_OMIE.includes(pedido.status) &&
-                          pedido.empresa_id === tira?.empresaId && (
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                variant="outline"
-                                aria-label={`Enviar pedido ${pedido.numero} ao Omie`}
-                                aria-haspopup="dialog"
-                                onClick={() =>
-                                  setParaOmie({
-                                    id: pedido.id,
-                                    versao: pedido.versao,
-                                    numero: pedido.numero,
-                                  })
-                                }
-                              >
-                                <Send aria-hidden="true" /> Enviar ao Omie
-                              </Button>
-                              {pedido.status === "confirmado" && (
-                                <Button
-                                  aria-label={`Faturar pedido ${pedido.numero}`}
-                                  aria-haspopup="dialog"
-                                  onClick={(event) => {
-                                    botaoOrigem.current = event.currentTarget;
-                                    setData(dataFaturamento.format(new Date()));
-                                    setErro("");
-                                    setSucesso("");
-                                    setSelecionado(pedido);
-                                  }}
-                                >
-                                  <ReceiptText aria-hidden="true" /> Faturar
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                      </TableCell>
+                      <TableHead scope="col" className="sticky right-0 bg-card">
+                        Ação
+                      </TableHead>
                     )}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {pedidos.data.itens.map((pedido) => (
+                    <TableRow key={pedido.id}>
+                      <TableCell>
+                        <Button asChild variant="link" className="h-auto p-0">
+                          <Link
+                            to="/mimo/tira-pedido"
+                            search={{ busca: String(pedido.numero) }}
+                            aria-label={`Abrir pedido ${pedido.numero}`}
+                          >
+                            #{pedido.numero}
+                          </Link>
+                        </Button>
+                      </TableCell>
+                      <TableCell className="min-w-32 wrap-anywhere">
+                        {pedido.documento.cliente}
+                      </TableCell>
+                      <TableCell>
+                        <MimoSelo tom={TOM_STATUS[pedido.status]} className="whitespace-nowrap">
+                          {STATUS[pedido.status]}
+                        </MimoSelo>
+                        <div className="mt-1 min-w-40">
+                          <SeloFrete
+                            pedido={pedido}
+                            comprovantes={comprovantesDoPedido(pedido.id)}
+                          />
+                        </div>
+                      </TableCell>
+                      <TableCell className="min-w-44">
+                        <SeloPagamento pedido={pedido} />
+                        {(() => {
+                          const n = comprovantesDoPedido(pedido.id);
+                          const rotulo =
+                            n === null
+                              ? "Comprovantes"
+                              : n === 0
+                                ? "Sem comprovante"
+                                : n === 1
+                                  ? "1 comprovante"
+                                  : `${n} comprovantes`;
+                          return (
+                            <Button
+                              type="button"
+                              variant="link"
+                              className={cn(
+                                "mt-1 h-auto gap-1 p-0 text-xs",
+                                !n && "text-muted-foreground",
+                              )}
+                              aria-haspopup="dialog"
+                              aria-label={`Comprovantes de pagamento do pedido ${pedido.numero}: ${rotulo}`}
+                              onClick={() => setAnexos({ id: pedido.id, numero: pedido.numero })}
+                            >
+                              <Paperclip aria-hidden="true" className="size-3.5" />
+                              {rotulo}
+                            </Button>
+                          );
+                        })()}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                        {dinheiro(pedido.total)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        <time dateTime={pedido.created_at}>
+                          {dataAtualizacao.format(new Date(pedido.created_at))}
+                        </time>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        <time dateTime={pedido.updated_at}>
+                          {dataAtualizacao.format(new Date(pedido.updated_at))}
+                        </time>
+                      </TableCell>
+                      <TableCell>
+                        {ORIGENS[
+                          pedidos.data.contextoPedidos?.[pedido.id]
+                            ?.origemLead as keyof typeof ORIGENS
+                        ] ?? "Não informada"}
+                      </TableCell>
+                      <TableCell>
+                        {pedidos.data.contextoPedidos?.[pedido.id]?.responsavelNome ??
+                          (responsavelDoPedido(pedido.documento) === tira?.usuarioId
+                            ? "Você"
+                            : responsavelDoPedido(pedido.documento)
+                              ? "Responsável não disponível"
+                              : "Sem responsável")}
+                      </TableCell>
+                      {podeFaturar && (
+                        <TableCell className="sticky right-0 bg-card">
+                          {ESTADOS_ENVIO_OMIE.includes(pedido.status) &&
+                            pedido.empresa_id === tira?.empresaId && (
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  variant="outline"
+                                  aria-label={`Enviar pedido ${pedido.numero} ao Omie`}
+                                  aria-haspopup="dialog"
+                                  onClick={() =>
+                                    setParaOmie({
+                                      id: pedido.id,
+                                      versao: pedido.versao,
+                                      numero: pedido.numero,
+                                    })
+                                  }
+                                >
+                                  <Send aria-hidden="true" /> Enviar ao Omie
+                                </Button>
+                                {pedido.status === "confirmado" && (
+                                  <Button
+                                    aria-label={`Faturar pedido ${pedido.numero}`}
+                                    aria-haspopup="dialog"
+                                    onClick={(event) => {
+                                      botaoOrigem.current = event.currentTarget;
+                                      setData(dataFaturamento.format(new Date()));
+                                      setErro("");
+                                      setSucesso("");
+                                      setSelecionado(pedido);
+                                    }}
+                                  >
+                                    <ReceiptText aria-hidden="true" /> Faturar
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
         {pedidos.data?.disponivel && !pedidos.isError && (
           <nav
@@ -470,6 +541,20 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
         )}
       </section>
       <MimoEnviarOmie pedido={paraOmie} onFechar={() => setParaOmie(null)} />
+      <Dialog open={!!anexos} onOpenChange={(aberto) => !aberto && setAnexos(null)}>
+        <DialogContent className="mimo-tira max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Comprovantes de pagamento · Pedido #{anexos?.numero}</DialogTitle>
+            <DialogDescription>
+              Veja ou anexe o comprovante do cliente. O pagamento só conta como recebido depois de
+              confirmado pela gestão no pedido.
+            </DialogDescription>
+          </DialogHeader>
+          {anexos && (
+            <ComprovantesPix pedidoId={anexos.id} gestao={!!tira && ehGestao(tira.papel)} />
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!selecionado}
         onOpenChange={(aberto) => {

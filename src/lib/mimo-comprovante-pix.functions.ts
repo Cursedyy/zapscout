@@ -3,14 +3,17 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   BUCKET_COMPROVANTE_PIX,
   MIGRACAO_COMPROVANTE_PENDENTE,
+  arquivoComprovanteSchema,
   itemComprovanteSchema,
+  pedidosComprovanteSchema,
+  type ComprovantePedido,
   nomeArquivoComprovante,
   pedidoComprovanteSchema,
   prepararComprovanteSchema,
 } from "./mimo-comprovante-pix";
 
 /**
- * Comprovantes de Pix do pedido, num bucket privado. Só quem enxerga o pedido (RLS do próprio
+ * Comprovantes de pagamento do pedido (Pix, entrada, frete antecipado), num bucket privado. Só quem enxerga o pedido (RLS do próprio
  * usuário) anexa e abre; só a gestão remove. Anexar não confirma o recebimento.
  */
 async function acessoAoPedido(
@@ -22,7 +25,8 @@ async function acessoAoPedido(
 ) {
   const { exigirMimo } = await import("./mimo-leads.server");
   const acesso = await exigirMimo(context.supabase, context.userId);
-  if (acesso.papel === "marketing") throw Error("Acesso negado.");
+  const { ehMarketing } = await import("./mimo-acesso");
+  if (ehMarketing(acesso.papel)) throw Error("Acesso negado.");
   const { tiraClient } = await import("./mimo-pedido-db");
   const r = await tiraClient(context.supabase)
     .from("mimo_tira_pedidos_seguros")
@@ -39,7 +43,8 @@ async function acessoAoPedido(
   };
 }
 
-const bucketAusente = (e: { message?: string } | null) => /bucket not found/i.test(e?.message ?? "");
+const bucketAusente = (e: { message?: string } | null) =>
+  /bucket not found/i.test(e?.message ?? "");
 
 export const listarComprovantesPixMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -55,6 +60,50 @@ export const listarComprovantesPixMimo = createServerFn({ method: "POST" })
       throw Error("Não foi possível carregar os comprovantes.");
     }
     return r.data.map((f) => ({ arquivo: f.name, enviadoEm: f.created_at ?? null }));
+  });
+
+/**
+ * Comprovantes de vários pedidos numa chamada só (Painel de pedidos). Só entram os pedidos que o
+ * próprio usuário enxerga na visão segura; os demais são ignorados em silêncio. Sem o bucket,
+ * responde disponivel: false para a tela avisar em vez de falhar.
+ */
+export const listarComprovantesPedidosMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => pedidosComprovanteSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(context.supabase, context.userId);
+    const { ehMarketing } = await import("./mimo-acesso");
+    if (ehMarketing(acesso.papel)) throw Error("Acesso negado.");
+    const porPedido: Record<string, ComprovantePedido[]> = {};
+    const ids = [...new Set(data.pedidoIds)];
+    if (!ids.length) return { disponivel: true, porPedido };
+    const { tiraClient } = await import("./mimo-pedido-db");
+    const visiveis = await tiraClient(context.supabase)
+      .from("mimo_tira_pedidos_seguros")
+      .select("id")
+      .eq("empresa_id", acesso.empresaId)
+      .in("id", ids);
+    if (visiveis.error) throw Error("Não foi possível carregar os comprovantes.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const storage = supabaseAdmin.storage.from(BUCKET_COMPROVANTE_PIX);
+    const listas = await Promise.all(
+      (visiveis.data ?? []).map(async (p) => ({
+        id: p.id as string,
+        r: await storage.list(`${acesso.empresaId}/${p.id}`, {
+          limit: 100,
+          sortBy: { column: "created_at", order: "asc" },
+        }),
+      })),
+    );
+    if (listas.some((l) => bucketAusente(l.r.error))) return { disponivel: false, porPedido: {} };
+    for (const { id, r } of listas) {
+      if (r.error) throw Error("Não foi possível carregar os comprovantes.");
+      porPedido[id] = r.data
+        .filter((f) => arquivoComprovanteSchema.safeParse(f.name).success)
+        .map((f) => ({ arquivo: f.name, enviadoEm: f.created_at ?? null }));
+    }
+    return { disponivel: true, porPedido };
   });
 
 export const prepararComprovantePixMimo = createServerFn({ method: "POST" })
