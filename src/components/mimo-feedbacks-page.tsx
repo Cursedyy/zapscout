@@ -5,7 +5,7 @@ import { MessageSquare, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { MimoCarregando } from "@/components/mimo-carregando";
-import { MimoCabecalho, MimoAviso, mimoCampo, mimoCartao } from "@/components/mimo-ui";
+import { MimoCabecalho, MimoAviso, mimoCartao } from "@/components/mimo-ui";
 import {
   alterarFeedbackMimo,
   baixarAnexoFeedbackMimo,
@@ -32,36 +32,11 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 
-function Mensagem({ texto }: { texto: string }) {
-  const [inteira, setInteira] = useState(false);
-  const longa = texto.length > 160 || texto.split("\n").length > 4;
-  return (
-    <>
-      <p
-        className={cn(
-          "mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground",
-          longa && !inteira && "line-clamp-4",
-        )}
-      >
-        {texto}
-      </p>
-      {longa && (
-        <button
-          type="button"
-          className="mt-1 text-xs font-medium text-primary"
-          aria-expanded={inteira}
-          onClick={() => setInteira((v) => !v)}
-        >
-          {inteira ? "Ver menos" : "Ver mais"}
-        </button>
-      )}
-    </>
-  );
-}
-
 export function MimoFeedbacksPage() {
   const [cursores, setCursores] = useState<(CursorFeedbackMimo | null)[]>([null]);
   const cursor = cursores.at(-1) ?? null;
+  const [filtro, setFiltro] = useState<Estado>("recebido");
+  const [abertoId, setAbertoId] = useState<string | null>(null);
   const cliente = useQueryClient();
   const listar = useServerFn(listarFeedbacksMimo);
   const alterar = useServerFn(alterarFeedbackMimo);
@@ -79,10 +54,11 @@ export function MimoFeedbacksPage() {
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const proximo = lista.data?.proximo;
+  const visiveis = lista.data?.feedbacks.filter((f) => f.estado === filtro) ?? [];
 
   return (
     <section
-      className="mx-auto max-w-[100rem] space-y-6 p-4 pb-24 md:p-8 md:pb-24"
+      className="mx-auto max-w-6xl space-y-6 p-4 pb-24 md:p-8 md:pb-24"
       aria-labelledby="mimo-feedbacks-titulo"
     >
       <MimoCabecalho
@@ -127,96 +103,127 @@ export function MimoFeedbacksPage() {
         </div>
       )}
       {lista.data && lista.data.feedbacks.length > 0 && (
-        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {estadosFeedbackMimo.map((situacao) => {
-            const daColuna = lista.data.feedbacks.filter((f) => f.estado === situacao);
-            return (
-              <section
-                key={situacao}
-                aria-label={rotuloFeedbackMimo[situacao]}
-                className="flex min-w-0 flex-col rounded-2xl bg-muted/50 p-2"
+        <div className="space-y-3">
+          <div role="group" aria-label="Filtrar por situação" className="flex flex-wrap gap-2">
+            {estadosFeedbackMimo.map((estado) => (
+              <Button
+                key={estado}
+                size="sm"
+                variant={filtro === estado ? "default" : "outline"}
+                className="rounded-full"
+                aria-pressed={filtro === estado}
+                onClick={() => setFiltro(estado)}
               >
-                <h2 className="flex items-center gap-2 px-2 py-1.5 text-sm font-semibold">
-                  <span
-                    aria-hidden="true"
-                    className={cn("size-2.5 rounded-full", corEstadoFeedback[situacao])}
-                  />
-                  {rotuloFeedbackMimo[situacao]}
-                  <span className="ml-auto rounded-full bg-card px-2 text-xs text-muted-foreground">
-                    {daColuna.length}
-                  </span>
-                </h2>
-                {daColuna.length === 0 && (
-                  <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-                    Nada por aqui
-                  </p>
-                )}
-                <ul className="mt-1 space-y-2 md:max-h-[calc(100vh-17rem)] md:overflow-y-auto">
-                  {daColuna.map((feedback) => (
-                    <li
-                      key={feedback.id}
-                      className="rounded-xl border border-border bg-card p-3 shadow-sm"
-                    >
-                      <h3 className="break-words text-sm font-semibold leading-snug">
-                        {feedback.titulo}
-                      </h3>
-                      <Mensagem texto={feedback.mensagem} />
+                {rotuloFeedbackMimo[estado]}
+                <span className="opacity-70">
+                  {lista.data.feedbacks.filter((f) => f.estado === estado).length}
+                </span>
+              </Button>
+            ))}
+          </div>
+          {visiveis.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              Nenhum feedback em “{rotuloFeedbackMimo[filtro]}”.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              {visiveis.map((feedback) => {
+                const aberto = abertoId === feedback.id;
+                return (
+                  <li key={feedback.id}>
+                    <div className="flex items-center gap-3 px-3 py-2">
+                      <button
+                        type="button"
+                        aria-expanded={aberto}
+                        className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left"
+                        onClick={() => setAbertoId(aberto ? null : feedback.id)}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-2.5 shrink-0 rounded-full",
+                            corEstadoFeedback[feedback.estado],
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "min-w-0 text-sm font-semibold",
+                            aberto ? "break-words" : "max-w-[45%] shrink-0 truncate",
+                          )}
+                        >
+                          {feedback.titulo}
+                        </span>
+                        {!aberto && (
+                          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                            {feedback.mensagem}
+                          </span>
+                        )}
+                      </button>
                       {feedback.anexos?.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {feedback.anexos.map((arquivo) => (
+                        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                          <Paperclip aria-hidden="true" className="size-3" />
+                          {feedback.anexos.length}
+                        </span>
+                      )}
+                      <time
+                        dateTime={feedback.created_at}
+                        className="hidden shrink-0 text-xs text-muted-foreground sm:block"
+                      >
+                        {formatoData.format(new Date(feedback.created_at))}
+                      </time>
+                      {lista.data.podeGerenciar && (
+                        <select
+                          aria-label={`Status de ${feedback.titulo}`}
+                          className="shrink-0 rounded-md border border-border bg-transparent px-1.5 py-1 text-xs"
+                          value={feedback.estado}
+                          disabled={mudanca.isPending}
+                          onChange={(e) =>
+                            mudanca.mutate({
+                              data: {
+                                id: feedback.id,
+                                versao: feedback.versao,
+                                estado: lerEstadoFeedbackMimo(e.target.value),
+                              },
+                            })
+                          }
+                        >
+                          {estadosFeedbackMimo.map((estado) => (
+                            <option key={estado} value={estado}>
+                              {rotuloFeedbackMimo[estado]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    {aberto && (
+                      <div className="space-y-2 px-8 pb-4">
+                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                          {feedback.mensagem}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {feedback.anexos?.map((arquivo) => (
                             <Button
                               key={arquivo}
                               variant="outline"
                               size="sm"
-                              className="h-auto max-w-full whitespace-normal break-all px-2 py-1 text-left text-xs"
+                              className="h-auto max-w-full whitespace-normal break-all text-left"
                               disabled={download.isPending}
                               onClick={() =>
                                 download.mutate({ data: { feedbackId: feedback.id, arquivo } })
                               }
                             >
-                              <Paperclip aria-hidden="true" className="size-3 shrink-0" />
+                              <Paperclip aria-hidden="true" className="size-4 shrink-0" />
                               {arquivo.slice(2)}
                             </Button>
                           ))}
                         </div>
-                      )}
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <time
-                          dateTime={feedback.created_at}
-                          className="text-xs text-muted-foreground"
-                        >
-                          {formatoData.format(new Date(feedback.created_at))}
-                        </time>
-                        {lista.data.podeGerenciar && (
-                          <select
-                            aria-label={`Status de ${feedback.titulo}`}
-                            className="rounded-md border border-border bg-transparent px-1.5 py-1 text-xs text-muted-foreground"
-                            value={feedback.estado}
-                            disabled={mudanca.isPending}
-                            onChange={(e) =>
-                              mudanca.mutate({
-                                data: {
-                                  id: feedback.id,
-                                  versao: feedback.versao,
-                                  estado: lerEstadoFeedbackMimo(e.target.value),
-                                },
-                              })
-                            }
-                          >
-                            {estadosFeedbackMimo.map((estado) => (
-                              <option key={estado} value={estado}>
-                                {rotuloFeedbackMimo[estado]}
-                              </option>
-                            ))}
-                          </select>
-                        )}
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
       {(cursores.length > 1 || proximo) && (
