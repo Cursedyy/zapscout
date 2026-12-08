@@ -60,7 +60,7 @@ function Estado({ q }: { q: { isLoading: boolean; isError: boolean; error: unkno
   return null;
 }
 
-/** comCustos: a aba Gestão de estoque mostra custos e fica só com administrador e gestor. */
+/** comCustos: a aba Estoque e demanda mostra custos e fica só com administrador e gestor. */
 export function MimoRelatoriosOmiePage({ comCustos = true }: { comCustos?: boolean }) {
   const sepFn = useServerFn(relatorioSeparacaoOmie),
     notasFn = useServerFn(relatorioNotasLiquidasOmie),
@@ -131,7 +131,7 @@ export function MimoRelatoriosOmiePage({ comCustos = true }: { comCustos?: boole
           <TabsTrigger value="separacao">Separar estoque</TabsTrigger>
           <TabsTrigger value="notas">Líquido por NF</TabsTrigger>
           <TabsTrigger value="sku">SKU por cliente</TabsTrigger>
-          {comCustos && <TabsTrigger value="estoque">Gestão de estoque</TabsTrigger>}
+          {comCustos && <TabsTrigger value="estoque">Estoque e demanda</TabsTrigger>}
         </TabsList>
         {comCustos && (
           <TabsContent value="estoque" className="mt-4">

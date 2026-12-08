@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { ConfigOmie } from "./mimo-omie.server";
 import { chamarOmie, fetchOmie, pausar, SemRegistros } from "./mimo-inadimplencia.server";
+import { agregarItensVendidos, periodoDoMesDemanda, type DemandaMes } from "./mimo-demanda";
+import { hojeMimo } from "./mimo-periodo";
 import { catalogoVendidoNoPeriodo, consolidarItensSeparacao, indicadorSkuClientes, normalizarNotasRelatorios, type PeriodoOmie, type SkuCatalogo } from "./mimo-relatorios-omie";
 
 const paginaPedidos = z.object({ total_de_paginas: z.number().int().nonnegative(), pedido_venda_produto: z.array(z.unknown()).nullish() });
@@ -74,6 +76,19 @@ export async function consultarNotasCanaisOmie(cfg:ConfigOmie, periodo:PeriodoOm
   const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(brutas,periodo);
   const vendedores=(vendedoresRaw as NonNullable<z.infer<typeof paginaVendedores>["cadastro"]>).filter((v)=>v.inativo!=="S").map(({codigo,nome})=>({codigo,nome}));
   return {notas,parciaisSemValor:notasParciais.length,invalidas,vendedores};
+}
+/**
+ * Demanda de UM mês: itens das NF-e de venda válidas (mesmos filtros do SKU por cliente), somados
+ * por código do Omie. Um mês por requisição, dirigido pelo navegador: 13 meses numa chamada só
+ * estouram o tempo da hospedagem. Devolve só código, descrição e quantidade (sem cliente, NF ou valor).
+ */
+export async function consultarDemandaMesOmie(cfg:ConfigOmie, mes:string, deps:DepsRelatorio&{hoje?:string}={}):Promise<DemandaMes> {
+  const periodo=periodoDoMesDemanda(mes,deps.hoje??hojeMimo());
+  if(!periodo) throw Error("Mês fora da janela da demanda (mês vigente e 12 meses fechados).");
+  const {inicio,fim,fechado}=periodo;
+  const {notasSku,notasParciais,itensVendidos,itensSemBase,invalidas}=normalizarNotasRelatorios(await listarNotas(ctx(cfg,deps),{inicio,fim}),{inicio,fim});
+  const parciaisSemDetalhe=notasParciais.filter((n)=>!notasSku.some((s)=>s.id===n.id)).length;
+  return {mes,inicio,fim,fechado,notas:notasSku.length,itens:agregarItensVendidos(itensVendidos),invalidas,parciaisSemDetalhe,itensSemBase,geradoEm:new Date().toISOString()};
 }
 export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
   const c=ctx(cfg,deps);

@@ -6,9 +6,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { montarEstoque } from "@/lib/mimo-estoque";
 import { MimoEstoqueAba } from "./mimo-estoque-aba";
 
-const api = vi.hoisted(() => ({ estoque: vi.fn() }));
+const api = vi.hoisted(() => ({ estoque: vi.fn(), demandaMes: vi.fn(), referencia: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("@/lib/mimo-relatorios-omie.functions", () => ({ relatorioEstoqueOmie: api.estoque }));
+vi.mock("@/lib/mimo-relatorios-omie.functions", () => ({
+  relatorioEstoqueOmie: api.estoque,
+  relatorioDemandaMesOmie: api.demandaMes,
+  referenciaDemandaOmie: api.referencia,
+}));
 
 const resultado = () => ({
   ...montarEstoque(
@@ -85,6 +89,11 @@ it("mostra quantidade, valor a custo e valor a preço da Venda Direta, com filtr
   await user.selectOptions(screen.getByLabelText("Mostrar"), "minimo");
   expect(within(tabela).queryByText("FARINHA SINTÉTICA 20KG")).toBeNull();
   expect(within(tabela).getByText(/Totais do filtro \(1 itens\)/)).toBeTruthy();
+
+  // A demanda espera o clique: abrir a aba e mexer nos filtros não lê as NF-e do Omie.
+  expect(screen.getByRole("button", { name: "Calcular demanda" })).toBeTruthy();
+  expect(api.demandaMes).not.toHaveBeenCalled();
+  expect(api.referencia).not.toHaveBeenCalled();
 });
 
 it("mostra a mensagem do Omie quando a consulta é recusada, sem números", async () => {

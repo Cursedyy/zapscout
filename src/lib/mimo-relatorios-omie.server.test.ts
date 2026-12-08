@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from "vitest";
-import { consultarNotasCanaisOmie,consultarNotasLiquidasOmie,consultarSeparacaoOmie,consultarSkuClientesOmie } from "./mimo-relatorios-omie.server";
+import { consultarDemandaMesOmie,consultarNotasCanaisOmie,consultarNotasLiquidasOmie,consultarSeparacaoOmie,consultarSkuClientesOmie } from "./mimo-relatorios-omie.server";
 const cfg={appKey:"x",secret:"y",empresaId:"00000000-0000-4000-8000-000000000001",modo:"simulacao" as const};
 const resposta=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
 const nota={compl:{nIdNF:1},pedido:{nIdVendedor:7,cDevolvido:"N",cDevParcial:"N"},ide:{nNF:"1",serie:"1",dEmi:"10/11/2026",tpNF:"1",finNFe:"1",tpAmb:"1",dCan:"",dInut:"",cDeneg:"N"},nfDestInt:{nCodCli:2,cRazao:"Cliente"},total:{ICMSTot:{vNF:100,vFrete:10,vDesc:5}},det:[{prod:{cProd:"A",xProd:"Produto A"},itemPedido:{cItemDevolvido:"N",nItemQtdDevolvida:0}}]};
@@ -16,6 +16,31 @@ describe("consultas somente leitura Omie",()=>{
  it("pausa entre páginas e recusa listagens grandes demais",async()=>{const esperar=vi.fn(async()=>{});const fetcher=vi.fn().mockResolvedValueOnce(resposta({total_de_paginas:2,nfCadastro:[]})).mockResolvedValueOnce(resposta({total_de_paginas:2,nfCadastro:[]}));await consultarNotasLiquidasOmie(cfg,{inicio:"2026-11-01",fim:"2026-11-30"},{fetcher,esperar});expect(esperar).toHaveBeenCalledTimes(1);const grande=vi.fn().mockResolvedValue(resposta({total_de_paginas:21,nfCadastro:[]}));await expect(consultarNotasLiquidasOmie(cfg,{inicio:"2026-11-01",fim:"2026-11-30"},{fetcher:grande,esperar})).rejects.toThrow("Reduza o período");});
  it("interrompe quando a consulta passa do tempo",async()=>{let t=0;const relogio=()=>t;const fetcher=vi.fn().mockImplementation(async()=>{t+=46_000;return resposta({total_de_paginas:3,nfCadastro:[]});});await expect(consultarNotasLiquidasOmie(cfg,{inicio:"2026-11-01",fim:"2026-11-30"},{fetcher,esperar:async()=>{},relogio})).rejects.toThrow("demorou demais");expect(fetcher).toHaveBeenCalledTimes(1);});
  it("catálogo do SKU por cliente é o que a empresa vendeu no período, não o cadastro inteiro",async()=>{const nota2={...nota,compl:{nIdNF:2},pedido:{...nota.pedido,nIdVendedor:8},ide:{...nota.ide,nNF:"2"},nfDestInt:{nCodCli:3,cRazao:"Outra"},det:[{prod:{cProd:"B",xProd:"Produto B"},itemPedido:{cItemDevolvido:"N",nItemQtdDevolvida:0}}]};const fetcher=vi.fn().mockImplementation(async(_u:string,init:RequestInit)=>{const call=JSON.parse(String(init.body)).call;if(call==="ListarNF")return resposta({total_de_paginas:1,nfCadastro:[nota,nota2]});if(call==="ListarProdutosResumido")return resposta({total_de_paginas:1,produto_servico_resumido:[{codigo:"A",descricao:"Produto A",inativo:"N"},{codigo:"B",descricao:"Produto B",inativo:"S"},{codigo:"FARINHA",descricao:"FARINHA 20 KG",inativo:"N"}]});return resposta({total_de_paginas:1,cadastro:[{codigo:7,nome:"Vendedora",inativo:"N"}]});});const p={inicio:"2026-11-01",fim:"2026-11-30"};const todos=await consultarSkuClientesOmie(cfg,p,{fetcher,esperar:async()=>{}});expect(todos.catalogo).toBe(2);const cliente=todos.linhas.find((l)=>l.cliente==="Cliente")!;expect(cliente.naoCompra).toEqual([{sku:"B",produto:"Produto B"}]);const soVendedora=await consultarSkuClientesOmie(cfg,{...p,vendedor:7},{fetcher,esperar:async()=>{}});expect(soVendedora.catalogo).toBe(2);expect(soVendedora.linhas.map((l)=>l.cliente)).toEqual(["Cliente"]);});
+});
+describe("demanda: um mês de NF-e por chamada",()=>{
+ const item=(cProd:string,qCom:number)=>({prod:{cProd,xProd:`Produto ${cProd}`,qCom},itemPedido:{cItemDevolvido:"N",nItemQtdDevolvida:0}});
+ it("lê só ListarNF do mês fechado inteiro e devolve código e quantidade, sem cliente nem valor",async()=>{
+  const fetcher=vi.fn().mockResolvedValue(resposta({total_de_paginas:1,nfCadastro:[{...nota,det:[item("UN001",10),item("DP001",2)]},{...nota,compl:{nIdNF:2},ide:{...nota.ide,nNF:"2"},det:[item("un001",5)]}]}));
+  const r=await consultarDemandaMesOmie(cfg,"2026-11",{fetcher,esperar:async()=>{},hoje:"2026-12-08"});
+  expect(r).toMatchObject({mes:"2026-11",inicio:"2026-11-01",fim:"2026-11-30",fechado:true,notas:2,invalidas:0,parciaisSemDetalhe:0,itensSemBase:0});
+  expect(r.itens).toEqual([{codigo:"DP001",produto:"Produto DP001",quantidade:2},{codigo:"UN001",produto:"Produto UN001",quantidade:15}]);
+  expect(JSON.stringify(r)).not.toContain("Cliente");
+  const corpos=fetcher.mock.calls.map(c=>JSON.parse(c[1].body));
+  expect(corpos.map(c=>c.call)).toEqual(["ListarNF"]);
+  expect(corpos[0].param[0]).toMatchObject({dEmiInicial:"01/11/2026",dEmiFinal:"30/11/2026",tpNF:"1",cApenasResumo:"N"});
+ });
+ it("o mês vigente vai do dia 1º até hoje e volta como parcial",async()=>{
+  const fetcher=vi.fn().mockResolvedValue(resposta({faultstring:"ERROR: Não existem registros para a página [1]!",faultcode:"SOAP-ENV:Client-5113"},500));
+  const r=await consultarDemandaMesOmie(cfg,"2026-12",{fetcher,hoje:"2026-12-08"});
+  expect(r).toMatchObject({inicio:"2026-12-01",fim:"2026-12-08",fechado:false,notas:0,itens:[]});
+  expect(JSON.parse(fetcher.mock.calls[0][1].body).param[0].dEmiFinal).toBe("08/12/2026");
+ });
+ it("recusa mês futuro ou anterior aos 12 meses fechados sem chamar o Omie",async()=>{
+  const fetcher=vi.fn();
+  await expect(consultarDemandaMesOmie(cfg,"2027-01",{fetcher,hoje:"2026-12-08"})).rejects.toThrow("fora da janela");
+  await expect(consultarDemandaMesOmie(cfg,"2025-11",{fetcher,hoje:"2026-12-08"})).rejects.toThrow("fora da janela");
+  expect(fetcher).not.toHaveBeenCalled();
+ });
 });
 describe("vendas por canal: NFs do Omie com vendedor",()=>{
  it("devolve o vendedor de cada NF e o cadastro de vendedores ativos, só com listagens",async()=>{const semVendedor={...nota,compl:{nIdNF:2},pedido:{cDevolvido:"N",cDevParcial:"N"},ide:{...nota.ide,nNF:"2"},nfDestInt:{nCodCli:5,cRazao:"Consumidora",cnpj_cpf:"123.456.789-01"}};const fetcher=vi.fn().mockImplementation(async(_u:string,init:RequestInit)=>{const call=JSON.parse(String(init.body)).call;if(call==="ListarNF")return resposta({total_de_paginas:1,nfCadastro:[nota,semVendedor]});return resposta({total_de_paginas:1,cadastro:[{codigo:7,nome:"Vendedora",inativo:"N"},{codigo:9,nome:"Antigo",inativo:"S"}]});});const r=await consultarNotasCanaisOmie(cfg,{inicio:"2026-11-01",fim:"2026-11-30"},{fetcher,esperar:async()=>{}});expect(r.notas.map((n)=>[n.id,n.vendedorId,n.liquidoCentavos,n.pessoaFisica])).toEqual([[1,7,9000,false],[2,null,9000,true]]);expect(r.vendedores).toEqual([{codigo:7,nome:"Vendedora"}]);expect(fetcher.mock.calls.map(c=>JSON.parse(c[1].body).call)).toEqual(["ListarNF","ListarVendedores"]);});

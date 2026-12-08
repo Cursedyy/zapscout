@@ -96,10 +96,39 @@ export type LinhaEstoque = {
 };
 
 const centavos = (reais: number) => Math.round(reais * 100);
+
+export const tabelaVendaDireta = (referencia: ReferenciaVendaDireta[]) =>
+  new Map(referencia.map((r) => [r.codigo.trim().toUpperCase(), r]));
+
+/**
+ * Embalagem do item do Omie e, quando ele é produto de venda, custo da Árvore e preço da Venda
+ * Direta por embalagem, em centavos. Mesma regra para o estoque e para a demanda.
+ */
+export function valoresDaEmbalagem(
+  codigo: string,
+  descricao: string,
+  tabela: Map<string, ReferenciaVendaDireta>,
+) {
+  const emb = embalagemOmie(codigo, descricao);
+  const ref = emb.referencia ? tabela.get(emb.referencia) : tabela.get(codigo.trim().toUpperCase());
+  const avisos: string[] = [];
+  let custoArvore: number | null = null;
+  let precoVenda: number | null = null;
+  if (ref) {
+    if (emb.unidades === null) avisos.push("Embalagem não identificada pelo código ou descrição");
+    else {
+      if (ref.custo !== null) custoArvore = centavos(Number(ref.custo) * emb.unidades);
+      else avisos.push("Sem custo na Árvore Comercial");
+      if (ref.preco !== null) precoVenda = centavos(Number(ref.preco) * emb.unidades);
+      else avisos.push("Sem preço na Venda Direta");
+    }
+  }
+  return { emb, ref, custoArvore, precoVenda, avisos };
+}
 const somar = (a: number | null, b: number | null) => (b === null ? a : (a ?? 0) + b);
 
 export function montarEstoque(registros: unknown[], referencia: ReferenciaVendaDireta[]) {
-  const tabela = new Map(referencia.map((r) => [r.codigo.trim().toUpperCase(), r]));
+  const tabela = tabelaVendaDireta(referencia);
   const porProduto = new Map<number, z.infer<typeof posicaoEstoqueSchema>>();
   let invalidos = 0;
   for (const bruto of registros) {
@@ -122,24 +151,15 @@ export function montarEstoque(registros: unknown[], referencia: ReferenciaVendaD
     else porProduto.set(r.data.nCodProd, r.data);
   }
   const linhas: LinhaEstoque[] = [...porProduto.values()].map((p) => {
-    const emb = embalagemOmie(p.cCodigo, p.cDescricao);
-    const ref = emb.referencia ? tabela.get(emb.referencia) : tabela.get(p.cCodigo.toUpperCase());
+    const { emb, ref, custoArvore, precoVenda, avisos } = valoresDaEmbalagem(
+      p.cCodigo,
+      p.cDescricao,
+      tabela,
+    );
     const saldo = p.nSaldo ?? 0;
     const base = Math.max(saldo, 0);
     const minimo = p.estoque_minimo ?? 0;
-    const avisos: string[] = [];
     const custoOmie = p.nCMC !== null && p.nCMC > 0 ? centavos(p.nCMC) : null;
-    let custoArvore: number | null = null;
-    let precoVenda: number | null = null;
-    if (ref) {
-      if (emb.unidades === null) avisos.push("Embalagem não identificada pelo código ou descrição");
-      else {
-        if (ref.custo !== null) custoArvore = centavos(Number(ref.custo) * emb.unidades);
-        else avisos.push("Sem custo na Árvore Comercial");
-        if (ref.preco !== null) precoVenda = centavos(Number(ref.preco) * emb.unidades);
-        else avisos.push("Sem preço na Venda Direta");
-      }
-    }
     if (custoOmie === null) avisos.push("Sem custo médio no Omie");
     if (saldo < 0) avisos.push("Saldo negativo no Omie");
     const valor = (unitario: number | null) => (unitario === null ? null : Math.round(base * unitario));
