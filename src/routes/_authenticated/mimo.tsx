@@ -300,7 +300,7 @@ function MimoLayout() {
                 MiMo<span className="text-primary">.</span>
               </p>
             )}
-            {(papel === "administrador" || papel === "gestor") && <NotificationBell />}
+            {["administrador", "gestor", "administrativo"].includes(papel) && <NotificationBell />}
           </div>
           {!MIMO_TEMA_MARCA && (
             <p className="mt-1 font-display text-sm italic leading-tight text-primary">

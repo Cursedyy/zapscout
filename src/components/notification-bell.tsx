@@ -57,6 +57,7 @@ const TIPO_EMOJI: Record<string, string> = {
   ia: "🤖",
   sistema: "ℹ️",
   feedback: "📝",
+  credito: "🛡️",
 };
 
 const TIPO_LABEL: Record<string, string> = {
@@ -68,6 +69,7 @@ const TIPO_LABEL: Record<string, string> = {
   ia: "IA",
   sistema: "Sistema",
   feedback: "Feedbacks",
+  credito: "Crédito",
 };
 
 type FiltroTipo = "todos" | "nao_lidas" | string;
