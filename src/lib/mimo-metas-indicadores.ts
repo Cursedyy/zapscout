@@ -46,6 +46,15 @@ export function resolverMetasDoMes(
   return { metas, versao: 0, herdadaDe: linha.competencia };
 }
 
+/**
+ * Primeira gravação de um mês: a linha nova passa a valer no lugar da herdada, então leva junto as metas
+ * herdadas. Sem isso, lançar um dia do Site no começo do mês esconderia as metas dos outros painéis.
+ */
+export const comMetasHerdadas = (
+  enviadas: Record<string, number | null>,
+  atual: { metas: MetasIndicadores; herdadaDe: string | null },
+) => (atual.herdadaDe ? { ...atual.metas, ...enviadas } : enviadas);
+
 /** Texto do campo → valor guardado (centavos ou inteiro); vazio vira `null` (sem meta); inválido, `undefined`. */
 export function lerCampoMeta(texto: string, tipo: TipoCampoMeta): number | null | undefined {
   const s = texto.trim();
