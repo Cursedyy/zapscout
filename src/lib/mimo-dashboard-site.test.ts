@@ -22,12 +22,11 @@ describe("acompanhamento diário do site", () => {
     // Março/2031 começa num sábado; junho/2031, num domingo.
     const marco = montarAcompanhamentoSite("2031-03", [], {});
     expect(marco.semanas.map((s) => [s.numero, s.dias[0].data, s.dias.length])).toEqual([
-      [1, "2031-03-01", 1],
-      [2, "2031-03-02", 7],
-      [3, "2031-03-09", 7],
-      [4, "2031-03-16", 7],
-      [5, "2031-03-23", 7],
-      [6, "2031-03-30", 2],
+      [1, "2031-03-01", 8], // o sábado solto entra na primeira semana com dia útil
+      [2, "2031-03-09", 7],
+      [3, "2031-03-16", 7],
+      [4, "2031-03-23", 7],
+      [5, "2031-03-30", 2],
     ]);
     const junho = montarAcompanhamentoSite("2031-06", [], {});
     expect(junho.semanas.map((s) => s.dias.length)).toEqual([7, 7, 7, 7, 2]);

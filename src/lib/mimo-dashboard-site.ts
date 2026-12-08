@@ -135,7 +135,10 @@ export function montarAcompanhamentoSite(mes: string, vendas: DiaSite[], metas: 
   });
   const semanas: DiaLinhaSite[][] = [];
   for (const linha of linhas) {
-    if (!semanas.length || new Date(`${linha.data}T00:00:00Z`).getUTCDay() === 0) semanas.push([]);
+    // Como em Tele Vendas: fim de semana solto no começo do mês entra na primeira semana com dia útil.
+    const diaDe = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
+    const temUtil = semanas.at(-1)?.some((d) => diaDe(d.data) !== 0 && diaDe(d.data) !== 6);
+    if (!semanas.length || (diaDe(linha.data) === 0 && temUtil)) semanas.push([]);
     semanas[semanas.length - 1].push(linha);
   }
   return {
