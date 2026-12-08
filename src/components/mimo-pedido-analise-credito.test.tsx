@@ -22,6 +22,9 @@ vi.mock("@/lib/mimo-credito-fontes-pdf", () => ({ pdfConsultaPreVenda: vi.fn() }
 vi.mock("@/lib/mimo-credito-historico.functions", () => ({
   listarAnalisesCreditoMimo: vi.fn(),
   historicoCreditoClienteMimo: api.historico,
+  solicitarCreditoMimo: vi.fn(),
+  listarSolicitacoesCreditoMimo: vi.fn(),
+  atenderSolicitacaoCreditoMimo: vi.fn(),
   prepararAnexoCreditoMimo: vi.fn(),
   registrarAnaliseCreditoMimo: vi.fn(),
   decidirAnaliseCreditoMimo: vi.fn(),
@@ -95,5 +98,15 @@ it("mostra a última análise anexada e o link para o histórico completo", asyn
 it("marketing não vê o bloco", () => {
   const { container } = renderizar(<AnaliseCreditoDoPedido papel="marketing" documento={CNPJ} nome="Cliente" />);
   expect(container.textContent).toBe("");
+  expect(api.historico).not.toHaveBeenCalled();
+});
+
+it("vendedor pede a análise de dentro do pedido, já preenchida", async () => {
+  renderizar(
+    <AnaliseCreditoDoPedido papel="vendedor" documento={CNPJ} nome="Cliente" contato="53 90000-0000" valorCentavos={250000} />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Pedir análise ao financeiro" }));
+  expect((screen.getByLabelText("Valor do pedido (R$)") as HTMLInputElement).value).toBe("2500,00");
+  expect((screen.getByLabelText("Nome do cliente") as HTMLInputElement).value).toBe("Cliente");
   expect(api.historico).not.toHaveBeenCalled();
 });

@@ -24,12 +24,16 @@ export const CHAVE_SOLICITACOES = ["mimo-credito-solicitacoes"] as const;
 const msg = (e: unknown, padrao: string) => (e instanceof Error && e.message ? e.message : padrao);
 
 /** Formulário do vendedor: só nome, contato e valor do pedido. */
-export function PedirAnaliseCredito() {
+export function PedirAnaliseCredito({
+  inicial,
+}: {
+  inicial?: { nome: string; contato: string; valor: string };
+}) {
   const client = useQueryClient();
   const enviar = useServerFn(solicitarCreditoMimo);
-  const [nome, setNome] = useState("");
-  const [contato, setContato] = useState("");
-  const [valor, setValor] = useState("");
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [contato, setContato] = useState(inicial?.contato ?? "");
+  const [valor, setValor] = useState(inicial?.valor ?? "");
   // Mesmo id até dar certo: repetir o envio não duplica o pedido.
   const [id, setId] = useState(() => crypto.randomUUID());
   const envio = useMutation({
