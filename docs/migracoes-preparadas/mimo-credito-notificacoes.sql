@@ -2,8 +2,8 @@
 -- Idempotente: pode rodar de novo sem efeito colateral.
 --
 -- Aviso no sino quando uma análise de crédito é anexada: administrador, gestor e administrativo
--- ativos. Ficam de fora vendedor, marketing e líder de marketing (que no banco é gestor com
--- cargo_rotulo 'lider_marketing', migração 0075) e a própria pessoa que anexou.
+-- ativos, incluindo o líder de marketing (que no banco é gestor, migração 0075). Ficam de fora
+-- vendedor, marketing e a própria pessoa que anexou.
 CREATE OR REPLACE FUNCTION public.mimo_credito_notificar()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
@@ -15,7 +15,6 @@ BEGIN
   JOIN auth.users u ON u.id=m.user_id
   WHERE m.empresa_id=NEW.empresa_id AND m.ativo
     AND m.papel IN ('administrador','gestor','administrativo')
-    AND m.cargo_rotulo IS DISTINCT FROM 'lider_marketing'
     AND m.user_id<>NEW.registrado_por;
   RETURN NEW;
 EXCEPTION WHEN OTHERS THEN
