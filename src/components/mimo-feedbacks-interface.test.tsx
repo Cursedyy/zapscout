@@ -6,11 +6,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MimoFeedbackButton } from "./mimo-feedback-button";
 import { MimoFeedbacksPage } from "./mimo-feedbacks-page";
 
-const mocks = vi.hoisted(() => ({ listar: vi.fn(), enviar: vi.fn(), alterar: vi.fn() }));
+const mocks = vi.hoisted(() => ({ listar: vi.fn(), enviar: vi.fn(), alterar: vi.fn(), preparar: vi.fn(), subir: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { storage: { from: () => ({ uploadToSignedUrl: mocks.subir }) } },
+}));
 vi.mock("@/lib/mimo-feedback.functions", () => ({
   listarFeedbacksMimo: mocks.listar,
   enviarFeedbackMimo: mocks.enviar,
   alterarFeedbackMimo: mocks.alterar,
+  prepararAnexoFeedbackMimo: mocks.preparar,
+  baixarAnexoFeedbackMimo: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
@@ -47,6 +52,23 @@ it("envia pelo pop-up e permite acessar o painel de feedbacks", async () => {
     data: { id: expect.any(String), titulo: sugestao.titulo, mensagem: sugestao.mensagem },
   }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("envia um arquivo de qualquer tipo junto da sugestão", async () => {
+  mocks.enviar.mockResolvedValue({ id });
+  mocks.preparar.mockResolvedValue({ caminho: "c", token: "t" });
+  mocks.subir.mockResolvedValue({ error: null });
+  noPainel(<MimoFeedbackButton />);
+  fireEvent.click(screen.getByRole("button", { name: "Dar feedback" }));
+  fireEvent.change(await screen.findByLabelText("Título"), { target: { value: "Erro" } });
+  fireEvent.change(screen.getByLabelText("O que podemos melhorar?"), { target: { value: "Veja" } });
+  const arquivo = new File(["x"], "planilha.xyz");
+  fireEvent.change(screen.getByLabelText("Anexos (opcional)"), { target: { files: [arquivo] } });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar sugestão" }));
+  await waitFor(() => expect(mocks.subir).toHaveBeenCalledWith("c", "t", arquivo));
+  expect(mocks.preparar).toHaveBeenCalledWith({
+    data: { feedbackId: id, posicao: 0, nome: "planilha.xyz" },
+  });
 });
 
 it.each([false, true])("exibe a sugestão e limita o seletor de status à administração (%s)", async (podeGerenciar) => {

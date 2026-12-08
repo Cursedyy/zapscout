@@ -9,9 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { enviarFeedbackMimo } from "@/lib/mimo-feedback.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { enviarFeedbackMimo, prepararAnexoFeedbackMimo } from "@/lib/mimo-feedback.functions";
 import {
+  BUCKET_FEEDBACK_ANEXOS,
   CHAVE_FEEDBACKS_MIMO,
+  FEEDBACK_ANEXO_BYTES,
+  FEEDBACK_ANEXOS_MAX,
   FEEDBACK_MENSAGEM_MAX,
   FEEDBACK_TITULO_MAX,
   novoFeedbackMimoSchema,
@@ -21,15 +25,39 @@ export function MimoFeedbackButton() {
   const [aberto, setAberto] = useState(false);
   const [titulo, setTitulo] = useState("");
   const [mensagem, setMensagem] = useState("");
+  const [arquivos, setArquivos] = useState<File[]>([]);
   const envioId = useRef<string | null>(null);
   const formId = useId();
   const cliente = useQueryClient();
   const enviar = useServerFn(enviarFeedbackMimo);
+  const preparar = useServerFn(prepararAnexoFeedbackMimo);
+  const erroAnexos =
+    arquivos.length > FEEDBACK_ANEXOS_MAX
+      ? `Escolha até ${FEEDBACK_ANEXOS_MAX} arquivos.`
+      : arquivos.some((a) => a.size > FEEDBACK_ANEXO_BYTES)
+        ? "Cada arquivo pode ter até 20 MB."
+        : null;
   const envio = useMutation({
-    mutationFn: (entrada: Parameters<typeof enviar>[0]) => enviar(entrada),
+    mutationFn: async (entrada: Parameters<typeof enviar>[0]) => {
+      const salvo = await enviar(entrada);
+      try {
+        for (const [posicao, arquivo] of arquivos.entries()) {
+          const p = await preparar({ data: { feedbackId: salvo.id, posicao, nome: arquivo.name } });
+          const { error } = await supabase.storage
+            .from(BUCKET_FEEDBACK_ANEXOS)
+            .uploadToSignedUrl(p.caminho, p.token, arquivo);
+          if (error) throw error;
+        }
+      } catch {
+        throw new Error(
+          "A sugestão foi salva, mas um anexo não foi enviado. Clique em enviar para tentar de novo.",
+        );
+      }
+    },
     onSuccess: () => {
       setTitulo("");
       setMensagem("");
+      setArquivos([]);
       envioId.current = null;
       setAberto(false);
       toast.success("Sugestão enviada.");
@@ -39,7 +67,7 @@ export function MimoFeedbackButton() {
 
   function enviarSugestao(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (envio.isPending) return;
+    if (envio.isPending || erroAnexos) return;
     const resultado = novoFeedbackMimoSchema.safeParse({
       id: envioId.current ?? crypto.randomUUID(),
       titulo,
@@ -103,12 +131,36 @@ export function MimoFeedbackButton() {
               }}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${formId}-anexos`}>Anexos (opcional)</Label>
+            <Input
+              id={`${formId}-anexos`}
+              type="file"
+              multiple
+              disabled={envio.isPending}
+              // O campo é recriado ao reabrir o pop-up; a lista abaixo mostra o que está escolhido.
+              onChange={(e) => {
+                setArquivos(Array.from(e.target.files ?? []));
+                if (envio.isError) envio.reset();
+              }}
+            />
+            {arquivos.length > 0 && (
+              <ul className="text-xs text-muted-foreground">
+                {arquivos.map((a, i) => (
+                  <li key={i} className="break-all">{a.name}</li>
+                ))}
+              </ul>
+            )}
+            <p className={erroAnexos ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+              {erroAnexos ?? `Qualquer tipo de arquivo, até ${FEEDBACK_ANEXOS_MAX} de 20 MB cada.`}
+            </p>
+          </div>
           {envio.isError && <p role="alert" className="text-sm text-destructive">{envio.error.message}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <Button asChild variant="ghost" size="sm">
               <Link to="/mimo/feedbacks" onClick={() => setAberto(false)}>Ver feedbacks</Link>
             </Button>
-            <Button type="submit" size="sm" disabled={envio.isPending || !titulo.trim() || !mensagem.trim()}>
+            <Button type="submit" size="sm" disabled={envio.isPending || !!erroAnexos || !titulo.trim() || !mensagem.trim()}>
               <Send aria-hidden="true" className="size-4" />
               {envio.isPending ? "Enviando…" : "Enviar sugestão"}
             </Button>

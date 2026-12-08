@@ -3,12 +3,34 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   alterarFeedbackMimoSchema,
+  baixarAnexoFeedbackSchema,
+  BUCKET_FEEDBACK_ANEXOS,
+  FEEDBACK_ANEXO_BYTES,
+  nomeAnexoFeedback,
+  prepararAnexoFeedbackSchema,
   cursorFeedbackMimoSchema,
   lerEstadoFeedbackMimo,
   novoFeedbackMimoSchema,
 } from "./mimo-feedback";
 
 const POR_PAGINA = 20;
+
+// O bucket é privado e só o servidor o acessa, sempre depois de conferir o vínculo com a MiMo.
+async function storageAnexos() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin.storage;
+}
+
+/** Falha ao listar anexos não pode esconder os feedbacks. */
+async function anexosDoFeedback(pasta: string) {
+  try {
+    const storage = await storageAnexos();
+    const { data } = await storage.from(BUCKET_FEEDBACK_ANEXOS).list(pasta);
+    return (data ?? []).map((a) => a.name).sort();
+  } catch {
+    return [];
+  }
+}
 
 export const contarFeedbacksMimoNaoLidos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -48,10 +70,13 @@ export const listarFeedbacksMimo = createServerFn({ method: "GET" })
     }
     const { data, error } = await consulta;
     if (error) throw new Error("Não foi possível carregar os feedbacks.");
-    const feedbacks = data.slice(0, POR_PAGINA).map((f) => ({
-      ...f,
-      estado: lerEstadoFeedbackMimo(f.estado),
-    }));
+    const feedbacks = await Promise.all(
+      data.slice(0, POR_PAGINA).map(async (f) => ({
+        ...f,
+        estado: lerEstadoFeedbackMimo(f.estado),
+        anexos: await anexosDoFeedback(`${acesso.empresaId}/${f.id}`),
+      })),
+    );
     const ultimo = feedbacks.at(-1);
     return {
       feedbacks,
@@ -87,6 +112,55 @@ export const enviarFeedbackMimo = createServerFn({ method: "POST" })
         return { id: existente.id };
     }
     throw new Error("Não foi possível enviar a sugestão. Tente novamente.");
+  });
+
+export const prepararAnexoFeedbackMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(prepararAnexoFeedbackSchema)
+  .handler(async ({ context: { supabase, userId }, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(supabase, userId);
+    const { data: proprio } = await supabase
+      .from("mimo_feedbacks")
+      .select("id")
+      .eq("empresa_id", acesso.empresaId)
+      .eq("id", data.feedbackId)
+      .eq("criado_por", userId)
+      .maybeSingle();
+    if (!proprio) throw new Error("Feedback não encontrado.");
+
+    const storage = await storageAnexos();
+    const caminho = `${acesso.empresaId}/${data.feedbackId}/${nomeAnexoFeedback(data.posicao, data.nome)}`;
+    const assinar = () =>
+      storage.from(BUCKET_FEEDBACK_ANEXOS).createSignedUploadUrl(caminho, { upsert: true });
+    let assinado = await assinar();
+    if (assinado.error) {
+      // Primeiro anexo do projeto: cria o bucket privado, sem restrição de tipo.
+      await storage.createBucket(BUCKET_FEEDBACK_ANEXOS, {
+        public: false,
+        fileSizeLimit: FEEDBACK_ANEXO_BYTES,
+      });
+      assinado = await assinar();
+    }
+    if (assinado.error || !assinado.data) throw new Error("Não foi possível preparar o anexo.");
+    return { caminho, token: assinado.data.token };
+  });
+
+export const baixarAnexoFeedbackMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(baixarAnexoFeedbackSchema)
+  .handler(async ({ context: { supabase, userId }, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(supabase, userId);
+    const storage = await storageAnexos();
+    // Sempre como download: um HTML ou SVG anexado não é aberto no navegador.
+    const { data: assinado, error } = await storage
+      .from(BUCKET_FEEDBACK_ANEXOS)
+      .createSignedUrl(`${acesso.empresaId}/${data.feedbackId}/${data.arquivo}`, 60, {
+        download: data.arquivo.slice(2),
+      });
+    if (error || !assinado) throw new Error("Não foi possível baixar o anexo.");
+    return { url: assinado.signedUrl };
   });
 
 export const alterarFeedbackMimo = createServerFn({ method: "POST" })

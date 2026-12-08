@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { MimoCarregando } from "@/components/mimo-carregando";
@@ -13,7 +13,11 @@ import {
   mimoCartao,
   type MimoTom,
 } from "@/components/mimo-ui";
-import { alterarFeedbackMimo, listarFeedbacksMimo } from "@/lib/mimo-feedback.functions";
+import {
+  alterarFeedbackMimo,
+  baixarAnexoFeedbackMimo,
+  listarFeedbacksMimo,
+} from "@/lib/mimo-feedback.functions";
 import {
   CHAVE_FEEDBACKS_MIMO,
   estadosFeedbackMimo,
@@ -55,6 +59,11 @@ export function MimoFeedbacksPage() {
     mutationFn: (entrada: Parameters<typeof alterar>[0]) => alterar(entrada),
     onSettled: () => cliente.invalidateQueries({ queryKey: CHAVE_FEEDBACKS_MIMO }),
   });
+  const baixar = useServerFn(baixarAnexoFeedbackMimo);
+  const download = useMutation({
+    mutationFn: (entrada: Parameters<typeof baixar>[0]) => baixar(entrada),
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
   const proximo = lista.data?.proximo;
 
   return (
@@ -83,6 +92,11 @@ export function MimoFeedbacksPage() {
       {mudanca.isError && (
         <MimoAviso tom="erro" role="alert">
           {mudanca.error.message}
+        </MimoAviso>
+      )}
+      {download.isError && (
+        <MimoAviso tom="erro" role="alert">
+          {download.error.message}
         </MimoAviso>
       )}
       {lista.data?.feedbacks.length === 0 && (
@@ -149,6 +163,23 @@ export function MimoFeedbacksPage() {
               <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
                 {feedback.mensagem}
               </p>
+              {feedback.anexos?.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {feedback.anexos.map((arquivo) => (
+                    <Button
+                      key={arquivo}
+                      variant="outline"
+                      size="sm"
+                      className="h-auto max-w-full whitespace-normal break-all text-left"
+                      disabled={download.isPending}
+                      onClick={() => download.mutate({ data: { feedbackId: feedback.id, arquivo } })}
+                    >
+                      <Paperclip aria-hidden="true" className="size-4 shrink-0" />
+                      {arquivo.slice(2)}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>
