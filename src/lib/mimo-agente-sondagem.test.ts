@@ -66,7 +66,7 @@ it("triagem básica completa vai ao comercial sem depender de anexo", () => {
    expect(resultado.resumo).toContain("estabelecimento: loja");
  }
 });
-it.each(["Tenho um pedido atrasado","[audio]","Prefiro não informar"])("pede os dados básicos antes de encaminhar: %s",content=>{
+it.each(["[audio]","Prefiro não informar"])("pede os dados básicos antes de encaminhar: %s",content=>{
  expect(finalizarResultadoAgente(config,[{role:"user",content}],{},r,new Date(),false,true).estado).toBe("agente");
 });
 it.each(["Quero falar com uma pessoa","Não, quero falar com um atendente"])("pedido de pessoa encaminha e avisa o que falta: %s",content=>{
