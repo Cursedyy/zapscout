@@ -134,7 +134,8 @@ function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
     });
   }
   if (erro instanceof Anthropic.AuthenticationError || erro instanceof Anthropic.PermissionDeniedError)
-    return new ErroClaude("chave", "A chave da API Claude foi recusada.", { status });
+    // The provider's own message says why (invalid, disabled key, organization): shown in the simulator.
+    return new ErroClaude("chave", "A chave da API Claude foi recusada.", { status, detalhe: detalheErroApi(erro) });
   if (erro instanceof Anthropic.InternalServerError || (erro instanceof Anthropic.APIError && (erro.status ?? 0) >= 500))
     return new ErroClaude(erro.status === 529 ? "sobrecarga" : "servidor", "API Claude sobrecarregada.", { status });
   if (erro instanceof Anthropic.BadRequestError) {
