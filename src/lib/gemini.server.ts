@@ -43,18 +43,33 @@ function erroLimiteGemini(res: Response, data: GeminiResposta | undefined) {
 }
 
 export const MODELO_GEMINI_PADRAO = "gemini-3.6-flash";
-/** Already used in production (lead score, classification): answers when the default is overloaded. */
+/** Already used in production (lead score, classification): answers when the default is unavailable. */
 export const MODELOS_GEMINI_RESERVA = ["gemini-3.1-flash-lite"];
+/** Share of the total timeout the default model may use when a reserve exists, so the reserve still gets time. */
+export const FRACAO_TEMPO_MODELO_PADRAO = 0.6;
 
-/** Overload and server errors (500, 502, 503, 504) are worth another model; 429 and 4xx are not. */
+/** Server errors (500, 502, 503, 504) are worth another model. */
 export function geminiSobrecarregado(erro: unknown): boolean {
   const status = (erro as { status?: unknown } | null)?.status;
   return typeof status === "number" && [500, 502, 503, 504].includes(status);
 }
 
 /**
- * Calls the given model. Only when the caller keeps the default model, an overload or server error
- * moves on to the reserve models, sharing the same total timeout. Any other error is thrown as before.
+ * Worth another model: server errors, a 429 (each Gemini model has its own quota) and a timeout.
+ * A refused key, an invalid request or an empty reply are not.
+ */
+export function geminiTrocaModelo(erro: unknown): boolean {
+  if (geminiSobrecarregado(erro)) return true;
+  if ((erro as { status?: unknown } | null)?.status === 429) return true;
+  const nome = (erro as { name?: unknown } | null)?.name;
+  return nome === "TimeoutError" || nome === "AbortError";
+}
+
+/**
+ * Calls the given model. Only when the caller keeps the default model, a server error, 429 or timeout
+ * moves on to the reserve models within the same total timeout (the default model gets at most
+ * FRACAO_TEMPO_MODELO_PADRAO of it). If every model fails the last error is thrown, so a 429 still
+ * carries its status and Retry-After for the caller's backoff. Any other error is thrown as before.
  */
 export async function chamarGemini(
   systemPrompt: string,
@@ -64,18 +79,26 @@ export async function chamarGemini(
 ): Promise<string> {
   if (model !== undefined && model !== MODELO_GEMINI_PADRAO)
     return chamarModeloGemini(systemPrompt, mensagens, model, opcoes);
-  const prazo = Date.now() + (opcoes.timeoutMs ?? 45000);
+  const total = opcoes.timeoutMs ?? 45000;
+  const prazo = Date.now() + total;
   const modelos = [MODELO_GEMINI_PADRAO, ...MODELOS_GEMINI_RESERVA];
   let ultimoErro: unknown;
-  for (const modelo of modelos) {
+  for (const [i, modelo] of modelos.entries()) {
     const restante = prazo - Date.now();
     if (restante <= 0) break;
+    const temReserva = i < modelos.length - 1;
+    const tempo = temReserva
+      ? Math.min(restante, Math.ceil(total * FRACAO_TEMPO_MODELO_PADRAO))
+      : restante;
     try {
-      return await chamarModeloGemini(systemPrompt, mensagens, modelo, { timeoutMs: restante });
+      return await chamarModeloGemini(systemPrompt, mensagens, modelo, { timeoutMs: tempo });
     } catch (erro) {
-      if (!geminiSobrecarregado(erro)) throw erro;
+      if (!geminiTrocaModelo(erro)) throw erro;
       ultimoErro = erro;
-      console.warn("[Gemini] modelo_sobrecarregado", { modelo });
+      console.warn("[Gemini] troca_modelo", {
+        modelo,
+        motivo: (erro as { status?: number; name?: string }).status ?? (erro as Error).name,
+      });
     }
   }
   throw ultimoErro;
