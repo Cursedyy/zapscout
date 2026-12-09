@@ -92,6 +92,7 @@ vi.mock("@/lib/mimo-carteira.functions", () => ({
   atribuirCarteiraMimo: async () => ({}),
   buscarLeadsCarteiraMimo: async () => [],
   negociarCarteiraMimo: async () => ({}),
+  exportarBaseCarteiraMimo: async () => ({ csv: "", unidades: 0, linhas: 0 }),
   gravarContatoCarteiraMimo: async () => ({}),
   associarContatoCarteiraMimo: async () => ({}),
   buscarContatosCarteiraMimo: async () => [],
