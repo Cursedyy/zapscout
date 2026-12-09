@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chamarGemini, geminiSobrecarregado } from "./gemini.server";
+import { chamarGemini, geminiSobrecarregado, geminiTrocaModelo } from "./gemini.server";
 
 const ok = (texto: string) =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: texto }] } }] }), {
@@ -47,14 +47,42 @@ describe("Gemini com modelo de reserva", () => {
     );
   });
 
-  it("não troca de modelo em limite de uso (429) nem em chave recusada", async () => {
-    const fetch429 = vi.fn().mockResolvedValue(falha(429));
-    vi.stubGlobal("fetch", fetch429);
+  it("troca de modelo em limite de uso (429): cada modelo tem sua cota", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(falha(429)).mockResolvedValueOnce(ok("oi"));
+    vi.stubGlobal("fetch", fetch);
+    await expect(chamarGemini("sis", [{ role: "user", content: "olá" }])).resolves.toBe("oi");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("com 429 nos dois modelos, devolve o 429 com a espera sugerida", async () => {
+    const corpo = JSON.stringify({ error: { message: "quota", details: [{ retryDelay: "40s" }] } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => falha(429, corpo)),
+    );
     await expect(chamarGemini("sis", [{ role: "user", content: "olá" }])).rejects.toMatchObject({
       status: 429,
+      retryAfterS: 40,
     });
-    expect(fetch429).toHaveBeenCalledTimes(1);
+  });
 
+  it("troca de modelo quando o padrão demora e o padrão usa só parte do tempo", async () => {
+    const tempos: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("aborted"), { name: "TimeoutError" }))
+      .mockResolvedValueOnce(ok("oi"));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      chamarGemini("sis", [{ role: "user", content: "olá" }], undefined, { timeoutMs: 10000 }),
+    ).resolves.toBe("oi");
+    for (const c of timeout.mock.calls) tempos.push(c[0]);
+    expect(tempos[0]).toBe(6000);
+    expect(tempos[1]).toBeGreaterThan(9000);
+  });
+
+  it("não troca de modelo com chave recusada", async () => {
     const fetch403 = vi.fn().mockResolvedValue(falha(403));
     vi.stubGlobal("fetch", fetch403);
     await expect(chamarGemini("sis", [{ role: "user", content: "olá" }])).rejects.toThrow(
@@ -77,5 +105,12 @@ describe("Gemini com modelo de reserva", () => {
     for (const s of [400, 401, 403, 404, 429])
       expect(geminiSobrecarregado({ status: s })).toBe(false);
     expect(geminiSobrecarregado(new Error("x"))).toBe(false);
+  });
+
+  it("troca de modelo em 5xx, 429 e tempo esgotado; não em 4xx", () => {
+    for (const s of [429, 500, 503]) expect(geminiTrocaModelo({ status: s })).toBe(true);
+    for (const s of [400, 401, 403, 404]) expect(geminiTrocaModelo({ status: s })).toBe(false);
+    expect(geminiTrocaModelo(Object.assign(new Error("t"), { name: "TimeoutError" }))).toBe(true);
+    expect(geminiTrocaModelo(new Error("A API Gemini não retornou texto."))).toBe(false);
   });
 });
