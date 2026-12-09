@@ -7,7 +7,7 @@ import {
 import {
   PERGUNTA_MINIMO_REFORMULADA_AGENTE as reformulada, PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE as reformuladaLegado,
   PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE as perguntaLegado,
-  opcoesPerguntaAgente, respondeOutroMenuAgente, textoOpcaoAgente,
+  PERGUNTA_MINIMO_REDUZIDO_AGENTE, opcoesPerguntaAgente, respondeOutroMenuAgente, textoOpcaoAgente,
 } from "./mimo-agente-opcoes";
 
 const u = (content: string) => ({ role: "user" as const, content });
@@ -48,8 +48,10 @@ it.each(["Sim", textoOpcaoAgente("mimo_minimo_sim")!])("'%s' à pergunta antiga 
 it("recusa à pergunta antiga leva à oferta de compra pessoal", () => {
   const msgs = [...inicio, a(perguntaLegado), u("Não, achei caro")];
   expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe(MINIMO_RECUSADO_LEGADO_AGENTE);
-  expect(recusaMinimoParaConsumoAgente([...inicio, a(perguntaLegado), u("Não")])).toBe(true);
-  expect(responder(msgs).resposta).toBe(ofertaVarejoAgente(c, true));
+  // First refusal gets the R$ 800,00 offer (09/12/2026); only refusing it too is own use.
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(perguntaLegado), u("Não")])).toBe(false);
+  expect(responder(msgs).resposta).toBe(PERGUNTA_MINIMO_REDUZIDO_AGENTE);
+  expect(responder([...msgs, a(PERGUNTA_MINIMO_REDUZIDO_AGENTE), u("Não")]).resposta).toBe(ofertaVarejoAgente(c, true));
 });
 
 it("resposta indefinida à pergunta antiga recebe a reformulação nova, uma única vez", () => {

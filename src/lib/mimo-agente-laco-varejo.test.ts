@@ -4,6 +4,7 @@ import {
   problemaSiteVarejoAgente, respostaDeterministicaAgente, RETORNO_VAREJO_AGENTE, ultimaRespostaPermitidaAgente,
   type ResultadoAgente,
 } from "./mimo-agente";
+import { PERGUNTA_MINIMO_REDUZIDO_AGENTE } from "./mimo-agente-opcoes";
 
 // Real conversation (Dec/2026), with synthetic data: the lead refused the minimum, got the retail offer,
 // said the site did not open, and every later message got the same reminder or a loose question until the
@@ -19,13 +20,14 @@ const oferta = ofertaVarejoAgente(config, true)!;
 const ateOferta = [
   u("Olá! Quero revender as barrinhas MiMo."), a("Como você se chama?"),
   u("Meu nome é Ana"), a("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?"),
+  u("Não concordo"), a(PERGUNTA_MINIMO_REDUZIDO_AGENTE),
   u("Não concordo"), a(oferta),
 ];
 const rascunho = { resposta: "Você tem interesse em revender os produtos da MiMo?", dados: {}, encaminhar: false, motivo: "" };
 
 it("a recusa do mínimo ainda recebe a oferta do site", () => {
   expect(oferta).toContain("CUPOMTESTE");
-  expect(respostaDeterministicaAgente(config, ateOferta.slice(0, 5), {})?.resposta).toBe(oferta);
+  expect(respostaDeterministicaAgente(config, ateOferta.slice(0, 7), {})?.resposta).toBe(oferta);
 });
 
 it.each(["Site indisponível", "Link não abri", "O site não abre", "Não consegui entrar", "Deu erro no cupom", "não tá funcionando"])(

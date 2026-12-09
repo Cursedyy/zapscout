@@ -13,7 +13,7 @@ vi.mock('@/integrations/supabase/client.server',()=>({supabaseAdmin:{rpc:f.rpc,f
 vi.mock('./mimo-agente-worker.server',()=>({obterRemetenteAgente:f.remetente}));
 vi.mock('./uazapi.server',()=>({uazSendText:f.individual,uazLocalizarGrupoQuentes:f.listar,uazConfirmarGrupoQuentes:f.confirmar,uazEnviarGrupoQuentes:f.grupoEnviar}));
 import {executarObservacaoMimo} from './mimo-agente-quentes-worker.server';
-import { PERGUNTA_MINIMO_REVENDA_AGENTE } from './mimo-agente-opcoes';
+import { PERGUNTA_MINIMO_REDUZIDO_AGENTE, PERGUNTA_MINIMO_REVENDA_AGENTE } from './mimo-agente-opcoes';
 const jid='120363000000000001@g.us';
 const pedido={empresa:'empresa',vinculo:'vinculo',versao:2,status:'pendente'};
 const fila={id:'alerta',reserva:'reserva',empresa_id:'empresa',vinculo_id:'vinculo',config_versao:3,destino:jid,tipo:'teste'};
@@ -32,6 +32,8 @@ it("a recusa do mínimo não gera sinal de revenda para a equipe", async () => {
           { id: "1", direcao: "recebida", texto: "Quero revender, tenho um mercado em SP" },
           { id: "2", direcao: "enviada", texto: PERGUNTA_MINIMO_REVENDA_AGENTE },
           { id: "3", direcao: "recebida", texto: "Não" },
+          { id: "4", direcao: "enviada", texto: PERGUNTA_MINIMO_REDUZIDO_AGENTE },
+          { id: "5", direcao: "recebida", texto: "Não" },
         ] } };
     }
     return anterior(nome, p);

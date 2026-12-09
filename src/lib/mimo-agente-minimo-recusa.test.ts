@@ -5,7 +5,8 @@ import {
   type DadosAgente,
 } from "./mimo-agente";
 import {
-  PERGUNTA_MINIMO_REFORMULADA_AGENTE as reformulada, PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente,
+  PERGUNTA_MINIMO_REDUZIDO_AGENTE as reduzida, PERGUNTA_MINIMO_REFORMULADA_AGENTE as reformulada,
+  PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente,
 } from "./mimo-agente-opcoes";
 
 const u = (content: string) => ({ role: "user" as const, content });
@@ -13,14 +14,17 @@ const a = (content: string) => ({ role: "assistant" as const, content });
 const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupom: "MIMO", cupomAutoaplicado: false, revisado: true } };
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
 const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender")];
+// Owner's decision 09/12/2026: the first refusal gets the R$ 800,00 card/Pix offer; the retail path
+// follows only when that offer is refused too.
 const apos = (texto: string) => [...inicio, a(pergunta), u(texto)];
+const aposReduzida = (texto: string) => [...inicio, a(pergunta), u("Não"), a(reduzida), u(texto)];
 const responder = (msgs: ReturnType<typeof apos>) => respostaDeterministicaAgente(c, msgs, nome)!;
-const perguntaMinimo = (texto: string) => texto.endsWith(pergunta) || texto.endsWith(reformulada);
+const perguntaMinimo = (texto: string) => texto.endsWith(pergunta) || texto.endsWith(reformulada) || texto.endsWith(reduzida);
 
 describe("recusa escrita do pedido mínimo", () => {
   it.each(["Não, achei caro", "Nao obrigada", "É muito caro", "Não tenho esse valor", "Não, obrigado!", "Está fora do meu orçamento"])(
     "leva à oferta de compra pessoal, sem encaminhar: %s", texto => {
-      const msgs = apos(texto);
+      const msgs = aposReduzida(texto);
       const r = responder(msgs);
       expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "" });
       expect(r.resposta).toBe(ofertaVarejoAgente(c, true));
@@ -31,13 +35,13 @@ describe("recusa escrita do pedido mínimo", () => {
     });
 
   it("\"Não tenho esse valor\" não vira condição comercial nem pede dados para a equipe", () => {
-    const r = responder(apos("Não tenho esse valor"));
+    const r = responder(aposReduzida("Não tenho esse valor"));
     expect(r.motivo).not.toBe("condicao_comercial");
     expect(r.resposta).not.toMatch(/estado|ramo|equipe/i);
   });
 
   it("a oferta depois da recusa abre de forma neutra", () => {
-    const r = responder(apos("Não"));
+    const r = responder(aposReduzida("Não"));
     expect(r.resposta.startsWith("Entendi!")).toBe(true);
     expect(r.resposta).not.toContain("Que bom");
   });
@@ -48,14 +52,33 @@ describe("recusa escrita do pedido mínimo", () => {
   });
 
   it("a oferta neutra já enviada não é repetida", () => {
-    const msgs = apos("Não, achei caro");
+    const msgs = aposReduzida("Não, achei caro");
     const r = responder([...msgs, a(ofertaVarejoAgente(c, true)!), u("Ok")]);
     expect(r.resposta).toBe("Obrigada! Para comprar, é só usar o link do site que enviei acima.");
   });
 
   it("a recusa escrita mantém a exceção do registrar_sinal", () => {
-    expect(recusaMinimoParaConsumoAgente(apos("Não tenho esse valor"))).toBe(true);
-    expect(recusaMinimoParaConsumoAgente(apos("É muito caro"))).toBe(true);
+    expect(recusaMinimoParaConsumoAgente(aposReduzida("Não tenho esse valor"))).toBe(true);
+    expect(recusaMinimoParaConsumoAgente(aposReduzida("É muito caro"))).toBe(true);
+  });
+});
+
+describe("oferta de R$ 800,00 no cartão ou Pix (decisão de 09/12/2026)", () => {
+  it.each(["Não", "Não, achei caro", "Não tenho esse valor", "É muito caro"])("a primeira recusa recebe a oferta: %s", texto => {
+    const r = responder(apos(texto));
+    expect(r.resposta).toBe(reduzida);
+    expect(r.encaminhar).toBe(false);
+    expect(recusaMinimoParaConsumoAgente(apos(texto))).toBe(false);
+    expect(opcoesPerguntaAgente(reduzida)).toEqual(opcoesPerguntaAgente(pergunta));
+  });
+  it("aceitar a oferta segue a revenda e registra o valor", () => {
+    const msgs = [...apos("Não"), a(reduzida), u("Sim")];
+    const r = responder(msgs);
+    expect(r.resposta).toContain("Em qual estado");
+    expect(r.dados.minimo_revenda?.valor).toBe("Aceitou pedidos a partir de R$ 800,00 (cartão ou Pix)");
+  });
+  it("recusar a oferta leva à compra pessoal", () => {
+    expect(responder(aposReduzida("Não")).resposta).toBe(ofertaVarejoAgente(c, true));
   });
 });
 
@@ -109,7 +132,7 @@ describe("resposta que não decide", () => {
       const msgs = [...apos("Talvez"), a(reformulada), u(texto)];
       expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe(valor);
       const r = responder(msgs);
-      if (valor.startsWith("Recusou")) expect(r.resposta).toBe(ofertaVarejoAgente(c, true));
+      if (valor.startsWith("Recusou")) expect(r.resposta).toBe(reduzida);
       else expect(r.resposta).toContain("Em qual estado");
     });
 });
@@ -153,6 +176,6 @@ describe("negação do preço ou do problema nunca vira recusa", () => {
   });
 
   it.each(["Não, é muito caro", "Não, achei caro"])("a recusa com vírgula depois do não continua recusa: %s", texto => {
-    expect(responder(apos(texto)).resposta).toBe(ofertaVarejoAgente(c, true));
+    expect(responder(aposReduzida(texto)).resposta).toBe(ofertaVarejoAgente(c, true));
   });
 });
