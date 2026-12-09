@@ -1,0 +1,18 @@
+/**
+ * Database messages saved with a wrong client encoding arrive as UTF-8 read as Latin-1
+ * ("simulaÃ§Ãµes"). Undo it only when the text has that pattern and decodes cleanly.
+ */
+export function corrigirAcentosErro(texto: string) {
+  const codigos = Array.from(texto, (ch) => ch.codePointAt(0)!);
+  // Only Latin-1 text, with a lead byte (Â/Ã) followed by a continuation byte (0x80–0xBF).
+  if (codigos.some((c) => c > 0xff)) return texto;
+  const padrao = codigos.some(
+    (c, i) => (c === 0xc2 || c === 0xc3) && codigos[i + 1] >= 0x80 && codigos[i + 1] <= 0xbf,
+  );
+  if (!padrao) return texto;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(codigos));
+  } catch {
+    return texto;
+  }
+}

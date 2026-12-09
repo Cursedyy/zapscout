@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { corrigirAcentosErro } from "./texto-acentos";
 type DB = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Functions"> & {
     Functions: Omit<Database["public"]["Functions"], "mimo_conversa_comercial"> & {
@@ -70,7 +71,7 @@ export async function operarAgente(
   if (r.error)
     throw Error(
       r.error.code === "P0001"
-        ? r.error.message
+        ? corrigirAcentosErro(r.error.message)
         : "Não foi possível acessar o agente. Confira a preparação do banco.",
     );
   return r.data;
