@@ -82,6 +82,27 @@ const normal = (s: string) =>
     .toLowerCase();
 export const PERGUNTA_ESTADO_POLITICA =
   "Em qual estado você vai receber? Assim te passo o mínimo e o frete.";
+/** Closes the per-region summary sent when the state is still unknown. */
+export const PERGUNTA_ESTADO_RESUMO_POLITICA = "Em qual estado você vai receber?";
+/** The policy's own state question (alone or after the per-region summary). */
+export function perguntaEstadoPoliticaAgente(texto?: string) {
+  const t = texto?.trim() ?? "";
+  return t === PERGUNTA_ESTADO_POLITICA || t.endsWith(` ${PERGUNTA_ESTADO_RESUMO_POLITICA}`);
+}
+const reais = (centavos: number) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(centavos / 100);
+const textoFrete = (frete: "CIF" | "FOB") => (frete === "CIF" ? "frete incluído (CIF)" : "frete por sua conta (FOB)");
+/**
+ * State unknown: every approved rule in one sentence, then the state question (simulator 09/12/2026:
+ * "qual o pedido mínimo" got only a state question). Null when it would not fit.
+ */
+function resumoRegioesPoliticaAgente(p: PoliticaComercialAgente, tamanho: number) {
+  const partes = p.regioes.map((r) => `${reais(r.minimoCentavos)} em ${r.ufs.join(", ")}, com ${textoFrete(r.frete)}`);
+  partes.push(`${reais(p.demais.minimoCentavos)} nos demais estados, com ${textoFrete(p.demais.frete)}`);
+  const lista = partes.length === 2 ? partes.join(", e ") : partes.join("; ");
+  const texto = `O pedido mínimo é ${lista}. ${PERGUNTA_ESTADO_RESUMO_POLITICA}`;
+  return texto.length <= tamanho ? texto : null;
+}
 type Mensagem = { role: "user" | "assistant"; content: string };
 export function politicaRevisadaAgente(c: {
   conhecimentoRevisado: boolean;
@@ -345,7 +366,7 @@ export function respostaPoliticaAgente(
   if (negociacaoAgente(texto, p) || /\bboletos?\b/.test(normal(texto))) return null;
   const temas = temasPoliticaAgente(texto);
   const uf = estadoExplicitoAgente(mensagens);
-  if (mensagens[ultimoAssistant]?.content === PERGUNTA_ESTADO_POLITICA && uf) {
+  if (perguntaEstadoPoliticaAgente(mensagens[ultimoAssistant]?.content) && uf) {
     temas.minimo = true;
     temas.frete = true;
   }
@@ -359,7 +380,8 @@ export function respostaPoliticaAgente(
     return null;
   const blocos: string[] = [];
   if (temas.minimo || temas.frete) {
-    if (p.regioes.length && !uf) blocos.push(PERGUNTA_ESTADO_POLITICA);
+    if (p.regioes.length && !uf)
+      blocos.push(resumoRegioesPoliticaAgente(p, c.tamanho) ?? PERGUNTA_ESTADO_POLITICA);
     else {
       const regra = p.regioes.find((r) => uf && r.ufs.includes(uf)) ?? p.demais;
       const valor = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(

@@ -8,7 +8,12 @@ import {
   respostaDeterministicaAgente,
   PERGUNTA_SUPORTE_AGENTE,
 } from "./mimo-agente";
-import { PERGUNTA_ESTADO_POLITICA, politicaComercialAgenteSchema, respostaPoliticaAgente } from "./mimo-agente-politica";
+import {
+  PERGUNTA_ESTADO_POLITICA,
+  perguntaEstadoPoliticaAgente,
+  politicaComercialAgenteSchema,
+  respostaPoliticaAgente,
+} from "./mimo-agente-politica";
 const gateway = vi.hoisted(() => vi.fn());
 vi.mock("./mimo-agente-ia.server", () => ({ chamarIAAgente: gateway }));
 import { gerarRespostaAgente } from "./mimo-agente-modelo.server";
@@ -65,7 +70,7 @@ describe("política comercial revisada", () => {
     "Meu DDD é 27. Qual o mínimo?",
     "Qual o mínimo para revenda?",
   ])("não infere estado: %s", (texto) =>
-    expect(responder(texto)?.resposta).toBe(PERGUNTA_ESTADO_POLITICA),
+    expect(perguntaEstadoPoliticaAgente(responder(texto)?.resposta)).toBe(true),
   );
   it("retoma mínimo e frete depois da pergunta de estado", () => {
     const r = respostaDeterministicaAgente(
@@ -85,7 +90,7 @@ describe("política comercial revisada", () => {
     "Qual o frete em ES ou MG?",
     "Se eu fosse de ES, qual o mínimo?",
   ])("pede esclarecimento em localização ambígua: %s", (texto) =>
-    expect(responder(texto)?.resposta).toBe(PERGUNTA_ESTADO_POLITICA),
+    expect(perguntaEstadoPoliticaAgente(responder(texto)?.resposta)).toBe(true),
   );
   it("respeita o último estado explícito informado", () => {
     const r = respostaDeterministicaAgente(
@@ -255,9 +260,9 @@ it("não confunde venda online com o ramo de atuação", () => {
 });
 
 it("não confunde palavras comuns com siglas de estado", () => {
-  expect(responder("Gostaria de saber se tem frete para se tornar revendedor")?.resposta).toBe(
-    PERGUNTA_ESTADO_POLITICA,
-  );
+  expect(
+    perguntaEstadoPoliticaAgente(responder("Gostaria de saber se tem frete para se tornar revendedor")?.resposta),
+  ).toBe(true);
 });
 it("aceita UF minúscula em resposta direta ou endereço explícito", () => {
   expect(responder("moro no es, qual o mínimo?")?.resposta).toContain("CIF");
