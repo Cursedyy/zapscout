@@ -10,7 +10,11 @@ export function formularioAgente(texto: string) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  const representante = /\b(?:representantes?|representacao|representar|represento|representamos|representa-l[oa]s?)\b/.test(t);
+  // "Consultora de vendas" / "consultor comercial": the representative path (simulator 09/12/2026).
+  // A "vendedora autônoma" usually buys to resell, so it stays out.
+  const representante =
+    /\b(?:representantes?|representacao|representar|represento|representamos|representa-l[oa]s?)\b/.test(t) ||
+    /\bconsultor(?:a|es|as)? (?:de vendas?|comercia(?:l|is))\b/.test(t);
   const influencer =
     /\b(?:influencer|influenciador[ae]?s?|influenciadora|criador(?:a)? de conteudo)\b/.test(t);
   if (representante === influencer) return null;

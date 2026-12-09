@@ -30,6 +30,7 @@ import {
   estadoExplicitoAgente,
   estadosExplicitosAgente,
   estadoDeclaradoNaRespostaAgente,
+  perguntaEstadoPoliticaAgente,
 } from "./mimo-agente-politica";
 
 /** Retail offer for own-consumption buyers; only explicitly configured values are ever sent. */
@@ -769,6 +770,9 @@ export function revisaoRespostaAgente(
   if (texto.length >= 12 && recentes.some((m) => textoComparavelAgente(m.content) === texto))
     return "repeticao";
   const anteriores = recentes.flatMap((m) => perguntasAgente(m.content));
+  // The approved policy answer asks the state to give the minimum: not a repeated triage question
+  // (simulator 09/12/2026: rejected as repetition, the lead got the profile menu instead).
+  if (perguntaEstadoPoliticaAgente(resultado.resposta) && !estadoExplicitoAgente(mensagens)) return null;
   for (const pergunta of perguntasAgente(resultado.resposta)) {
     if (anteriores.includes(pergunta)) return "repeticao";
     for (const [campo, padrao] of Object.entries(perguntasDeCadastro)) {
