@@ -24,3 +24,24 @@ describe("rodada Claude 09/12", () => {
     (texto) => expect(assuntoAtendimentoAgente(texto)).not.toBe("suporte"),
   );
 });
+
+describe("suporte reconhece a reclamação", () => {
+  it("pedido de dados do suporte cita a equipe de suporte", async () => {
+    const { exigirDadosEncaminhamentoAgente, SUPORTE_EQUIPE_AGENTE } =
+      await import("./mimo-agente");
+    const resultado = {
+      resposta: "Vou encaminhar para a equipe.",
+      dados: {},
+      estado: "humano" as const,
+      encaminhar: true,
+      motivo: "suporte",
+      resumo: "",
+    };
+    const r = exigirDadosEncaminhamentoAgente(
+      resultado as never,
+      [{ role: "user", content: "o produto veio amassado" }] as never,
+    );
+    expect(r.resposta).toContain(SUPORTE_EQUIPE_AGENTE);
+    expect(r.resposta).not.toContain("sua dúvida");
+  });
+});
