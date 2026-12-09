@@ -39,6 +39,7 @@ import {
   periodoRepresentantesSchema,
   prepararPlanilhaRepresentantes,
   principaisPorUf,
+  type Atribuicao,
   type ClienteRepresentante,
   type Desempenho,
   type LinhaDesempenho,
@@ -939,27 +940,41 @@ function Historico(props: {
 
 // ------------------------------------------------------------------ clientes
 
+/** Só os clientes da carteira amarrados a um representante (manual ou pela UF). */
 function Clientes({ base }: { base: Base }) {
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<"" | "sem" | "manual">("");
+  const [repFiltro, setRepFiltro] = useState("");
+  const [origem, setOrigem] = useState<"" | "manual" | "uf">("");
   const [pagina, setPagina] = useState(1);
   const [editar, setEditar] = useState<UnidadeCarteiraRep | null>(null);
+  const [vincular, setVincular] = useState(false);
   const nomes = useMemo(
     () => new Map(base.representantes.map((r) => [r.id, r])),
     [base.representantes],
   );
-  const linhas = useMemo(() => {
+  const { linhas, semRep } = useMemo(() => {
     const principais = principaisPorUf(base.representantes, base.territorios);
     const manuais = mapaManuais(base.clientes);
-    return base.unidades
+    const todas = base.unidades
       .map((u) => ({ u, a: atribuirUnidade(u, principais, manuais) }))
       .sort((x, y) => x.u.nome.localeCompare(y.u.nome, "pt-BR"));
+    const vinculadas = todas.filter(
+      (l): l is { u: UnidadeCarteiraRep; a: Extract<Atribuicao, { origem: "manual" | "uf" }> } =>
+        l.a.representanteId !== null,
+    );
+    return { linhas: vinculadas, semRep: todas.length - vinculadas.length };
   }, [base]);
+  const repsComClientes = useMemo(() => {
+    const ids = new Set(linhas.map((l) => l.a.representanteId));
+    return base.representantes
+      .filter((r) => ids.has(r.id))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [linhas, base.representantes]);
   const filtradas = linhas.filter(
     ({ u, a }) =>
       (!busca || norm(`${u.nome} ${u.cidade} ${u.uf}`).includes(norm(busca))) &&
-      (filtro !== "sem" || !a.representanteId) &&
-      (filtro !== "manual" || a.origem === "manual"),
+      (!repFiltro || a.representanteId === repFiltro) &&
+      (!origem || a.origem === origem),
   );
   const paginas = Math.max(1, Math.ceil(filtradas.length / 25));
   const atual = Math.min(pagina, paginas);
@@ -977,21 +992,41 @@ function Clientes({ base }: { base: Base }) {
           }}
         />
         <select
-          aria-label="Filtro de atribuição"
+          aria-label="Filtrar por representante"
           className={cn(mimoCampo, "w-auto max-w-full")}
-          value={filtro}
+          value={repFiltro}
           onChange={(e) => {
-            setFiltro(e.target.value as typeof filtro);
+            setRepFiltro(e.target.value);
             setPagina(1);
           }}
         >
-          <option value="">Todos os clientes</option>
-          <option value="sem">Sem representante</option>
+          <option value="">Todos os representantes</option>
+          {repsComClientes.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.nome}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filtro de atribuição"
+          className={cn(mimoCampo, "w-auto max-w-full")}
+          value={origem}
+          onChange={(e) => {
+            setOrigem(e.target.value as typeof origem);
+            setPagina(1);
+          }}
+        >
+          <option value="">Manual e pela UF</option>
           <option value="manual">Atribuição manual</option>
+          <option value="uf">Pela UF</option>
         </select>
         <p className="self-center text-sm tabular-nums text-muted-foreground">
-          {filtradas.length} clientes
+          {filtradas.length} {filtradas.length === 1 ? "cliente" : "clientes"}
+          {semRep > 0 && ` · ${semRep} da carteira sem representante (fora da lista)`}
         </p>
+        <Button className="ml-auto" variant="outline" onClick={() => setVincular(true)}>
+          Vincular cliente
+        </Button>
       </div>
       {filtradas.length ? (
         <div className={TABELA}>
@@ -1011,23 +1046,10 @@ function Clientes({ base }: { base: Base }) {
                   <td className="p-3 font-medium">{u.nome}</td>
                   <td className="p-3">{[u.cidade, u.uf].filter(Boolean).join(" / ") || "—"}</td>
                   <td className="p-3">
-                    {a.representanteId === null ? (
-                      <>
-                        <MimoSelo tom="atencao" className="whitespace-nowrap">
-                          Sem representante
-                        </MimoSelo>
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {ROTULO_MOTIVO[a.motivo]}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        {nomes.get(a.representanteId)?.nome ?? "—"}
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          ({a.origem === "manual" ? "manual" : "pela UF"})
-                        </span>
-                      </>
-                    )}
+                    {nomes.get(a.representanteId)?.nome ?? "—"}
+                    <span className="ml-1 text-xs text-muted-foreground">
+                      ({a.origem === "manual" ? "manual" : "pela UF"})
+                    </span>
                   </td>
                   <td className="p-3">
                     <Button variant="outline" size="sm" onClick={() => setEditar(u)}>
@@ -1045,7 +1067,11 @@ function Clientes({ base }: { base: Base }) {
             <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
               <Users aria-hidden="true" className="size-6" />
             </div>
-            <p className="text-sm text-muted-foreground">Nenhum cliente encontrado.</p>
+            <p className="text-sm text-muted-foreground">
+              {linhas.length
+                ? "Nenhum cliente vinculado neste filtro."
+                : "Nenhum cliente da carteira está vinculado a representante. Use “Vincular cliente” ou defina as UFs dos representantes."}
+            </p>
           </div>
         </div>
       )}
@@ -1068,7 +1094,72 @@ function Clientes({ base }: { base: Base }) {
           fechar={() => setEditar(null)}
         />
       )}
+      {vincular && (
+        <EscolherUnidade
+          unidades={base.unidades}
+          fechar={() => setVincular(false)}
+          escolher={(u) => {
+            setVincular(false);
+            setEditar(u);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+/** Busca na carteira inteira (inclusive sem representante) para vincular manualmente. */
+function EscolherUnidade(props: {
+  unidades: UnidadeCarteiraRep[];
+  fechar: () => void;
+  escolher: (u: UnidadeCarteiraRep) => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const achadas = useMemo(() => {
+    const b = norm(busca.trim());
+    if (b.length < 2) return [];
+    return props.unidades
+      .filter((u) => norm(`${u.nome} ${u.cidade} ${u.uf} ${u.cnpj ?? ""}`).includes(b))
+      .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"))
+      .slice(0, 20);
+  }, [busca, props.unidades]);
+  return (
+    <Dialog open onOpenChange={(o) => !o && props.fechar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Vincular cliente a representante</DialogTitle>
+          <DialogDescription>
+            Procure a unidade na carteira e escolha o representante.
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          autoFocus
+          aria-label="Buscar na carteira"
+          placeholder="Nome, cidade, UF ou CNPJ (mín. 2 letras)"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
+        <ul className="max-h-80 space-y-1 overflow-y-auto text-sm">
+          {achadas.map((u) => (
+            <li key={u.id}>
+              <button
+                type="button"
+                className="w-full rounded-md px-3 py-2 text-left hover:bg-muted"
+                onClick={() => props.escolher(u)}
+              >
+                <span className="font-medium">{u.nome}</span>
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {[u.cidade, u.uf].filter(Boolean).join(" / ") || "sem cidade"}
+                </span>
+              </button>
+            </li>
+          ))}
+          {busca.trim().length >= 2 && !achadas.length && (
+            <li className="px-3 py-2 text-muted-foreground">Nenhuma unidade encontrada.</li>
+          )}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
 

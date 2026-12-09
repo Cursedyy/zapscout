@@ -276,7 +276,9 @@ it("atribui cliente manualmente com motivo", async () => {
   await user.click(await screen.findByRole("tab", { name: "Clientes" }));
   const linha = (await screen.findByText("Loja Alfa")).closest("tr")!;
   expect(linha.textContent).toMatch(/Rep Sintético Um\s*\(pela UF\)/);
-  expect(screen.getByText("Loja Sem UF").closest("tr")!.textContent).toMatch(/Cliente sem UF/);
+  // Só aparecem clientes amarrados a representante.
+  expect(screen.queryByText("Loja Sem UF")).toBeNull();
+  expect(screen.getByText(/1 da carteira sem representante/)).toBeTruthy();
   await user.click(within(linha).getByRole("button", { name: "Alterar" }));
   const dialog = await screen.findByRole("dialog");
   await user.selectOptions(within(dialog).getByRole("combobox"), R2);
@@ -287,6 +289,54 @@ it("atribui cliente manualmente com motivo", async () => {
       data: { unidade_id: U1, representante_id: R2, motivo: "Atende a rede inteira", versao: null },
     }),
   );
+});
+
+it("Clientes: vincula cliente sem representante buscando na carteira", async () => {
+  const user = userEvent.setup();
+  montar();
+  api.atribuir.mockResolvedValue({});
+  await user.click(await screen.findByRole("tab", { name: "Clientes" }));
+  await user.click(await screen.findByRole("button", { name: "Vincular cliente" }));
+  const busca = await screen.findByRole("dialog");
+  await user.type(within(busca).getByLabelText("Buscar na carteira"), "sem uf");
+  await user.click(within(busca).getByRole("button", { name: /Loja Sem UF/ }));
+  const dialog = await screen.findByRole("dialog", { name: /Representante de Loja Sem UF/ });
+  await user.selectOptions(within(dialog).getByRole("combobox"), R1);
+  await user.type(within(dialog).getByRole("textbox"), "Cliente atendido pelo Um");
+  await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() =>
+    expect(api.atribuir).toHaveBeenCalledWith({
+      data: {
+        unidade_id: U2,
+        representante_id: R1,
+        motivo: "Cliente atendido pelo Um",
+        versao: null,
+      },
+    }),
+  );
+});
+
+it("Clientes: filtra por representante", async () => {
+  const user = userEvent.setup();
+  montar({
+    ...base,
+    clientes: [
+      {
+        empresa_id: "e",
+        unidade_id: U2,
+        representante_id: R2,
+        motivo: "manual",
+        versao: 1,
+        atualizado_por: "u",
+        updated_at: "",
+      },
+    ],
+  } as unknown as typeof base);
+  await user.click(await screen.findByRole("tab", { name: "Clientes" }));
+  expect(await screen.findByText("Loja Sem UF")).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText("Filtrar por representante"), R1);
+  expect(screen.queryByText("Loja Sem UF")).toBeNull();
+  expect(screen.getByText("Loja Alfa")).toBeTruthy();
 });
 
 it("cadastra representante com comissão em percentual e território", async () => {
