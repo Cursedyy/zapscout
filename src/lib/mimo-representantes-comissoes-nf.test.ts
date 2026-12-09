@@ -3,6 +3,7 @@ import {
   agendaPagamentos,
   csvComissoesNf,
   dataPagamentoComissao,
+  datasPagamento,
   filtrarComissoesNf,
   lancamentoComissaoNfSchema,
   montarComissoesNf,
@@ -486,6 +487,33 @@ describe("filtros, totais, agenda e CSV", () => {
     expect(filtrarComissoesNf(r.linhas, { status: "a_pagar" }).map((l) => l.nf)).toEqual([1]);
     expect(filtrarComissoesNf(r.linhas, { busca: "acao" }).map((l) => l.nf)).toEqual([1]);
     expect(filtrarComissoesNf(r.linhas, { busca: "3" }).map((l) => l.nf)).toEqual([3]);
+  });
+
+  it("filtra por vencimento (qualquer parcela no intervalo) e por data de pagamento", () => {
+    expect(
+      filtrarComissoesNf(r.linhas, { vencimentoDe: "2026-12-01", vencimentoAte: "2026-12-31" }).map(
+        (l) => l.nf,
+      ),
+    ).toEqual([2, 3]);
+    expect(filtrarComissoesNf(r.linhas, { vencimentoAte: "2026-11-30" }).map((l) => l.nf)).toEqual([
+      1,
+    ]);
+    expect(filtrarComissoesNf(r.linhas, { vencimentoDe: "2027-01-01" })).toEqual([]);
+    expect(datasPagamento(r.linhas)).toEqual(["2026-12-10", "2027-01-10"]);
+    expect(filtrarComissoesNf(r.linhas, { pagamento: "2027-01-10" }).map((l) => l.nf)).toEqual([
+      2, 3,
+    ]);
+    // Parcelado: entra se qualquer parcela cair no intervalo.
+    const parcelada = { ...r.linhas[0], vencimentos: ["2026-10-01", "2026-10-31"] };
+    expect(
+      filtrarComissoesNf([parcelada], { vencimentoDe: "2026-10-15", vencimentoAte: "2026-10-31" }),
+    ).toHaveLength(1);
+    // Comissão paga: filtra pela data em que foi paga.
+    const paga = {
+      ...r.linhas[0],
+      lancamento: { ...r.linhas[0].lancamento!, comissao_paga_em: "2026-12-12" },
+    };
+    expect(filtrarComissoesNf([paga], { pagamento: "2026-12-12" })).toHaveLength(1);
   });
 
   it("totais por status e agenda dos próximos dias 10", () => {

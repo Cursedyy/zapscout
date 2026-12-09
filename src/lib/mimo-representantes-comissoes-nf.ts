@@ -490,7 +490,22 @@ export type FiltroComissoesNf = {
   representanteId?: string;
   status?: StatusComissao | "";
   busca?: string;
+  /** Alguma parcela vence a partir desta data (AAAA-MM-DD). */
+  vencimentoDe?: string;
+  /** Alguma parcela vence até esta data (AAAA-MM-DD). */
+  vencimentoAte?: string;
+  /** Data de pagamento da comissão (dia 10) ou, se paga, a data em que foi paga. */
+  pagamento?: string;
 };
+
+/** Data de pagamento mostrada na linha: a data em que foi paga ou o dia 10 previsto. */
+export const dataPagamentoLinha = (l: LinhaComissaoNf) =>
+  l.lancamento?.comissao_paga_em ?? l.dataPagamento;
+
+/** Datas de pagamento distintas das linhas, em ordem, para o filtro. */
+export function datasPagamento(linhas: LinhaComissaoNf[]) {
+  return [...new Set(linhas.map(dataPagamentoLinha).filter((d): d is string => Boolean(d)))].sort();
+}
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -501,6 +516,14 @@ export function filtrarComissoesNf(linhas: LinhaComissaoNf[], f: FiltroComissoes
     (l) =>
       (!f.representanteId || l.representanteId === f.representanteId) &&
       (!f.status || l.status === f.status) &&
+      (!f.vencimentoDe && !f.vencimentoAte
+        ? true
+        : l.vencimentos.some(
+            (v) =>
+              (!f.vencimentoDe || v >= f.vencimentoDe) &&
+              (!f.vencimentoAte || v <= f.vencimentoAte),
+          )) &&
+      (!f.pagamento || dataPagamentoLinha(l) === f.pagamento) &&
       (!q ||
         semAcento(l.cliente).includes(q) ||
         l.numero === q.replace(/^0+/, "") ||
