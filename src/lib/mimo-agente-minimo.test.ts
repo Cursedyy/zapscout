@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { configInicialAgente, finalizarResultadoAgente, memoriaClienteAgente, objetivoConsumoAgente, recusaMinimoParaConsumoAgente,
   respostaDeterministicaAgente, revisaoRespostaAgente, type DadosAgente } from "./mimo-agente";
-import { PERGUNTA_MINIMO_REFORMULADA_AGENTE, PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
+import { PERGUNTA_MINIMO_REDUZIDO_AGENTE as reduzida, PERGUNTA_MINIMO_REFORMULADA_AGENTE, PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { dadosFichaRevendaAgente } from "./mimo-agente-revenda";
 
 const u = (content: string) => ({ role: "user" as const, content });
@@ -13,8 +13,10 @@ const responder = (texto: string) => respostaDeterministicaAgente(c, [...inicio,
 
 it("limita a exceção do observador à recusa do mínimo, respeitando mudança posterior de objetivo", () => {
   expect(recusaMinimoParaConsumoAgente([u("Consumo próprio")])).toBe(false);
-  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não")])).toBe(true);
-  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não"), a("Oferta de consumo"), u("Quero revender")])).toBe(false);
+  // The first refusal gets the R$ 800,00 offer (09/12/2026); refusing it too is own use.
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não")])).toBe(false);
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não"), a(reduzida), u("Não")])).toBe(true);
+  expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não"), a(reduzida), u("Não"), a("Oferta de consumo"), u("Quero revender")])).toBe(false);
   expect(recusaMinimoParaConsumoAgente([...inicio, a(pergunta), u("Não sei")])).toBe(false);
 });
 
@@ -26,7 +28,7 @@ it.each(["Quero revender", "Olá, quero revender"])("pergunta o mínimo antes do
 it("expõe botões curtos com respostas reconhecidas", () => {
   expect(opcoesPerguntaAgente(pergunta)).toEqual(["Sim|mimo_minimo_sim", "Não|mimo_minimo_nao"]);
   expect(responder(textoOpcaoAgente("mimo_minimo_sim")!).resposta).toContain("Em qual estado");
-  expect(responder(textoOpcaoAgente("mimo_minimo_nao")!).resposta).toContain(c.varejo.url);
+  expect(responder(textoOpcaoAgente("mimo_minimo_nao")!).resposta).toBe(reduzida);
 });
 it.each(["Sim", "Sim, concordo", "Concordo", "Aceito"])("registra aceite literal e segue: %s", texto => {
   const r = responder(texto);
@@ -35,7 +37,7 @@ it.each(["Sim", "Sim, concordo", "Concordo", "Aceito"])("registra aceite literal
   expect(r.resumo).toContain("Aceitou o pedido mínimo de R$ 1.500,00");
 });
 it.each(["Não", "Não concordo", "Não aceito", "Não quero revender"])("oferece consumo sem qualificação de revenda: %s", texto => {
-  const msgs = [...inicio, a(pergunta), u(texto)];
+  const msgs = texto === "Não quero revender" ? [...inicio, a(pergunta), u(texto)] : [...inicio, a(pergunta), u("Não"), a(reduzida), u(texto)];
   const r = respostaDeterministicaAgente(c, msgs, nome)!;
   expect(r.resposta).toContain(c.varejo.url);
   expect(r.resposta).toContain("MIMO");
@@ -71,7 +73,7 @@ it("reformula a pergunta pendente uma vez, sem saltar para o ramo", () => {
   expect(revisaoRespostaAgente([...inicio, a(pergunta), u("Talvez")], r)).toBeNull();
 });
 it("sem oferta aprovada encaminha consumo, sem pedir estado e ramo", () => {
-  const r = respostaDeterministicaAgente(configInicialAgente, [...inicio, a(pergunta), u("Não")], nome)!;
+  const r = respostaDeterministicaAgente(configInicialAgente, [...inicio, a(pergunta), u("Não"), a(reduzida), u("Não")], nome)!;
   expect(r).toMatchObject({ estado: "humano", motivo: "consumo_proprio" });
   expect(r.dados.revenda).toBeUndefined();
   expect(r.resposta).not.toContain("desconto");

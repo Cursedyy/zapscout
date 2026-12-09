@@ -10,6 +10,9 @@ export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = "Só para confirmar: na revend
 /** Pre-Dec/2026 texts (R$ 1.000,00): conversations in progress may still end with them, so they stay recognized. */
 export const PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
 export const PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE = "Só para confirmar: na revenda, o pedido mínimo é de R$ 1.000,00. Você aceita esse valor para seguir com a revenda?";
+/** Owner's decision 09/12/2026: offered once to whoever declines the minimum. */
+export const PERGUNTA_MINIMO_REDUZIDO_AGENTE =
+  "Também temos pedidos a partir de R$ 800,00, com pagamento no cartão ou Pix. Esse formato funciona para você?";
 export const PERGUNTA_UF_DISTRIBUICAO_AGENTE = "Em qual estado você pretende distribuir?";
 export const PERGUNTA_REVENDA_AGENTE = "Você tem interesse em revender os produtos da MiMo?";
 export const PERGUNTA_RAMO_AGENTE = "Qual é o seu ramo de atuação?";
@@ -53,6 +56,7 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
   { pergunta: PERGUNTA_MINIMO_REFORMULADA_AGENTE, opcoes: opcoesMinimo },
   { pergunta: PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE, opcoes: opcoesMinimo },
   { pergunta: PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE, opcoes: opcoesMinimo },
+  { pergunta: PERGUNTA_MINIMO_REDUZIDO_AGENTE, opcoes: opcoesMinimo },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,
     distribuir,
