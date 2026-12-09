@@ -4,7 +4,11 @@
  * this data: the line (or flavor) the lead names is looked up and the documented fact is returned; nothing
  * is inferred. A question about something not documented returns null and keeps the existing handoff.
  */
-const normal = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const normal = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 
 type Sabor = { nome: string; chave: RegExp; ingredientes?: string };
 type Linha = {
@@ -217,13 +221,15 @@ const GERAL = {
     "Barrinhas, panquecas, geleias e Meu Primeiro Bolinho não têm açúcar adicionado. As misturas para bolo e o macarrão levam açúcar.",
   ovos: "As misturas para bolo e o Meu Primeiro Bolinho são sem ovos. O macarrão pode conter ovos.",
 };
+export const ALERGIA_LEITE_AGENTE =
+  "Sem leite na ficha: misturas para bolo e Meu Primeiro Bolinho. Panquecas, barrinhas e geleias são sem lactose, o que não é o mesmo que sem leite. Snacks e macarrão podem conter leite.";
 const AVISO_ALERGIA = "Em caso de alergia, confira sempre o rótulo.";
 
 const listaProdutos =
   /\b(?:quais|que) (?:sao )?(?:os )?(?:produtos|sabores)\b|\bprodutos (?:voces|vcs|vc) (?:tem|vendem|fabricam|trabalham)\b|\bo que (?:voces|vcs|vc) (?:vendem|fabricam|tem de produto)\b|\b(?:linha|mix) de produtos\b/;
 const temas: [keyof typeof GERAL | "vegano" | "ingredientes", RegExp][] = [
   ["gluten", /\b(?:gluten|celiac\w*|trigo)\b/],
-  ["leite", /\b(?:lactose|leite|lacte\w*|lacteos?|apvl\w*)\b/],
+  ["leite", /\b(?:lactose|leite|lacte\w*|lacteos?|aplv\w*)\b/],
   ["acucar", /\b(?:acucar\w*|acucares|diabet\w*|adocad\w*)\b/],
   ["ovos", /\bovos?\b/],
   ["vegano", /\bvegan\w*\b/],
@@ -246,13 +252,17 @@ export function respostaProdutoAgente(texto: string, tamanho = 350): string | nu
   if (encontrados.filter((tema) => tema !== "ingredientes").length > 1) return null;
   const tema = encontrados[0];
   if (!tema) return listaProdutos.test(t) ? caber([RESPOSTA_LISTA_PRODUTOS_AGENTE], tamanho) : null;
-  const alergia = /\b(?:alergi\w*|alergic\w*|intoleran\w*|celiac\w*|apvl\w*)\b/.test(t);
+  const alergia = /\b(?:alergi\w*|alergic\w*|intoleran\w*|celiac\w*|aplv\w*)\b/.test(t);
   const aviso = alergia ? AVISO_ALERGIA : "";
   const linha = LINHAS_PRODUTOS_AGENTE.find((l) => l.chave.test(t));
+  // "Sem lactose" is not "sem leite": a milk allergy (APLV) only gets the products documented as milk-free.
+  const alergiaLeite = alergia && tema === "leite";
   if (!linha) {
     if (tema === "vegano" || tema === "ingredientes") return null;
+    if (alergiaLeite) return caber([ALERGIA_LEITE_AGENTE, AVISO_ALERGIA], tamanho);
     return caber([GERAL[tema], aviso], tamanho) ?? caber([GERAL[tema]], tamanho);
   }
+  if (alergiaLeite && !/sem leite|conter leite/.test(linha.leite)) return null;
   if (tema === "ingredientes") {
     const sabor = linha.sabores.find((s) => s.chave.test(t));
     if (!sabor) {

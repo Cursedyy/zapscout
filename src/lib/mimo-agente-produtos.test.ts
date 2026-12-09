@@ -14,7 +14,7 @@ describe("respostas de produto", () => {
     ["a geleia tem açúcar?", /zero adição de açúcar/],
     [
       "meu filho tem alergia a leite, pode comer?",
-      /Snacks e macarrão podem conter leite.*confira sempre o rótulo/,
+      /^Sem leite na ficha: misturas para bolo e Meu Primeiro Bolinho\..*confira sempre o rótulo/,
     ],
     ["o salgadinho tem leite?", /podem conter leite/],
     [
@@ -39,6 +39,16 @@ describe("respostas de produto", () => {
     "qual o pedido mínimo?",
     "é vegano?",
   ])("sem resposta de produto: %s", (texto) => expect(respostaProdutoAgente(texto)).toBeNull());
+
+  it("alergia a leite não trata sem lactose como sem leite", () => {
+    expect(
+      respostaProdutoAgente("minha filha tem alergia a leite, pode comer a barrinha?"),
+    ).toBeNull();
+    expect(respostaProdutoAgente("tenho alergia a leite, o bolo pode?")).toMatch(/sem leite/);
+    expect(respostaProdutoAgente("tenho APLV, posso comer o salgadinho?")).toMatch(
+      /podem conter leite/,
+    );
+  });
 
   it("respeita o tamanho máximo", () => {
     expect(respostaProdutoAgente("meu filho tem alergia a leite, pode comer?", 120)).toBeNull();
