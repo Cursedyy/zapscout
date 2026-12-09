@@ -42,10 +42,49 @@ function erroLimiteGemini(res: Response, data: GeminiResposta | undefined) {
   });
 }
 
+export const MODELO_GEMINI_PADRAO = "gemini-3.6-flash";
+/** Already used in production (lead score, classification): answers when the default is overloaded. */
+export const MODELOS_GEMINI_RESERVA = ["gemini-3.1-flash-lite"];
+
+/** Overload and server errors (500, 502, 503, 504) are worth another model; 429 and 4xx are not. */
+export function geminiSobrecarregado(erro: unknown): boolean {
+  const status = (erro as { status?: unknown } | null)?.status;
+  return typeof status === "number" && [500, 502, 503, 504].includes(status);
+}
+
+/**
+ * Calls the given model. Only when the caller keeps the default model, an overload or server error
+ * moves on to the reserve models, sharing the same total timeout. Any other error is thrown as before.
+ */
 export async function chamarGemini(
   systemPrompt: string,
   mensagens: MensagemGemini[],
-  model = "gemini-3.6-flash",
+  model?: string,
+  opcoes: { timeoutMs?: number } = {},
+): Promise<string> {
+  if (model !== undefined && model !== MODELO_GEMINI_PADRAO)
+    return chamarModeloGemini(systemPrompt, mensagens, model, opcoes);
+  const prazo = Date.now() + (opcoes.timeoutMs ?? 45000);
+  const modelos = [MODELO_GEMINI_PADRAO, ...MODELOS_GEMINI_RESERVA];
+  let ultimoErro: unknown;
+  for (const modelo of modelos) {
+    const restante = prazo - Date.now();
+    if (restante <= 0) break;
+    try {
+      return await chamarModeloGemini(systemPrompt, mensagens, modelo, { timeoutMs: restante });
+    } catch (erro) {
+      if (!geminiSobrecarregado(erro)) throw erro;
+      ultimoErro = erro;
+      console.warn("[Gemini] modelo_sobrecarregado", { modelo });
+    }
+  }
+  throw ultimoErro;
+}
+
+async function chamarModeloGemini(
+  systemPrompt: string,
+  mensagens: MensagemGemini[],
+  model: string,
   opcoes: { timeoutMs?: number } = {},
 ): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -82,6 +121,10 @@ export async function chamarGemini(
     data = (await res.json()) as GeminiResposta;
   } catch {
     if (res.status === 429) throw erroLimiteGemini(res, undefined);
+    if (res.status >= 500)
+      throw Object.assign(new Error("Erro na API Gemini (" + res.status + "): resposta sem JSON"), {
+        status: res.status,
+      });
     throw new Error("A API Gemini retornou uma resposta inválida.");
   }
   if (!res.ok) {
@@ -90,11 +133,14 @@ export async function chamarGemini(
       throw new Error("A chave da API Gemini foi recusada.");
     if (res.status === 400 && temImagem)
       throw new Error("Erro IA (" + res.status + ") ao analisar imagem.");
-    throw new Error(
-      "Erro na API Gemini (" +
-        res.status +
-        "): " +
-        String(data.error?.message ?? "falha sem detalhes").slice(0, 200),
+    throw Object.assign(
+      new Error(
+        "Erro na API Gemini (" +
+          res.status +
+          "): " +
+          String(data.error?.message ?? "falha sem detalhes").slice(0, 200),
+      ),
+      { status: res.status },
     );
   }
 
