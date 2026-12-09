@@ -2,7 +2,11 @@
  * Answers the owner approved in chat on 09/12/2026 for questions the commercial policy config does not
  * cover. Each one is composed by the server (never by the model) and checked before the reviewed policy.
  */
-const normal = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const normal = (v: string) =>
+  v
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 
 export const RESPOSTA_CONSIGNADO_AGENTE =
   "A MiMo não trabalha com consignado. Para revender, você compra os produtos que vai vender.";
@@ -13,7 +17,10 @@ export const RESPOSTA_MINIMO_REDUZIDO_AGENTE =
 export const RESPOSTA_DESCONTO_VOLUME_AGENTE =
   "Sim, temos desconto por volume, sob consulta com a equipe comercial.";
 export const RESPOSTA_HOMOLOGADA_AGENTE = "Sim, a MiMo é homologada nas redes.";
-export const RESPOSTA_PRAZO_ENTREGA_AGENTE = "O prazo de entrega varia de 5 a 10 dias úteis.";
+export const RESPOSTA_PRAZO_ENTREGA_AGENTE =
+  "O prazo de entrega varia de 5 a 10 dias úteis. Para a região Norte, de 10 a 15 dias úteis.";
+export const RESPOSTA_ENTREGA_NORTE_AGENTE =
+  "Entregamos na região Norte sim! Para lá, o prazo é de 10 a 15 dias úteis.";
 
 export function consignadoAgente(texto: string) {
   return /\bconsign\w*/.test(normal(texto));
@@ -28,6 +35,12 @@ const descontoVolume =
 const homologada = /\bhomologa\w*\b/;
 const prazoEntrega =
   /\bprazo (?:de|da|pra|para) (?:entrega|envio|chegar|chegada)\b|\bquanto tempo (?:demora|leva|levam|demoram)\b|\bem quantos dias\b|\bdemora (?:quanto|quantos dias|muito)\b|\bquantos dias (?:demora|leva|pra chegar|para chegar)\b|\bquando (?:chega|entregam|voces entregam)\b/;
+// Northern region (owner 09/12/2026: delivers there, 10 to 15 business days). "Pará" normalizes to the
+// preposition "para", so it only counts after "no"/"do"/"estado do"; UFs only in upper case.
+const norte =
+  /\b(?:regiao norte|norte do pais|acre|amapa|amazonas|rondonia|roraima|tocantins|(?:no|do|estado do) para|manaus|belem|macapa|porto velho|boa vista|rio branco|palmas|santarem)\b/;
+const ufNorte = /\b(?:AC|AP|AM|PA|RO|RR|TO)\b/;
+const entrega = /\b(?:entreg\w*|envi\w*|mand\w*|cheg\w*|prazo|atendem|despach\w*)\b/;
 
 /** The approved answer for the latest customer block, or null when none applies. */
 export function respostaAprovadaAgente(texto: string): string | null {
@@ -37,6 +50,8 @@ export function respostaAprovadaAgente(texto: string): string | null {
   if (descontoVolume.test(t)) return RESPOSTA_DESCONTO_VOLUME_AGENTE;
   if (minimoMenor.test(t)) return RESPOSTA_MINIMO_REDUZIDO_AGENTE;
   if (homologada.test(t)) return RESPOSTA_HOMOLOGADA_AGENTE;
+  if (entrega.test(t) && (norte.test(t) || ufNorte.test(texto)))
+    return RESPOSTA_ENTREGA_NORTE_AGENTE;
   if (prazoEntrega.test(t)) return RESPOSTA_PRAZO_ENTREGA_AGENTE;
   return null;
 }

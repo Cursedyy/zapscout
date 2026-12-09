@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RESPOSTA_CONSIGNADO_AGENTE,
   RESPOSTA_DESCONTO_VOLUME_AGENTE,
+  RESPOSTA_ENTREGA_NORTE_AGENTE,
   RESPOSTA_HOMOLOGADA_AGENTE,
   RESPOSTA_MINIMO_REDUZIDO_AGENTE,
   RESPOSTA_PRAZO_ENTREGA_AGENTE,
@@ -23,6 +24,12 @@ describe("respostas aprovadas", () => {
     ["sou da Mundo Verde, vocês são homologados?", RESPOSTA_HOMOLOGADA_AGENTE],
     ["quanto tempo demora pra chegar", RESPOSTA_PRAZO_ENTREGA_AGENTE],
     ["qual o prazo de entrega?", RESPOSTA_PRAZO_ENTREGA_AGENTE],
+    ["vocês entregam no Amapá?", RESPOSTA_ENTREGA_NORTE_AGENTE],
+    ["qual prazo pra chegar no Amapá?", RESPOSTA_ENTREGA_NORTE_AGENTE],
+    ["sou de Manaus, vocês enviam pra cá?", RESPOSTA_ENTREGA_NORTE_AGENTE],
+    ["entregam no Pará?", RESPOSTA_ENTREGA_NORTE_AGENTE],
+    ["atendem a região norte?", RESPOSTA_ENTREGA_NORTE_AGENTE],
+    ["quanto tempo demora pra chegar em Macapá AP", RESPOSTA_ENTREGA_NORTE_AGENTE],
   ])("%s", (texto, esperada) => expect(respostaAprovadaAgente(texto)).toBe(esperada));
 
   it.each([
@@ -31,5 +38,9 @@ describe("respostas aprovadas", () => {
     "qual o prazo de pagamento?",
     "quero revender na minha loja",
     "qual o pedido mínimo?",
+    "Amapá",
+    "sou do Amazonas",
+    "sou do Amazonas, atendo mercados",
+    "quero mandar para minha loja",
   ])("sem resposta aprovada: %s", (texto) => expect(respostaAprovadaAgente(texto)).toBeNull());
 });
