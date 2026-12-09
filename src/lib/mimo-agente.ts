@@ -468,7 +468,8 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       : dados;
   }
   if ((perguntasDeCadastro.estabelecimento?.test(ultimaFrase) || ultimaFrase === normal(PERGUNTA_EXEMPLO_RAMO) ||
-    [`seu ramo de atuação. Pode me informar?`, `seu ramo de atuação. ${DUVIDA_EQUIPE_AGENTE} Pode me informar?`]
+    [`seu ramo de atuação. Pode me informar?`, `seu ramo de atuação. ${DUVIDA_EQUIPE_AGENTE} Pode me informar?`,
+      `seu ramo de atuação. ${SUPORTE_EQUIPE_AGENTE} Pode me informar?`]
       .some((fim) => pergunta.trim() === normal(PREFIXO_DADOS_ENCAMINHAMENTO + fim))) && texto.length <= 120 &&
     !/[?\n]/.test(texto) && !/\b(?:nao|se|talvez|ainda vou|quero ser|deixei)\b/.test(normal(texto))) {
     const ocupacao = /(?:^|\bsou (?:um |uma )?)((?:re)?vendedor(?:a)?|lojista|distribuidor(?:a)?|comerciante)\s*[.!]?$/iu.exec(texto);
@@ -1467,15 +1468,18 @@ export function exigirDadosEncaminhamentoAgente(
     resposta: !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
           mensagens.some(m => m.role === "assistant" && /ramo de atua[cç][aã]o/i.test(m.content))
         ? PERGUNTA_EXEMPLO_RAMO
-        : pedidoDadosEncaminhamentoAgente(campos, perguntaDoLead),
+        : pedidoDadosEncaminhamentoAgente(campos, perguntaDoLead, resultado.motivo === "suporte"),
   };
 }
 
 /** Says the team answers the pending question (simulator 09/12/2026: "tem glúten?" got only a data request). */
 export const DUVIDA_EQUIPE_AGENTE = "Assim a equipe já responde a sua dúvida.";
 /** Starts with PREFIXO_DADOS_ENCAMINHAMENTO and ends with "?": reminders and answer parsing rely on both. */
-function pedidoDadosEncaminhamentoAgente(campos: string, perguntaDoLead: boolean) {
-  return `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}.${perguntaDoLead ? ` ${DUVIDA_EQUIPE_AGENTE}` : ""} Pode me informar?`;
+/** A complaint ("o produto veio amassado") is acknowledged as support, not as a sales question (09/12/2026). */
+export const SUPORTE_EQUIPE_AGENTE = "Assim a equipe de suporte já resolve com você.";
+function pedidoDadosEncaminhamentoAgente(campos: string, perguntaDoLead: boolean, suporte = false) {
+  const complemento = suporte ? SUPORTE_EQUIPE_AGENTE : perguntaDoLead ? DUVIDA_EQUIPE_AGENTE : "";
+  return `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}.${complemento ? ` ${complemento}` : ""} Pode me informar?`;
 }
 
 /**
