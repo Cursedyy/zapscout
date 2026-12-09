@@ -38,6 +38,17 @@ it("SQL real: publicação, piloto isolado, fila atômica, RLS, interrupção e 
       { t: null },
     ]);
     await db.exec(prepared);
+    // Simulator ceiling patch: replaces only the comparison and is idempotent.
+    const limite = sql("docs/migracoes-preparadas/mimo-agente-simulador-limite.sql");
+    await db.exec(limite);
+    await db.exec(limite);
+    const defLimite = (
+      await db.query<{ d: string }>(
+        "SELECT pg_get_functiondef('mimo_agente_operar(uuid,uuid,text,jsonb)'::regprocedure) AS d",
+      )
+    ).rows[0].d;
+    expect(defLimite).toContain("interval '1 hour')>=1000");
+    expect(defLimite).not.toContain("interval '1 hour')>=30 ");
     await db.exec(
       `INSERT INTO mimo_whatsapp_vinculos(id,empresa_id,owner_id,numero_comercial,token_sha256,ativo,confirmado_por) VALUES('${binding}','${emp}','${admin}','5511888888888',repeat('a',64),true,'${admin}')`,
     );
