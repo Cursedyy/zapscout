@@ -19,6 +19,14 @@ import {
   type UnidadeCarteiraRep,
 } from "./mimo-representantes-comerciais";
 import type { RespostaFaturamentoOmie, UnidadeManualOmie } from "./mimo-representantes-omie";
+import {
+  excluirSubregiaoSchema,
+  subregiaoSchema,
+  unidadeSubregiaoSchema,
+  type SubregiaoRep,
+  type UnidadeSubregiao,
+} from "./mimo-representantes-subregioes";
+import { SUBREGIOES_SP } from "./mimo-subregioes-sp";
 import { contaNasVendas } from "./mimo-pedido";
 import {
   lancamentoComissaoNfSchema,
@@ -42,6 +50,8 @@ type RepDB = Omit<Database, "public"> & {
       mimo_rep_comerciais_historico: Table<HistoricoRepresentanteComercial>;
       mimo_rep_comerciais_vendedores_omie: Table<VinculoVendedorOmie & { empresa_id: string }>;
       mimo_rep_comissoes_nf: Table<LancamentoComissaoNf & { empresa_id: string }>;
+      mimo_rep_comerciais_subregioes: Table<SubregiaoRep>;
+      mimo_rep_comerciais_unidades_subregiao: Table<UnidadeSubregiao>;
     };
     Functions: Database["public"]["Functions"] & {
       mimo_rep_comercial_salvar: Rpc;
@@ -49,6 +59,9 @@ type RepDB = Omit<Database, "public"> & {
       mimo_rep_comercial_cliente: Rpc;
       mimo_rep_vendedor_omie: Rpc;
       mimo_rep_comissao_nf_salvar: Rpc;
+      mimo_rep_subregiao_salvar: Rpc;
+      mimo_rep_subregiao_excluir: Rpc;
+      mimo_rep_unidade_subregiao: Rpc;
     };
   };
 };
@@ -107,6 +120,11 @@ function erroRpc(e: { message?: string; code?: string } | null, padrao: string):
     [/motivo/, "Informe o motivo da alteração."],
     [/Lancamento alterado/, "Esta NF foi alterada por outra pessoa. Atualize antes de salvar."],
     [/Entrega antes do carregamento/, "A entrega não pode ser antes do carregamento."],
+    [/Cidade ja esta em outra sub-regiao \((.*)\)/, "Cidade já está em outra sub-região ($1)."],
+    [/Cidade repetida/, "Cidade repetida na sub-região."],
+    [/Ja existe sub-regiao/, "Já existe sub-região com este nome nesta UF."],
+    [/Sub-regiao de outra UF/, "A sub-região é de outra UF."],
+    [/Sub-regiao indisponivel/, "Sub-região indisponível. Atualize a página."],
   ];
   for (const [re, msg] of conhecidas) {
     const r = re.exec(m);
@@ -158,8 +176,104 @@ async function carregarBase(supabase: SupabaseClient<Database>, empresaId: strin
     territorios: territorios.data ?? [],
     clientes,
     unidades,
+    ...(await carregarSubregioes(supabase, empresaId)),
   };
 }
+
+const MENSAGEM_SUBREGIOES_PENDENTE =
+  "Sub-regiões ainda não estão habilitadas no banco (migração mimo-representantes-subregioes.sql pendente).";
+
+/** Sub-regiões e zonas das unidades; antes da migração, listas vazias e aviso na tela. */
+async function carregarSubregioes(supabase: SupabaseClient<Database>, empresaId: string) {
+  const db = repDb(supabase);
+  const subs = await db
+    .from("mimo_rep_comerciais_subregioes")
+    .select("*")
+    .eq("empresa_id", empresaId)
+    .order("uf")
+    .order("nome")
+    .limit(2000);
+  if (subs.error && semTabela(subs.error))
+    return { subregioesDisponivel: false, subregioes: [], unidadesSubregiao: [] };
+  if (subs.error) erroRpc(subs.error, "Não foi possível carregar as sub-regiões.");
+  const unidadesSubregiao = await paginar<UnidadeSubregiao>(
+    (de, ate) =>
+      db
+        .from("mimo_rep_comerciais_unidades_subregiao")
+        .select("*")
+        .eq("empresa_id", empresaId)
+        .order("unidade_id")
+        .range(de, ate),
+    "Não foi possível carregar as zonas das unidades.",
+  );
+  return { subregioesDisponivel: true, subregioes: subs.data ?? [], unidadesSubregiao };
+}
+
+/** RPC de sub-região: sem a migração, mensagem própria em vez da genérica de representantes. */
+async function rpcSubregiao(
+  supabase: SupabaseClient<Database>,
+  nome: "mimo_rep_subregiao_salvar" | "mimo_rep_subregiao_excluir" | "mimo_rep_unidade_subregiao",
+  empresaId: string,
+  dados: unknown,
+) {
+  const r = await repDb(supabase).rpc(nome, { _empresa: empresaId, _dados: dados as Json });
+  if (r.error && semTabela(r.error)) throw Error(MENSAGEM_SUBREGIOES_PENDENTE);
+  if (r.error) erroRpc(r.error, "Não foi possível salvar a sub-região.");
+  return r.data;
+}
+
+export const salvarSubregiaoRepresentantes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => subregiaoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const a = await exigirGestao(context);
+    return rpcSubregiao(context.supabase, "mimo_rep_subregiao_salvar", a.empresaId, data);
+  });
+
+export const excluirSubregiaoRepresentantes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => excluirSubregiaoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const a = await exigirGestao(context);
+    return rpcSubregiao(context.supabase, "mimo_rep_subregiao_excluir", a.empresaId, data);
+  });
+
+export const definirSubregiaoUnidade = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => unidadeSubregiaoSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const a = await exigirGestao(context);
+    return rpcSubregiao(context.supabase, "mimo_rep_unidade_subregiao", a.empresaId, data);
+  });
+
+/**
+ * Cria as sub-regiões do mapa de SP (DDD 11–19 e as 5 zonas da capital) que ainda não existem.
+ * Não mexe nas que já existem (mesmo nome); sem representante definido.
+ */
+export const carregarModeloSubregioesSp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const a = await exigirGestao(context);
+    const atuais = await carregarSubregioes(context.supabase, a.empresaId);
+    if (!atuais.subregioesDisponivel) throw Error(MENSAGEM_SUBREGIOES_PENDENTE);
+    const existentes = new Set(
+      atuais.subregioes.filter((s) => s.uf === "SP").map((s) => s.nome.toLowerCase()),
+    );
+    let criadas = 0;
+    for (const m of SUBREGIOES_SP) {
+      if (existentes.has(m.nome.toLowerCase())) continue;
+      await rpcSubregiao(context.supabase, "mimo_rep_subregiao_salvar", a.empresaId, {
+        id: null,
+        versao: null,
+        uf: "SP",
+        nome: m.nome,
+        cidades: m.cidades,
+        representante_id: null,
+      });
+      criadas++;
+    }
+    return { criadas };
+  });
 
 export const carregarRepresentantesComerciais = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -312,6 +426,7 @@ export const historicoRepresentantesComerciais = createServerFn({ method: "POST"
           "importacao",
           "vendedor_omie",
           "comissao_nf",
+          "subregiao",
         ]),
         referencia: z.string().min(1).max(64),
       })

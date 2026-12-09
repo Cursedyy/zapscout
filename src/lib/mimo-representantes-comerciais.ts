@@ -1,5 +1,12 @@
 import { z } from "zod";
 import type { Json } from "@/integrations/supabase/types";
+import {
+  contextoSubregioes,
+  representanteDaSubregiao,
+  type ContextoSubregioes,
+  type SubregiaoRep,
+  type UnidadeSubregiao,
+} from "./mimo-representantes-subregioes";
 
 /**
  * Representantes comerciais externos (sem login) da MiMo: cadastro, território por UF,
@@ -124,7 +131,13 @@ export type HistoricoRepresentanteComercial = {
   id: number;
   empresa_id: string;
   entidade:
-    "representante" | "territorio" | "cliente" | "importacao" | "vendedor_omie" | "comissao_nf";
+    | "representante"
+    | "territorio"
+    | "cliente"
+    | "importacao"
+    | "vendedor_omie"
+    | "comissao_nf"
+    | "subregiao";
   referencia: string;
   acao: string;
   antes: Json | null;
@@ -489,6 +502,7 @@ export const ROTULO_MOTIVO: Record<MotivoClienteSemRep | MotivoPedidoSemRep, str
 
 export type Atribuicao =
   | { representanteId: string; origem: "manual" | "uf" }
+  | { representanteId: string; origem: "subregiao"; subregiao: string }
   | { representanteId: null; origem: null; motivo: MotivoClienteSemRep };
 
 /** Principal ativo de cada UF. Secundários e inativos não recebem clientes automaticamente. */
@@ -503,16 +517,23 @@ export function principaisPorUf(
   return m;
 }
 
-/** Atribuição manual vence; senão, principal ativo da UF da unidade. */
+/**
+ * Atribuição manual vence; senão, representante ativo da sub-região (zona escolhida à mão ou
+ * cidade); senão, principal ativo da UF da unidade.
+ */
 export function atribuirUnidade(
-  unidade: Pick<UnidadeCarteiraRep, "id" | "uf">,
+  unidade: Pick<UnidadeCarteiraRep, "id" | "uf"> & { cidade?: string },
   principais: Map<string, string>,
   manuais: Map<string, string>,
+  sub?: ContextoSubregioes,
 ): Atribuicao {
   const manual = manuais.get(unidade.id);
   if (manual) return { representanteId: manual, origem: "manual" };
   const uf = (unidade.uf ?? "").trim().toUpperCase();
   if (!UFS_BR.includes(uf)) return { representanteId: null, origem: null, motivo: "sem_uf" };
+  const s = representanteDaSubregiao(sub, uf, unidade.cidade, sub?.zonaUnidade.get(unidade.id));
+  if (s.representanteId && s.subregiao)
+    return { representanteId: s.representanteId, origem: "subregiao", subregiao: s.subregiao.nome };
   const rep = principais.get(uf);
   return rep
     ? { representanteId: rep, origem: "uf" }
@@ -542,6 +563,8 @@ export type LinhaDesempenho = {
   ativo: boolean;
   ufsPrincipais: string[];
   ufsSecundarias: string[];
+  /** Sub-regiões em que o representante é o responsável ("SP · DDD 19 …"). */
+  subregioes: string[];
   comissaoBps: number;
   clientes: number;
   clientesManuais: number;
@@ -564,6 +587,14 @@ export type Desempenho = {
   total: { clientes: number; pedidos: number; faturamento: number; comissao: number };
 };
 
+/** "SP · DDD 19 · Campinas…", em ordem de UF e nome. */
+export function subregioesDoRepresentante(repId: string, subregioes: SubregiaoRep[] = []) {
+  return subregioes
+    .filter((s) => s.representante_id === repId)
+    .map((s) => `${s.uf} · ${s.nome}`)
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 const soma = (a: number, b: number) => {
   const r = a + b;
   if (!Number.isSafeInteger(r)) throw Error("Total acima do limite seguro.");
@@ -579,12 +610,15 @@ export function calcularDesempenho(input: {
   representantes: RepresentanteComercial[];
   territorios: TerritorioRepresentante[];
   clientes: Pick<ClienteRepresentante, "unidade_id" | "representante_id">[];
-  unidades: Pick<UnidadeCarteiraRep, "id" | "uf">[];
+  unidades: (Pick<UnidadeCarteiraRep, "id" | "uf"> & { cidade?: string })[];
   negociacoes: { unidade_id: string; lead_id: string }[];
   pedidos: PedidoFaturadoRep[];
+  subregioes?: SubregiaoRep[];
+  unidadesSubregiao?: Pick<UnidadeSubregiao, "unidade_id" | "subregiao_id">[];
 }): Desempenho {
   const principais = principaisPorUf(input.representantes, input.territorios);
   const manuais = mapaManuais(input.clientes);
+  const sub = contextoSubregioes(input);
   const linhas = new Map<string, LinhaDesempenho>();
   for (const r of [...input.representantes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))) {
     const ts = input.territorios.filter((t) => t.representante_id === r.id);
@@ -600,6 +634,7 @@ export function calcularDesempenho(input: {
         .filter((t) => !t.principal)
         .map((t) => t.uf)
         .sort(),
+      subregioes: subregioesDoRepresentante(r.id, input.subregioes),
       comissaoBps: r.comissao_bps,
       clientes: 0,
       clientesManuais: 0,
@@ -626,7 +661,7 @@ export function calcularDesempenho(input: {
   for (const u of input.unidades) {
     if (unidadesVistas.has(u.id)) continue;
     unidadesVistas.add(u.id);
-    const a = atribuirUnidade(u, principais, manuais);
+    const a = atribuirUnidade(u, principais, manuais, sub);
     const linha = a.representanteId ? linhas.get(a.representanteId) : undefined;
     if (linha) {
       atribuicao.set(u.id, linha.representanteId);
@@ -715,6 +750,7 @@ export function csvDesempenho(d: Desempenho, periodo: PeriodoRepresentantes) {
     "Situação",
     "UFs principais",
     "UFs secundárias",
+    "Sub-regiões",
     "Comissão %",
     "Clientes na carteira",
     "Clientes atribuídos manualmente",
@@ -730,6 +766,7 @@ export function csvDesempenho(d: Desempenho, periodo: PeriodoRepresentantes) {
     l.ativo ? "Ativo" : "Inativo",
     l.ufsPrincipais.join(", "),
     l.ufsSecundarias.join(", "),
+    l.subregioes.join(", "),
     formatarBps(l.comissaoBps),
     l.clientes,
     l.clientesManuais,
@@ -746,6 +783,7 @@ export function csvDesempenho(d: Desempenho, periodo: PeriodoRepresentantes) {
     "",
     "",
     "",
+    "",
     s.clientes,
     "",
     s.clientesFaturados,
@@ -756,6 +794,7 @@ export function csvDesempenho(d: Desempenho, periodo: PeriodoRepresentantes) {
   linhas.push([
     per,
     "Total",
+    "",
     "",
     "",
     "",

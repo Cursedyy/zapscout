@@ -16,6 +16,13 @@ import {
   type TerritorioRepresentante,
   type UnidadeCarteiraRep,
 } from "./mimo-representantes-comerciais";
+import {
+  contextoSubregioes,
+  representanteDaSubregiao,
+  type ContextoSubregioes,
+  type SubregiaoRep,
+  type UnidadeSubregiao,
+} from "./mimo-representantes-subregioes";
 
 /**
  * Faturamento por representante comercial a partir das notas fiscais de saída do Omie
@@ -73,7 +80,11 @@ export const notaOmieSchema = z.object({
     dInut: textoOpcional,
     cDeneg: textoOpcional,
   }),
-  nfDestInt: z.object({ nCodCli: codigoSchema, cnpj_cpf: textoOpcional, cRazao: textoOpcional.transform(textoOmie) }),
+  nfDestInt: z.object({
+    nCodCli: codigoSchema,
+    cnpj_cpf: textoOpcional,
+    cRazao: textoOpcional.transform(textoOmie),
+  }),
   total: z.object({ ICMSTot: z.object({ vNF: z.union([z.number(), z.string()]) }) }),
 });
 
@@ -178,8 +189,15 @@ export const clienteOmieSchema = z.object({
   codigo_cliente_omie: codigoSchema,
   cnpj_cpf: textoOpcional,
   estado: textoOpcional,
+  cidade: textoOpcional,
 });
-export type ClienteOmieRep = { codigo: number; uf: string | null; documento: string };
+export type ClienteOmieRep = {
+  codigo: number;
+  uf: string | null;
+  documento: string;
+  /** Cidade do cadastro do Omie (ex.: "CAMPINAS (SP)"), para a sub-região. */
+  cidade?: string;
+};
 
 export function normalizarClienteOmie(bruto: unknown): ClienteOmieRep | null {
   const r = clienteOmieSchema.safeParse(bruto);
@@ -189,6 +207,7 @@ export function normalizarClienteOmie(bruto: unknown): ClienteOmieRep | null {
     codigo: r.data.codigo_cliente_omie,
     uf: UFS_BR.includes(uf) ? uf : null,
     documento: documentoNormalizado(r.data.cnpj_cpf),
+    ...(r.data.cidade ? { cidade: r.data.cidade } : {}),
   };
 }
 
@@ -206,6 +225,7 @@ export const ROTULO_MOTIVO_NOTA: Record<MotivoNotaSemRep, string> = {
 
 export type AtribuicaoOmie =
   | { representanteId: string; origem: "manual" | "uf" }
+  | { representanteId: string; origem: "subregiao"; subregiao: string }
   | { representanteId: null; origem: null; motivo: MotivoNotaSemRep };
 
 /** Unidade da carteira com atribuição manual e seu CNPJ/CPF cadastrado. */
@@ -232,9 +252,29 @@ export function manuaisPorDocumento(
 }
 
 /**
+ * Sub-região escolhida à mão por CNPJ/CPF: unidades da carteira com zona e documento válido.
+ * Documento ligado a zonas diferentes não decide (null).
+ */
+export function zonasPorDocumento(
+  unidades: { id: string; cnpj?: string | null }[],
+  sub: ContextoSubregioes,
+) {
+  const m = new Map<string, string | null>();
+  for (const u of unidades) {
+    const zona = sub.zonaUnidade.get(u.id);
+    const doc = documentoNormalizado(u.cnpj ?? "");
+    if (!zona || !doc) continue;
+    const atual = m.get(doc);
+    m.set(doc, atual === undefined || atual === zona ? zona : null);
+  }
+  return m;
+}
+
+/**
  * Regra: (1) CNPJ/CPF da nota (ou do cadastro do cliente) igual ao de uma unidade da carteira
- * com atribuição manual → representante manual; (2) senão, principal ativo da UF do cadastro
- * do cliente no Omie; (3) senão, Sem representante com motivo.
+ * com atribuição manual → representante manual; (2) senão, representante ativo da sub-região
+ * (zona da unidade da carteira com o mesmo CNPJ/CPF, ou cidade do cadastro no Omie);
+ * (3) senão, principal ativo da UF do cadastro do cliente no Omie; (4) senão, Sem representante.
  */
 export function atribuirClienteOmie(
   documento: string,
@@ -242,6 +282,7 @@ export function atribuirClienteOmie(
   principais: Map<string, string>,
   manuaisDoc: Map<string, string | null>,
   representantesValidos: Set<string>,
+  sub?: { ctx: ContextoSubregioes; zonasDoc: Map<string, string | null> },
 ): AtribuicaoOmie {
   for (const doc of [documento, cliente?.documento ?? ""]) {
     if (!doc || !manuaisDoc.has(doc)) continue;
@@ -252,6 +293,16 @@ export function atribuirClienteOmie(
   }
   if (!cliente) return { representanteId: null, origem: null, motivo: "cliente_nao_consultado" };
   if (!cliente.uf) return { representanteId: null, origem: null, motivo: "cliente_sem_uf" };
+  if (sub) {
+    const zona = sub.zonasDoc.get(documento) ?? sub.zonasDoc.get(cliente.documento) ?? null;
+    const s = representanteDaSubregiao(sub.ctx, cliente.uf, cliente.cidade, zona);
+    if (s.representanteId && s.subregiao && representantesValidos.has(s.representanteId))
+      return {
+        representanteId: s.representanteId,
+        origem: "subregiao",
+        subregiao: s.subregiao.nome,
+      };
+  }
   const rep = principais.get(cliente.uf);
   return rep
     ? { representanteId: rep, origem: "uf" }
@@ -281,7 +332,9 @@ export type ClienteFaturadoOmie = {
   razao: string;
   documento: string;
   uf: string | null;
-  regra: "manual" | "uf" | MotivoNotaSemRep;
+  regra: "manual" | "uf" | "subregiao" | MotivoNotaSemRep;
+  /** Nome da sub-região quando `regra` = "subregiao". */
+  subregiao?: string;
   notas: number;
   /** Números das notas (série-número), em ordem de emissão. */
   numeros: string[];
@@ -292,6 +345,7 @@ export type ClienteFaturadoOmie = {
 export const ROTULO_REGRA_CLIENTE: Record<ClienteFaturadoOmie["regra"], string> = {
   manual: "Atribuição manual (CNPJ/CPF da carteira)",
   uf: "Representante principal da UF",
+  subregiao: "Representante da sub-região",
   cliente_nao_consultado: "UF não consultada no Omie",
   cliente_sem_uf: "Cliente sem UF válida no Omie",
   uf_sem_principal: "UF sem representante principal ativo",
@@ -309,10 +363,12 @@ export function calcularDesempenhoOmie(input: {
   representantes: RepresentanteComercial[];
   territorios: TerritorioRepresentante[];
   clientes: Pick<ClienteRepresentante, "unidade_id" | "representante_id">[];
-  unidades: Pick<UnidadeCarteiraRep, "id" | "uf">[];
+  unidades: (Pick<UnidadeCarteiraRep, "id" | "uf"> & { cidade?: string; cnpj?: string | null })[];
   unidadesManuais: UnidadeManualOmie[];
   notas: NotaOmie[];
   clientesOmie: Map<number, ClienteOmieRep>;
+  subregioes?: SubregiaoRep[];
+  unidadesSubregiao?: Pick<UnidadeSubregiao, "unidade_id" | "subregiao_id">[];
 }): DesempenhoOmie {
   // "Clientes na carteira" exatamente como hoje (unidades atribuídas, sem pedidos).
   const carteira = calcularDesempenho({ ...input, negociacoes: [], pedidos: [] });
@@ -322,6 +378,8 @@ export function calcularDesempenhoOmie(input: {
   const principais = principaisPorUf(input.representantes, input.territorios);
   const manuaisDoc = manuaisPorDocumento(input.clientes, input.unidadesManuais);
   const validos = new Set(linhas.keys());
+  const ctxSub = contextoSubregioes(input);
+  const sub = { ctx: ctxSub, zonasDoc: zonasPorDocumento(input.unidades, ctxSub) };
   const sem: SemRepresentanteOmie = {
     clientes: carteira.semRepresentante.clientes,
     motivosClientes: carteira.semRepresentante.motivosClientes,
@@ -338,7 +396,9 @@ export function calcularDesempenhoOmie(input: {
   const faturados = new Map<string | null, Set<number>>();
   const porCliente = new Map<string, ClienteFaturadoOmie>();
   const vistas = new Set<number>();
-  for (const n of [...input.notas].sort((a, b) => a.emissao.localeCompare(b.emissao) || a.id - b.id)) {
+  for (const n of [...input.notas].sort(
+    (a, b) => a.emissao.localeCompare(b.emissao) || a.id - b.id,
+  )) {
     if (vistas.has(n.id)) continue;
     if (!Number.isSafeInteger(n.valor) || n.valor < 0) throw Error("Valor de nota inválido.");
     vistas.add(n.id);
@@ -348,6 +408,7 @@ export function calcularDesempenhoOmie(input: {
       principais,
       manuaisDoc,
       validos,
+      sub,
     );
     const destino = a.representanteId ? linhas.get(a.representanteId)! : null;
     if (destino) {
@@ -381,6 +442,7 @@ export function calcularDesempenhoOmie(input: {
       documento: "",
       uf: input.clientesOmie.get(n.cliente)?.uf ?? null,
       regra,
+      subregiao: a.representanteId && a.origem === "subregiao" ? a.subregiao : undefined,
       notas: 0,
       numeros: [],
       faturamento: 0,
@@ -396,7 +458,8 @@ export function calcularDesempenhoOmie(input: {
   }
   const clientes = [...porCliente.values()];
   for (const c of clientes)
-    c.comissao = c.comissaoBps === null ? 0 : calcularComissaoCentavos(c.faturamento, c.comissaoBps);
+    c.comissao =
+      c.comissaoBps === null ? 0 : calcularComissaoCentavos(c.faturamento, c.comissaoBps);
   const ordem = new Map([...linhas.values()].map((l, i) => [l.representanteId, i]));
   const posicao = (c: ClienteFaturadoOmie) =>
     c.representanteId === null ? Number.MAX_SAFE_INTEGER : (ordem.get(c.representanteId) ?? 0);
@@ -464,6 +527,7 @@ export function csvDesempenhoOmie(r: ResultadoFaturamentoOmie) {
     "Situação",
     "UFs principais",
     "UFs secundárias",
+    "Sub-regiões",
     "Comissão %",
     "Clientes na carteira",
     "Clientes atribuídos manualmente",
@@ -481,6 +545,7 @@ export function csvDesempenhoOmie(r: ResultadoFaturamentoOmie) {
     l.ativo ? "Ativo" : "Inativo",
     l.ufsPrincipais.join(", "),
     l.ufsSecundarias.join(", "),
+    l.subregioes.join(", "),
     formatarBps(l.comissaoBps),
     l.clientes,
     l.clientesManuais,
@@ -498,6 +563,7 @@ export function csvDesempenhoOmie(r: ResultadoFaturamentoOmie) {
     "",
     "",
     "",
+    "",
     s.clientes,
     "",
     s.clientesFaturados,
@@ -509,6 +575,7 @@ export function csvDesempenhoOmie(r: ResultadoFaturamentoOmie) {
     per,
     fonte,
     "Total",
+    "",
     "",
     "",
     "",
@@ -555,7 +622,7 @@ export function csvClientesOmie(r: ResultadoFaturamentoOmie) {
     documentoFormatado(c.documento),
     c.uf ?? "",
     c.cliente,
-    ROTULO_REGRA_CLIENTE[c.regra],
+    ROTULO_REGRA_CLIENTE[c.regra] + (c.subregiao ? `: ${c.subregiao}` : ""),
     c.notas,
     c.numeros.join(", "),
     decimal(c.faturamento),

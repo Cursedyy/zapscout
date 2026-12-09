@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { calcularDesempenho } from "@/lib/mimo-representantes-comerciais";
+import type { SubregiaoRep, UnidadeSubregiao } from "@/lib/mimo-representantes-subregioes";
 import { calcularDesempenhoOmie, normalizarNotasOmie } from "@/lib/mimo-representantes-omie";
 import { MimoRepresentantesComerciaisPage } from "./mimo-representantes-comerciais-page";
 
@@ -19,6 +20,10 @@ const api = vi.hoisted(() => ({
   lancamentos: vi.fn(),
   salvarNf: vi.fn(),
   vincular: vi.fn(),
+  salvarSub: vi.fn(),
+  excluirSub: vi.fn(),
+  zona: vi.fn(),
+  modeloSp: vi.fn(),
 }));
 vi.mock("@/lib/mimo-representantes-comerciais.functions", () => ({
   carregarRepresentantesComerciais: api.carregar,
@@ -32,6 +37,10 @@ vi.mock("@/lib/mimo-representantes-comerciais.functions", () => ({
   lancamentosComissoesNf: api.lancamentos,
   salvarLancamentoComissaoNf: api.salvarNf,
   vincularVendedorOmie: api.vincular,
+  salvarSubregiaoRepresentantes: api.salvarSub,
+  excluirSubregiaoRepresentantes: api.excluirSub,
+  definirSubregiaoUnidade: api.zona,
+  carregarModeloSubregioesSp: api.modeloSp,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 afterEach(() => {
@@ -77,6 +86,9 @@ const base = {
     { id: U1, nome: "Loja Alfa", cidade: "Curitiba", uf: "PR" },
     { id: U2, nome: "Loja Sem UF", cidade: "", uf: "" },
   ],
+  subregioes: [] as SubregiaoRep[],
+  unidadesSubregiao: [] as UnidadeSubregiao[],
+  subregioesDisponivel: true,
 };
 
 /** Resultado do Omie calculado com as mesmas funções do servidor sobre notas sintéticas. */
@@ -599,4 +611,124 @@ it("Clientes e comissões: Omie indisponível mostra a mensagem", async () => {
   await screen.findByRole("table", { name: "Desempenho por representante" });
   await user.click(screen.getByRole("tab", { name: "Clientes e comissões" }));
   expect(await screen.findByText("Integração Omie indisponível: teste NF.")).toBeTruthy();
+});
+
+const S1 = "40000000-0000-4000-8000-000000000001",
+  S2 = "40000000-0000-4000-8000-000000000002",
+  U3 = "30000000-0000-4000-8000-000000000003",
+  U4 = "30000000-0000-4000-8000-000000000004";
+const subr = (
+  id: string,
+  nome: string,
+  cidades: string[],
+  representante_id: string | null,
+): SubregiaoRep => ({
+  id,
+  empresa_id: "e",
+  uf: "PR",
+  nome,
+  cidades,
+  representante_id,
+  versao: 1,
+  atualizado_por: "u",
+  updated_at: "",
+});
+const baseSub = {
+  ...base,
+  unidades: [
+    ...base.unidades,
+    { id: U3, nome: "Loja Londrina", cidade: "LONDRINA", uf: "PR" },
+    { id: U4, nome: "Loja Capital PR", cidade: "Curitiba", uf: "PR" },
+  ],
+  subregioes: [
+    subr(S1, "Norte do PR", ["Londrina", "Maringá"], R2),
+    subr(S2, "Curitiba · Zona Sul", [], null),
+  ],
+};
+
+it("Clientes: cliente da sub-região segue o representante dela", async () => {
+  const user = userEvent.setup();
+  montar(baseSub);
+  await user.click(await screen.findByRole("tab", { name: "Clientes" }));
+  const linha = (await screen.findByText("Loja Londrina")).closest("tr")!;
+  expect(linha.textContent).toMatch(/Rep Sintético Dois\s*\(pela sub-região Norte do PR\)/);
+  expect(screen.getByText("Loja Alfa").closest("tr")!.textContent).toMatch(/\(pela UF\)/);
+});
+
+it("Clientes: escolhe a sub-região (zona) da unidade no diálogo", async () => {
+  const user = userEvent.setup();
+  montar(baseSub);
+  api.zona.mockResolvedValue({});
+  await user.click(await screen.findByRole("tab", { name: "Clientes" }));
+  const linha = (await screen.findByText("Loja Capital PR")).closest("tr")!;
+  await user.click(within(linha).getByRole("button", { name: "Alterar" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.selectOptions(within(dialog).getByLabelText("Sub-região"), S2);
+  await user.click(within(dialog).getByRole("button", { name: "Salvar sub-região" }));
+  await waitFor(() =>
+    expect(api.zona).toHaveBeenCalledWith({ data: { unidade_id: U4, subregiao_id: S2 } }),
+  );
+});
+
+it("Sub-regiões: lista por UF, conta clientes e oferece zona para quem ficou fora", async () => {
+  const user = userEvent.setup();
+  montar(baseSub);
+  api.zona.mockResolvedValue({});
+  await user.click(await screen.findByRole("tab", { name: "Sub-regiões" }));
+  await user.selectOptions(screen.getByLabelText("UF das sub-regiões"), "PR");
+  const tabela = await screen.findByRole("table", { name: "Sub-regiões de PR" });
+  const norte = within(tabela).getByText("Norte do PR").closest("tr")!;
+  expect(norte.textContent).toMatch(/2.*Rep Sintético Dois.*1/);
+  expect(within(tabela).getByText("Curitiba · Zona Sul").closest("tr")!.textContent).toMatch(
+    /Escolhida à mão.*Principal da UF/,
+  );
+  // Loja Alfa e Loja Capital PR (Curitiba) não estão em lista nenhuma.
+  expect(screen.getByText(/Clientes de PR sem sub-região \(2\)/)).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText("Sub-região de Loja Capital PR"), S2);
+  await waitFor(() =>
+    expect(api.zona).toHaveBeenCalledWith({ data: { unidade_id: U4, subregiao_id: S2 } }),
+  );
+});
+
+it("Sub-regiões: cria com cidades e bloqueia cidade de outra sub-região", async () => {
+  const user = userEvent.setup();
+  montar(baseSub);
+  api.salvarSub.mockResolvedValue({});
+  await user.click(await screen.findByRole("tab", { name: "Sub-regiões" }));
+  await user.selectOptions(screen.getByLabelText("UF das sub-regiões"), "PR");
+  await user.click(screen.getByRole("button", { name: "Nova sub-região" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(within(dialog).getByLabelText("Nome"), "Oeste do PR");
+  await user.selectOptions(within(dialog).getByLabelText("Representante"), R1);
+  const cidades = within(dialog).getByLabelText(/Cidades/);
+  await user.type(cidades, "Cascavel{enter}maringa");
+  expect(within(dialog).getByRole("alert").textContent).toMatch(/maringa \(Norte do PR\)/);
+  expect(
+    (within(dialog).getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  await user.clear(cidades);
+  await user.type(cidades, "Cascavel{enter}Foz do Iguaçu");
+  await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() =>
+    expect(api.salvarSub).toHaveBeenCalledWith({
+      data: {
+        id: null,
+        versao: null,
+        uf: "PR",
+        nome: "Oeste do PR",
+        cidades: ["Cascavel", "Foz do Iguaçu"],
+        representante_id: R1,
+      },
+    }),
+  );
+});
+
+it("Sub-regiões: sem a migração, avisa e não mostra o cadastro", async () => {
+  const user = userEvent.setup();
+  montar({ ...base, subregioesDisponivel: false });
+  await user.click(await screen.findByRole("tab", { name: "Sub-regiões" }));
+  expect((await screen.findByText(/mimo-representantes-subregioes.sql/)).textContent).toMatch(
+    /principal da UF|representante da UF/,
+  );
+  expect(screen.queryByRole("button", { name: "Nova sub-região" })).toBeNull();
 });

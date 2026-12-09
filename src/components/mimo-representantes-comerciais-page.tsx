@@ -60,8 +60,15 @@ import {
   type ResultadoFaturamentoOmie,
 } from "@/lib/mimo-representantes-omie";
 import { ClientesComissoesNf } from "@/components/mimo-representantes-comissoes-nf";
+import { SubregioesTab } from "@/components/mimo-representantes-subregioes-tab";
+import {
+  contextoSubregioes,
+  type SubregiaoRep,
+  type UnidadeSubregiao,
+} from "@/lib/mimo-representantes-subregioes";
 import {
   atribuirClienteRepresentante,
+  definirSubregiaoUnidade,
   carregarRepresentantesComerciais,
   desempenhoRepresentantesComerciais,
   faturamentoOmieRepresentantesComerciais,
@@ -93,6 +100,9 @@ type Base = {
   territorios: TerritorioRepresentante[];
   clientes: ClienteRepresentante[];
   unidades: UnidadeCarteiraRep[];
+  subregioes: SubregiaoRep[];
+  unidadesSubregiao: UnidadeSubregiao[];
+  subregioesDisponivel: boolean;
 };
 
 export function MimoRepresentantesComerciaisPage() {
@@ -106,7 +116,7 @@ export function MimoRepresentantesComerciaisPage() {
         faixa="Comercial"
         titulo="Representantes comerciais"
         icon={BadgePercent}
-        descricao="Desempenho por representante: faturamento (notas fiscais do Omie), clientes da carteira e comissão. Cada cliente segue o representante principal da sua UF, salvo atribuição manual."
+        descricao="Desempenho por representante: faturamento (notas fiscais do Omie), clientes da carteira e comissão. Cada cliente segue o representante da sua sub-região ou, se não houver, o principal da UF, salvo atribuição manual."
       />
       {base.isPending ? (
         <MimoCarregando />
@@ -124,6 +134,7 @@ export function MimoRepresentantesComerciaisPage() {
             <TabsTrigger value="comissoes">Clientes e comissões</TabsTrigger>
             <TabsTrigger value="cadastro">Representantes</TabsTrigger>
             <TabsTrigger value="clientes">Clientes</TabsTrigger>
+            <TabsTrigger value="subregioes">Sub-regiões</TabsTrigger>
             <TabsTrigger value="importar">Importar planilha</TabsTrigger>
           </TabsList>
           <TabsContent value="desempenho" className="mt-4">
@@ -137,6 +148,9 @@ export function MimoRepresentantesComerciaisPage() {
           </TabsContent>
           <TabsContent value="clientes" className="mt-4">
             <Clientes base={base.data} />
+          </TabsContent>
+          <TabsContent value="subregioes" className="mt-4">
+            <SubregioesTab base={base.data} />
           </TabsContent>
           <TabsContent value="importar" className="mt-4">
             <Importar />
@@ -389,6 +403,11 @@ function DesempenhoTab() {
                       {l.ufsSecundarias.length > 0 && (
                         <p className="text-xs text-muted-foreground">
                           Secundário: {l.ufsSecundarias.join(", ")}
+                        </p>
+                      )}
+                      {l.subregioes.length > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Sub-região: {l.subregioes.join("; ")}
                         </p>
                       )}
                     </td>
@@ -940,11 +959,11 @@ function Historico(props: {
 
 // ------------------------------------------------------------------ clientes
 
-/** Só os clientes da carteira amarrados a um representante (manual ou pela UF). */
+/** Só os clientes da carteira amarrados a um representante (manual, sub-região ou UF). */
 function Clientes({ base }: { base: Base }) {
   const [busca, setBusca] = useState("");
   const [repFiltro, setRepFiltro] = useState("");
-  const [origem, setOrigem] = useState<"" | "manual" | "uf">("");
+  const [origem, setOrigem] = useState<"" | "manual" | "subregiao" | "uf">("");
   const [pagina, setPagina] = useState(1);
   const [editar, setEditar] = useState<UnidadeCarteiraRep | null>(null);
   const [vincular, setVincular] = useState(false);
@@ -955,11 +974,12 @@ function Clientes({ base }: { base: Base }) {
   const { linhas, semRep } = useMemo(() => {
     const principais = principaisPorUf(base.representantes, base.territorios);
     const manuais = mapaManuais(base.clientes);
+    const sub = contextoSubregioes(base);
     const todas = base.unidades
-      .map((u) => ({ u, a: atribuirUnidade(u, principais, manuais) }))
+      .map((u) => ({ u, a: atribuirUnidade(u, principais, manuais, sub) }))
       .sort((x, y) => x.u.nome.localeCompare(y.u.nome, "pt-BR"));
     const vinculadas = todas.filter(
-      (l): l is { u: UnidadeCarteiraRep; a: Extract<Atribuicao, { origem: "manual" | "uf" }> } =>
+      (l): l is { u: UnidadeCarteiraRep; a: Exclude<Atribuicao, { representanteId: null }> } =>
         l.a.representanteId !== null,
     );
     return { linhas: vinculadas, semRep: todas.length - vinculadas.length };
@@ -1016,8 +1036,9 @@ function Clientes({ base }: { base: Base }) {
             setPagina(1);
           }}
         >
-          <option value="">Manual e pela UF</option>
+          <option value="">Todas as regras</option>
           <option value="manual">Atribuição manual</option>
+          <option value="subregiao">Pela sub-região</option>
           <option value="uf">Pela UF</option>
         </select>
         <p className="self-center text-sm tabular-nums text-muted-foreground">
@@ -1048,7 +1069,13 @@ function Clientes({ base }: { base: Base }) {
                   <td className="p-3">
                     {nomes.get(a.representanteId)?.nome ?? "—"}
                     <span className="ml-1 text-xs text-muted-foreground">
-                      ({a.origem === "manual" ? "manual" : "pela UF"})
+                      (
+                      {a.origem === "manual"
+                        ? "manual"
+                        : a.origem === "subregiao"
+                          ? `pela sub-região ${a.subregiao}`
+                          : "pela UF"}
+                      )
                     </span>
                   </td>
                   <td className="p-3">
@@ -1091,6 +1118,12 @@ function Clientes({ base }: { base: Base }) {
           unidade={editar}
           atual={base.clientes.find((c) => c.unidade_id === editar.id) ?? null}
           representantes={base.representantes.filter((r) => r.ativo)}
+          subregioes={base.subregioes.filter(
+            (s) => s.uf === (editar.uf ?? "").trim().toUpperCase(),
+          )}
+          zonaAtual={
+            base.unidadesSubregiao.find((z) => z.unidade_id === editar.id)?.subregiao_id ?? ""
+          }
           fechar={() => setEditar(null)}
         />
       )}
@@ -1167,11 +1200,26 @@ function AtribuirCliente(props: {
   unidade: UnidadeCarteiraRep;
   atual: ClienteRepresentante | null;
   representantes: RepresentanteComercial[];
+  /** Sub-regiões da UF da unidade (vazio: sem escolha de sub-região). */
+  subregioes?: SubregiaoRep[];
+  zonaAtual?: string;
   fechar: () => void;
   aoSalvar?: () => void;
 }) {
   const qc = useQueryClient();
   const [rep, setRep] = useState(props.atual?.representante_id ?? "");
+  const [zona, setZona] = useState(props.zonaAtual ?? "");
+  const salvarZona = useMutation({
+    mutationFn: () =>
+      definirSubregiaoUnidade({
+        data: { unidade_id: props.unidade.id, subregiao_id: zona || null },
+      }),
+    onSuccess: async () => {
+      toast.success("Sub-região do cliente salva.");
+      await qc.invalidateQueries({ queryKey: CHAVE });
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const [motivo, setMotivo] = useState("");
   const [historico, setHistorico] = useState(false);
   const salvar = useMutation({
@@ -1198,8 +1246,8 @@ function AtribuirCliente(props: {
         <DialogHeader>
           <DialogTitle>Representante de {props.unidade.nome}</DialogTitle>
           <DialogDescription>
-            A atribuição manual vence a regra da UF ({props.unidade.uf || "sem UF"}) e fica
-            registrada no histórico.
+            A atribuição manual vence a sub-região e a regra da UF ({props.unidade.uf || "sem UF"})
+            e fica registrada no histórico.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -1216,7 +1264,7 @@ function AtribuirCliente(props: {
               value={rep}
               onChange={(e) => setRep(e.target.value)}
             >
-              <option value="">Automático (principal da UF)</option>
+              <option value="">Automático (sub-região ou principal da UF)</option>
               {props.representantes.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nome}
@@ -1234,6 +1282,34 @@ function AtribuirCliente(props: {
               onChange={(e) => setMotivo(e.target.value)}
             />
           </label>
+          {!!props.subregioes?.length && (
+            <div className="space-y-2 rounded-xl bg-muted/50 p-3">
+              <label className="block text-sm">
+                Sub-região
+                <select
+                  className={cn(mimoCampo, "mt-1")}
+                  value={zona}
+                  onChange={(e) => setZona(e.target.value)}
+                >
+                  <option value="">Automática (pela cidade)</option>
+                  {props.subregioes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={salvarZona.isPending || zona === (props.zonaAtual ?? "")}
+                onClick={() => salvarZona.mutate()}
+              >
+                Salvar sub-região
+              </Button>
+            </div>
+          )}
           <div className="flex justify-between gap-2">
             <Button type="button" variant="ghost" onClick={() => setHistorico(true)}>
               Histórico
