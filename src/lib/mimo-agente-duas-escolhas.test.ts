@@ -107,3 +107,22 @@ it("worker pede uma única escolha sem modelo e sem enviar o formulário de infl
   expect((resultado as { resposta: string }).resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
   expect(f.modelo).not.toHaveBeenCalled();
 });
+
+// Caso 09/12/2026: Distribuidor(a) + Influenciador(a); o lead responde o estado, não o menu.
+const DISTRIBUIR = "Quero distribuir";
+const pedido = [...inicio, u(DISTRIBUIR), a("Em qual estado você pretende distribuir?"), u(INFLUENCIADOR),
+  a(respostaDeterministicaAgente(configInicialAgente, [...inicio, u(DISTRIBUIR), u(INFLUENCIADOR)], {})!.resposta)];
+
+it("estado respondido depois do pedido de escolha única repete o menu uma vez", () => {
+  const r = respostaDeterministicaAgente(configInicialAgente, [...pedido, u("Minas Gerais")], {});
+  expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "" });
+  expect(r?.resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
+  expect(opcoesPerguntaAgente(r!.resposta)).toHaveLength(5);
+  // Depois da repetição não há laço: a próxima resposta segue o fluxo normal.
+  const repetida = [...pedido, u("Minas Gerais"), a(r!.resposta)];
+  expect(escolhasDuplasAgente([...repetida, u("Minas Gerais")], {})).toBeNull();
+});
+
+it("dizer o perfil por escrito depois do pedido vale como escolha", () => {
+  expect(escolhasDuplasAgente([...pedido, u("sou distribuidor mesmo")], {})).toBeNull();
+});
