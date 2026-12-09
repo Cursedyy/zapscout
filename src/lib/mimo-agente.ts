@@ -34,6 +34,7 @@ import {
   perguntaEstadoPoliticaAgente,
 } from "./mimo-agente-politica";
 import { respostaAprovadaAgente } from "./mimo-agente-respostas-aprovadas";
+import { respostaProdutoAgente } from "./mimo-agente-produtos";
 export { RESPOSTA_CONSIGNADO_AGENTE, consignadoAgente } from "./mimo-agente-respostas-aprovadas";
 
 /** Retail offer for own-consumption buyers; only explicitly configured values are ever sent. */
@@ -1062,8 +1063,9 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   let motivo = decisaoMinimo !== null && obrigatorio === "condicao_comercial" ? null : obrigatorio;
   let pergunta: string | null = ofertaReduzida && !motivo ? PERGUNTA_MINIMO_REDUZIDO_AGENTE : null;
   // A question the owner answered in chat is not held back for the team.
-  const aprovada = respostaAprovadaAgente(texto);
-  if (aprovada && motivo === "condicao_comercial") motivo = null;
+  // Product questions are answered from the documented product sheets (mimo-agente-produtos.ts).
+  const aprovada = respostaAprovadaAgente(texto) ?? respostaProdutoAgente(texto, c.tamanho);
+  if (aprovada && (motivo === "condicao_comercial" || motivo === "duvida_produto")) motivo = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
     const oferta = ofertaVarejoAgente(c, minimoNaConversaAgente(mensagens)?.aceitou === false);
