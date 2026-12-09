@@ -89,6 +89,20 @@ export function politicaRevisadaAgente(c: {
 }) {
   return !!(c.conhecimentoRevisado && c.politicaComercial?.revisada);
 }
+/**
+ * "Dá prazo?", "vende a prazo?", "pega o dinheiro na hora?": a question about paying later, answered
+ * with the approved payment terms. Delivery time ("prazo de entrega", "prazo pra chegar") is not payment.
+ * Receives already normalized text.
+ */
+export function prazoPagamentoAgente(t: string) {
+  if (/\bprazo\b.{0,20}\b(?:entrega|envio|chegar|chega|receber|postagem|despacho)\b/.test(t)) return false;
+  return (
+    /\b(?:a prazo|prazo (?:de|para|pra) (?:pagar|pagamento|pagto))\b/.test(t) ||
+    /\b(?:da|dao|tem|faz|fazem|aceita|aceitam|trabalha|trabalham|vende|vendem|parcela|parcelam)\b(?: (?:com|um|o|a))? prazo\b/.test(t) ||
+    /\b(?:dinheiro|pagamento|pagar)\b.{0,15}\bna hora\b/.test(t)
+  );
+}
+
 export function temasPoliticaAgente(texto: string) {
   const t = normal(texto);
   const geral = /\b(condicoes comerciais|condicoes de compra|condicoes de revenda)\b/.test(t);
@@ -100,7 +114,8 @@ export function temasPoliticaAgente(texto: string) {
     frete: geral || /\b(frete|cif|fob|bonificacoes|bonificacao)\b/.test(t),
     pagamento:
       geral ||
-      /\b(pagamento|pagamentos|pagar|pix|cartao|cartoes|boleto|boletos|parcelamento|parcelar|parcelas|juros|taxa|taxas|vezes)\b/.test(
+      prazoPagamentoAgente(t) ||
+      /\b(pagamento|pagamentos|pagar|pix|cartao|cartoes|boleto|boletos|parcelamento|parcelar|parcela|parcelas|parcelo|parcelado|parcelada|juros|taxa|taxas|vezes)\b|\b\d{1,2}\s?x\b/.test(
         t,
       ),
     bonificacao:
@@ -362,6 +377,7 @@ export function respostaPoliticaAgente(
   if (temas.pagamento) {
     const t = normal(texto),
       geral =
+        prazoPagamentoAgente(t) ||
         /\b(pagamento|pagamentos|pagar|condicoes comerciais|condicoes de compra|condicoes de revenda)\b/.test(
           t,
         );
@@ -372,7 +388,10 @@ export function respostaPoliticaAgente(
       return null;
     if ((geral || /\bpix\b/.test(t)) && p.pix) blocos.push(textoPixAgente(p));
     if (
-      (geral || /\b(cartao|cartoes|parcelamento|parcelar|parcelas|juros|vezes)\b/.test(t)) &&
+      (geral ||
+        /\b(cartao|cartoes|parcelamento|parcelar|parcela|parcelas|parcelo|parcelado|parcelada|juros|vezes)\b|\b\d{1,2}\s?x\b/.test(
+          t,
+        )) &&
       p.cartao
     )
       blocos.push(textoCartaoAgente(p.cartao));
