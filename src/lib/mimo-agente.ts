@@ -832,7 +832,7 @@ export function assuntoAtendimentoAgente(
 ): "revenda" | "consumo" | "suporte" | "indefinido" {
   const t = normal(texto);
   if (
-    /\b(suporte|meu pedido|minha entrega|minha compra|rastreio|rastrear|troca|devolucao|reembolso|reclamacao|reclamar|procon)\b|\b(pedido|entrega|produto).{0,35}\b(atrasad\w*|errad\w*|quebrad\w*|avariad\w*|defeito|nao chegou)\b/.test(
+    /\b(suporte|meu pedido|minha entrega|minha compra|rastreio|rastrear|troca|devolucao|reembolso|reclamacao|reclamar|procon)\b|\b(pedido|entrega|produtos?|caixa|embalage\w*|mercadoria|encomenda)\b.{0,35}\b(atrasad\w*|errad\w*|quebrad\w*|avariad\w*|amassad\w*|danificad\w*|estragad\w*|vencid\w*|mofad\w*|violad\w*|rasgad\w*|derretid\w*|faltando|faltou|defeito\w*|nao chegou)\b/.test(
       t,
     )
   )
@@ -902,6 +902,9 @@ export function motivoObrigatorioAgente(texto: string, config?: ConfigAgente) {
   // Sponsorship (athletes, events, projects) is neither resale nor influence: the team decides it.
   if (/\bpatrocin\w*\b/.test(t)) return "patrocinio";
   if (/\bboletos?\b/.test(t)) return "boleto_comercial";
+  // Consignment has no approved answer yet: the model must not say yes or no (simulator 09/12/2026:
+  // Claude replied "Não trabalho com consignado"). The team answers it in the handoff.
+  if (/\bconsign\w*/.test(t)) return "condicao_comercial";
   if (/\[audio\]/i.test(t)) return "audio_indisponivel";
   if (/\[(anexo indisponivel|mensagem|imagem|video|documento)\]/.test(original))
     return "anexo_indisponivel";

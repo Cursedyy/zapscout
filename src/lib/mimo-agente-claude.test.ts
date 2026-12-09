@@ -219,7 +219,7 @@ it.each([401, 403])("chave recusada (%i) cai no Gemini com aviso claro, sem nova
   await expect(chamarModeloAgente("p", conversa)).resolves.toEqual({ texto: aprovado, provedor: "gemini" });
   expect(create).toHaveBeenCalledTimes(1);
   expect(aviso).toHaveBeenCalledWith(expect.stringContaining("ANTHROPIC_API_KEY"), {
-    provedor: "claude", categoria: "chave", status, fallback: "gemini",
+    provedor: "claude", categoria: "chave", status, detalhe: `${status} {"type":"error"}`, fallback: "gemini",
   });
 });
 
@@ -319,7 +319,7 @@ it("diagnóstico do simulador: Claude 401 cai no Gemini e registra categoria e s
   expect(diagnostico).toEqual({
     chaveAnthropic: true,
     provedor: "gemini",
-    falhaClaude: { categoria: "chave", rotulo: "chave recusada", status: 401 },
+    falhaClaude: { categoria: "chave", rotulo: "chave recusada", status: 401, detalhe: "401 {\"type\":\"error\"}" },
   });
   expect(JSON.stringify(diagnostico)).not.toMatch(/chave-sintetica|conhecer a marca|corpo privado/);
 });
