@@ -460,6 +460,25 @@ it("Clientes e comissões: uma linha por NF do representante, no modelo da plani
   expect(within(tabela).getByText("Mercado Beta Ltda")).toBeTruthy();
 });
 
+it("Clientes e comissões: filtra pelo vencimento e pela data de pagamento da comissão", async () => {
+  const { user, tabela } = await abrirComissoes();
+  await user.type(screen.getByLabelText("Vencimento até"), "2020-12-31");
+  expect(within(tabela).getByText("Mercado Alfa Ltda")).toBeTruthy();
+  expect(within(tabela).queryByText("Mercado Beta Ltda")).toBeNull();
+  expect(tabela.querySelector("tfoot")!.textContent).toMatch(/Total do filtro: 1 NF/);
+  await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(within(tabela).getByText("Mercado Beta Ltda")).toBeTruthy();
+  const pagto = screen.getByLabelText("Filtrar por data de pagamento da comissão");
+  expect([...pagto.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+    "Todas",
+    "10/12/2020",
+    "10/02/2099",
+  ]);
+  await user.selectOptions(pagto, "2099-02-10");
+  expect(within(tabela).queryByText("Mercado Alfa Ltda")).toBeNull();
+  expect(within(tabela).getByText("Mercado Beta Ltda")).toBeTruthy();
+});
+
 it("Clientes e comissões: lança entrega e devolução da NF com a versão atual", async () => {
   const { user, tabela } = await abrirComissoes();
   api.salvarNf.mockResolvedValue({});

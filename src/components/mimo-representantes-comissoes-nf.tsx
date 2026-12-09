@@ -34,6 +34,7 @@ import {
   ROTULO_STATUS_COMISSAO,
   agendaPagamentos,
   csvComissoesNf,
+  datasPagamento,
   filtrarComissoesNf,
   hojeSaoPaulo,
   montarComissoesNf,
@@ -95,6 +96,9 @@ export function ClientesComissoesNf({
   const [rep, setRep] = useState("");
   const [status, setStatus] = useState<StatusComissao | "">("");
   const [busca, setBusca] = useState("");
+  const [vencDe, setVencDe] = useState("");
+  const [vencAte, setVencAte] = useState("");
+  const [pagamento, setPagamento] = useState("");
   const [pagina, setPagina] = useState(1);
   const [editar, setEditar] = useState<LinhaComissaoNf | null>(null);
   const valido = periodoRepresentantesSchema.safeParse(rascunho);
@@ -128,9 +132,19 @@ export function ClientesComissoesNf({
   );
   const linhas = useMemo(() => resultado?.linhas ?? [], [resultado]);
   const filtradas = useMemo(
-    () => filtrarComissoesNf(linhas, { representanteId: rep, status, busca }),
-    [linhas, rep, status, busca],
+    () =>
+      filtrarComissoesNf(linhas, {
+        representanteId: rep,
+        status,
+        busca,
+        vencimentoDe: vencDe,
+        vencimentoAte: vencAte,
+        pagamento,
+      }),
+    [linhas, rep, status, busca, vencDe, vencAte, pagamento],
   );
+  const opcoesPagamento = useMemo(() => datasPagamento(linhas), [linhas]);
+  const filtrando = Boolean(rep || status || busca.trim() || vencDe || vencAte || pagamento);
   const total = totaisComissoesNf(filtradas);
   const agenda = agendaPagamentos(filtradas).filter((a) => a.data >= hoje.slice(0, 8) + "01");
   const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
@@ -341,6 +355,58 @@ export function ClientesComissoesNf({
             onChange={(e) => filtrar(() => setBusca(e.target.value))}
           />
         </label>
+        <label className="text-sm">
+          Vencimento de
+          <Input
+            type="date"
+            aria-label="Vencimento a partir de"
+            value={vencDe}
+            onChange={(e) => filtrar(() => setVencDe(e.target.value))}
+          />
+        </label>
+        <label className="text-sm">
+          Vencimento até
+          <Input
+            type="date"
+            aria-label="Vencimento até"
+            value={vencAte}
+            onChange={(e) => filtrar(() => setVencAte(e.target.value))}
+          />
+        </label>
+        <label className="text-sm">
+          Pagamento da comissão
+          <select
+            aria-label="Filtrar por data de pagamento da comissão"
+            className={cn(mimoCampo, "block")}
+            value={pagamento}
+            onChange={(e) => filtrar(() => setPagamento(e.target.value))}
+          >
+            <option value="">Todas</option>
+            {opcoesPagamento.map((d) => (
+              <option key={d} value={d}>
+                {br(d)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtrando && (
+          <Button
+            variant="ghost"
+            className="self-end"
+            onClick={() =>
+              filtrar(() => {
+                setRep("");
+                setStatus("");
+                setBusca("");
+                setVencDe("");
+                setVencAte("");
+                setPagamento("");
+              })
+            }
+          >
+            Limpar filtros
+          </Button>
+        )}
         <p className="ml-auto self-center text-sm tabular-nums text-muted-foreground">
           {filtradas.length} NF
         </p>
@@ -452,7 +518,7 @@ export function ClientesComissoesNf({
           <tfoot>
             <tr className="border-t border-border bg-muted/30 font-medium">
               <td className="p-3" colSpan={5}>
-                Total: {total.notas} NF
+                Total{filtrando ? " do filtro" : ""}: {total.notas} NF
               </td>
               <td className="whitespace-nowrap p-3 tabular-nums">
                 {centavosParaReais(total.produtos)}
