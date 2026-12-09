@@ -182,7 +182,8 @@ export async function chamarClaude(
   model = MODELO_CLAUDE_AGENTE,
   opcoes: OpcoesClaude = {},
 ): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  // A key pasted with a trailing space or line break must not be sent as is.
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new ErroClaude("chave", "ANTHROPIC_API_KEY não configurada no servidor.");
   const temImagem = mensagens.some((m) => Array.isArray(m.content));
   const messages = mensagensClaude(mensagens);
