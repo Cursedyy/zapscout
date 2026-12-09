@@ -289,3 +289,16 @@ it("aviso com os três dados confirmados não mostra pendência", () => {
   expect(texto).toContain("*👤 Quem é*\nAna · SP\nMercado\n\n");
   expect(texto).not.toContain("Faltou coletar");
 });
+
+it('duas opções de perfil sem escolha única depois não são lead quente; a escolha reabre a análise', () => {
+  const m = (direcao: 'recebida' | 'enviada', texto: string, id: string): MensagemObservada => ({ id, direcao, texto });
+  const conversa = [
+    m('recebida', 'Quero distribuir', '1'),
+    m('enviada', 'Em qual estado você pretende distribuir?', '2'),
+    m('recebida', 'Quero parceria como influenciador', '3'),
+    m('enviada', 'Recebi mais de uma resposta sua: Distribuidor(a) e Influenciador(a). Para eu te atender do jeito certo, escolha só uma opção.\n\nO que melhor descreve você?', '4'),
+    m('recebida', 'Minas Gerais', '5'),
+  ];
+  expect(detectarLeadQuente(conversa).quente).toBe(false);
+  expect(detectarLeadQuente([...conversa, m('recebida', 'Quero revender produtos da MiMo, tenho um mercado em Minas Gerais', '6')]).quente).toBe(true);
+});

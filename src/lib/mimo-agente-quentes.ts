@@ -14,6 +14,11 @@ const intencao=/\b(?:quero|vou|vamos|gostaria de|podemos|preciso)\s+(?:(?:fazer|
 export function detectarLeadQuente(mensagens:MensagemObservada[]):SinalQuente{
  const recebidas=mensagens.filter(m=>m.direcao==='recebida'&&m.texto.trim()&&!/^\[(?:audio|anexo)/i.test(m.texto));
  if(!recebidas.length)return {quente:false,motivos:[],evidencias:[]};
+ // Two profile buttons tapped and no single choice since (case 09/12/2026: Distribuidor(a) + Influenciador(a)
+ // went to the group as "Quer distribuir"): the profile is a guess, not a signal. The next message
+ // schedules a new analysis, so this is never a permanent "not hot".
+ const pedidoUnico=mensagens.map(m=>m.direcao==='enviada'&&/^(?:Recebi mais de uma resposta sua|Ainda preciso de uma única escolha)/.test(m.texto.trim())).lastIndexOf(true);
+ if(pedidoUnico>=0&&!mensagens.slice(pedidoUnico+1).some(m=>m.direcao==='recebida'&&/\b(?:revend|distribui|representa|influenc|consum)/.test(normal(m.texto))))return {quente:false,motivos:[],evidencias:[]};
  const ultimaEnvio=mensagens.map(m=>m.direcao).lastIndexOf('enviada');
  const bloco=mensagens.slice(ultimaEnvio+1).filter(m=>m.direcao==='recebida');
  const atuais=bloco.length?bloco:[recebidas.at(-1)!];

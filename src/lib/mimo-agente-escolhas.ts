@@ -23,6 +23,8 @@ export function escolhasDuplasAgente(
 ): ResultadoAgente | null {
   const errada = escolhaErradaAgente(mensagens, dados);
   if (errada) return errada;
+  const insistencia = insistenciaSemEscolhaAgente(mensagens, dados);
+  if (insistencia) return insistencia;
   const doAgente = mensagens.map((m) => m.role === "assistant");
   const menu = mensagens
     .map((m) => m.role === "assistant" && m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE))
@@ -59,6 +61,40 @@ export function escolhasDuplasAgente(
     encaminhar: false,
     motivo: "",
     resumo: `Lead marcou mais de uma opção no menu de perfil (${lista}); pedida uma única escolha.`,
+  };
+}
+
+const INICIO_PEDIDO_UMA_ESCOLHA = "Recebi mais de uma resposta sua";
+const INICIO_REPETICAO_UMA_ESCOLHA = "Ainda preciso de uma única escolha";
+const mencionaPerfil = /\b(?:revend\w*|distribui\w*|representa\w*|influenc\w*|consum\w*)/;
+
+/**
+ * Right after "Recebi mais de uma resposta sua", the lead answered something else (typically the
+ * state question that went out first, since each tap is answered on its own: case 09/12/2026,
+ * "Minas Gerais" after Distribuidor(a) + Influenciador(a)). The profile is still unresolved, so the
+ * single-choice menu is repeated once instead of following one of the two guesses. A reply that names
+ * a profile in words counts as the choice; after the repetition the normal flow goes on (no loop).
+ */
+function insistenciaSemEscolhaAgente(
+  mensagens: MensagemAgente[],
+  dados: DadosAgente,
+): ResultadoAgente | null {
+  const ultimaDoAgente = mensagens.map((m) => m.role === "assistant").lastIndexOf(true);
+  if (ultimaDoAgente < 0) return null;
+  const ultima = mensagens[ultimaDoAgente].content.trim();
+  if (!ultima.startsWith(INICIO_PEDIDO_UMA_ESCOLHA) || !ultima.endsWith(PERGUNTA_ASSUNTO_AGENTE)) return null;
+  const turno = mensagens.slice(ultimaDoAgente + 1).filter((m) => m.role === "user");
+  if (!turno.length) return null;
+  const escolheu = turno.some((m) =>
+    m.content.split("\n").some((l) => !!escolhaPerfilAgente(l) || mencionaPerfil.test(normalizarTurno(l))));
+  if (escolheu) return null;
+  return {
+    resposta: `${INICIO_REPETICAO_UMA_ESCOLHA} para te atender do jeito certo.\n\n${PERGUNTA_ASSUNTO_AGENTE}`,
+    dados,
+    estado: "agente",
+    encaminhar: false,
+    motivo: "",
+    resumo: "Lead respondeu outra coisa depois do pedido de escolha única do perfil; menu repetido.",
   };
 }
 
