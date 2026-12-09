@@ -228,13 +228,11 @@ export async function listarNotasSaidaOmie(
   return { ...r, lidas: registros.length };
 }
 
-export type BaseFaturamentoOmie = {
-  representantes: RepresentanteComercial[];
-  territorios: TerritorioRepresentante[];
-  clientes: Pick<ClienteRepresentante, "unidade_id" | "representante_id">[];
-  unidades: Pick<UnidadeCarteiraRep, "id" | "uf">[];
-  unidadesManuais: UnidadeManualOmie[];
-};
+/** Base do cálculo (representantes, territórios, sub-regiões e carteira), sem as notas. */
+export type BaseFaturamentoOmie = Omit<
+  Parameters<typeof calcularDesempenhoOmie>[0],
+  "notas" | "clientesOmie"
+>;
 
 export async function consultarFaturamentoOmie(
   cfg: ConfigOmie,
