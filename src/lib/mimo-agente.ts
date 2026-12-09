@@ -467,7 +467,8 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       : dados;
   }
   if ((perguntasDeCadastro.estabelecimento?.test(ultimaFrase) || ultimaFrase === normal(PERGUNTA_EXEMPLO_RAMO) ||
-    pergunta.trim() === normal(PREFIXO_DADOS_ENCAMINHAMENTO + "seu ramo de atuação. Pode me informar?")) && texto.length <= 120 &&
+    [`seu ramo de atuação. Pode me informar?`, `seu ramo de atuação. ${DUVIDA_EQUIPE_AGENTE} Pode me informar?`]
+      .some((fim) => pergunta.trim() === normal(PREFIXO_DADOS_ENCAMINHAMENTO + fim))) && texto.length <= 120 &&
     !/[?\n]/.test(texto) && !/\b(?:nao|se|talvez|ainda vou|quero ser|deixei)\b/.test(normal(texto))) {
     const ocupacao = /(?:^|\bsou (?:um |uma )?)((?:re)?vendedor(?:a)?|lojista|distribuidor(?:a)?|comerciante)\s*[.!]?$/iu.exec(texto);
     if (ocupacao) return { ...dados, estabelecimento: { valor: ocupacao[1], evidencia: texto } };
@@ -1459,8 +1460,39 @@ export function exigirDadosEncaminhamentoAgente(
     resposta: !perguntaDoLead && faltantes.length === 1 && faltantes[0] === "seu ramo de atuação" &&
           mensagens.some(m => m.role === "assistant" && /ramo de atua[cç][aã]o/i.test(m.content))
         ? PERGUNTA_EXEMPLO_RAMO
-        : `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}. Pode me informar?`,
+        : pedidoDadosEncaminhamentoAgente(campos, perguntaDoLead),
   };
+}
+
+/** Says the team answers the pending question (simulator 09/12/2026: "tem glúten?" got only a data request). */
+export const DUVIDA_EQUIPE_AGENTE = "Assim a equipe já responde a sua dúvida.";
+/** Starts with PREFIXO_DADOS_ENCAMINHAMENTO and ends with "?": reminders and answer parsing rely on both. */
+function pedidoDadosEncaminhamentoAgente(campos: string, perguntaDoLead: boolean) {
+  return `${PREFIXO_DADOS_ENCAMINHAMENTO}${campos}.${perguntaDoLead ? ` ${DUVIDA_EQUIPE_AGENTE}` : ""} Pode me informar?`;
+}
+
+/**
+ * The lead asked something while triage is still open: keep what the model answered (it already passed
+ * the approved-terms check) before the next triage question, instead of replacing the answer with it.
+ * Only statements are kept; the model's own questions are dropped so one question goes out. Without a
+ * lead question, an empty statement or no room within the size limit, the triage question goes alone.
+ */
+export function respostaAntesDaSondagemAgente(
+  c: Pick<ConfigAgente, "tamanho">,
+  mensagens: MensagemAgente[],
+  respostaModelo: string,
+  proxima: string,
+) {
+  if (!perguntaDoClienteAgente(ultimoBlocoAgente(mensagens))) return proxima;
+  const frases = respostaModelo.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+  const afirmacoes = frases
+    .map((f) => f.trim())
+    .filter((f) => f && !f.endsWith("?") && !prometeEncaminhar(f) &&
+      !/(?:encaminh|pass(?:ar|ando)|cham(?:ar|ando)).{0,65}(?:equipe|humano|vendedor|atendente|responsavel|pessoa)/.test(normal(f)))
+    .join(" ");
+  if (afirmacoes.length < 15 || normal(afirmacoes).includes(normal(proxima))) return proxima;
+  const junto = `${afirmacoes} ${proxima}`;
+  return junto.length <= c.tamanho ? junto : proxima;
 }
 
 export function finalizarResultadoAgente(
@@ -1568,7 +1600,15 @@ export function finalizarResultadoAgente(
     resposta: motivo
       ? respostaEncaminhamento(c, motivo, agora)
       : (fluxo.pergunta ?? fluxo.formulario ?? fluxo.politica ?? legendaMaterial ??
-        (continuarSondagem && perguntaSondagem ? (dados.revenda ? orientacaoRevendaAgente(mensagens, perguntaSondagem) : perguntaSondagem) : r.resposta.slice(0, c.tamanho))),
+        (continuarSondagem && perguntaSondagem
+          ? (() => {
+            const proxima = dados.revenda ? orientacaoRevendaAgente(mensagens, perguntaSondagem) : perguntaSondagem;
+            // An explanation the server already composed (orientação de revenda) is kept as is.
+            return proxima === perguntaSondagem
+              ? respostaAntesDaSondagemAgente(c, mensagens, r.resposta, proxima)
+              : proxima;
+          })()
+          : r.resposta.slice(0, c.tamanho))),
     resumo: `${assunto !== "indefinido" ? `Assunto: ${assunto}. ` : ""}${completo ? "Pré-qualificação pendente de revisão. " : "Coleta incompleta. "}${todosCamposAgente
       .filter((k) => dados[k])
       .map((k) => `${k}: ${dados[k]!.valor}`)

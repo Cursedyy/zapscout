@@ -16,7 +16,7 @@ const conversa = [
   a("Como você se chama?"),
   u("Rosilda. Sou nutricionista, estou abrindo uma conveniência/mercadinho. Pretendo variar bastante, o anúncio apareceu pra mim e gostaria de saber sobre composição e preços"),
 ];
-const SO_ESTADO = "Para encaminhar seu atendimento, preciso de seu estado. Pode me informar?";
+const SO_ESTADO = "Para encaminhar seu atendimento, preciso de seu estado. Assim a equipe já responde a sua dúvida. Pode me informar?";
 
 describe("nome e ramo em resposta livre à pergunta do nome", () => {
   it("guarda o nome e o ramo e pede só o estado (caso real)", () => {

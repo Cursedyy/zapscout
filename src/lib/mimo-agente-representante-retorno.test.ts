@@ -18,7 +18,7 @@ const inicio = [
   a("Em qual estado você pretende distribuir?"), u("Bahia"), a("Qual é o ramo de atuação da sua distribuidora?"),
 ];
 const investimento = [...inicio, u("Qual o valor do investimento???")];
-const ramoParaEncaminhar = `${PREFIXO_DADOS_ENCAMINHAMENTO}seu ramo de atuação. Pode me informar?`;
+const ramoParaEncaminhar = `${PREFIXO_DADOS_ENCAMINHAMENTO}seu ramo de atuação. Assim a equipe já responde a sua dúvida. Pode me informar?`;
 // Synthetic reviewed policy: no real company values.
 const politica = configAgenteSchema.parse({
   ...configInicialAgente,
