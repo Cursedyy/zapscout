@@ -8,7 +8,17 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BriefcaseBusiness, Plus, Search, Users, Upload, CalendarClock, Send } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  Download,
+  Plus,
+  Search,
+  Users,
+  Upload,
+  CalendarClock,
+  Send,
+} from "lucide-react";
+import { baixarCsv } from "@/lib/mimo-carteira-exportacao";
 import { contextoMimoOptions } from "@/lib/mimo-contexto";
 import { cn } from "@/lib/utils";
 import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
@@ -26,6 +36,7 @@ import {
   atribuirCarteiraMimo,
   buscarLeadsCarteiraMimo,
   negociarCarteiraMimo,
+  exportarBaseCarteiraMimo,
 } from "@/lib/mimo-carteira.functions";
 const Ficha = lazy(() =>
   import("./mimo-carteira-ficha").then((m) => ({ default: m.FichaCarteira })),
@@ -54,7 +65,8 @@ const TOM_SITUACAO: Record<string, MimoTom> = {
 export function MimoCarteiraPage() {
   const { data: contexto } = useSuspenseQuery(contextoMimoOptions);
   const listar = useServerFn(listarCarteiraMimo),
-    atribuir = useServerFn(atribuirCarteiraMimo);
+    atribuir = useServerFn(atribuirCarteiraMimo),
+    exportar = useServerFn(exportarBaseCarteiraMimo);
   const qc = useQueryClient();
   const gestao = ["administrador", "gestor"].includes(contexto.papel);
   const membros = Object.fromEntries(contexto.membros.map((m) => [m.user_id, m.nome]));
@@ -69,6 +81,11 @@ export function MimoCarteiraPage() {
     queryKey: ["mimo-carteira", contexto.empresaId, contexto.usuarioId, f],
     queryFn: () => listar({ data: f }),
     placeholderData: keepPreviousData,
+  });
+  const exportacao = useMutation({
+    mutationFn: () => exportar(),
+    onSuccess: (r) =>
+      baixarCsv(r.csv, `carteira-mimo-${new Date().toISOString().slice(0, 10)}.csv`),
   });
   const ids = Object.keys(selecionadas);
   const atribuicao = useMutation({
@@ -253,9 +270,27 @@ export function MimoCarteiraPage() {
             </MimoAviso>
           ) : (
             <>
-              <p role="status" className="text-sm text-muted-foreground">
-                {q.data.total} unidades {q.isFetching ? "· Atualizando…" : ""}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-sm text-muted-foreground">
+                  {q.data.total} unidades {q.isFetching ? "· Atualizando…" : ""}
+                </p>
+                {gestao && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={exportacao.isPending}
+                    onClick={() => exportacao.mutate()}
+                  >
+                    <Download aria-hidden="true" />
+                    {exportacao.isPending ? "Exportando…" : "Exportar base (CSV)"}
+                  </Button>
+                )}
+              </div>
+              {exportacao.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  Não foi possível exportar a carteira. Tente novamente.
+                </p>
+              )}
               {ids.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-accent/60 px-4 py-3">
                   <p className="text-sm font-medium">{ids.length} selecionadas</p>

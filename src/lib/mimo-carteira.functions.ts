@@ -15,6 +15,7 @@ import {
   type HistoricoCarteira,
 } from "./mimo-carteira";
 import { cnpjValido } from "./mimo-carteira-importacao";
+import { csvBaseCarteira, montarLinhasExportacao } from "./mimo-carteira-exportacao";
 import type { Database, Json } from "@/integrations/supabase/types";
 
 type Table<R> = { Row: R; Insert: Partial<R>; Update: Partial<R>; Relationships: [] };
@@ -511,4 +512,60 @@ export const resultadosImportacaoCarteiraMimo = createServerFn({ method: "POST" 
         nome: z.object({ unidade: z.object({ nome: z.string() }) }).parse(l.payload).unidade.nome,
       })),
     };
+  });
+
+const TAMANHO_PAGINA_EXPORTACAO = 1000;
+
+async function todasAsPaginas<T>(
+  consulta: (
+    de: number,
+    ate: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const linhas: T[] = [];
+  for (let pagina = 0; ; pagina++) {
+    const de = pagina * TAMANHO_PAGINA_EXPORTACAO;
+    const r = await consulta(de, de + TAMANHO_PAGINA_EXPORTACAO - 1);
+    if (r.error) throw Error("Não foi possível exportar a carteira.");
+    const lote = r.data ?? [];
+    linhas.push(...lote);
+    if (lote.length < TAMANHO_PAGINA_EXPORTACAO) return linhas;
+  }
+}
+
+export const exportarBaseCarteiraMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const a = await acesso(context.supabase, context.userId, true);
+    const db = client(context.supabase);
+    const empresa = a.empresaId;
+    const [unidades, contatos, vinculos] = await Promise.all([
+      todasAsPaginas((de, ate) =>
+        db
+          .from("mimo_carteira_unidades")
+          .select("id,nome,rede,grupo,cnpj,cidade,uf,canal,classe,situacao")
+          .eq("empresa_id", empresa)
+          .order("id")
+          .range(de, ate),
+      ),
+      todasAsPaginas((de, ate) =>
+        db
+          .from("mimo_carteira_contatos")
+          .select("id,nome,telefone,whatsapp,email")
+          .eq("empresa_id", empresa)
+          .order("id")
+          .range(de, ate),
+      ),
+      todasAsPaginas((de, ate) =>
+        db
+          .from("mimo_carteira_contato_unidades")
+          .select("unidade_id,contato_id,papel")
+          .eq("empresa_id", empresa)
+          .order("unidade_id")
+          .order("contato_id")
+          .range(de, ate),
+      ),
+    ]);
+    const linhas = montarLinhasExportacao(unidades, contatos, vinculos);
+    return { csv: csvBaseCarteira(linhas), unidades: unidades.length, linhas: linhas.length };
   });
