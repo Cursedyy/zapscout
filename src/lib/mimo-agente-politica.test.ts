@@ -202,7 +202,8 @@ describe("contexto e encaminhamento", () => {
       {},
     );
     expect(r?.motivo).toBe("suporte");
-    expect(r?.estado).toBe("agente");
+    // Support goes straight to the team (owner's decision 09/12/2026).
+    expect(r?.estado).toBe("humano");
   });
   it("encaminha suporte já explicado sem perguntar novamente", () =>
     expect(responder("Meu pedido não chegou")?.motivo).toBe("suporte"));

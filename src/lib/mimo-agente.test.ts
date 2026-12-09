@@ -45,7 +45,6 @@ describe("pré-qualificação", () => {
   it.each([
     "Qual o preço?",
     "Qual o frete?",
-    "Tenho uma reclamação",
     "[áudio]",
   ])("pede os dados antes de encaminhar: %s", (texto) => {
     expect(finalizar(c, msg(texto), {}, r)).toMatchObject({ estado: "agente", encaminhar: false });
