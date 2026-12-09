@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Download, Eye, Film, ImageIcon, ImageUp } from "lucide-react";
+import { Check, CheckCheck, Copy, Download, Eye, Film, ImageIcon, ImageUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,18 @@ const formatoData = new Intl.DateTimeFormat("pt-BR", {
 });
 const formatoTamanho = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 type Cursor = { id: string; recebido_em: string } | null;
+/** Envios marcados como "já vi", guardados neste navegador. */
+export const CHAVE_DESENHOS_VISTOS = "mimo:campanha-desenhos:vistos";
+
+function lerVistos(): Set<string> {
+  try {
+    const salvo: unknown = JSON.parse(localStorage.getItem(CHAVE_DESENHOS_VISTOS) ?? "[]");
+    return new Set(Array.isArray(salvo) ? salvo.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 type Visualizacao = { id: string; instagram: string; video: boolean; url?: string; erro?: boolean };
 
 export function MimoCampanhaDesenhosPage() {
@@ -31,6 +43,22 @@ export function MimoCampanhaDesenhosPage() {
   const baixar = useServerFn(baixarDesenhoMimo);
   const [aviso, setAviso] = useState("");
   const [vendo, setVendo] = useState<Visualizacao | null>(null);
+  const [vistos, setVistos] = useState<Set<string>>(() => new Set());
+  useEffect(() => setVistos(lerVistos()), []);
+
+  function alternarVisto(id: string) {
+    setVistos((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      try {
+        localStorage.setItem(CHAVE_DESENHOS_VISTOS, JSON.stringify([...novo]));
+      } catch {
+        // Sem armazenamento local: a marcação vale só até recarregar a página.
+      }
+      return novo;
+    });
+  }
   const lista = useInfiniteQuery({
     queryKey: ["mimo", "campanha-desenhos"],
     queryFn: ({ pageParam }) => listar({ data: { cursor: pageParam } }),
@@ -47,6 +75,7 @@ export function MimoCampanhaDesenhosPage() {
     },
   });
   const envios = lista.data?.pages.flatMap((pagina) => pagina.envios) ?? [];
+  const totalVistos = envios.filter((envio) => vistos.has(envio.id)).length;
 
   async function ver(envio: { id: string; instagram: string; mime: string }) {
     const atual = {
@@ -93,7 +122,14 @@ export function MimoCampanhaDesenhosPage() {
         {aviso && <MimoAviso tom="ativo">{aviso}</MimoAviso>}
       </div>
       <div className="space-y-3">
-        <h2 className="text-lg">Envios recebidos</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg">Envios recebidos</h2>
+          {envios.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {totalVistos} de {envios.length} {envios.length === 1 ? "visto" : "vistos"}
+            </p>
+          )}
+        </div>
         {lista.isPending && <MimoCarregando />}
         {lista.isError && (
           <div className={cn(mimoCartao, "flex flex-wrap items-center gap-3")}>
@@ -125,10 +161,14 @@ export function MimoCampanhaDesenhosPage() {
             {envios.map((envio) => {
               const video = envio.mime.startsWith("video/");
               const Icone = video ? Film : ImageIcon;
+              const visto = vistos.has(envio.id);
               return (
                 <li
                   key={envio.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
+                  className={cn(
+                    "flex flex-wrap items-center justify-between gap-3 px-5 py-3",
+                    visto && "bg-muted/40",
+                  )}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
@@ -152,6 +192,20 @@ export function MimoCampanhaDesenhosPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <MimoSelo>{video ? "Vídeo" : "Foto"}</MimoSelo>
+                    <Button
+                      size="sm"
+                      variant={visto ? "secondary" : "outline"}
+                      aria-pressed={visto}
+                      aria-label={
+                        visto
+                          ? `Desmarcar envio de @${envio.instagram} como visto`
+                          : `Marcar envio de @${envio.instagram} como visto`
+                      }
+                      title={visto ? "Clique para desmarcar" : undefined}
+                      onClick={() => alternarVisto(envio.id)}
+                    >
+                      {visto ? <CheckCheck /> : <Check />} {visto ? "Visto" : "Já vi"}
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -212,7 +266,15 @@ export function MimoCampanhaDesenhosPage() {
             )}
           </div>
           {vendo && (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              <Button
+                variant={vistos.has(vendo.id) ? "secondary" : "outline"}
+                aria-pressed={vistos.has(vendo.id)}
+                onClick={() => alternarVisto(vendo.id)}
+              >
+                {vistos.has(vendo.id) ? <CheckCheck /> : <Check />}{" "}
+                {vistos.has(vendo.id) ? "Visto" : "Já vi"}
+              </Button>
               <Button
                 variant="outline"
                 disabled={download.isPending}

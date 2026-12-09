@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MimoCampanhaDesenhosPage } from "./mimo-campanha-desenhos-page";
 
 const f = vi.hoisted(() => ({ listar: vi.fn(), baixar: vi.fn() }));
@@ -29,8 +29,17 @@ function montar() {
   );
 }
 
+beforeEach(() => {
+  const guardado = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (chave: string) => guardado.get(chave) ?? null,
+    setItem: (chave: string, valor: string) => guardado.set(chave, valor),
+  });
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -77,4 +86,36 @@ it("mostra vídeo antigo com player e avisa quando o arquivo não abre", async (
   expect(
     await screen.findByText("Não foi possível abrir o arquivo. Tente novamente."),
   ).toBeTruthy();
+});
+
+it("marca e desmarca o envio como visto e lembra depois de recarregar", async () => {
+  f.listar.mockResolvedValue({
+    envios: [
+      envio("10000000-0000-4000-8000-000000000004", "visto.teste", "image/png"),
+      envio("10000000-0000-4000-8000-000000000005", "outro.teste", "image/png"),
+    ],
+    proximo: null,
+  });
+  montar();
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Marcar envio de @visto.teste como visto" }),
+  );
+  expect(await screen.findByText("1 de 2 vistos")).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Desmarcar envio de @visto.teste como visto" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+
+  cleanup();
+  montar();
+  expect(
+    await screen.findByRole("button", { name: "Desmarcar envio de @visto.teste como visto" }),
+  ).toBeTruthy();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Desmarcar envio de @visto.teste como visto" }),
+  );
+  expect(await screen.findByText("0 de 2 vistos")).toBeTruthy();
 });
