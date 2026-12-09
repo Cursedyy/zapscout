@@ -123,7 +123,8 @@ export type ClienteRepresentante = {
 export type HistoricoRepresentanteComercial = {
   id: number;
   empresa_id: string;
-  entidade: "representante" | "territorio" | "cliente" | "importacao";
+  entidade:
+    "representante" | "territorio" | "cliente" | "importacao" | "vendedor_omie" | "comissao_nf";
   referencia: string;
   acao: string;
   antes: Json | null;

@@ -20,6 +20,13 @@ import {
 } from "./mimo-representantes-comerciais";
 import type { RespostaFaturamentoOmie, UnidadeManualOmie } from "./mimo-representantes-omie";
 import { contaNasVendas } from "./mimo-pedido";
+import {
+  lancamentoComissaoNfSchema,
+  vinculoVendedorSchema,
+  type LancamentoComissaoNf,
+  type RespostaOmieComissoes,
+  type VinculoVendedorOmie,
+} from "./mimo-representantes-comissoes-nf";
 
 export const MENSAGEM_OMIE_INDISPONIVEL_REPRESENTANTES =
   "Integração Omie indisponível: as credenciais do Omie da MiMo não estão configuradas no servidor. O faturamento por representante não pode ser calculado; solicite a configuração à administração.";
@@ -33,11 +40,15 @@ type RepDB = Omit<Database, "public"> & {
       mimo_rep_comerciais_territorios: Table<TerritorioRepresentante>;
       mimo_rep_comerciais_clientes: Table<ClienteRepresentante>;
       mimo_rep_comerciais_historico: Table<HistoricoRepresentanteComercial>;
+      mimo_rep_comerciais_vendedores_omie: Table<VinculoVendedorOmie & { empresa_id: string }>;
+      mimo_rep_comissoes_nf: Table<LancamentoComissaoNf & { empresa_id: string }>;
     };
     Functions: Database["public"]["Functions"] & {
       mimo_rep_comercial_salvar: Rpc;
       mimo_rep_comerciais_importar: Rpc;
       mimo_rep_comercial_cliente: Rpc;
+      mimo_rep_vendedor_omie: Rpc;
+      mimo_rep_comissao_nf_salvar: Rpc;
     };
   };
 };
@@ -94,6 +105,8 @@ function erroRpc(e: { message?: string; code?: string } | null, padrao: string):
     [/ja segue o representante da UF/, "O cliente já segue o representante da UF."],
     [/Unidade indisponivel/, "Unidade da carteira indisponível."],
     [/motivo/, "Informe o motivo da alteração."],
+    [/Lancamento alterado/, "Esta NF foi alterada por outra pessoa. Atualize antes de salvar."],
+    [/Entrega antes do carregamento/, "A entrega não pode ser antes do carregamento."],
   ];
   for (const [re, msg] of conhecidas) {
     const r = re.exec(m);
@@ -178,7 +191,9 @@ export const desempenhoRepresentantesComerciais = createServerFn({ method: "POST
       (de, ate) =>
         tiraClient(context.supabase)
           .from("mimo_tira_pedidos_seguros")
-          .select("id,lead_id,status,total,faturado_em:documento->pagamento->>faturadoEm,amostra:documento->>amostra")
+          .select(
+            "id,lead_id,status,total,faturado_em:documento->pagamento->>faturadoEm,amostra:documento->>amostra",
+          )
           .eq("empresa_id", a.empresaId)
           .in("status", [...STATUS_FATURADOS])
           .gte("documento->pagamento->>faturadoEm", data.de)
@@ -190,8 +205,7 @@ export const desempenhoRepresentantesComerciais = createServerFn({ method: "POST
     // Pedido de amostra não é venda: fica fora do faturamento do representante.
     const pedidos: PedidoFaturadoRep[] = (brutos as unknown as Record<string, unknown>[])
       .filter((p) => contaNasVendas(p.amostra))
-      .map(
-      (p) => {
+      .map((p) => {
         const total = Number(p.total);
         if (!Number.isSafeInteger(total) || total < 0) throw Error("Pedido com total inválido.");
         return {
@@ -201,8 +215,7 @@ export const desempenhoRepresentantesComerciais = createServerFn({ method: "POST
           total,
           faturado_em: typeof p.faturado_em === "string" ? p.faturado_em : null,
         };
-      },
-    );
+      });
     return { periodo: data, ...calcularDesempenho({ ...base, negociacoes, pedidos }) };
   });
 
@@ -292,7 +305,14 @@ export const historicoRepresentantesComerciais = createServerFn({ method: "POST"
   .inputValidator((v) =>
     z
       .object({
-        entidade: z.enum(["representante", "territorio", "cliente", "importacao"]),
+        entidade: z.enum([
+          "representante",
+          "territorio",
+          "cliente",
+          "importacao",
+          "vendedor_omie",
+          "comissao_nf",
+        ]),
         referencia: z.string().min(1).max(64),
       })
       .strict()
@@ -310,4 +330,91 @@ export const historicoRepresentantesComerciais = createServerFn({ method: "POST"
       .limit(100);
     if (r.error) erroRpc(r.error, "Não foi possível carregar o histórico.");
     return r.data ?? [];
+  });
+
+// ---------------------------------------------------------------- Clientes e comissões (por NF)
+
+/** NF, pedidos, títulos e vendedores do Omie no período (somente leitura). */
+export const comissoesNfOmieRepresentantes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => periodoRepresentantesSchema.parse(v))
+  .handler(async ({ context, data }): Promise<RespostaOmieComissoes> => {
+    const a = await exigirGestao(context);
+    const { configOmie } = await import("./mimo-omie.server");
+    const cfg = configOmie();
+    if (!cfg || cfg.empresaId !== a.empresaId)
+      return { disponivel: false, mensagem: MENSAGEM_OMIE_INDISPONIVEL_REPRESENTANTES };
+    const { consultarComissoesNfOmie } = await import("./mimo-representantes-comissoes-nf.server");
+    return { disponivel: true, dados: await consultarComissoesNfOmie(cfg, data) };
+  });
+
+/**
+ * Vínculos vendedor do Omie → representante e lançamentos por NF.
+ * `habilitado: false` enquanto a migração mimo-representantes-comissoes-nf.sql não for aplicada.
+ */
+export const lancamentosComissoesNf = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const a = await exigirGestao(context);
+    const db = repDb(context.supabase);
+    const vinculos = await db
+      .from("mimo_rep_comerciais_vendedores_omie")
+      .select("omie_vendedor,representante_id,nome_omie")
+      .eq("empresa_id", a.empresaId)
+      .limit(1000);
+    if (vinculos.error) {
+      if (semTabela(vinculos.error))
+        return { habilitado: false as const, vinculos: [], lancamentos: [] };
+      erroRpc(vinculos.error, "Não foi possível carregar os vendedores do Omie.");
+    }
+    const lancamentos = await paginar(
+      (de, ate) =>
+        db
+          .from("mimo_rep_comissoes_nf")
+          .select(
+            "omie_nf,numero_nf,data_carregamento,data_entrega,devolucao_centavos,recebimento_confirmado,comissao_paga_em,observacao,versao,updated_at",
+          )
+          .eq("empresa_id", a.empresaId)
+          .order("omie_nf")
+          .range(de, ate),
+      "Não foi possível carregar os lançamentos das notas.",
+    );
+    return {
+      habilitado: true as const,
+      vinculos: (vinculos.data ?? []).map((v) => ({
+        ...v,
+        omie_vendedor: Number(v.omie_vendedor),
+      })),
+      lancamentos: lancamentos.map((l) => ({
+        ...l,
+        omie_nf: Number(l.omie_nf),
+        devolucao_centavos: l.devolucao_centavos === null ? null : Number(l.devolucao_centavos),
+      })) as LancamentoComissaoNf[],
+    };
+  });
+
+export const salvarLancamentoComissaoNf = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => lancamentoComissaoNfSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const a = await exigirGestao(context);
+    const r = await repDb(context.supabase).rpc("mimo_rep_comissao_nf_salvar", {
+      _empresa: a.empresaId,
+      _dados: data as unknown as Json,
+    });
+    if (r.error) erroRpc(r.error, "Não foi possível salvar o lançamento da nota.");
+    return r.data as unknown as LancamentoComissaoNf;
+  });
+
+export const vincularVendedorOmie = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v) => vinculoVendedorSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const a = await exigirGestao(context);
+    const r = await repDb(context.supabase).rpc("mimo_rep_vendedor_omie", {
+      _empresa: a.empresaId,
+      _dados: data as unknown as Json,
+    });
+    if (r.error) erroRpc(r.error, "Não foi possível vincular o vendedor do Omie.");
+    return r.data as unknown as VinculoVendedorOmie | null;
   });

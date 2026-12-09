@@ -104,14 +104,47 @@ A UF da unidade da carteira **não** é usada para notas do Omie: vale o cadastr
 
 ## Clientes e comissões
 
-Aba logo depois de Desempenho que amarra **cliente × representante × comissão** numa tabela só (pedido da gestão, dez/2026). Lógica pura em `src/lib/mimo-representantes-clientes-comissao.ts`.
+Aba no modelo da planilha **“Gestão Executiva | Representantes”** (feedback de dez/2026): **uma linha por NF-e de venda do Omie feita por representante**, com as colunas Representante, Data Faturamento, Data Carregamento, Nº NF, Cliente, Valor TT Produtos, Prazo, Data/Vencimento, Devolução, % Comissão, Comissão, Data Pgto Comissão, Status Comissão, Data Entrega e Status Entrega. Lógica pura em `src/lib/mimo-representantes-comissoes-nf.ts`; leitura do Omie em `mimo-representantes-comissoes-nf.server.ts`.
 
-- Linhas = todas as unidades da carteira (representante atribuído: manual, senão principal ativo da UF, e o % de comissão) ∪ clientes faturados no Omie no período, casados pelo CNPJ/CPF normalizado (`documentoNormalizado`, campo `cnpj` da unidade).
-- Faturamento e comissão R$ por cliente vêm prontos do módulo Omie (`ClienteFaturadoOmie`), sem recálculo. Cliente faturado mostra o representante a que o Omie amarrou as notas; se a carteira apontar outro, a linha avisa. Mesmo CNPJ em várias unidades conta uma vez (na primeira por nome).
-- Cliente faturado no Omie que não está na carteira aparece como “Fora da carteira”: segue a UF do cadastro no Omie e só pode ser amarrado manualmente depois de entrar na carteira.
-- Antes de consultar (ou com o Omie indisponível) a tabela já mostra a carteira com representante e %; faturamento “—”. O Omie só é consultado ao clicar em **Consultar faturamento**, com a mesma chave de cache do Desempenho (resultado do mesmo período nos últimos 5 minutos é reaproveitado). Alterar o representante de um cliente não reconsulta o Omie; a página pede nova consulta.
-- Filtros por representante (inclui Sem representante), busca (nome, CNPJ, cidade) e “Só faturados no período”; totais do filtro no rodapé; CSV neutralizado contra fórmulas, sem IDs internos.
-- A comissão por cliente é arredondada por cliente; o total oficial por representante (calculado uma vez sobre o total) continua no Desempenho e pode diferir em centavos.
+### Representante da NF
+
+Vem do **vendedor do pedido no Omie** (`informacoes_adicionais.codVend`), não da UF: é o que o Omie registra na venda e casou exatamente com as NFs da planilha. O nome no Omie nem sempre é o do representante (ex.: a empresa do representante cadastrada como vendedor), por isso o vínculo **vendedor do Omie → representante** é explícito, no quadro “Vendedores do Omie → representantes” da própria aba (tabela `mimo_rep_comerciais_vendedores_omie`). Vendedores internos (televendas) ficam sem vínculo e suas NFs não entram; NFs sem vendedor no pedido também não.
+
+### Colunas
+
+| Coluna | Fonte |
+| --- | --- |
+| Data Faturamento, Nº NF, Cliente | NF (`ListarNF`): `dEmi`, `nNF`, `cRazao` |
+| Valor TT Produtos | NF: `vProd − vDesc` (sem frete, IPI ou ST) — confere com a planilha (NF com frete e NF com desconto) |
+| Prazo, Data/Vencimento | Contas a receber (`ListarContasReceber`) da NF, pela chave da NF-e (sem chave: pedido + número da NF). Prazo = dias da emissão até cada parcela (“30/45/60”). Títulos cancelados só contam se a NF não tiver nenhum outro título |
+| Devolução | Pedido do Omie marcado como devolvido (`devolvido`/`devolvido_parcial`) + **valor lançado no painel** (o Omie não liga a NF de devolução à NF original) |
+| % Comissão | Cadastro do representante |
+| Comissão | (Valor TT Produtos − devolução lançada) × %, em centavos, meio centavo para cima |
+| Data Pgto Comissão | **Dia 10 do mês seguinte ao último vencimento** (ou a data em que foi paga, se lançada) |
+| Data Carregamento | Lançada no painel; sem lançamento, data de saída da NF (`dSaiEnt`) |
+| Data / Status Entrega | Lançada no painel (o Omie não registra entrega). Pedido na etapa 70 do Omie aparece como “Em entrega” |
+
+### Status da comissão
+
+Regra: pagamento no dia 10 do mês subsequente ao vencimento, desde que a entrega tenha sido realizada integralmente, o valor total da NF tenha sido recebido e o processo esteja 100% concluído.
+
+- **Paga**: data de pagamento da comissão lançada.
+- **Programada**: o dia 10 ainda não chegou (as pendências aparecem abaixo do status).
+- **A pagar**: chegou o dia 10 e não há pendência.
+- **Retida**: chegou o dia 10 e falta algo: entrega não confirmada; parcelas em aberto; título cancelado no Omie sem confirmação de recebimento; devolução marcada no Omie sem valor lançado; sem título.
+- **Sem vencimento**: a NF ainda não tem título a receber no Omie.
+
+“Recebido” = todas as parcelas `RECEBIDO`/`LIQUIDADO` no Omie, **ou** recebimento confirmado no painel. Atenção: na MiMo muitos títulos aparecem como **CANCELADO** no Omie antes do vencimento (dez/2026: 707 de 932), então o painel não trata cancelado como recebido; a gestão confirma no lançamento da NF.
+
+### Lançamentos por NF
+
+Botão **Lançar** em cada linha (administrador/gestor): data de carregamento, data de entrega, valor devolvido, recebimento confirmado, data em que a comissão foi paga e observação. Tabela `mimo_rep_comissoes_nf` (chave = `nIdNF` do Omie), escrita só pelo RPC `mimo_rep_comissao_nf_salvar` (versão otimista, histórico append-only em `mimo_rep_comerciais_historico`, entidade `comissao_nf`).
+
+Migração: `docs/migracoes-preparadas/mimo-representantes-comissoes-nf.sql` (depois de `mimo-representantes-comerciais.sql`). Antes de aplicada, a aba avisa e não mostra NFs (não há vínculos).
+
+### Consulta
+
+Período pela data de faturamento (padrão: do 1º dia de 5 meses atrás até hoje; máximo 1 ano). A aba consulta o Omie ao abrir e depois só em **Consultar** (resultado guardado 5 minutos). Chamadas, todas de leitura e da lista permitida: `ListarNF` (resumo), `ListarPedidos` (resumo, por data de faturamento), `ListarContasReceber` e `ListarVendedores`. Lançar ou vincular não reconsulta o Omie. Indicadores (valor, comissão total, a pagar, retida, programada, paga), agenda dos próximos dias 10, filtros (representante, status, busca por cliente/NF/CNPJ) e CSV com as colunas da planilha.
 
 ## Testes
 
@@ -122,7 +155,9 @@ Aba logo depois de Desempenho que amarra **cliente × representante × comissão
 - `src/lib/mimo-representantes-omie.test.ts`: regras de inclusão de notas (canceladas, denegadas, inutilizadas, entrada, devolução, complementar/ajuste, homologação, fora do período, duplicadas, inválidas), centavos, CNPJ/CPF, atribuição (manual por documento vence UF, divergentes, sem UF, UF sem principal, não consultado), comissão sobre o total e CSV.
 - `src/lib/mimo-representantes-omie.server.test.ts`: `fetch` simulado (o Omie real nunca é chamado) — paginação e filtros do `ListarNF`, só chamadas da lista, lote de clientes e consulta individual, limite de notas, lista que muda, credenciais recusadas, limite de consumo, prazo total.
 - `src/lib/mimo-representantes-omie.functions.test.ts`: papel revalidado antes de qualquer consulta, indisponibilidade honesta, CNPJ só das unidades manuais da empresa, período validado.
-- `src/lib/mimo-representantes-clientes-comissao.test.ts`: casamento carteira × Omie por CNPJ, cliente do Omie fora da carteira, unidade sem faturamento, sem representante, CNPJ repetido, divergência carteira × Omie, filtros, totais em centavos e CSV.
+- `src/lib/mimo-representantes-comissoes-nf.test.ts`: produtos − desconto (sem frete), pedidos, títulos, vendedores, prazo/vencimentos, dia 10 do mês seguinte, status (programada, a pagar, retida, paga, sem vencimento), títulos cancelados, devolução, filtros, totais, agenda e CSV.
+- `src/lib/mimo-representantes-comissoes-nf-db.test.ts`: SQL em PGlite — papéis, vínculo de vendedor (inativo recusado, histórico), lançamento com versão otimista, datas e RLS.
+- `src/lib/mimo-representantes-comissoes-nf.server.test.ts`: `fetch` simulado — só chamadas permitidas, filtros de período, títulos e pedidos só das NFs do período.
 - `src/components/mimo-representantes-comerciais-page.test.tsx`: Omie como fonte padrão (notas, exclusões, avisos), indisponível sem números, erro, Consultar, troca para pedidos do painel, importação colada, bloqueio com erros, atribuição manual e cadastro.
 
 ## Para liberar
