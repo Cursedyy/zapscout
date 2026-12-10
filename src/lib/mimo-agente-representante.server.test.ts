@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const modelo = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 vi.mock("./mimo-agente-modelo.server", () => ({ chamarModeloAgente: modelo }));
-import { configInicialAgente } from "./mimo-agente";
+import { configAgenteSchema, configInicialAgente } from "./mimo-agente";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { PERGUNTA_ASSUNTO_AGENTE } from "./mimo-agente-opcoes";
 import { EXPLICACAO_REPRESENTANTE, responderRepresentanteAgente } from "./mimo-agente-representante.server";
@@ -34,7 +34,7 @@ it("envia catálogo, oferece o menu a quem quer revender e só passa à equipe s
   expect(await perguntar("Quero falar com um atendente")).toMatchObject({ estado: "humano", encaminhar: true });
 });
 it("caso real 09/12/2026: 'Consumo próprio' depois do formulário recebe o site, sem passar pelo modelo", async () => {
-  const c = { ...configInicialAgente, varejo: { url: "https://loja.exemplo.com.br/", cupom: "TESTE10", revisado: true } };
+  const c = configAgenteSchema.parse({ ...configInicialAgente, varejo: { url: "https://loja.exemplo.com.br/", cupom: "TESTE10", revisado: true } });
   const r = await responderRepresentanteAgente(c,
     [{ role: "assistant", content: FORMULARIO_REPRESENTANTE_AGENTE }, { role: "user", content: "Consumo próprio" }], {}, true);
   expect(r).toMatchObject({ estado: "agente", encaminhar: false });
