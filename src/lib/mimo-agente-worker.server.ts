@@ -43,6 +43,7 @@ import { perguntaPendenteAgente, semLembretesComPerguntaAgente, textoLembreteAge
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
 import { canonizarHistoricoAgente } from "./mimo-agente-historico";
+import { respostaPosEncaminhamentoAgente } from "./mimo-agente-pos-encaminhamento";
 import { conteudoRecebidoMimo, marcadorImagemWhatsApp, mensagemMimo } from "./mimo-whatsapp";
 export { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
 import { uazBaixarImagem, uazBuscarMensagemRecebida, uazSendMenu, uazSendText, uazSendMedia, uazPresence } from "./uazapi.server";
@@ -51,6 +52,8 @@ const tarefaSchema = z.object({
   parceriaInfluencia: z.literal(true).optional(),
   representacao: z.literal(true).optional(),
   followup: z.boolean().default(false),
+  // Handed-off conversation nobody from the team has touched yet: fixed answers only (migration pos-encaminhamento).
+  posEncaminhamento: z.boolean().default(false),
   followupEtapa: z.number().int().min(1).max(5).nullish(),
   catalogoApresentado: z.boolean().default(false),
   resumo: z.string().default(""),
@@ -157,6 +160,7 @@ export async function executarAgenteMimo() {
   await processarRespostaAgente({
     config: t.config,
     gerar: async () => {
+      if (t.posEncaminhamento) return respostaPosEncaminhamentoAgente(t.config, t.mensagens, t.resumo);
       // A generic reminder never replaces an unanswered commercial question or a pending handoff.
       if (t.followup && pendenciaComercialAgente(t.config, t.mensagens)) return null;
       // A pending qualification question (name, state, branch, minimum, menus) is repeated by the

@@ -187,6 +187,36 @@ export function minimoRevendaAgente(
   return formatarValorMinimoAgente(centavos);
 }
 
+/**
+ * "A gente paga os 1000 e vocês trazem a mercadoria?" (real conversation of 10/12/2026): paying the minimum,
+ * does MiMo send the goods? Owner 10/12/2026: yes, with the state's minimum and who pays the freight.
+ * Complaints about an order already paid or not delivered are support, never this answer.
+ */
+const entregaPedido = /\b(?:traz\w*|trag\w*|entreg\w*|envi\w*|mand\w*|lev\w*|despach\w*)\b/;
+const objetoPedido = /\b(?:mercadorias?|produtos?|pedidos?|encomendas?|caixas?)\b/;
+const pagamentoPedido = /\b(?:pag\w*|minimo|\d+ ?mil|1\.?000|800)\b/;
+const voces = /\b(?:voces?|vcs?|vc|a mimo|mimo)\b/;
+const pedidoJaFeito = /\b(?:paguei|pagamos|ja pag\w*|enviaram|mandaram|entregaram|trouxeram|chegou|chegaram|recebi|nao (?:chegou|recebi|veio|vieram|entreg\w*|envi\w*|mand\w*)|atras\w*|rastre\w*|meu pedido|nosso pedido)\b/;
+export function perguntaEntregaPedidoAgente(texto: string) {
+  const t = normal(texto);
+  return entregaPedido.test(t) && (objetoPedido.test(t) || pagamentoPedido.test(t)) &&
+    (pagamentoPedido.test(t) || voces.test(t)) && !pedidoJaFeito.test(t);
+}
+export function respostaEntregaPedidoAgente(
+  c: Pick<ConfigAgente, "politicaComercial" | "conhecimentoRevisado">, mensagens: MensagemAgente[], texto: string,
+) {
+  if (!perguntaEntregaPedidoAgente(texto)) return null;
+  const uf = estadoExplicitoAgente(mensagens);
+  if (!uf) return "Isso mesmo! A MiMo envia a mercadoria até você. O pedido mínimo e o frete dependem do seu estado.";
+  const valor = minimoRevendaAgente(c, { cidade_uf: { valor: uf, evidencia: uf } });
+  const politica = politicaRevisadaAgente(c) ? c.politicaComercial : null;
+  const frete = politica ? (politica.regioes.find((r) => r.ufs.includes(uf)) ?? politica.demais).frete : uf === "SC" ? "CIF" : "FOB";
+  const fretePorConta = frete === "CIF"
+    ? `${uf === "SC" ? "Em Santa Catarina, o" : `Para ${uf}, o`} frete é por nossa conta.`
+    : "O frete fica por conta do cliente.";
+  return `Isso mesmo! Você faz o pedido a partir de ${valor} e a MiMo envia a mercadoria até você. ${fretePorConta}`;
+}
+
 export function valorMinimoAceitoAgente(valor?: string) {
   if (valor === MINIMO_ACEITO_REDUZIDO_AGENTE) return "R$ 800,00 (cartão ou Pix)";
   return /^Aceitou o pedido mínimo de (R\$ \d{1,3}(?:\.\d{3})*,\d{2})$/.exec(valor ?? "")?.[1] ?? null;
@@ -681,6 +711,8 @@ export type ResultadoAgente = z.infer<typeof resultadoAgenteSchema> & {
   estado: "agente" | "humano" | "pausada" | "bloqueada";
   resumo: string;
   materialSolicitado?: "apresentacao" | "catalogo";
+  /** Fixed answer sent after the handoff, with the conversation still with the team (mimo-agente-pos-encaminhamento). */
+  modo?: "pos_encaminhamento";
 };
 // "catalago", "catologo", "catalgo" (real leads, 09/12/2026) are read as "catalogo".
 const normal = (v: string) =>
@@ -1125,7 +1157,7 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   // A question the owner answered in chat is not held back for the team.
   // Product questions are answered from the documented product sheets (mimo-agente-produtos.ts).
   const aprovadaChat = respostaAprovadaAgente(texto);
-  const aprovada = aprovadaChat ?? respostaProdutoAgente(texto, c.tamanho);
+  const aprovada = aprovadaChat ?? respostaEntregaPedidoAgente(c, mensagens, texto) ?? respostaProdutoAgente(texto, c.tamanho);
   if (aprovada && (motivo === "condicao_comercial" || motivo === "duvida_produto" || motivo === "boleto_comercial")) motivo = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
