@@ -22,8 +22,18 @@ export const RESPOSTA_PRAZO_ENTREGA_AGENTE =
 export const RESPOSTA_ENTREGA_NORTE_AGENTE =
   "Entregamos na região Norte sim! Para lá, o prazo é de 10 a 15 dias úteis.";
 
+// Consignment in the lead's own words (real conversations of 08–10/12/2026): "pagar somente o que eu
+// conseguir vender", "revender sem ter que pagar de início", "e se não conseguir vender, o que acontece?".
+const consignadoEmOutrasPalavras = new RegExp([
+  String.raw`\bpag\w* (?:\w+ ){0,2}(?:so|somente|apenas) (?:o que|oq|oque|o q|os que|depois (?:de|que))\b[^.!?\n]{0,25}\bvend\w*`,
+  String.raw`\bpag\w* (?:\w+ ){0,2}depois (?:de|que) (?:eu )?(?:vender|vendo|conseguir vender)\b`,
+  String.raw`\bsem (?:ter que |ter de |precisar |precisar de )?pagar (?:\w+ )?(?:de inicio|no inicio|antes|adiantado|na frente|primeiro)\b`,
+  String.raw`\be se (?:eu )?nao (?:conseguir |consegui )?vender\b`,
+  String.raw`\bdevolv\w* (?:o que|oq|oque|os que|as que) (?:eu )?nao (?:conseguir |consegui )?vend\w*`,
+].join("|"));
 export function consignadoAgente(texto: string) {
-  return /\bconsign\w*/.test(normal(texto));
+  const t = normal(texto);
+  return /\bconsign\w*/.test(t) || consignadoEmOutrasPalavras.test(t);
 }
 
 const semCnpj =

@@ -33,3 +33,14 @@ it("envia catálogo, oferece o menu a quem quer revender e só passa à equipe s
   expect((await perguntar("Então quero revender")).resposta).toBe(PERGUNTA_ASSUNTO_AGENTE);
   expect(await perguntar("Quero falar com um atendente")).toMatchObject({ estado: "humano", encaminhar: true });
 });
+it("caso real 09/12/2026: 'Consumo próprio' depois do formulário recebe o site, sem passar pelo modelo", async () => {
+  const c = { ...configInicialAgente, varejo: { url: "https://loja.exemplo.com.br/", cupom: "TESTE10", revisado: true } };
+  const r = await responderRepresentanteAgente(c,
+    [{ role: "assistant", content: FORMULARIO_REPRESENTANTE_AGENTE }, { role: "user", content: "Consumo próprio" }], {}, true);
+  expect(r).toMatchObject({ estado: "agente", encaminhar: false });
+  expect(r.resposta).toContain("https://loja.exemplo.com.br/");
+  expect(modelo).not.toHaveBeenCalled();
+});
+it("'catalago' com erro de digitação também recebe o catálogo", async () => {
+  expect(await perguntar("tem catalago?")).toMatchObject({ materialSolicitado: "catalogo" });
+});
