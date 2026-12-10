@@ -280,3 +280,23 @@ describe("boleto (aprovado pelo responsável em 10/12/2026)", () => {
     expect(responder([...revenda("Lorena"), u("Não recebi o boleto do meu pedido")])?.resposta).not.toBe(BOLETO);
   });
 });
+
+describe("venda online e marketplace (aprovado pelo responsável em 10/12/2026)", () => {
+  const ONLINE = "Pode sim! Você pode revender os produtos MiMo pela internet, inclusive em marketplaces.";
+  it.each([
+    "Posso revender pela internet?",
+    "Posso vender no Mercado Livre?",
+    "Dá pra vender na Shopee?",
+    "Vocês deixam vender em marketplace?",
+    "Eu vendo pela internet, pode?",
+  ])("%s", (texto) => {
+    expect(responder([...revenda("Lorena"), u(texto)])).toMatchObject({ resposta: ONLINE, estado: "agente", motivo: "" });
+  });
+  it("vocês vendem pela internet? é pergunta de quem quer comprar, não de quem revende", () => {
+    expect(responder([...revenda("Lorena"), u("Vocês vendem pela internet?")])?.resposta).not.toBe(ONLINE);
+  });
+  it.each(["Vendo pela internet", "Online"])("\"%s\" na pergunta do ramo vale como ramo", (texto) => {
+    const m = [...revenda("Lorena"), u("Sim, concordo"), a(E), u("SP"), a(R), u(texto)];
+    expect(responder(m)).toMatchObject({ encaminhar: true, dados: { estabelecimento: { valor: texto } } });
+  });
+});

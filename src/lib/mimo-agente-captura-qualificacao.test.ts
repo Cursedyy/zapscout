@@ -102,12 +102,12 @@ describe("cidade sem estado", () => {
 });
 
 describe("ramo em texto livre", () => {
-  it.each(["Perfumes maquiagem", "vendo roupas bolachas", "Mercado", "Empório", "Distribuição"])(
+  it.each(["Perfumes maquiagem", "vendo roupas bolachas", "Mercado", "Empório", "Distribuição", "pela internet"])(
     "%s vira o ramo", (resposta) => {
       expect(memoriaClienteAgente([a("Qual é o seu ramo de atuação?"), u(resposta)], {}).estabelecimento?.valor).toBe(resposta);
     },
   );
-  it.each(["Como assim?", "Não sei ainda", "Quero o catálogo", "Bom dia", "SP", "pela internet"])(
+  it.each(["Como assim?", "Não sei ainda", "Quero o catálogo", "Bom dia", "SP"])(
     "%s não vira ramo", (resposta) => {
       expect(memoriaClienteAgente([a("Qual é o seu ramo de atuação?"), u(resposta)], {}).estabelecimento).toBeUndefined();
     },
