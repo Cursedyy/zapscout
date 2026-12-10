@@ -298,35 +298,22 @@ export async function uazSendText(
 export { TEXTO_MAIS_OPCOES };
 const RODAPE_MENU = "Você também pode responder por escrito.";
 
-/** WhatsApp shows at most 3 reply buttons per message; a list hides options behind
- * "Ver opções". To keep every option visible, choices are split into button messages
- * of up to 3. The first carries the question and its id is returned. A later chunk
- * failing after the question was delivered is logged, not thrown, so an accepted
- * question is never treated as unsent (the lead can still answer in writing). */
+/** WhatsApp shows at most 3 reply buttons per message. Up to 3 choices go as buttons; more go as ONE
+ * list message ("Ver opções"), never split: with the options spread over two button messages leads
+ * tapped one in each (owner 10/12/2026: "só uma caixa de respostas"). The list allows a single choice. */
 export async function uazSendMenu(token: string, number: string, text: string, choices: string[]) {
-  const destino = normalizeBrWhatsappNumber(number);
-  const grupos: string[][] = [];
-  for (let i = 0; i < choices.length; i += 3) grupos.push(choices.slice(i, i + 3));
-  const enviar = (texto: string, opcoes: string[], ultimo: boolean) =>
-    call<{ messageid?: string; id?: string }>("/send/menu", {
-      token,
-      body: {
-        number: destino,
-        text: texto,
-        type: "button",
-        choices: opcoes,
-        ...(ultimo ? { footerText: RODAPE_MENU } : {}),
-      },
-    });
-  const data = await enviar(text, grupos[0] ?? [], grupos.length <= 1);
-  for (let i = 1; i < grupos.length; i++) {
-    try {
-      await enviar(TEXTO_MAIS_OPCOES, grupos[i], i === grupos.length - 1);
-    } catch (e) {
-      console.warn("uazSendMenu: opções complementares não enviadas", e instanceof Error ? e.message : e);
-      break;
-    }
-  }
+  const lista = choices.length > 3;
+  const data = await call<{ messageid?: string; id?: string }>("/send/menu", {
+    token,
+    body: {
+      number: normalizeBrWhatsappNumber(number),
+      text,
+      ...(lista
+        ? { type: "list", listButton: "Ver opções", choices: ["[Atendimento MiMo]", ...choices] }
+        : { type: "button", choices }),
+      footerText: RODAPE_MENU,
+    },
+  });
   return { id: data.messageid ?? data.id };
 }
 
