@@ -330,6 +330,36 @@ it("SQL real: publicação, piloto isolado, fila atômica, RLS, interrupção e 
     await db.exec(`RESET ROLE;UPDATE empresa_membros SET papel='gestor' WHERE user_id='${admin}';SET ROLE service_role`);
     expect((await op("painel")).gestor).toBe(true);
     expect(oldLead).toBeTruthy();
+    // 0089 (10/12/2026): publishing keeps the mode and the conversations with the agent.
+    await db.exec(`RESET ROLE;
+      CREATE FUNCTION mimo_agente_followup_agendar() RETURNS int LANGUAGE plpgsql AS $f$
+      BEGIN PERFORM 1 FROM mimo_agente_fila q, mimo_agente_config cfg WHERE true AND q.versao=cfg.publicada AND true;
+       PERFORM 1 FROM mimo_agente_fila, mimo_agente_config cfg WHERE true AND solicitado_por IS NULL AND versao=cfg.publicada AND true; RETURN 0; END $f$;`);
+    await db.exec(sql("drizzle/migrations/0089_mimo_agente_publicar_sem_pausar.sql"));
+    const definicao = async (f: string) =>
+      (await db.query<{ d: string }>("SELECT pg_get_functiondef($1::regproc) d", [f])).rows[0].d;
+    expect(await definicao("mimo_agente_worker")).toContain("f.versao<=cfg.publicada");
+    expect(await definicao("mimo_agente_followup_agendar")).not.toContain("versao=cfg.publicada");
+    const pendente = (
+      await db.query<{ id: string }>("SELECT id FROM mimo_agente_fila WHERE conversa_id=$1 LIMIT 1", [c.id])
+    ).rows[0].id;
+    await db.query("UPDATE mimo_agente_conversas SET estado='agente' WHERE id=$1", [c.id]);
+    await db.query("UPDATE mimo_agente_fila SET estado='pendente' WHERE id=$1", [pendente]);
+    await db.exec("UPDATE mimo_agente_config SET modo='piloto',rascunho=rascunho-'materiais'");
+    await db.exec("SET ROLE service_role");
+    const antes = (await op("painel")).config;
+    await op("simulacao", { revisao: antes.revisao });
+    await op("publicar", { revisao: antes.revisao });
+    await db.exec("RESET ROLE");
+    const depois = (await db.query<{ modo: string; publicada: number }>("SELECT modo,publicada FROM mimo_agente_config")).rows[0];
+    expect(depois).toEqual({ modo: "piloto", publicada: antes.publicada + 1 });
+    expect((await db.query("SELECT estado,motivo FROM mimo_agente_conversas WHERE id=$1", [c.id])).rows[0]).toMatchObject({ estado: "agente" });
+    expect((await db.query("SELECT estado,versao FROM mimo_agente_fila WHERE id=$1", [pendente])).rows[0]).toEqual({ estado: "pendente", versao: depois.publicada });
+    await db.exec("SET ROLE service_role");
+    await op("pausar_geral", { revisao: antes.revisao });
+    await db.exec("RESET ROLE");
+    expect((await db.query("SELECT estado FROM mimo_agente_conversas WHERE id=$1", [c.id])).rows[0]).toEqual({ estado: "pausada" });
+    expect((await db.query("SELECT modo FROM mimo_agente_config")).rows[0]).toEqual({ modo: "desativado" });
   } catch (error) {
     console.error((error as { where?: string }).where);
     throw error;
