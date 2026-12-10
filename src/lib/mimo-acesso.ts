@@ -82,6 +82,10 @@ for (const papel of ["gestor"] as const) {
 for (const papel of ["administrador", "gestor"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], ...PAGINAS_CANAIS_DASHBOARD];
 }
+// Mapa do cérebro do agente: a mesma gestão que configura o agente.
+for (const papel of ["administrador", "gestor"] as const) {
+  PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/mapa-cerebro"];
+}
 export const podeAbrirPagina = (papel: PapelMimo, caminho: string) => PAGINAS_POR_PAPEL[papel].includes(caminho);
 /** Dashboard e relatórios gerais (marketing recebe sem nomes de clientes). */
 export const vePainelGeral = (papel: string) => ["administrador", "gestor"].includes(papel) || ehMarketing(papel);

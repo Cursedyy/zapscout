@@ -34,6 +34,7 @@ import {
   ClipboardList,
   MessageCircle,
   Network,
+  BrainCircuit,
   BriefcaseBusiness,
   Megaphone,
   MessageSquare,
@@ -136,6 +137,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     itens: [
       { to: "/mimo/whatsapp", label: "WhatsApp", icon: MessageCircle },
       { to: "/mimo/agente", label: "Agente de atendimento", icon: MessageCircle },
+      { to: "/mimo/mapa-cerebro", label: "Mapa do cérebro", icon: BrainCircuit },
     ],
   },
   {

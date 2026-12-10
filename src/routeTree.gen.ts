@@ -73,6 +73,7 @@ import { Route as AuthenticatedMimoFeedbacksRouteImport } from './routes/_authen
 import { Route as AuthenticatedMimoInadimplenciaRouteImport } from './routes/_authenticated/mimo.inadimplencia'
 import { Route as AuthenticatedMimoInfluenciadoresRouteImport } from './routes/_authenticated/mimo.influenciadores'
 import { Route as AuthenticatedMimoLeadsRouteImport } from './routes/_authenticated/mimo.leads'
+import { Route as AuthenticatedMimoMapaCerebroRouteImport } from './routes/_authenticated/mimo.mapa-cerebro'
 import { Route as AuthenticatedMimoMercadoRouteImport } from './routes/_authenticated/mimo.mercado'
 import { Route as AuthenticatedMimoMetaAdsRouteImport } from './routes/_authenticated/mimo.meta-ads'
 import { Route as AuthenticatedMimoOmieRouteImport } from './routes/_authenticated/mimo.omie'
@@ -444,6 +445,12 @@ const AuthenticatedMimoLeadsRoute = AuthenticatedMimoLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AuthenticatedMimoRoute,
 } as any)
+const AuthenticatedMimoMapaCerebroRoute =
+  AuthenticatedMimoMapaCerebroRouteImport.update({
+    id: '/mapa-cerebro',
+    path: '/mapa-cerebro',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoMercadoRoute =
   AuthenticatedMimoMercadoRouteImport.update({
     id: '/mercado',
@@ -715,6 +722,7 @@ export interface FileRoutesByFullPath {
   '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
   '/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
   '/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/mimo/mapa-cerebro': typeof AuthenticatedMimoMapaCerebroRoute
   '/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
   '/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
   '/mimo/omie': typeof AuthenticatedMimoOmieRoute
@@ -814,6 +822,7 @@ export interface FileRoutesByTo {
   '/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
   '/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
   '/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/mimo/mapa-cerebro': typeof AuthenticatedMimoMapaCerebroRoute
   '/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
   '/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
   '/mimo/omie': typeof AuthenticatedMimoOmieRoute
@@ -917,6 +926,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/inadimplencia': typeof AuthenticatedMimoInadimplenciaRoute
   '/_authenticated/mimo/influenciadores': typeof AuthenticatedMimoInfluenciadoresRoute
   '/_authenticated/mimo/leads': typeof AuthenticatedMimoLeadsRoute
+  '/_authenticated/mimo/mapa-cerebro': typeof AuthenticatedMimoMapaCerebroRoute
   '/_authenticated/mimo/mercado': typeof AuthenticatedMimoMercadoRoute
   '/_authenticated/mimo/meta-ads': typeof AuthenticatedMimoMetaAdsRoute
   '/_authenticated/mimo/omie': typeof AuthenticatedMimoOmieRoute
@@ -1020,6 +1030,7 @@ export interface FileRouteTypes {
     | '/mimo/inadimplencia'
     | '/mimo/influenciadores'
     | '/mimo/leads'
+    | '/mimo/mapa-cerebro'
     | '/mimo/mercado'
     | '/mimo/meta-ads'
     | '/mimo/omie'
@@ -1119,6 +1130,7 @@ export interface FileRouteTypes {
     | '/mimo/inadimplencia'
     | '/mimo/influenciadores'
     | '/mimo/leads'
+    | '/mimo/mapa-cerebro'
     | '/mimo/mercado'
     | '/mimo/meta-ads'
     | '/mimo/omie'
@@ -1221,6 +1233,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/inadimplencia'
     | '/_authenticated/mimo/influenciadores'
     | '/_authenticated/mimo/leads'
+    | '/_authenticated/mimo/mapa-cerebro'
     | '/_authenticated/mimo/mercado'
     | '/_authenticated/mimo/meta-ads'
     | '/_authenticated/mimo/omie'
@@ -1756,6 +1769,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoLeadsRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/mapa-cerebro': {
+      id: '/_authenticated/mimo/mapa-cerebro'
+      path: '/mapa-cerebro'
+      fullPath: '/mimo/mapa-cerebro'
+      preLoaderRoute: typeof AuthenticatedMimoMapaCerebroRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/mercado': {
       id: '/_authenticated/mimo/mercado'
       path: '/mercado'
@@ -2031,6 +2051,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoInadimplenciaRoute: typeof AuthenticatedMimoInadimplenciaRoute
   AuthenticatedMimoInfluenciadoresRoute: typeof AuthenticatedMimoInfluenciadoresRoute
   AuthenticatedMimoLeadsRoute: typeof AuthenticatedMimoLeadsRoute
+  AuthenticatedMimoMapaCerebroRoute: typeof AuthenticatedMimoMapaCerebroRoute
   AuthenticatedMimoMercadoRoute: typeof AuthenticatedMimoMercadoRoute
   AuthenticatedMimoMetaAdsRoute: typeof AuthenticatedMimoMetaAdsRoute
   AuthenticatedMimoOmieRoute: typeof AuthenticatedMimoOmieRoute
@@ -2072,6 +2093,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoInadimplenciaRoute: AuthenticatedMimoInadimplenciaRoute,
   AuthenticatedMimoInfluenciadoresRoute: AuthenticatedMimoInfluenciadoresRoute,
   AuthenticatedMimoLeadsRoute: AuthenticatedMimoLeadsRoute,
+  AuthenticatedMimoMapaCerebroRoute: AuthenticatedMimoMapaCerebroRoute,
   AuthenticatedMimoMercadoRoute: AuthenticatedMimoMercadoRoute,
   AuthenticatedMimoMetaAdsRoute: AuthenticatedMimoMetaAdsRoute,
   AuthenticatedMimoOmieRoute: AuthenticatedMimoOmieRoute,

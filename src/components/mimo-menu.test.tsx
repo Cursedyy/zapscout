@@ -232,3 +232,15 @@ it("mostra Condições comerciais em Comercial para quem vende ou fatura, nunca 
   const marketing = renderMenu("marketing", "/mimo/meta-ads");
   expect(marketing.queryByRole("link", { name: "Condições comerciais" })).toBeNull();
 });
+
+it("mostra Mapa do cérebro em Atendimento só para a gestão", () => {
+  const menu = renderMenu("gestor", "/mimo/mapa-cerebro");
+  expect(grupo(menu, "Atendimento").getAttribute("aria-expanded")).toBe("true");
+  expect(menu.getByRole("link", { name: "Mapa do cérebro" }).getAttribute("href")).toBe("/mimo/mapa-cerebro");
+  cleanup();
+  for (const papel of ["vendedor", "marketing", "administrativo"] as const) {
+    const outro = renderMenu(papel, "/mimo");
+    expect(outro.queryByRole("link", { name: "Mapa do cérebro" })).toBeNull();
+    cleanup();
+  }
+});
