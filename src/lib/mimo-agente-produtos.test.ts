@@ -73,3 +73,23 @@ describe("respostas de produto", () => {
     expect(r?.encaminhar).toBe(false);
   });
 });
+
+describe("celíaco e aveia (contaminação cruzada não documentada)", () => {
+  it.each([
+    "Sou celíaca, a barrinha tem glúten?",
+    "A panqueca serve para celíaco?",
+    "Geleia tem glúten? tenho alergia",
+    "Celíaco pode comer o Meu Primeiro Bolinho?",
+    "Celíaco pode comer os snacks?",
+    "Vocês têm produto para celíaco?",
+  ])("%s vai para a equipe", (texto) => {
+    expect(respostaProdutoAgente(texto)).toBeNull();
+  });
+  it("linha com ingredientes documentados e sem aveia continua respondida", () => {
+    expect(respostaProdutoAgente("Celíaco pode comer o bolo?")).toMatch(/^As misturas para bolo não contêm glúten\./);
+    expect(respostaProdutoAgente("Sou celíaco, o macarrão tem glúten?")).toMatch(/contém glúten/);
+  });
+  it("sem menção a alergia, a informação do rótulo continua", () => {
+    expect(respostaProdutoAgente("A barrinha tem glúten?")).toBe("As barrinhas não contêm glúten.");
+  });
+});

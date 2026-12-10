@@ -239,6 +239,13 @@ const temas: [keyof typeof GERAL | "vegano" | "ingredientes", RegExp][] = [
   ],
 ];
 
+const semGlutenAgente = (linha: Linha) => /\b(?:nao contem|sem) gluten\b/.test(normal(linha.gluten));
+/** Every flavor has documented ingredients and neither they nor the allergen notice mention oats. */
+function glutenComprovadoAgente(linha: Linha) {
+  return linha.sabores.every((s) => !!s.ingredientes) &&
+    !/aveia/.test(normal([linha.alergicos ?? "", ...linha.sabores.map((s) => s.ingredientes ?? "")].join(" ")));
+}
+
 function caber(partes: string[], tamanho: number) {
   const texto = partes.filter(Boolean).join(" ");
   return texto.length <= tamanho ? texto : null;
@@ -257,6 +264,11 @@ export function respostaProdutoAgente(texto: string, tamanho = 350): string | nu
   const linha = LINHAS_PRODUTOS_AGENTE.find((l) => l.chave.test(t));
   // "Sem lactose" is not "sem leite": a milk allergy (APLV) only gets the products documented as milk-free.
   const alergiaLeite = alergia && tema === "leite";
+  // Oats may carry gluten traces and cross-contamination is not documented (pending with the owner since
+  // 09/12/2026): a celiac or gluten-allergy question gets "sem glúten" only for a line whose ingredients are all
+  // documented and oat-free. Otherwise (oats, undocumented flavor, the whole range) it goes to the team.
+  if (alergia && tema === "gluten" && (!linha || (semGlutenAgente(linha) && !glutenComprovadoAgente(linha))))
+    return null;
   if (!linha) {
     if (tema === "vegano" || tema === "ingredientes") return null;
     if (alergiaLeite) return caber([ALERGIA_LEITE_AGENTE, AVISO_ALERGIA], tamanho);
