@@ -1109,7 +1109,7 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   // A question the owner answered in chat is not held back for the team.
   // Product questions are answered from the documented product sheets (mimo-agente-produtos.ts).
   const aprovada = respostaAprovadaAgente(texto) ?? respostaProdutoAgente(texto, c.tamanho);
-  if (aprovada && (motivo === "condicao_comercial" || motivo === "duvida_produto")) motivo = null;
+  if (aprovada && (motivo === "condicao_comercial" || motivo === "duvida_produto" || motivo === "boleto_comercial")) motivo = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
     const oferta = ofertaVarejoAgente(c, minimoNaConversaAgente(mensagens)?.aceitou === false);
@@ -1659,7 +1659,7 @@ export function finalizarResultadoAgente(
           : "");
   const estado = motivo === "parar" ? "bloqueada" : motivo ? "humano" : "agente";
   if ((!motivo && !fluxo.material && !fluxo.pergunta && !fluxo.formulario && !fluxo.politica &&
-    anunciaAnexoAgente(r.resposta)) || /\bboletos?\b/i.test(normal(r.resposta)) ||
+    anunciaAnexoAgente(r.resposta)) || (/\bboletos?\b/i.test(normal(r.resposta)) && r.resposta !== fluxo.politica) ||
     (/\bcatalogos?\b/i.test(normal(r.resposta)) && !(fluxo.material === "catalogo" && r.resposta === CATALOGO_MATERIAL_AGENTE))) {
     throw Error("agente_resposta_nao_aprovada");
   }

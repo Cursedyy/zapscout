@@ -270,3 +270,13 @@ describe("botão de ramo para pessoa física", () => {
     });
   });
 });
+
+describe("boleto (aprovado pelo responsável em 10/12/2026)", () => {
+  const BOLETO = "Aceitamos boleto sim! O pagamento no boleto passa por uma análise de crédito do nosso financeiro.";
+  it.each(["Vocês aceitam boleto?", "Pode ser no boleto?", "paga no boleto ou só pix?"])("%s", (texto) => {
+    expect(responder([...revenda("Lorena"), u(texto)])).toMatchObject({ resposta: BOLETO, estado: "agente", motivo: "" });
+  });
+  it("boleto já emitido continua indo para a equipe", () => {
+    expect(responder([...revenda("Lorena"), u("Não recebi o boleto do meu pedido")])?.resposta).not.toBe(BOLETO);
+  });
+});

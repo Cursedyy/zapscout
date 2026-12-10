@@ -16,6 +16,9 @@ export const RESPOSTA_MINIMO_REDUZIDO_AGENTE =
   "Tem sim: com pagamento no cartão ou Pix, você pode fazer pedidos a partir de R$ 800,00.";
 export const RESPOSTA_DESCONTO_VOLUME_AGENTE =
   "Sim, temos desconto por volume, sob consulta com a equipe comercial.";
+// Owner 10/12/2026: boleto is accepted; under the credit policy it depends on the Financeiro's approval.
+export const RESPOSTA_BOLETO_AGENTE =
+  "Aceitamos boleto sim! O pagamento no boleto passa por uma análise de crédito do nosso financeiro.";
 export const RESPOSTA_HOMOLOGADA_AGENTE = "Sim, a MiMo é homologada nas redes.";
 export const RESPOSTA_PRAZO_ENTREGA_AGENTE =
   "O prazo de entrega varia de 5 a 10 dias úteis. Para a região Norte, de 10 a 15 dias úteis.";
@@ -43,6 +46,10 @@ const minimoMenor =
 const descontoVolume =
   /\bdescont\w*\b[^.!?\n]{0,40}\b(?:volume|quantidade|mais|maior|grande|atacado|caixas?|unidades)\b|\b(?:volume|quantidade|pegar mais|comprar mais|levar mais|maior quantidade)\b[^.!?\n]{0,40}\bdescont\w*\b/;
 const homologada = /\bhomologa\w*\b/;
+// Asking whether boleto is accepted; a boleto already issued (second copy, overdue, not received) is support.
+const boleto = /\bboletos?\b/;
+const boletoEmitido =
+  /\b(?:segunda via|2a via|2 via|vencid\w*|venceu|recebi|cheg\w*|enviaram|mandaram|atrasad\w*|codigo de barras|linha digitavel|paguei|pago|nota fiscal|meu boleto|o boleto (?:do|da|de) (?:meu|minha)|pedido)\b/;
 const prazoEntrega =
   /\bprazo (?:de|da|pra|para) (?:entrega|envio|chegar|chegada)\b|\bquanto tempo (?:demora|leva|levam|demoram)\b|\bem quantos dias\b|\bdemora (?:quanto|quantos dias|muito)\b|\bquantos dias (?:demora|leva|pra chegar|para chegar)\b|\bquando (?:chega|entregam|voces entregam)\b/;
 // Northern region (owner 09/12/2026: delivers there, 10 to 15 business days). "Pará" normalizes to the
@@ -59,6 +66,7 @@ export function respostaAprovadaAgente(texto: string): string | null {
   if (semCnpj.test(t)) return RESPOSTA_SEM_CNPJ_AGENTE;
   if (descontoVolume.test(t)) return RESPOSTA_DESCONTO_VOLUME_AGENTE;
   if (minimoMenor.test(t)) return RESPOSTA_MINIMO_REDUZIDO_AGENTE;
+  if (boleto.test(t) && !boletoEmitido.test(t)) return RESPOSTA_BOLETO_AGENTE;
   if (homologada.test(t)) return RESPOSTA_HOMOLOGADA_AGENTE;
   if (entrega.test(t) && (norte.test(t) || ufNorte.test(texto)))
     return RESPOSTA_ENTREGA_NORTE_AGENTE;
