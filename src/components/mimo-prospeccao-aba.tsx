@@ -459,12 +459,13 @@ export function MimoProspeccaoAba() {
               </div>
             </div>
             {c.aviso && <MimoAviso tom="atencao">{c.aviso}</MimoAviso>}
-            <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <dl className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <MimoIndicador rotulo="Na fila" valor={c.contagem.pendente + c.contagem.enviando} />
               <MimoIndicador rotulo="Enviadas" valor={c.contagem.enviada} />
               <MimoIndicador rotulo="Sem confirmação" valor={c.contagem.incerta} />
               <MimoIndicador rotulo="Recusadas" valor={c.contagem.falha} />
               <MimoIndicador rotulo="Não enviadas" valor={c.contagem.pulada} />
+              <MimoIndicador rotulo="Pediram para sair" valor={c.sairam} />
             </dl>
             <p className="whitespace-pre-wrap rounded-xl bg-muted/60 p-3 text-sm">{c.mensagem}</p>
             <Button
@@ -515,6 +516,11 @@ function Envios({ id }: { id: string }) {
                 {ROTULO_ENVIO[e.estado]}
                 {e.motivo ? (
                   <span className="block text-xs text-muted-foreground">{e.motivo}</span>
+                ) : null}
+                {e.saiu_em && e.estado !== "pulada" ? (
+                  <span className="block text-xs font-medium text-destructive">
+                    Pediu para sair em {dataHora(e.saiu_em)}: não receberá nova prospecção.
+                  </span>
                 ) : null}
               </TableCell>
               <TableCell className="tabular-nums">{dataHora(e.enviado_em)}</TableCell>

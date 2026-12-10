@@ -30,6 +30,7 @@ beforeAll(async () => {
     CREATE TABLE mimo_carteira_atividades(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,unidade_id uuid,tipo text,
       prazo timestamptz,descricao text,concluida_em timestamptz,resultado text,autor_id uuid);`);
   await db.exec(readFileSync("drizzle/migrations/0073_mimo_prospeccao_carteira.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0091_mimo_prospeccao_sair.sql", "utf8"));
   await db.query("INSERT INTO auth.users VALUES($1),($2)", [gestor, vendedor]);
   await db.query("INSERT INTO empresas VALUES($1)", [empresa]);
   await db.query("INSERT INTO empresa_membros VALUES($1,$2,'gestor'),($1,$3,'vendedor')", [empresa, gestor, vendedor]);
@@ -173,5 +174,69 @@ describe("prospecção em massa da Carteira (0073)", () => {
     const t3 = await reservar("2026-12-07T13:21:00Z");
     expect(t3?.telefone).toBe(tel(32));
     expect(await estados(campanha)).toEqual({ [tel(31)]: "incerta", [tel(32)]: "enviando" });
+  });
+
+  it("SAIR (0091): bloqueia para sempre, pula a fila antes do envio, registra na Carteira e não repete", async () => {
+    const [a, b, c] = [await unidade("U9"), await unidade("U10"), await unidade("U11")];
+    const r = await criar([
+      { unidade_id: a, telefone: tel(41), nome: "Rui" },
+      { unidade_id: b, telefone: tel(42) },
+      { unidade_id: c, telefone: tel(43) },
+    ], { limite_diario: 50 });
+    const campanha = String(r.id);
+    await como(gestor);
+    await db.query("SELECT mimo_prospeccao_estado($1,$2,'ativa')", [empresa, campanha]);
+    await como(null);
+    const sair = async (telefone: string, vinculo = vProspeccao, id = crypto.randomUUID()) =>
+      (await db.query<{ r: Record<string, unknown> }>("SELECT mimo_prospeccao_registrar_saida($1,$2,$3,'SAIR') r", [vinculo, telefone, id])).rows[0]!.r;
+    const t1 = await reservar("2026-12-08T13:00:00Z");
+    expect(t1?.telefone).toBe(tel(41));
+    await concluir(t1!, "enviada");
+    // Resposta SAIR chega sem o nono dígito (conta antiga): mesma pessoa.
+    expect(await sair(tel(41).slice(0, 4) + tel(41).slice(5))).toEqual({ registrada: true, nova: true });
+    // Webhook repetido: nada muda, nenhuma atividade duplicada.
+    expect(await sair(tel(41))).toEqual({ registrada: true, nova: false });
+    expect((await db.query<{ telefone: string }>("SELECT telefone FROM mimo_prospeccao_saidas")).rows).toEqual([{ telefone: tel(41) }]);
+    expect((await db.query<{ situacao: string }>("SELECT situacao FROM mimo_carteira_unidades WHERE id=$1", [a])).rows[0]!.situacao).toBe("Sem interesse");
+    const atividades = (await db.query<{ resultado: string; descricao: string }>("SELECT resultado,descricao FROM mimo_carteira_atividades WHERE unidade_id=$1 ORDER BY resultado", [a])).rows;
+    expect(atividades).toEqual([
+      { resultado: "Mensagem enviada", descricao: expect.any(String) },
+      { resultado: "Pediu para sair (SAIR)", descricao: expect.stringContaining("Rui") },
+    ]);
+    expect((await db.query<{ saiu_em: string | null }>("SELECT saiu_em FROM mimo_prospeccao_envios WHERE telefone=$1", [tel(41)])).rows[0]!.saiu_em).not.toBeNull();
+    // Escreveu SAIR no número de prospecção antes de receber: o envio na fila é pulado na hora.
+    expect(await sair(tel(42))).toEqual({ registrada: true, nova: true });
+    expect(await estados(campanha)).toMatchObject({ [tel(42)]: "pulada" });
+    // Saída gravada por fora (outra forma do número): conferida imediatamente antes do envio.
+    await db.query("INSERT INTO mimo_prospeccao_saidas(empresa_id,telefone) VALUES($1,$2)", [empresa, tel(43).slice(0, 4) + tel(43).slice(5)]);
+    expect(await reservar("2026-12-08T14:00:00Z")).toBeNull();
+    expect((await db.query<{ estado: string; motivo: string }>("SELECT estado,motivo FROM mimo_prospeccao_envios WHERE telefone=$1", [tel(43)])).rows[0])
+      .toEqual({ estado: "pulada", motivo: "Pediu para não receber mensagens (SAIR)" });
+    // Telefone nunca prospectado escrevendo SAIR no número do agente: não é da prospecção, nada é gravado.
+    expect(await sair(tel(99), vAgente)).toEqual({ registrada: false, motivo: "fora_da_prospeccao" });
+    // Unidade já em negociação continua em negociação; a saída é registrada mesmo assim.
+    const e2 = await unidade("U13");
+    const r3 = await criar([{ unidade_id: e2, telefone: tel(45) }], { limite_diario: 50 });
+    await como(gestor);
+    await db.query("SELECT mimo_prospeccao_estado($1,$2,'ativa')", [empresa, String(r3.id)]);
+    await como(null);
+    const t3 = await reservar("2026-12-09T13:00:00Z");
+    expect(t3?.telefone).toBe(tel(45));
+    await concluir(t3!, "enviada");
+    await db.query("UPDATE mimo_carteira_unidades SET situacao='Em negociação' WHERE id=$1", [e2]);
+    expect(await sair(tel(45))).toEqual({ registrada: true, nova: true });
+    expect((await db.query<{ situacao: string }>("SELECT situacao FROM mimo_carteira_unidades WHERE id=$1", [e2])).rows[0]!.situacao).toBe("Em negociação");
+    // Nova campanha: quem saiu não entra na fila.
+    const d = await unidade("U12");
+    await expect(criar([{ unidade_id: d, telefone: tel(41) }])).rejects.toThrow("Nenhum contato novo");
+    const r2 = await criar([{ unidade_id: d, telefone: tel(41) }, { unidade_id: d, telefone: tel(44) }]);
+    expect(r2).toMatchObject({ na_fila: 1, pediram_sair: 1 });
+    // Só o servidor registra saídas.
+    await db.exec("SET ROLE authenticated");
+    try {
+      await expect(db.query("SELECT mimo_prospeccao_registrar_saida($1,$2,NULL,'SAIR')", [vProspeccao, tel(44)])).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.exec("RESET ROLE");
+    }
   });
 });

@@ -196,6 +196,43 @@ export const contagemVazia = (): ContagemEnvios => ({
   pulada: 0,
 });
 
+const PALAVRAS_SAIDA = new Set([
+  "sair",
+  "quero sair",
+  "parar",
+  "pare",
+  "stop",
+  "cancelar",
+  "descadastrar",
+  "remover",
+  "me remova",
+  "me remove",
+  "me tira",
+  "me tire",
+]);
+const CORTESIAS =
+  /\b(?:por favor|porfavor|pfv|pf|obrigad[oa]|grat[oa]|ok|oi|ola|bom dia|boa tarde|boa noite)\b/g;
+const PEDIDO_SAIDA =
+  /\b(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|mandem|envie|enviem) mais|nao me (?:mande|mandem|envie|enviem)|(?:pare|parem|para) de (?:me )?(?:mandar|enviar)|(?:tir[ae]|remov[ae]|exclu[ai]) (?:o )?meu (?:numero|contato)|me (?:tir[ae]|remov[ae]|exclu[ai]) (?:da|dessa|desta) lista|descadastr\w*)\b/;
+
+/**
+ * A resposta à prospecção pede para não receber mais mensagens? "SAIR" sozinho (com cortesias como
+ * "por favor"), as palavras usuais de parada, ou frases como "não quero receber". Uma frase que só
+ * contém a palavra "sair" ("vou sair agora, falo depois") não conta: perderia o contato à toa.
+ */
+export function pedidoSaidaProspeccao(texto: string | null | undefined) {
+  const t = (texto ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (!t) return false;
+  if (PEDIDO_SAIDA.test(t)) return true;
+  const resto = t.replace(CORTESIAS, " ").replace(/\s+/g, " ").trim();
+  return PALAVRAS_SAIDA.has(resto);
+}
+
 /** Dias úteis que faltam para esvaziar a fila no limite diário. */
 export function diasUteisRestantes(pendentes: number, limiteDiario: number) {
   return pendentes <= 0 ? 0 : Math.ceil(pendentes / Math.max(limiteDiario, 1));

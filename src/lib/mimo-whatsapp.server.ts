@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { hashTokenMimo,mensagemMimo,numeroConectadoMimo,conteudoRecebidoMimo,referenciaAnuncioMimo,idEnvioMimo,ecoOpcoesExtrasAgenteMimo } from './mimo-whatsapp';
 import { uazStatus, type UazStatus } from './uazapi.server';
+import { pedidoSaidaProspeccao } from './mimo-prospeccao';
 const consultasEmAndamento = new Map<string, Promise<UazStatus>>();
 async function numeroAoVivo(hash: string, token: string) {
  let consulta = consultasEmAndamento.get(hash);
@@ -43,5 +44,18 @@ export async function receberWhatsappMimo(db:SupabaseClient<Database>,ownerId:st
   if(logError)console.error('[mimo-whatsapp] diagnostico_indisponivel');
   throw new Error('mimo_recebimento_falhou');
  }
+ if(!mensagem.fromMe&&pedidoSaidaProspeccao(mensagem.texto))await registrarSaidaProspeccao(db,v.id,mensagem);
  return true;
+}
+
+/**
+ * Resposta "SAIR" à prospecção em massa: o telefone nunca mais recebe prospecção (o banco confere
+ * antes de cada envio). Uma falha faz o webhook repetir; o recebimento acima não duplica a mensagem.
+ */
+async function registrarSaidaProspeccao(db:SupabaseClient<Database>,vinculo:string,m:{telefone:string;messageId:string;texto:string}) {
+ const r=await (db as unknown as SupabaseClient<Database&{public:{Functions:{mimo_prospeccao_registrar_saida:{Args:{_vinculo:string;_telefone:string;_message_id:string;_texto:string};Returns:unknown}}}}>)
+  .rpc('mimo_prospeccao_registrar_saida',{_vinculo:vinculo,_telefone:m.telefone,_message_id:m.messageId,_texto:m.texto.slice(0,500)});
+ // Migração 0091 ainda não aplicada: nada a registrar.
+ if(r.error&&['PGRST202','42883','42P01'].includes(r.error.code??''))return;
+ if(r.error)throw new Error('mimo_prospeccao_saida_falhou');
 }

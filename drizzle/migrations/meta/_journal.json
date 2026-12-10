@@ -631,6 +631,13 @@
       "when": 1796647018889,
       "tag": "0090_mimo_lembretes_horario_comercial",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796647078889,
+      "tag": "0091_mimo_prospeccao_sair",
+      "breakpoints": true
     }
   ]
 }

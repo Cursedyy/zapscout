@@ -40,6 +40,8 @@ type Envio = {
   estado: EstadoEnvio;
   motivo: string;
   enviado_em: string | null;
+  /** Migração 0091: quando o contato respondeu SAIR. */
+  saiu_em: string | null;
 };
 type ProspeccaoDB = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
@@ -228,6 +230,18 @@ export const painelProspeccaoMimo = createServerFn({ method: "POST" })
       c[e.estado] += 1;
       contagens.set(e.campanha_id, c);
     }
+    // Quem respondeu SAIR, por campanha. Sem a migração 0091 a coluna não existe: zero.
+    const saidas = await db
+      .from("mimo_prospeccao_envios")
+      .select("campanha_id")
+      .eq("empresa_id", a.empresaId)
+      .not("saiu_em", "is", null)
+      .limit(5000);
+    if (saidas.error && saidas.error.code !== "42703")
+      throw Error("Não foi possível consultar as campanhas.");
+    const sairam = new Map<string, number>();
+    for (const e of saidas.data ?? [])
+      sairam.set(e.campanha_id, (sairam.get(e.campanha_id) ?? 0) + 1);
     return {
       disponivel: true as const,
       remetentes,
@@ -241,6 +255,7 @@ export const painelProspeccaoMimo = createServerFn({ method: "POST" })
         ...c,
         numero: remetentes.find((r) => r.id === c.vinculo_id)?.numero ?? "",
         contagem: contagens.get(c.id) ?? contagemVazia(),
+        sairam: sairam.get(c.id) ?? 0,
       })),
     };
   });
@@ -328,14 +343,20 @@ export const enviosProspeccaoMimo = createServerFn({ method: "POST" })
   .inputValidator(z.object({ id: z.string().uuid() }).strict())
   .handler(async ({ context, data }) => {
     const a = await acesso(context);
-    const r = await client(a.admin)
-      .from("mimo_prospeccao_envios")
-      .select("id,nome,unidade,telefone,estado,motivo,enviado_em")
-      .eq("empresa_id", a.empresaId)
-      .eq("campanha_id", data.id)
-      .neq("estado", "pendente")
-      .order("ordem", { ascending: false })
-      .limit(300);
+    const consulta = (colunas: string) =>
+      client(a.admin)
+        .from("mimo_prospeccao_envios")
+        .select(colunas)
+        .eq("empresa_id", a.empresaId)
+        .eq("campanha_id", data.id)
+        .neq("estado", "pendente")
+        .order("ordem", { ascending: false })
+        .limit(300)
+        .returns<Omit<Envio, "ordem" | "empresa_id" | "campanha_id">[]>();
+    let r = await consulta("id,nome,unidade,telefone,estado,motivo,enviado_em,saiu_em");
+    // Migração 0091 ainda não aplicada: sem a coluna saiu_em.
+    if (r.error?.code === "42703")
+      r = await consulta("id,nome,unidade,telefone,estado,motivo,enviado_em");
     if (r.error) throw Error("Não foi possível consultar os envios.");
-    return r.data ?? [];
+    return (r.data ?? []).map((e) => ({ ...e, saiu_em: e.saiu_em ?? null }));
   });
