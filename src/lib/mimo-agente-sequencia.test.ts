@@ -13,7 +13,7 @@ const lead = (content: string): MensagemAgente => ({ role: "user", content });
 const agente = (content: string): MensagemAgente => ({ role: "assistant", content });
 const aberturas = [
   "Oi", "Quero ser distribuidor MiMo no Sul", "Quero revender", "Me passa a tabela de preços?",
-  "Quero ser representante", "Sou influenciadora e quero parceria", "Tem glúten?", "Quero comprar para mim", "[imagem]",
+  "Quero ser representante", "Sou influenciadora e quero parceria", "Quero comprar para mim", "[imagem]",
 ];
 it.each(aberturas)("todo lead: nome e depois botões (%s)", (texto) => {
   expect(sequenciaInicialAgente([lead(texto)], {})?.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
@@ -22,6 +22,13 @@ it.each(aberturas)("todo lead: nome e depois botões (%s)", (texto) => {
   expect(r?.dados.nome?.valor).toBe("Ana");
   expect(opcoesPerguntaAgente(MENU)).toHaveLength(5);
   expect(sequenciaInicialAgente([lead(texto), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender")], {})).toBeNull();
+});
+it("pergunta com resposta da ficha (Tem glúten?): responde e segue com o nome (10/12/2026)", () => {
+  expect(sequenciaInicialAgente([lead("Tem glúten?")], {})?.resposta).toBe(
+    "Olá! Aqui é o atendimento da MiMo. Quase toda a linha MiMo é sem glúten. A exceção é o macarrão instantâneo, que contém glúten.\n\nComo você se chama?",
+  );
+  const r = sequenciaInicialAgente([lead("Tem glúten?"), agente(NOME), lead("Ana")], {});
+  expect(r?.resposta).toBe(MENU);
 });
 it("não repete o nome já conhecido e não trava quem não diz o nome", () => {
   expect(sequenciaInicialAgente([lead("Oi")], { nome: { valor: "Ana", evidencia: "Ana" } })?.resposta).toBe(MENU);

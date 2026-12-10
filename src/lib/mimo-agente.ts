@@ -12,6 +12,7 @@ import {
   ABERTURA_AGENTE,
   PERGUNTA_MINIMO_REDUZIDO_AGENTE,
   formatarValorMinimoAgente,
+  perguntaMenuFinalAgente,
   perguntaMinimoNoTextoAgente,
   perguntaMinimoReformuladaAgente,
   perguntaMinimoRevendaAgente,
@@ -1116,7 +1117,8 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   let pergunta: string | null = null;
   // A question the owner answered in chat is not held back for the team.
   // Product questions are answered from the documented product sheets (mimo-agente-produtos.ts).
-  const aprovada = respostaAprovadaAgente(texto) ?? respostaProdutoAgente(texto, c.tamanho);
+  const aprovadaChat = respostaAprovadaAgente(texto);
+  const aprovada = aprovadaChat ?? respostaProdutoAgente(texto, c.tamanho);
   if (aprovada && (motivo === "condicao_comercial" || motivo === "duvida_produto" || motivo === "boleto_comercial")) motivo = null;
   if (!motivo && assunto === "consumo") {
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
@@ -1184,6 +1186,8 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
     motivo,
     pergunta,
     politica,
+    // The policy text is a product-sheet answer: the conversation goes on with the pending question.
+    produto: !!politica && !aprovadaChat && politica === aprovada,
     formulario,
     material,
     revenda,
@@ -1591,6 +1595,19 @@ export function respostaAntesDaSondagemAgente(
   return junto.length <= c.tamanho ? junto : proxima;
 }
 
+/**
+ * A product-sheet answer keeps the conversation going (case 10/12/2026: "As barrinhas têm glúten?" got only
+ * the answer and the profile question was dropped): resale goes on with the next missing field, otherwise the
+ * menu question the lead had not answered yet is repeated last, so its buttons go out again.
+ */
+function respostaProdutoComPerguntaAgente(mensagens: MensagemAgente[], resposta: string,
+  perguntaSondagem: string | null, revenda: boolean) {
+  const indice = mensagens.map((m) => m.role).lastIndexOf("user");
+  const anterior = mensagens.slice(0, indice).filter((m) => m.role === "assistant" && !lembreteAgente(m.content)).at(-1)?.content;
+  const pendente = revenda ? perguntaSondagem : anterior ? perguntaMenuFinalAgente(anterior) ?? null : null;
+  const composta = pendente && !resposta.includes(pendente) ? `${resposta}\n\n${pendente}` : resposta;
+  return composta;
+}
 export function finalizarResultadoAgente(
   c: ConfigAgente,
   mensagens: MensagemAgente[],
@@ -1696,7 +1713,9 @@ export function finalizarResultadoAgente(
     ...(materialSolicitado ? { materialSolicitado } : {}),
     resposta: motivo
       ? respostaEncaminhamento(c, motivo, agora)
-      : (fluxo.pergunta ?? fluxo.formulario ?? fluxo.politica ?? legendaMaterial ??
+      : (fluxo.pergunta ?? fluxo.formulario ??
+        (fluxo.politica && fluxo.produto ? respostaProdutoComPerguntaAgente(mensagens, fluxo.politica, perguntaSondagem, !!dados.revenda) : fluxo.politica) ??
+        legendaMaterial ??
         (continuarSondagem && perguntaSondagem
           ? (() => {
             const proxima = dados.revenda ? orientacaoRevendaAgente(mensagens, perguntaSondagem) : perguntaSondagem;

@@ -79,7 +79,7 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
   {
     id: "panqueca",
     nome: "misturas para panqueca",
-    chave: /\bpanquecas?\b/,
+    chave: /\b(?:panquecas?|panquequinhas?)\b/,
     sabores: [
       {
         nome: "Cacau",
@@ -135,7 +135,7 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
   {
     id: "macarrao",
     nome: "macarrão instantâneo",
-    chave: /\b(?:macarrao|miojo|lamen|prontinho)\b/,
+    chave: /\b(?:macarrao|macarraozinho|miojo|lamen|prontinho)\b/,
     sabores: [
       { nome: "Carne", chave: /\bcarne\b/ },
       { nome: "Legumes", chave: /\blegumes\b/ },
@@ -176,7 +176,7 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
   {
     id: "geleia",
     nome: "geleias",
-    chave: /\bgeleias?\b/,
+    chave: /\b(?:geleias?|geleinhas?)\b/,
     sabores: ["Uva", "Ameixa", "Amora", "Morango"].map((fruta) => ({
       nome: fruta,
       chave: new RegExp(`\\b${normal(fruta)}\\b`),
@@ -255,10 +255,24 @@ function caber(partes: string[], tamanho: number) {
 export function respostaProdutoAgente(texto: string, tamanho = 350): string | null {
   const t = normal(texto);
   const encontrados = temas.filter(([, padrao]) => padrao.test(t)).map(([tema]) => tema);
-  // Two topics at once ("tem glúten ou leite?") keep the handoff: one partial answer would read as complete.
-  if (encontrados.filter((tema) => tema !== "ingredientes").length > 1) return null;
+  // Two or more topics at once ("é sem leite e glúten?", case 10/12/2026): every topic must have its own
+  // documented answer for the same single product, else the handoff stays (one partial answer would read as complete).
+  const fatos = encontrados.filter((tema) => tema !== "ingredientes");
+  if (fatos.length > 1) {
+    const partes = fatos.map((tema) => respostaProdutoTemaAgente(t, tema as keyof typeof GERAL, Number.MAX_SAFE_INTEGER));
+    if (partes.some((parte) => !parte) || LINHAS_PRODUTOS_AGENTE.filter((l) => l.chave.test(t)).length !== 1) return null;
+    // The allergy notice closes the answer once, never after each topic.
+    const sem = partes.map((parte) => parte!.replace(` ${AVISO_ALERGIA}`, ""));
+    const aviso = partes.some((parte) => parte!.endsWith(AVISO_ALERGIA)) ? AVISO_ALERGIA : "";
+    return caber([...sem, aviso], tamanho) ?? caber(sem, tamanho);
+  }
   const tema = encontrados[0];
   if (!tema) return listaProdutos.test(t) ? caber([RESPOSTA_LISTA_PRODUTOS_AGENTE], tamanho) : null;
+  return respostaProdutoTemaAgente(t, tema, tamanho);
+}
+
+/** Documented answer for one topic of an already normalized question, or null. */
+function respostaProdutoTemaAgente(t: string, tema: (typeof temas)[number][0], tamanho: number): string | null {
   const alergia = /\b(?:alergi\w*|alergic\w*|intoleran\w*|celiac\w*|aplv\w*)\b/.test(t);
   const aviso = alergia ? AVISO_ALERGIA : "";
   const linha = LINHAS_PRODUTOS_AGENTE.find((l) => l.chave.test(t));
