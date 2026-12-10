@@ -128,7 +128,7 @@ async function banco() {
     CREATE TABLE mimo_agente_followup_config(empresa_id uuid,ativo boolean,inicio_em timestamptz);
     CREATE TABLE mimo_agente_conversas(id uuid PRIMARY KEY,empresa_id uuid,lead_id uuid,vinculo_id uuid,estado text,motivo text,piloto boolean,followup_bloqueado boolean,sequencia int,created_at timestamptz DEFAULT teste_agora(),updated_at timestamptz);
     CREATE TABLE mimo_agente_followup_envios(conversa_id uuid,empresa_id uuid,fila_id uuid,origem_id uuid,etapa smallint NOT NULL DEFAULT 1 CHECK(etapa IN (1,2,3)),entrada_id uuid,silencio_em timestamptz,duas_etapas boolean DEFAULT true,PRIMARY KEY(conversa_id,etapa));
-    CREATE TABLE mimo_agente_fila(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,conversa_id uuid,sequencia int,versao int,estado text DEFAULT 'pendente',solicitado_por uuid,resultado jsonb,message_id text,executar_em timestamptz,motivo text,geracoes int DEFAULT 0,UNIQUE(conversa_id,sequencia));
+    CREATE TABLE mimo_agente_fila(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,conversa_id uuid,sequencia int,versao int,estado text DEFAULT 'pendente',solicitado_por uuid,resultado jsonb,message_id text,executar_em timestamptz,motivo text,geracoes int DEFAULT 0,updated_at timestamptz DEFAULT teste_agora(),UNIQUE(conversa_id,sequencia));
     CREATE TABLE mimo_whatsapp_eventos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,lead_id uuid,vinculo_id uuid,direcao text,message_id text,created_at timestamptz);
     CREATE TABLE mimo_agente_alertas(empresa_id uuid,lead_id uuid,tipo text,estado text);
     CREATE TABLE mimo_leads(id uuid,empresa_id uuid,etapa text,qualificacao text,motivo_perda_codigo text,motivo_perda text NOT NULL DEFAULT '');
@@ -145,6 +145,12 @@ async function banco() {
       "drizzle/migrations/0081_mimo_agente_followup_ate_desfecho.sql",
       "utf8",
     ).replaceAll("clock_timestamp()", "public.teste_agora()"),
+  );
+  await db.exec(
+    readFileSync("drizzle/migrations/0090_mimo_lembretes_horario_comercial.sql", "utf8").replaceAll(
+      "clock_timestamp()",
+      "public.teste_agora()",
+    ),
   );
   const e = crypto.randomUUID(),
     v = crypto.randomUUID(),
@@ -261,7 +267,7 @@ describe("agendador 0081: segue até qualificar ou desqualificar", () => {
     expect(await t.agendar()).toBe(0);
 
     // The lead comes back: lead and conversation reopen and a new cycle of reminders starts.
-    await t.relogio("300 hours");
+    await t.relogio("288 hours"); // 09:00 in Brasília
     await t.recebida();
     expect(await t.lead()).toEqual({
       etapa: "contato_realizado",
@@ -274,8 +280,35 @@ describe("agendador 0081: segue até qualificar ou desqualificar", () => {
       followup_bloqueado: false,
     });
     await t.resposta();
-    await t.relogio("301 hours 1 second");
+    await t.relogio("289 hours 1 second");
     expect(await t.agendar()).toBe(1);
+    await t.db.close();
+  });
+
+  it("só das 8h às 20h (Brasília): o que vence à noite sai às 8h, e o seguinte espera 90 minutos", async () => {
+    const t = await banco();
+    await t.relogio("13 hours"); // 22:00 in Brasília
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("14 hours 1 second"); // 23:00: stage 1 due, but night
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("17 hours 1 second"); // 02:00
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("22 hours 59 minutes"); // 07:59
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("23 hours"); // 08:00: stage 1 goes out
+    expect(await t.agendar()).toBe(1);
+    await t.resposta();
+    await t.relogio("23 hours 1 minute"); // stage 2 is also due, but waits 90 minutes
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("24 hours 29 minutes");
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("24 hours 31 minutes"); // 09:31
+    expect(await t.agendar()).toBe(1);
+    const etapas = (
+      await t.db.query<{ etapa: number }>("SELECT etapa FROM mimo_agente_followup_envios ORDER BY etapa")
+    ).rows;
+    expect(etapas.map((x) => x.etapa)).toEqual([1, 2]);
     await t.db.close();
   });
 

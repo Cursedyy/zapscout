@@ -624,6 +624,13 @@
       "when": 1796646958889,
       "tag": "0089_mimo_agente_publicar_sem_pausar",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796647018889,
+      "tag": "0090_mimo_lembretes_horario_comercial",
+      "breakpoints": true
     }
   ]
 }
