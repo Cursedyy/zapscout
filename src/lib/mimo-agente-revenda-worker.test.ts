@@ -77,7 +77,7 @@ it.each([
   expect(responder(estado)?.resposta).toBe(ramo);
   // Distributors get a free-text question: resale niche buttons made them pick the wrong option.
   expect(opcoesPerguntaAgente(ramo)).toEqual(id === "mimo_revenda"
-    ? ["Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Outro|mimo_ramo_outro"]
+    ? ["Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Pessoa física|mimo_ramo_pessoa_fisica", "Outro|mimo_ramo_outro"]
     : undefined);
   expect(responder([...estado,a(ramo),resposta])).toMatchObject({
     encaminhar:true, motivo:"pre_qualificacao_pendente_revisao",

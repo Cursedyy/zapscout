@@ -30,7 +30,7 @@ describe("lembretes até o desfecho (texto)", () => {
       const texto = textoLembreteAgente({ etapa, mensagens, nome: "Ana Souza", revenda: true });
       expect(texto.startsWith("Olá, Ana! ")).toBe(true);
       expect(texto).toContain(`\n\n${PERGUNTA_RAMO_AGENTE}\n\n`);
-      expect(texto.endsWith("responder por escrito: Empório, Mercado, Padaria, Farmácia ou Outro.")).toBe(true);
+      expect(texto.endsWith("responder por escrito: Empório, Mercado, Padaria, Farmácia, Pessoa física ou Outro.")).toBe(true);
       expect(opcoesPerguntaAgente(texto)).toBeUndefined();
       expect(lembreteAgente(texto)).toBe(true);
     }

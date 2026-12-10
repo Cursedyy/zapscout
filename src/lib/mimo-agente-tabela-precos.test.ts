@@ -31,7 +31,7 @@ it("pergunta só o ramo, com os botões, e não pede nome nem estado", () => {
   const r = responder(base);
   expect(r).toMatchObject({ estado: "agente", encaminhar: false, resposta: PERGUNTA_RAMO_AGENTE });
   expect(opcoesPerguntaAgente(r.resposta)).toEqual([
-    "Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Outro|mimo_ramo_outro",
+    "Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Pessoa física|mimo_ramo_pessoa_fisica", "Outro|mimo_ramo_outro",
   ]);
 });
 
