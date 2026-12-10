@@ -8,6 +8,7 @@ import {
   parceriaInfluenciaAgente,
   representacaoAgente,
   respostaDeterministicaAgente,
+  revisaoRespostaAgente,
   type MensagemAgente,
 } from "./mimo-agente";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
@@ -95,5 +96,19 @@ describe("dúvida de produto no meio da conversa", () => {
       a("Em qual estado você pretende revender?"), u("O bolinho é sem lactose?"),
     ]);
     expect(r?.resposta).toBe("O Meu Primeiro Bolinho é sem leite e sem ovos.\n\nEm qual estado você pretende revender?");
+  });
+  it("a repetição da pergunta pendente não é barrada pela revisão (senão o modelo assumia)", () => {
+    const m = [
+      u("Essas panquequinhas são sem leite e glúten?"),
+      a("Olá! Aqui é o atendimento da MiMo. As misturas para panqueca não contêm glúten. As misturas para panqueca não contêm lactose.\n\nComo você se chama?"),
+      u("O bolinho é sem leite e glúten?"),
+      a(`O Meu Primeiro Bolinho é sem glúten. O Meu Primeiro Bolinho é sem leite e sem ovos.\n\n${P}`),
+      u("Quero revender"), a("Em qual estado você pretende revender?"), u("As barrinhas têm glúten?"),
+    ];
+    const r = responder(m);
+    expect(r?.resposta).toBe("As barrinhas não contêm glúten.\n\nEm qual estado você pretende revender?");
+    expect(revisaoRespostaAgente(m, r!)).toBeNull();
+    const menu = [u("Oi"), a(ABERTURA_AGENTE), u("Ana"), a(P), u("As barrinhas têm glúten?")];
+    expect(revisaoRespostaAgente(menu, responder(menu)!)).toBeNull();
   });
 });

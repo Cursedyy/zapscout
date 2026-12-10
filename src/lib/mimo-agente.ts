@@ -837,6 +837,10 @@ export function revisaoRespostaAgente(
   resultado: ResultadoAgente,
 ): "repeticao" | "dado_ja_informado" | null {
   if (resultado.estado !== "agente" || resultado.materialSolicitado) return null;
+  // A product-sheet answer followed by the pending question repeats that question on purpose
+  // (respostaProdutoComPerguntaAgente): rejecting it sent the turn to the model (simulator 10/12/2026).
+  const [primeira, ...resto] = resultado.resposta.split("\n\n");
+  if (resto.length && respostaProdutoAgente(ultimoBlocoAgente(mensagens), primeira.length) === primeira) return null;
   const recentes = mensagens.filter((m) => m.role === "assistant").slice(-5);
   const texto = textoComparavelAgente(resultado.resposta);
   if (texto.length >= 12 && recentes.some((m) => textoComparavelAgente(m.content) === texto))
@@ -1597,14 +1601,19 @@ export function respostaAntesDaSondagemAgente(
 
 /**
  * A product-sheet answer keeps the conversation going (case 10/12/2026: "As barrinhas têm glúten?" got only
- * the answer and the profile question was dropped): resale goes on with the next missing field, otherwise the
- * menu question the lead had not answered yet is repeated last, so its buttons go out again.
+ * the answer and the profile question was dropped): the question the lead left unanswered is repeated last (a
+ * menu keeps its buttons); resale with nothing pending goes on with the next missing field.
  */
 function respostaProdutoComPerguntaAgente(mensagens: MensagemAgente[], resposta: string,
   perguntaSondagem: string | null, revenda: boolean) {
   const indice = mensagens.map((m) => m.role).lastIndexOf("user");
   const anterior = mensagens.slice(0, indice).filter((m) => m.role === "assistant" && !lembreteAgente(m.content)).at(-1)?.content;
-  const pendente = revenda ? perguntaSondagem : anterior ? perguntaMenuFinalAgente(anterior) ?? null : null;
+  // The question the lead left unanswered comes back (a menu keeps its buttons); a resale conversation whose
+  // last message asked nothing goes on with the next missing field.
+  const ultimaPergunta = anterior
+    ? perguntaMenuFinalAgente(anterior) ?? /(?:^|[.!?\n]\s*)([^.!?\n][^.!?\n]*\?)$/u.exec(anterior.trim())?.[1]?.trim()
+    : undefined;
+  const pendente = ultimaPergunta ?? (revenda ? perguntaSondagem : null);
   const composta = pendente && !resposta.includes(pendente) ? `${resposta}\n\n${pendente}` : resposta;
   return composta;
 }
