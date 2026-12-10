@@ -67,13 +67,14 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   expect(responder(abertura)).toMatchObject({ resposta: PERGUNTA_ASSUNTO_AGENTE, dados:{nome:{valor:"Ana"}} });
   const escolha=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique(id)];
-  if (id === "mimo_revenda") {
-    expect(responder(escolha)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?");
-    escolha.push(a("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
-  }
+  // Owner 10/12/2026: the state comes first; resale then asks the state's minimum (R$ 1.000,00 in SP).
   const perguntaEstado=`Em qual estado você pretende ${atividade}?`;
   expect(responder(escolha)?.resposta).toBe(perguntaEstado);
   const estado=[...escolha,a(perguntaEstado),u("SP")];
+  if (id === "mimo_revenda") {
+    expect(responder(estado)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
+    estado.push(a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
+  }
   expect(responder(estado)?.resposta).toBe(ramo);
   // Distributors get a free-text question: resale niche buttons made them pick the wrong option.
   expect(opcoesPerguntaAgente(ramo)).toEqual(id === "mimo_revenda"
@@ -91,8 +92,8 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   const ramo="Qual é o seu ramo de atuação?";
   const perguntaEstado="Em qual estado você pretende revender?";
-  const minimo="Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?";
-  const ate=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique("mimo_revenda"),a(minimo),clique("mimo_minimo_sim"),a(perguntaEstado),u("MS"),a(ramo),escolha];
+  const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+  const ate=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique("mimo_revenda"),a(perguntaEstado),u("MS"),a(minimo),clique("mimo_minimo_sim"),a(ramo),escolha];
   const outro=responder(ate);
   expect(outro).toMatchObject({ resposta: "Que tipo de produto ou serviço você vende ou pretende vender?", encaminhar: false });
   expect(outro?.dados?.estabelecimento).toBeUndefined();
@@ -155,7 +156,7 @@ it.each([new SyntaxError("JSON inválido"), new Error("gateway_indisponivel")])(
       const resultado = await d.gerar();
       expect(resultado).toMatchObject({
         estado: "agente", encaminhar: false, motivo: "", dados,
-        resposta: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?",
+        resposta: "Em qual estado você pretende revender?",
       });
       expect(await d.autorizar(resultado)).toBe(true);
     });
@@ -454,7 +455,7 @@ it("anúncio com assunto pronto começa pelo nome e segue para os botões, sem c
     return r.resposta;
   };
   const anuncio = { role: "user", content: "Quero ser representante" };
-  expect(await passo([anuncio])).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
+  expect(await passo([anuncio])).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
   expect(await passo([anuncio, { role: "assistant", content: "Como você se chama?" }, { role: "user", content: "Ana" }]))
     .toBe("O que melhor descreve você?");
   expect(f.modelo).not.toHaveBeenCalled();

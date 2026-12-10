@@ -4,16 +4,43 @@ export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
 /** Opening of the profile menu sent again after "apertei errado" (mimo-agente-escolhas.ts). */
 export const REINICIO_PERFIL_AGENTE = "Sem problemas! Vamos de novo.";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
-/** First reply to a new lead (owner 10/12/2026): a greeting that says who is talking, then the name question.
- * It still ends with PERGUNTA_NOME_AGENTE, so every reader of the name question keeps working. */
-export const ABERTURA_AGENTE = `Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. ${PERGUNTA_NOME_AGENTE}`;
-export const PERGUNTA_MINIMO_REVENDA_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?";
+/** First reply to a new lead (owner 10/12/2026): the agent introduces itself as MiMo's customer service
+ * ("atendimento"), then the name question. It still ends with PERGUNTA_NOME_AGENTE, so every reader of the
+ * name question keeps working. Asked directly, it still says it is a virtual assistant (prompt rule). */
+export const ABERTURA_AGENTE = `Olá! Aqui é o atendimento da MiMo. ${PERGUNTA_NOME_AGENTE}`;
+/** Resale minimum by state (owner 10/12/2026): R$ 800,00 in SC, R$ 1.000,00 elsewhere, unless the
+ * reviewed commercial policy says otherwise. The amount is part of the text, so any amount asked
+ * before (R$ 1.500,00 in early December, R$ 1.000,00 in November) is still read back from the history. */
+export const perguntaMinimoRevendaAgente = (valor: string) =>
+  `Nosso pedido mínimo para revender é de ${valor}. Você concorda com esse valor?`;
 /** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
-export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = "Só para confirmar: na revenda, o pedido mínimo é de R$ 1.500,00. Você aceita esse valor para seguir com a revenda?";
-/** Pre-Dec/2026 texts (R$ 1.000,00): conversations in progress may still end with them, so they stay recognized. */
-export const PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
-export const PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE = "Só para confirmar: na revenda, o pedido mínimo é de R$ 1.000,00. Você aceita esse valor para seguir com a revenda?";
-/** Owner's decision 09/12/2026: offered once to whoever declines the minimum. */
+export const perguntaMinimoReformuladaAgente = (valor: string) =>
+  `Só para confirmar: na revenda, o pedido mínimo é de ${valor}. Você aceita esse valor para seguir com a revenda?`;
+/** The minimum questions as asked outside SC (R$ 1.000,00) and in SC (R$ 800,00), with the default policy. */
+export const PERGUNTA_MINIMO_REVENDA_AGENTE = perguntaMinimoRevendaAgente("R$ 1.000,00");
+export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.000,00");
+export const PERGUNTA_MINIMO_REVENDA_SC_AGENTE = perguntaMinimoRevendaAgente("R$ 800,00");
+/** Asked from 02 to 10/12/2026 (R$ 1.500,00): conversations in progress may still end with them. */
+export const PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE = perguntaMinimoRevendaAgente("R$ 1.500,00");
+export const PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.500,00");
+const VALOR_MINIMO = String.raw`R\$ \d{1,3}(?:\.\d{3})*,\d{2}`;
+const PERGUNTA_MINIMO_ORIGINAL_RE = new RegExp(String.raw`Nosso pedido mínimo para revender é de (${VALOR_MINIMO})\. Você concorda com esse valor\?$`);
+const PERGUNTA_MINIMO_REFORMULADA_RE = new RegExp(String.raw`Só para confirmar: na revenda, o pedido mínimo é de (${VALOR_MINIMO})\. Você aceita esse valor para seguir com a revenda\?$`);
+/** The minimum question `texto` ends with: its amount and whether it is the rephrased one. */
+export function perguntaMinimoNoTextoAgente(texto: string): { valor: string; reformulada: boolean; pergunta: string } | null {
+  const t = texto.trim();
+  const original = PERGUNTA_MINIMO_ORIGINAL_RE.exec(t);
+  if (original) return { valor: original[1], reformulada: false, pergunta: original[0] };
+  const reformulada = PERGUNTA_MINIMO_REFORMULADA_RE.exec(t);
+  return reformulada ? { valor: reformulada[1], reformulada: true, pergunta: reformulada[0] } : null;
+}
+/** "R$ 1.000,00" from integer cents, with plain spaces (Intl uses a no-break space). */
+export function formatarValorMinimoAgente(centavos: number) {
+  const [inteiro, decimal] = (centavos / 100).toFixed(2).split(".");
+  return `R$ ${inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${decimal}`;
+}
+/** Owner's decision 09/12/2026, withdrawn 10/12/2026 with the new minimums: no longer offered, but a
+ * conversation that already received it keeps reading the answer. */
 export const PERGUNTA_MINIMO_REDUZIDO_AGENTE =
   "Também temos pedidos a partir de R$ 800,00, com pagamento no cartão ou Pix. Esse formato funciona para você?";
 export const PERGUNTA_UF_DISTRIBUICAO_AGENTE = "Em qual estado você pretende distribuir?";
@@ -55,10 +82,7 @@ const opcoesMinimo = [
   { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
 ];
 const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?: string }[] }[] = [
-  { pergunta: PERGUNTA_MINIMO_REVENDA_AGENTE, opcoes: opcoesMinimo },
-  { pergunta: PERGUNTA_MINIMO_REFORMULADA_AGENTE, opcoes: opcoesMinimo },
-  { pergunta: PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE, opcoes: opcoesMinimo },
-  { pergunta: PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE, opcoes: opcoesMinimo },
+  // The minimum questions carry their amount, so menuFinal reads them by pattern (perguntaMinimoNoTextoAgente).
   { pergunta: PERGUNTA_MINIMO_REDUZIDO_AGENTE, opcoes: opcoesMinimo },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,
@@ -83,7 +107,7 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
   { pergunta: PERGUNTA_PARCERIA_AGENTE, opcoes: [influencia, outro] },
 ];
 
-const respostas = new Map(menus.flatMap(({ opcoes }) =>
+const respostas = new Map([...menus, { opcoes: opcoesMinimo }].flatMap(({ opcoes }) =>
   opcoes.map(opcao => [opcao.id, opcao.resposta ?? opcao.rotulo] as const),
 ));
 
@@ -91,18 +115,27 @@ export function textoOpcaoAgente(id: unknown) {
   return typeof id === "string" ? respostas.get(id) : undefined;
 }
 
+/** The button menu whose question `texto` ends with, if any. */
+function menuFinal(texto: string) {
+  const t = texto.trim();
+  const fixo = menus.find(({ pergunta }) => t.endsWith(pergunta));
+  if (fixo) return fixo;
+  const minimo = perguntaMinimoNoTextoAgente(t);
+  return minimo ? { pergunta: minimo.pergunta, opcoes: opcoesMinimo } : undefined;
+}
+
 /** The button question `texto` ends with, if any (the text the buttons answer). */
 export function perguntaMenuFinalAgente(texto: string) {
-  return menus.find(({ pergunta }) => texto.trim().endsWith(pergunta))?.pergunta;
+  return menuFinal(texto)?.pergunta;
 }
 
 /** Button labels of the menu question `pergunta` ends with (reminders quote them as text). */
 export function rotulosPerguntaAgente(pergunta: string) {
-  return menus.find((m) => pergunta.trim().endsWith(m.pergunta))?.opcoes.map(({ rotulo }) => rotulo);
+  return menuFinal(pergunta)?.opcoes.map(({ rotulo }) => rotulo);
 }
 
 export function opcoesPerguntaAgente(texto: string) {
-  return menus.find(({ pergunta }) => texto.endsWith(pergunta))?.opcoes
+  return menuFinal(texto)?.opcoes
     .map(({ rotulo, id }) => `${rotulo}|${id}`);
 }
 
@@ -119,6 +152,6 @@ export function escolhaPerfilAgente(texto: string) {
 
 /** True when the text answers the buttons of another menu (not the profile one) ending `pergunta`. */
 export function respondeOutroMenuAgente(pergunta: string, texto: string) {
-  const menu = menus.find((m) => pergunta.trim().endsWith(m.pergunta));
+  const menu = menuFinal(pergunta);
   return !!menu && menu !== menuPerfil && menu.opcoes.some((opcao) => respondeOpcao(opcao, texto));
 }

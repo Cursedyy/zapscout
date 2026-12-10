@@ -16,7 +16,7 @@ const aberturas = [
   "Quero ser representante", "Sou influenciadora e quero parceria", "Tem glúten?", "Quero comprar para mim", "[imagem]",
 ];
 it.each(aberturas)("todo lead: nome e depois botões (%s)", (texto) => {
-  expect(sequenciaInicialAgente([lead(texto)], {})?.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
+  expect(sequenciaInicialAgente([lead(texto)], {})?.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
   const r = sequenciaInicialAgente([lead(texto), agente(NOME), lead("Ana")], {});
   expect(r?.resposta).toBe(MENU);
   expect(r?.dados.nome?.valor).toBe("Ana");
@@ -33,13 +33,19 @@ it.each(["pare de mandar mensagem", "quero falar com um atendente", "Preciso de 
 it("conversa em andamento não volta ao começo", () => {
   expect(sequenciaInicialAgente([lead("Oi"), agente("Em qual estado você pretende revender?"), lead("SP")], {})).toBeNull();
 });
-it.each(aberturas.filter((t) => t !== "[imagem]"))("revendedor segue por botões: mínimo, estado e ramo (%s)", (texto) => {
+// Owner 10/12/2026: the state comes before the minimum, which depends on it (SC R$ 800,00, others R$ 1.000,00).
+it.each(aberturas.filter((t) => t !== "[imagem]"))("revendedor segue por botões: estado, mínimo e ramo (%s)", (texto) => {
   const m = [lead(texto), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender")];
   const passo = () => respostaDeterministicaAgente(configInicialAgente, m, {}, false, true)?.resposta ?? "";
-  expect(passo()).toBe(MINIMO);
-  m.push(agente(MINIMO), lead("Sim, concordo"));
   const uf = passo();
   expect(uf).toContain("estado");
   m.push(agente(uf), lead("SP"));
+  expect(passo()).toBe(MINIMO);
+  m.push(agente(MINIMO), lead("Sim, concordo"));
   expect(passo()).toBe(RAMO);
+});
+it("em SC o mínimo perguntado é de R$ 800,00", () => {
+  const m = [lead("Oi"), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender"), agente("Em qual estado você pretende revender?"), lead("SC")];
+  expect(respostaDeterministicaAgente(configInicialAgente, m, {}, false, true)?.resposta)
+    .toBe("Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?");
 });

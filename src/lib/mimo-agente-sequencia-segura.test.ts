@@ -168,7 +168,7 @@ it("rede de segurança: rascunho e contingência reprovados viram a próxima per
 it("abertura sem nome e sem assunto: rede de segurança pergunta o nome, depois o assunto", () => {
   const nula = respostaSeguraAgente(c, pilotoAbertura, {}, null);
   semEncaminhar(nula);
-  expect(nula.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
+  expect(nula.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
   const comNome = respostaSeguraAgente(
     c,
     [
@@ -187,7 +187,7 @@ it("revenda completa fora do horário encaminha no fim, com o aviso de horário 
   gateway.mockRejectedValue(timeout());
   const conversa: MensagemAgente[] = [{ role: "user", content: "Quero revender" }];
   const respostas: ResultadoAgente[] = [];
-  for (const fala of ["Ana", "Sim", "BA", "Vendo doces"]) {
+  for (const fala of ["Ana", "BA", "Sim", "Vendo doces"]) {
     const r = await turnoWorker(conversa, {});
     respostas.push(r);
     conversa.push({ role: "assistant", content: r.resposta }, { role: "user", content: fala });

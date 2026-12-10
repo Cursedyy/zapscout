@@ -67,6 +67,8 @@ export function erroComFallbackClaude(erro: unknown): erro is ErroClaude {
 
 export type OpcoesClaude = {
   timeoutMs?: number;
+  /** SDK retries on timeout/overload (default 1). A caller with its own fallback may pass 0. */
+  maxRetries?: number;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
   maxTokens?: number;
   /** JSON schema for structured outputs; the reply then always parses as this shape. */
@@ -189,7 +191,7 @@ export async function chamarClaude(
   const temImagem = mensagens.some((m) => Array.isArray(m.content));
   const messages = mensagensClaude(mensagens);
 
-  const client = new Anthropic({ apiKey, timeout: opcoes.timeoutMs ?? 45000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey, timeout: opcoes.timeoutMs ?? 45000, maxRetries: opcoes.maxRetries ?? 1 });
   let resposta: Anthropic.Message;
   try {
     // Haiku 5.5: no temperature/top_p/top_k (400) and no budget_tokens; adaptive thinking is on

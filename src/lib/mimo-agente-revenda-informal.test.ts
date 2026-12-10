@@ -14,9 +14,11 @@ it("explica como começar, entende o nome e segue com o estado mesmo sem modelo"
   mensagens.push(a(orientacao.resposta), u("Ana"));
   const seguinte = await gerarRespostaAgente(configInicialAgente, mensagens, orientacao.dados);
   expect(seguinte.dados.nome?.valor).toBe("Ana");
-  expect(seguinte.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?");
-  mensagens.push(a(seguinte.resposta), u("Sim"));
-  expect((await gerarRespostaAgente(configInicialAgente, mensagens, seguinte.dados)).resposta).toMatch(/qual estado/i);
+  // Owner 10/12/2026: the state comes before the state's minimum.
+  expect(seguinte.resposta).toMatch(/qual estado/i);
+  mensagens.push(a(seguinte.resposta), u("SP"));
+  expect((await gerarRespostaAgente(configInicialAgente, mensagens, seguinte.dados)).resposta)
+    .toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
 });
 
 it("recupera o objetivo e o nome da conversa antiga e responde à dúvida e ao pedido de áudio", async () => {

@@ -82,7 +82,7 @@ describe("revenda junto com consumo próprio", () => {
     expect(assuntoAtendimentoAgente(monalisa)).toBe("revenda");
     const conversa = [u("Olá! Posso ter mais informações sobre isso?"), a("Como você se chama?"), u(monalisa)];
     const r = respostaDeterministicaAgente(config, conversa, {});
-    expect(r).toMatchObject({ estado: "agente", resposta: "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?" });
+    expect(r).toMatchObject({ estado: "agente", resposta: "Em qual estado você pretende revender?" });
     expect(r?.dados.nome?.valor).toBe("Monalisa");
   });
 

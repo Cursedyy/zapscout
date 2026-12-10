@@ -153,7 +153,7 @@ it("não aceita parceria sugerida pelo modelo", async () => {
   f.ficha.mockResolvedValue(null);
   f.modelo.mockResolvedValue({ resposta: FORMULARIO_INFLUENCER_AGENTE, motivo: "parceria_influencia", estado: "pausada", encaminhar: false });
   f.processar.mockImplementation(async (d) => {
-    expect(await d.gerar()).toMatchObject({ estado: "agente", motivo: "", resposta: "Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?" });
+    expect(await d.gerar()).toMatchObject({ estado: "agente", motivo: "", resposta: "Olá! Aqui é o atendimento da MiMo. Como você se chama?" });
   });
   await executarAgenteMimo();
 });
