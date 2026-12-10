@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { PapelMimo } from "@/lib/mimo-acesso";
+import { atualizaMapaCerebro, PAPEIS_MIMO, type PapelMimo } from "@/lib/mimo-acesso";
 import { Route } from "@/routes/_authenticated/mimo";
 
 const estado = vi.hoisted(() => ({
@@ -180,10 +180,13 @@ it("mantém o catálogo de campanhas do vendedor sem exibir os desenhos", () => 
 });
 
 it("mostra como link simples o grupo em que o cargo só abre uma página", () => {
-  const menu = renderMenu("vendedor", "/mimo/leads");
+  // Marketing só abre o Mapa do cérebro em Atendimento.
+  const menu = renderMenu("marketing", "/mimo/campanhas");
   expect(menu.queryByRole("button", { name: "Atendimento" })).toBeNull();
-  expect(menu.getByRole("link", { name: "WhatsApp" }).getAttribute("href")).toBe("/mimo/whatsapp");
-  expect(menu.queryByRole("link", { name: "Agente de atendimento" })).toBeNull();
+  expect(menu.getByRole("link", { name: "Mapa do cérebro" }).getAttribute("href")).toBe(
+    "/mimo/mapa-cerebro",
+  );
+  expect(menu.queryByRole("link", { name: "WhatsApp" })).toBeNull();
 });
 
 it("aplica o tema da marca só no escopo do painel quando a chave está ligada", () => {
@@ -233,14 +236,13 @@ it("mostra Condições comerciais em Comercial para quem vende ou fatura, nunca 
   expect(marketing.queryByRole("link", { name: "Condições comerciais" })).toBeNull();
 });
 
-it("mostra Mapa do cérebro em Atendimento só para a gestão", () => {
-  const menu = renderMenu("gestor", "/mimo/mapa-cerebro");
-  expect(grupo(menu, "Atendimento").getAttribute("aria-expanded")).toBe("true");
-  expect(menu.getByRole("link", { name: "Mapa do cérebro" }).getAttribute("href")).toBe("/mimo/mapa-cerebro");
-  cleanup();
-  for (const papel of ["vendedor", "marketing", "administrativo"] as const) {
-    const outro = renderMenu(papel, "/mimo");
-    expect(outro.queryByRole("link", { name: "Mapa do cérebro" })).toBeNull();
+it("mostra Mapa do cérebro em Atendimento para todos os cargos; só a gestão atualiza", () => {
+  for (const papel of PAPEIS_MIMO) {
+    const menu = renderMenu(papel, "/mimo/mapa-cerebro");
+    expect(menu.getByRole("link", { name: "Mapa do cérebro" }).getAttribute("href")).toBe(
+      "/mimo/mapa-cerebro",
+    );
     cleanup();
   }
+  expect(PAPEIS_MIMO.filter(atualizaMapaCerebro)).toEqual(["administrador", "gestor"]);
 });

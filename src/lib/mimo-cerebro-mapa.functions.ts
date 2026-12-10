@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { podeAbrirPagina } from "./mimo-acesso";
+import { atualizaMapaCerebro, podeAbrirPagina } from "./mimo-acesso";
 import { mapaCerebroSchema } from "./mimo-cerebro-mapa";
 
 // Map of the agent's brain (/mimo/mapa-cerebro). The table is service-only (note names include real
-// leads' questions): every call rechecks the caller's active membership and page access.
+// leads' questions): every call rechecks the caller's active membership and page access. Every role
+// views the map; only management uploads a new one.
 async function acessoMapa(context: {
   supabase: Parameters<typeof import("./mimo-leads.server").exigirMimo>[0];
   userId: string;
@@ -15,25 +16,26 @@ async function acessoMapa(context: {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Service-only table outside the generated types.
   const admin = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
-  return { empresa: a.empresaId as string, admin };
+  return { empresa: a.empresaId as string, admin, atualiza: atualizaMapaCerebro(a.papel) };
 }
 
 export const carregarMapaCerebroMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { empresa, admin } = await acessoMapa(context);
+    const { empresa, admin, atualiza } = await acessoMapa(context);
     const r = await admin
       .from("mimo_cerebro_mapa")
       .select("dados,updated_at")
       .eq("empresa_id", empresa)
       .maybeSingle();
     // Before the SQL is applied the table does not exist: the page explains it.
-    if (r.error) return { pronto: false as const, mapa: null, atualizadoEm: null };
+    if (r.error) return { pronto: false as const, mapa: null, atualizadoEm: null, atualiza };
     const ok = r.data ? mapaCerebroSchema.safeParse(r.data.dados) : null;
     return {
       pronto: true as const,
       mapa: ok?.success ? ok.data : null,
       atualizadoEm: (r.data?.updated_at as string | undefined) ?? null,
+      atualiza,
     };
   });
 
@@ -41,7 +43,8 @@ export const salvarMapaCerebroMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) => mapaCerebroSchema.parse(v))
   .handler(async ({ context, data }) => {
-    const { empresa, admin } = await acessoMapa(context);
+    const { empresa, admin, atualiza } = await acessoMapa(context);
+    if (!atualiza) throw Error("Só a gestão atualiza o mapa.");
     const r = await admin.from("mimo_cerebro_mapa").upsert(
       {
         empresa_id: empresa,
