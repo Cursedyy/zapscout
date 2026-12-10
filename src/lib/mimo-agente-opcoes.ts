@@ -4,6 +4,9 @@ export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
 /** Opening of the profile menu sent again after "apertei errado" (mimo-agente-escolhas.ts). */
 export const REINICIO_PERFIL_AGENTE = "Sem problemas! Vamos de novo.";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
+/** First reply to a new lead (owner 10/12/2026): a greeting that says who is talking, then the name question.
+ * It still ends with PERGUNTA_NOME_AGENTE, so every reader of the name question keeps working. */
+export const ABERTURA_AGENTE = `Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. ${PERGUNTA_NOME_AGENTE}`;
 export const PERGUNTA_MINIMO_REVENDA_AGENTE = "Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?";
 /** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
 export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = "Só para confirmar: na revenda, o pedido mínimo é de R$ 1.500,00. Você aceita esse valor para seguir com a revenda?";

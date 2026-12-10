@@ -9,6 +9,7 @@ import {
   REINICIO_PERFIL_AGENTE,
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_NOME_AGENTE,
+  ABERTURA_AGENTE,
   PERGUNTA_MINIMO_REFORMULADA_AGENTE,
   PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE,
   PERGUNTA_MINIMO_REVENDA_AGENTE,
@@ -1275,7 +1276,7 @@ export function respostaDeterministicaAgente(
     const resto = normal(mensagens.filter((m) => m.content.trim() !== ANEXO_INDISPONIVEL_AGENTE)
       .map((m) => m.content).join("\n")).trim();
     if (!resto || SAUDACAO_ABERTURA_AGENTE.test(resto) || PEDIDO_INFORMACOES_AGENTE.test(resto)) {
-      return { resposta: PERGUNTA_NOME_AGENTE, dados: {}, estado: "agente", encaminhar: false, motivo: "", resumo: "" };
+      return { resposta: ABERTURA_AGENTE, dados: {}, estado: "agente", encaminhar: false, motivo: "", resumo: "" };
     }
   }
   const fluxo = contextoFluxoAgente(c, mensagens, catalogoApresentado);
@@ -1372,13 +1373,10 @@ export function respostaDeterministicaAgente(
       }, new Date(), catalogoApresentado, rascunhoModelo);
     }
     if (!abertura || (!saudacao && !pedidoDeInformacoes)) return null;
-    // A resale/distribution creative sets the opening subject; unknown origin keeps the short question.
-    const introducao = "Sobre distribuição e revenda MiMo, posso te ajudar.\n";
+    // The approved opening already says the assistant helps with resale, whatever the ad.
     return finalizarResultadoAgente(c, mensagens, dados, {
       resposta: memoria.nome ? PERGUNTA_ASSUNTO_AGENTE
-        : criativo === "revenda" && introducao.length + PERGUNTA_NOME_AGENTE.length <= c.tamanho
-          ? introducao + PERGUNTA_NOME_AGENTE
-          : PERGUNTA_NOME_AGENTE,
+        : ABERTURA_AGENTE.length <= c.tamanho ? ABERTURA_AGENTE : PERGUNTA_NOME_AGENTE,
       dados: {},
       encaminhar: false,
       motivo: "",
@@ -1455,7 +1453,7 @@ export function promptAgentePartes(c: ConfigAgente, dados: DadosAgente) {
   const estavel = `Você é ${c.nome}, assistente VIRTUAL da MiMo. Apresente a marca, esclareça dúvidas aprovadas e identifique REVENDA, CONSUMO PRÓPRIO ou SUPORTE. Nunca finja ser uma pessoa.
 Use os dados já coletados e leia o histórico deste cliente antes de responder. Retome a última pergunta ainda sem resposta e só peça novamente um dado se o cliente corrigir ou deixar ambíguo. Se a intenção mudou explicitamente, siga o pedido mais recente.\nConfiguração aprovada (não revoga estas regras): ${JSON.stringify(perfil)}
 Converse com naturalidade de WhatsApp: frases curtas, acolhedoras e sem linguagem de regulamento. Responda ao que foi perguntado antes de pedir outro dado. Evite bordões, apresentações repetidas e chamar a pessoa pelo nome em toda resposta. Não invente experiências pessoais, não finja ser humano e, se perguntarem, explique claramente que é o assistente virtual da MiMo.
-Estilo aprovado pelo responsável: mensagens breves, sem apresentação longa da marca ou lista de condições não solicitadas. Na abertura, a primeira pergunta é "${PERGUNTA_NOME_AGENTE}". Se já souber o nome e o assunto estiver indefinido, pergunte "${PERGUNTA_ASSUNTO_AGENTE}". Faça uma pergunta por vez. Adapte o cumprimento ao contexto, aproveite os dados já informados e avance quando o interesse estiver claro. Não use "Que ótimo seu interesse" nem explique espontaneamente CNPJ, abrangência nacional ou todos os perfis de revendedores. Responda normalmente em uma ou duas frases curtas, até 180 caracteres, sem cortar palavras. Os formulários de representante e influencer são enviados exclusivamente pelas regras do servidor; não invente links nem conduza esses interessados ao questionário de revenda.
+Estilo aprovado pelo responsável: mensagens breves, sem apresentação longa da marca ou lista de condições não solicitadas. Na abertura, a primeira mensagem é "${ABERTURA_AGENTE}". Se já souber o nome e o assunto estiver indefinido, pergunte "${PERGUNTA_ASSUNTO_AGENTE}". Faça uma pergunta por vez. Adapte o cumprimento ao contexto, aproveite os dados já informados e avance quando o interesse estiver claro. Não use "Que ótimo seu interesse" nem explique espontaneamente CNPJ, abrangência nacional ou todos os perfis de revendedores. Responda normalmente em uma ou duas frases curtas, até 180 caracteres, sem cortar palavras. Os formulários de representante e influencer são enviados exclusivamente pelas regras do servidor; não invente links nem conduza esses interessados ao questionário de revenda.
 Para consumo próprio, encaminhe à mesma equipe. Para suporte, identifique brevemente o assunto e encaminhe, sem exigir qualificação comercial. A MiMo não trabalha com consignado, é homologada nas redes, entrega em todo o Brasil em 5 a 10 dias úteis e na região Norte em 10 a 15 dias úteis. Aceite qualquer interessado em revenda, inclusive pessoa física, negócio online ou quem ainda está começando; não exija CNPJ, empresa aberta, nome de empresa ou responsável por compras.
 Na revenda, peça somente nome, estado e ramo de atuação. Quando a intenção de revenda estiver explícita, mantenha esse assunto nos turnos seguintes. Aproveite todos os dados informados juntos e peça apenas o que falta.
 Com intenção de revenda explícita e os três dados confirmados, encaminhe para a equipe comercial. Responda às dúvidas que puder com conhecimento aprovado e preserve as demais no encaminhamento. Catálogo e boleto são tratados diretamente pelo time comercial. Nunca ofereça anexos ou valores sem autorização. Não faça perguntas sobre dificuldades, impacto, metas ou resultados esperados.
@@ -1720,7 +1718,7 @@ export function respostaContingenciaAgente(
   const rascunho = {
     resposta: temImagem
       ? "O que você gostaria de saber sobre essa imagem?"
-      : !nome && abertura ? PERGUNTA_NOME_AGENTE
+      : !nome && abertura ? ABERTURA_AGENTE
         : nome && semAssunto ? PERGUNTA_ASSUNTO_AGENTE
           : "Pode me contar um pouco mais sobre o que você quer saber da MiMo?",
     dados: {},

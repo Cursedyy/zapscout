@@ -168,7 +168,7 @@ it("rede de segurança: rascunho e contingência reprovados viram a próxima per
 it("abertura sem nome e sem assunto: rede de segurança pergunta o nome, depois o assunto", () => {
   const nula = respostaSeguraAgente(c, pilotoAbertura, {}, null);
   semEncaminhar(nula);
-  expect(nula.resposta).toBe(PERGUNTA_NOME_AGENTE);
+  expect(nula.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
   const comNome = respostaSeguraAgente(
     c,
     [

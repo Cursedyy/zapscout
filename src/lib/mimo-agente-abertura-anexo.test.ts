@@ -12,7 +12,7 @@ it.each([
   [[u("[anexo indisponivel]"), u("Bom dia")]],
 ])("figurinha ou arquivo sem texto na abertura começa pelo nome (caso real)", (conversa) => {
   expect(respostaDeterministicaAgente(config, conversa, {})).toMatchObject({
-    resposta: "Como você se chama?", estado: "agente", encaminhar: false, motivo: "",
+    resposta: "Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?", estado: "agente", encaminhar: false, motivo: "",
   });
 });
 
