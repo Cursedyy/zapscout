@@ -16,7 +16,7 @@ const aberturas = [
   "Quero ser representante", "Sou influenciadora e quero parceria", "Tem glúten?", "Quero comprar para mim", "[imagem]",
 ];
 it.each(aberturas)("todo lead: nome e depois botões (%s)", (texto) => {
-  expect(sequenciaInicialAgente([lead(texto)], {})?.resposta).toBe(NOME);
+  expect(sequenciaInicialAgente([lead(texto)], {})?.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
   const r = sequenciaInicialAgente([lead(texto), agente(NOME), lead("Ana")], {});
   expect(r?.resposta).toBe(MENU);
   expect(r?.dados.nome?.valor).toBe("Ana");

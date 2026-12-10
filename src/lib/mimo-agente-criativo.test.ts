@@ -35,12 +35,11 @@ describe("criativo de origem do anúncio", () => {
   });
   it("criativo de distribuidores abre a conversa de revenda", () => {
     const r = respostaDeterministicaAgente(configInicialAgente, ola, {}, false, true, false, "revenda");
-    expect(r?.resposta).toMatch(/distribuição e revenda/);
-    expect(r?.resposta).not.toMatch(/ou ser representante\?/);
+    expect(r?.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
   });
-  it("sem metadado faz só a pergunta curta, sem fabricar origem", () => {
+  it("sem metadado usa a mesma abertura, sem fabricar origem", () => {
     const r = respostaDeterministicaAgente(configInicialAgente, ola, {}, false, true, false, null);
-    expect(r?.resposta).toBe("Como você se chama?");
+    expect(r?.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
     expect(contextoCriativoAgente(null)).toBe("");
   });
   it("pedido pelo marketing prevalece sobre criativo de revenda com pergunta de assunto", () => {

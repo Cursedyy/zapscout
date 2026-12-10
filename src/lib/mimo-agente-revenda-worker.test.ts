@@ -454,7 +454,7 @@ it("anúncio com assunto pronto começa pelo nome e segue para os botões, sem c
     return r.resposta;
   };
   const anuncio = { role: "user", content: "Quero ser representante" };
-  expect(await passo([anuncio])).toBe("Como você se chama?");
+  expect(await passo([anuncio])).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
   expect(await passo([anuncio, { role: "assistant", content: "Como você se chama?" }, { role: "user", content: "Ana" }]))
     .toBe("O que melhor descreve você?");
   expect(f.modelo).not.toHaveBeenCalled();

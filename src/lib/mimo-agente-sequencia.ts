@@ -10,7 +10,7 @@ import {
   type ResultadoAgente,
 } from "./mimo-agente";
 import { lembreteAgente } from "./mimo-agente-lembretes";
-import { PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_NOME_AGENTE } from "./mimo-agente-opcoes";
+import { ABERTURA_AGENTE, PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_NOME_AGENTE } from "./mimo-agente-opcoes";
 
 /**
  * Owner's rule (07/12/2026): every new lead starts with the name and then the profile buttons, whatever
@@ -32,7 +32,7 @@ export function sequenciaInicialAgente(
   if (encerramentoRevendaAgente(mensagens, salvos) || ofertaDeTerceirosAgente(mensagens)) return null;
   const dados = memoriaClienteAgente(mensagens, salvos);
   return {
-    resposta: respostas.length || dados.nome ? PERGUNTA_ASSUNTO_AGENTE : PERGUNTA_NOME_AGENTE,
+    resposta: respostas.length || dados.nome ? PERGUNTA_ASSUNTO_AGENTE : ABERTURA_AGENTE,
     dados,
     estado: "agente",
     encaminhar: false,
