@@ -3,6 +3,8 @@
  * nutricional" and "Catálogo de produtos MIMO" (09/12/2026). The agent answers product questions only from
  * this data: the line (or flavor) the lead names is looked up and the documented fact is returned; nothing
  * is inferred. A question about something not documented returns null and keeps the existing handoff.
+ * Every answer and ingredient list is a plain string literal, so the management's knowledge vault can
+ * change one text at a time (a script swaps the exact literal and opens a PR).
  */
 const normal = (v: string) =>
   v
@@ -24,7 +26,6 @@ type Linha = {
   alergicos?: string;
 };
 
-const fermento = "fermento químico";
 export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
   {
     id: "bolinho",
@@ -48,27 +49,31 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
       {
         nome: "Laranja",
         chave: /\blaranja\b/,
-        ingredientes: `açúcar cristal, farinha de arroz, amido de milho, laranja desidratada em farinha, ${fermento} e goma xantana`,
+        ingredientes:
+          "açúcar cristal, farinha de arroz, amido de milho, laranja desidratada em farinha, fermento químico e goma xantana",
       },
       {
         nome: "Cenoura",
         chave: /\bcenoura\b/,
-        ingredientes: `açúcar cristal, farinha de arroz, amido de milho, farinha de cenoura, ${fermento} e goma xantana`,
+        ingredientes:
+          "açúcar cristal, farinha de arroz, amido de milho, farinha de cenoura, fermento químico e goma xantana",
       },
       {
         nome: "Chocolate",
         chave: /\bchocolate\b/,
-        ingredientes: `açúcar cristal, farinha de arroz, amido de milho, cacau em pó, ${fermento} e goma xantana`,
+        ingredientes:
+          "açúcar cristal, farinha de arroz, amido de milho, cacau em pó, fermento químico e goma xantana",
       },
       {
         nome: "Milho",
         chave: /\b(?:milho|fuba)\b/,
-        ingredientes: `açúcar, fubá, farinha de arroz, amido de milho, ${fermento} e goma xantana`,
+        ingredientes: "açúcar, fubá, farinha de arroz, amido de milho, fermento químico e goma xantana",
       },
       {
         nome: "Rose Velvet",
         chave: /\b(?:rose|velvet)\b/,
-        ingredientes: `açúcar, farinha de arroz, corante natural de beterraba, ${fermento}, goma xantana e ácido cítrico`,
+        ingredientes:
+          "açúcar, farinha de arroz, corante natural de beterraba, fermento químico, goma xantana e ácido cítrico",
       },
     ],
     gluten: "As misturas para bolo não contêm glúten.",
@@ -84,22 +89,25 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
       {
         nome: "Cacau",
         chave: /\bcacau\b/,
-        ingredientes: `farinha de arroz, amido de milho, cacau e ${fermento}`,
+        ingredientes: "farinha de arroz, amido de milho, cacau e fermento químico",
       },
       {
         nome: "Beterraba",
         chave: /\bbeterraba\b/,
-        ingredientes: `farinha de arroz, amido de milho, farelo de aveia, farinha de beterraba e ${fermento}`,
+        ingredientes:
+          "farinha de arroz, amido de milho, farelo de aveia, farinha de beterraba e fermento químico",
       },
       {
         nome: "Cenoura",
         chave: /\bcenoura\b/,
-        ingredientes: `farinha de arroz, amido de milho, farelo de aveia, farinha de cenoura e ${fermento}`,
+        ingredientes:
+          "farinha de arroz, amido de milho, farelo de aveia, farinha de cenoura e fermento químico",
       },
       {
         nome: "Espinafre",
         chave: /\bespinafre\b/,
-        ingredientes: `farinha de arroz, amido de milho, farelo de aveia, farinha de espinafre e ${fermento}`,
+        ingredientes:
+          "farinha de arroz, amido de milho, farelo de aveia, farinha de espinafre e fermento químico",
       },
     ],
     gluten: "As misturas para panqueca não contêm glúten.",
@@ -177,11 +185,32 @@ export const LINHAS_PRODUTOS_AGENTE: Linha[] = [
     id: "geleia",
     nome: "geleias",
     chave: /\b(?:geleias?|geleinhas?)\b/,
-    sabores: ["Uva", "Ameixa", "Amora", "Morango"].map((fruta) => ({
-      nome: fruta,
-      chave: new RegExp(`\\b${normal(fruta)}\\b`),
-      ingredientes: `${fruta.toLowerCase()}, suco de maçã concentrado, suco de limão, inulina, pectina e sorbato de potássio`,
-    })),
+    sabores: [
+      {
+        nome: "Uva",
+        chave: /\buva\b/,
+        ingredientes:
+          "uva, suco de maçã concentrado, suco de limão, inulina, pectina e sorbato de potássio",
+      },
+      {
+        nome: "Ameixa",
+        chave: /\bameixa\b/,
+        ingredientes:
+          "ameixa, suco de maçã concentrado, suco de limão, inulina, pectina e sorbato de potássio",
+      },
+      {
+        nome: "Amora",
+        chave: /\bamora\b/,
+        ingredientes:
+          "amora, suco de maçã concentrado, suco de limão, inulina, pectina e sorbato de potássio",
+      },
+      {
+        nome: "Morango",
+        chave: /\bmorango\b/,
+        ingredientes:
+          "morango, suco de maçã concentrado, suco de limão, inulina, pectina e sorbato de potássio",
+      },
+    ],
     gluten: "As geleias não contêm glúten.",
     leite: "As geleias são sem lactose.",
     acucar: "As geleias têm zero adição de açúcar; o doce vem da fruta e do suco de maçã.",
