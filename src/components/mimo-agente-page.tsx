@@ -619,8 +619,8 @@ function EditorAgente({
                 <section className={caixa}>
                   <h2 className="font-semibold">Entrada em operação</h2>
                   <p className="text-sm">
-                    Publique após revisar conhecimento, horários e simulador. A publicação pausa o
-                    agente. Valide um envio em piloto antes de liberar novos contatos.
+                    Publique após revisar conhecimento, horários e simulador. A publicação troca as regras na
+                    hora, sem pausar o agente nem as conversas. Para ligar o agente pela primeira vez, valide um envio em piloto.
                   </p>
                   <label className="grid gap-2 text-sm">
                     Números internos autorizados (DDI + DDD, separados por vírgula)

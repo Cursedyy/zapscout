@@ -617,6 +617,13 @@
       "when": 1796646898889,
       "tag": "0088_mimo_quentes_esperar_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796646958889,
+      "tag": "0089_mimo_agente_publicar_sem_pausar",
+      "breakpoints": true
     }
   ]
 }
