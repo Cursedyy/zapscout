@@ -25,6 +25,7 @@ import {
   PERGUNTA_NOME_AGENTE as N,
   PERGUNTA_RAMO_AGENTE as R,
   PERGUNTA_UF_DISTRIBUICAO_AGENTE,
+  textoOpcaoAgente,
 } from "./mimo-agente-opcoes";
 import { sequenciaInicialAgente } from "./mimo-agente-sequencia";
 
@@ -256,5 +257,16 @@ describe("outros casos reais", () => {
       u("Quero distribuir"),
     ]);
     expect(r?.resposta).toBe(PERGUNTA_UF_DISTRIBUICAO_AGENTE);
+  });
+});
+
+describe("botão de ramo para pessoa física", () => {
+  it("o botão envia \"Revendo por conta própria\" e o agente aceita como ramo", () => {
+    expect(textoOpcaoAgente("mimo_ramo_pessoa_fisica")).toBe("Revendo por conta própria");
+    const m = [...revenda("Lorena"), u("Sim, concordo"), a(E), u("SP"), a(R), u("Revendo por conta própria")];
+    expect(responder(m)).toMatchObject({
+      encaminhar: true,
+      dados: { estabelecimento: { valor: "Revendo por conta própria" } },
+    });
   });
 });

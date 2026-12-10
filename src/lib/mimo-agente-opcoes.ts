@@ -73,6 +73,8 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_mercado", rotulo: "Mercado" },
     { id: "mimo_padaria", rotulo: "Padaria" },
     { id: "mimo_farmacia", rotulo: "Farmácia" },
+    // Individuals who resell on their own (owner 10/12/2026); the reply is their branch, in plain words.
+    { id: "mimo_ramo_pessoa_fisica", rotulo: "Pessoa física", resposta: "Revendo por conta própria" },
     // Leads outside the four branches; the agent then asks what they sell (escolheuOutroRamoAgente).
     { id: "mimo_ramo_outro", rotulo: "Outro", resposta: "Outro ramo" },
   ] },
