@@ -3,6 +3,7 @@ import {
   campanhaProspeccaoSchema,
   diasUteisRestantes,
   montarDestinosProspeccao,
+  pedidoSaidaProspeccao,
   renderMensagemProspeccao,
   telefoneProspeccao,
 } from "./mimo-prospeccao";
@@ -203,5 +204,40 @@ describe("prospecção em massa: envio", () => {
       "incerta",
       expect.objectContaining({ texto: "Oi, Ana! Unidade Alfa." }),
     );
+  });
+});
+
+describe("prospecção em massa: pedido para sair", () => {
+  it.each([
+    "SAIR",
+    "sair.",
+    "Sair por favor",
+    "  SAIR!! ",
+    "Quero sair",
+    "parar",
+    "PARE",
+    "Stop",
+    "Não quero receber mensagens",
+    "nao quero mais receber isso",
+    "Não me mande mais nada",
+    "Parem de mandar mensagem",
+    "Tira meu número dessa lista",
+    "me remova dessa lista, obrigado",
+    "Descadastrar",
+    "ok, sair",
+  ])("bloqueia: %s", (texto) => {
+    expect(pedidoSaidaProspeccao(texto)).toBe(true);
+  });
+  it.each([
+    "",
+    "Oi, tudo bem?",
+    "Vou sair agora, falo com você depois",
+    "Quero o catálogo",
+    "Quem cuida das compras é a Ana",
+    "Pode mandar o catálogo",
+    "Não tenho interesse no momento",
+    "Saindo para almoçar",
+  ])("não bloqueia: %s", (texto) => {
+    expect(pedidoSaidaProspeccao(texto)).toBe(false);
   });
 });
