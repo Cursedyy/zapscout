@@ -35,6 +35,7 @@ import {
 } from "./mimo-agente-politica";
 import { respostaAprovadaAgente } from "./mimo-agente-respostas-aprovadas";
 import { respostaProdutoAgente } from "./mimo-agente-produtos";
+import { cidadeComUfAgente } from "./mimo-agente-cidades";
 export { RESPOSTA_CONSIGNADO_AGENTE, consignadoAgente } from "./mimo-agente-respostas-aprovadas";
 
 /** Retail offer for own-consumption buyers; only explicitly configured values are ever sent. */
@@ -369,6 +370,30 @@ const setoresComerciais = new Set([
   "supermercado", "farmacia", "suplementos", "produtos naturais", "vestuario", "moda", "cosmeticos",
   "beleza", "restaurante", "lanchonete", "distribuicao", "conveniencia", "loja de conveniencia", "mercadinho",
 ]);
+/** A branch word, also with one typo ("Farmcia", 05/12/2026): never the lead's name. */
+function setorComercialAgente(n: string) {
+  if (setoresComerciais.has(n)) return true;
+  if (n.length < 6 || n.includes(" ")) return false;
+  return [...setoresComerciais].some((s) => !s.includes(" ") && s.length >= 6 && Math.abs(s.length - n.length) <= 1 &&
+    distanciaAteUmAgente(s, n));
+}
+function distanciaAteUmAgente(a: string, b: string) {
+  if (a === b) return true;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+}
+// Away messages of a business WhatsApp ("Agradecemos sua mensagem. Não estamos disponíveis no momento, mas
+// responderemos assim que possível.", 05/12/2026) are not the lead's answer.
+const agradecimentoAutomaticoAgente = /\b(?:agradecemos|obrigad[oa] por) (?:o |a |pelo |pela |seu |sua |o seu |a sua )?(?:contato|mensagem)\b/;
+const ausenciaAutomaticaAgente =
+  /\b(?:nao estamos disponiveis|(?:no momento )?estamos (?:ausentes|indisponiveis|fora do (?:nosso )?horario)|fora do (?:nosso )?horario de (?:atendimento|expediente)|(?:responderemos|retornaremos)(?: (?:sua mensagem|seu contato|o seu contato|a sua mensagem))?(?: (?:assim que|o mais breve|em breve|logo que)))\b/;
+/** Whole block written by an automatic reply, never by the lead. */
+export function respostaAutomaticaAgente(texto: string) {
+  const t = normal(texto).replace(/\s+/g, " ");
+  return /\b(?:mensagem|resposta) automatica\b/.test(t) ||
+    (agradecimentoAutomaticoAgente.test(t) && ausenciaAutomaticaAgente.test(t));
+}
 // Businesses a lead may say it owns or is opening in a free sentence.
 const negocioAgente = "(?:loja de conveniencia|conveniencia|mini ?mercado|mercadinho|supermercado|mercado|mercearia|emporio|" +
   "padaria|confeitaria|doceria|lanchonete|cafeteria|restaurante|farmacia|drogaria|hortifruti|quitanda|armazem|adega|" +
@@ -427,9 +452,10 @@ const naoNomeInicialAgente =
 function nomeNoInicioAgente(texto: string) {
   const t = texto.trim().replace(/^(?:oi+|ol[aá]|opa|bom dia|boa tarde|boa noite)[\s,!.]+/iu, "");
   const m = /^(?:(?:[Ss]ou|[Aa]qui [ée]) (?:a|o) |[Mm]eu nome [ée] |[Mm]e chamo )?(\p{Lu}[\p{Ll}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{Ll}\p{M}’'-]{1,29}){0,3})(?:\s*[.,;!\n]\s*\S|\s+e\s+\S|[.!]*$)/u.exec(t);
-  if (!m) return null;
+  // Advertising pasted into the chat ("Promoção! 12 unidades... link", 05/12/2026) carries no name.
+  if (!m || /(?:https?:\/\/|www\.)/i.test(t)) return null;
   const n = normal(m[1]);
-  return setoresComerciais.has(n) || naoNomeInicialAgente.test(n) ||
+  return setorComercialAgente(n) || /\b(?:promocao|oferta|liquidacao|imperdivel)\b/.test(n) || naoNomeInicialAgente.test(n) ||
     estadoExplicitoAgente([{ role: "user", content: m[1] }]) ? null : m[1];
 }
 
@@ -443,7 +469,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   // A name sent with a separate greeting ("Renan" + "Bom dia") arrives as one block;
   // drop greeting-only lines so the single remaining line can be the name.
   const saudacao = /^(?:oi+|ola|opa|bom dia|boa tarde|boa noite|tudo bem|tudo bom|e ai)(?:[\s,!.?]+(?:tudo bem|tudo bom))?[\s,!.?]*$/;
-  const linhasNome = texto.split(/\n+/).map((linha) => linha.trim()).filter((linha) => linha && !saudacao.test(normal(linha)));
+  const linhasNome = texto.split(/\n+/).map((linha) => linha.trim()).filter((linha) => linha && !saudacao.test(normal(linha)) && !respostaAutomaticaAgente(linha));
   // The handoff prompt asks name, state and branch together; a lone short reply ("gigi") is the name.
   const nomeNaColeta = pergunta.trim().startsWith(normal(PREFIXO_DADOS_ENCAMINHAMENTO)) &&
     /\bseu nome\b/.test(pergunta) && linhasNome.length === 1;
@@ -455,10 +481,20 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
     if (/^\p{L}[\p{L}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{L}\p{M}’'-]{1,29}){0,3}$/u.test(nome) &&
       nome.length <= 60 && !estadoExplicitoAgente([{ role: "user", content: nome }]) &&
       // In the three-field prompt a lone branch ("Padaria") is not a name.
-      !(nomeNaColeta && (setoresComerciais.has(normal(nome)) ||
-        /^(?:(?:re)?vendedora?|lojista|distribuidora?|comerciante)$/.test(normal(nome)))) &&
+      // A lone branch ("Padaria", "Farmcia") is never a name; in the three-field prompt neither is an occupation.
+      !setorComercialAgente(normal(nome)) &&
+      !(nomeNaColeta && /^(?:(?:re)?vendedora?|lojista|distribuidora?|comerciante)$/.test(normal(nome))) &&
       !/\b(?:oi|ola|sim|nao|ok|tudo|bom|boa|obrigad[oa]|prefiro|quero|gostaria|aguarde|depois|revenda|marketing|catalogo|preco|entrega|frete|ajuda|suporte|atendente|loja|mercado|parar|representante|influencer)\b/.test(normal(nome))) {
       return { ...dados, nome: { valor: nome, evidencia: texto } };
+    }
+    // "Mauro sou de manaus am" (07/12/2026): the name and, when explicit or a known city, the place.
+    const comLocal = linhasNome.length === 1 &&
+      /^(\p{Lu}[\p{Ll}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{Ll}\p{M}’'-]{1,29}){0,3}),?\s+(?:[Ss]ou|[Mm]oro|[Ff]alo|[Aa]qui) (?:de|em|do|da|no|na)\s+([^?\n]{2,60})$/u
+        .exec(linhasNome[0]);
+    if (comLocal && !setorComercialAgente(normal(comLocal[1])) && !naoNomeInicialAgente.test(normal(comLocal[1]))) {
+      const local = estadoDeclaradoNaRespostaAgente(comLocal[2].replace(/[.!]+$/, ""), true) ??
+        cidadeComUfAgente(comLocal[2]);
+      return { ...dados, nome: { valor: comLocal[1], evidencia: texto }, ...(local ? { cidade_uf: local } : {}) };
     }
     const inicial = nomeNoInicioAgente(linhasNome.join("\n"));
     return inicial ? { ...dados, nome: { valor: inicial, evidencia: texto } } : dados;
@@ -469,7 +505,8 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   const esclarecimentoUf = !!cidadeEsclarecida || pergunta.trim().endsWith(normal(AJUDA_UF_REVENDA));
   if (ultimaFrase === "em qual estado voce pretende revender?" || ultimaFrase === normal(PERGUNTA_UF_DISTRIBUICAO_AGENTE) ||
       esclarecimentoUf) {
-    const estado = estadoDeclaradoNaRespostaAgente(texto, true);
+    // A city whose name points to a single state ("Feira de Santana", "Diadema") also answers it.
+    const estado = estadoDeclaradoNaRespostaAgente(texto, true) ?? cidadeComUfAgente(texto);
     if (estado) return {
       ...dados,
       cidade_uf: cidadeEsclarecida && !normal(estado.valor).includes(normal(cidadeEsclarecida))
@@ -592,7 +629,7 @@ export function materialSolicitadoAgente(
 ): "catalogo" | "apresentacao" | null {
   const t = normal(texto);
   if (/\bnao\s+(?:quero|preciso|mande|envie|gostaria|me mande|me envie)\b/.test(t)) return null;
-  const pedido = /\b(?:envia|envie|enviar|mande|manda|mandar|passa|passar|quero|gostaria|mostre|mostrar|ver|tem|olhar|conferir)\s+(?:(?:de|dar|olhada|me|uma|um|o|a|no|na|do|da|seu|sua|nosso|nossa|ver|conferir|olhar)\s+){0,6}(catalogo|mix|apresentacao|material)\b/.exec(t);
+  const pedido = /\b(?:envia|envie|enviar|mande|manda|mandar|passa|passar|quero|gostaria|mostre|mostrar|ver|tem|olhar|conferir)\s+(?:(?:de|dar|olhada|me|uma|um|o|a|no|na|do|da|seu|sua|nosso|nossa|ver|conferir|olhar|ter|receber)\s+){0,6}(catalogo|mix|apresentacao|material)\b/.exec(t);
   if (pedido) return tipoMaterialAgente(pedido[1]);
   const oferta = normal(ofertaAnterior);
   if (aceiteCurtoAgente(texto) && /\b(?:posso|gostaria|quer(?:ia)?|se quiser)\b/.test(oferta) &&
@@ -631,17 +668,19 @@ export type ResultadoAgente = z.infer<typeof resultadoAgenteSchema> & {
   resumo: string;
   materialSolicitado?: "apresentacao" | "catalogo";
 };
+// "catalago", "catologo", "catalgo" (real leads, 09/12/2026) are read as "catalogo".
 const normal = (v: string) =>
   v
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\bcat[ao]l[ao]?g[ou](s?)\b/g, "catalogo$1");
 
 const separadorRecusaAgente = String.raw`[\s,.!;:/…–—-]`;
 const cortesiaRecusaAgente = String.raw`(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem\??|(?:muito )?obrigad[oa]|obg|agradeco|valeu|abracos?)(?: (?:pelo (?:contato|retorno|convite)|pela (?:mensagem|atencao|oferta|proposta)))?`;
 // Match the whole turn: only known courtesies may accompany the refusal.
 const turnoRecusaAgente = new RegExp(
-  String.raw`^${separadorRecusaAgente}*(?:${cortesiaRecusaAgente}${separadorRecusaAgente}+)*(?:mas${separadorRecusaAgente}+)?(?:eu )?(?:(?<fragmento>tenho nao)|(?:(?:nao tenho (?:mais )?interesse|sem interesse)(?: (?:em revender|na revenda))?|nao (?:quero|vou) (?:mais )?revender|desisto da revenda)(?: (?:a marca|da mimo|mimo|os produtos da mimo))?)(?:${separadorRecusaAgente}+${cortesiaRecusaAgente})*${separadorRecusaAgente}*$`,
+  String.raw`^${separadorRecusaAgente}*(?:${cortesiaRecusaAgente}${separadorRecusaAgente}+)*(?:mas${separadorRecusaAgente}+)?(?:eu )?(?:(?<fragmento>tenho nao)|(?:(?:nao tenho (?:mais )?interesse|sem interesse)(?: (?:em revender|na revenda))?|nao (?:quero|vou) (?:mais )?revender|desisto da revenda|(?:d(?:ei)?xa (?:quieto|pra la|para la)${separadorRecusaAgente}+)?desisti(?: (?:da revenda|de revender))?)(?: (?:a marca|da mimo|mimo|os produtos da mimo))?)(?:${separadorRecusaAgente}+${cortesiaRecusaAgente})*${separadorRecusaAgente}*$`,
 );
 
 const cortesiaEnganoAgente = "(?:" + cortesiaRecusaAgente +
@@ -713,6 +752,10 @@ const assuntoForaInfluenciaAgente =
   /\b(?:revend\w*|revenda|representa\w*|atacado|preco|precos|valor|valores|orcamento|cotacao|pedido|entrega|compra|troca|devolucao|reembolso|boleto|nota fiscal|pagamento|suporte|reclama\w*|vaga|emprego|curriculo|trabalhar (?:na|com voces)|fornecedor\w*|fornecer|agencia|servicos? de marketing|imprensa|jornalis\w*|patrocinio|evento)\b/;
 const parceriaExplicitaAgente =
   /\b(?:influencer|influenciador[ae]?s?|influenciadora|criador(?:a)? de conteudo|ugc)\b|\bparceria\b[^.!?\n]{0,40}\b(?:divulga\w*|publi\w*|instagram|tiktok|youtube|conteudo|perfil|seguidores)\b/;
+// "Gostaria de fazer a divulgação dos produtos MIMO nas minhas redes sociais" (05/12/2026): offering to
+// promote MiMo on one's own profile is an influence partnership, unless the lead also talks about selling.
+const divulgacaoPropriaAgente =
+  /\bdivulg\w*\b[^.!?\n]{0,60}\b(?:n[ao]s? (?:minhas?|meus?) (?:redes(?: sociais)?|perfis|perfil|instagram|tiktok|canal|stories|paginas?)|redes sociais)\b/;
 const confirmacaoCurtaAgente =
   /^(?:(?:sim|isso|exato|exatamente|e sim|e isso|isso mesmo|correto|certo|parceria|e parceria|sobre parceria|isso,? parceria)[!.,\s]*)+$/;
 const negativaAgente = /\b(?:nao|outro assunto|outra coisa)\b/;
@@ -734,8 +777,8 @@ export function parceriaInfluenciaAgente(
   const t = normalizarTurnoEncerramento(bruto);
   if (assuntoForaInfluenciaAgente.test(t) || motivoObrigatorioAgente(bruto) === "parar") return null;
   if (/\b(?:nao (?:sou|quero ser)|nao e)\b[^.!?\n]{0,20}\b(?:influenc\w*|parceria)\b/.test(t)) return null;
-  const explicita = parceriaExplicitaAgente.test(t) && (pedidoMarketingAgente.test(t) || formularioAgente(bruto) === FORMULARIO_INFLUENCER_AGENTE ||
-    /\bparceria\b/.test(t));
+  const explicita = (parceriaExplicitaAgente.test(t) && (pedidoMarketingAgente.test(t) || formularioAgente(bruto) === FORMULARIO_INFLUENCER_AGENTE ||
+    /\bparceria\b/.test(t))) || (divulgacaoPropriaAgente.test(t) && !/\bvend\w*/.test(t));
   const confirmada = ultimaPerguntaMarketingAgente(mensagens) && !negativaAgente.test(t) &&
     (confirmacaoCurtaAgente.test(t.trim()) || parceriaExplicitaAgente.test(t));
   const confirmouDivulgacao = mensagens.filter(m => m.role === "assistant").at(-1)?.content === PERGUNTA_PARCERIA_AGENTE &&

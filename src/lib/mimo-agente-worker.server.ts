@@ -22,6 +22,7 @@ import {
   objetivoConsumoAgente,
   respostaContingenciaAgente,
   respostaEncaminhamento,
+  respostaAutomaticaAgente,
   respostaSeguraAgente,
   encaminharNoLimiteAgente,
   ultimaRespostaPermitidaAgente,
@@ -192,6 +193,9 @@ export async function executarAgenteMimo() {
           resumo: t.resumo,
         };
       }
+      // The away message of the lead's business WhatsApp is not an answer (05/12/2026): nothing is sent and the
+      // silence reminders repeat the pending question; the next real message is read without it.
+      if (respostaAutomaticaAgente(ultimoBlocoAgente(t.mensagens))) return null;
       // A representative who already got the form is answered, never qualified or escalated (migration 0085).
       if (t.mensagens.some((m) => m.role === "assistant" && m.content.includes(FORMULARIO_REPRESENTANTE_AGENTE)) &&
         await duvidaRepresentanteAgente(t.empresa, t.conversa)) {

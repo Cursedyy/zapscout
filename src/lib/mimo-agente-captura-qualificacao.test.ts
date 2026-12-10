@@ -51,8 +51,12 @@ describe("lead de revenda completo chega à pré-qualificação", () => {
     [["Oi", "Ana", "Quero revender", "Sim", "SP Indaiatuba", "Mercado"], "SP Indaiatuba", "Mercado"],
     [["Oi", "Bruna", "Quero revender", "Sim", "Anápolis goias", "Perfumes maquiagem"], "Anápolis goias", "Perfumes maquiagem"],
     [["Oi", "Carla", "Quero revender", "Sim", "Jequiá da praia", "AL", "Mercado"], "Jequiá da praia - AL", "Mercado"],
-    [["Oi", "Dora", "Quero revender", "Sim", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas"],
-      "Cachoeiras de Macacu (estado não informado)", "vendo roupas bolachas"],
+    // A city name shared by several states ("Santa Rita") still needs the state; asked once, then kept.
+    [["Oi", "Dora", "Quero revender", "Sim", "Santa Rita", "Santa Rita", "vendo roupas bolachas"],
+      "Santa Rita (estado não informado)", "vendo roupas bolachas"],
+    // A city whose name points to one state answers the question (10/12/2026).
+    [["Oi", "Dora", "Quero revender", "Sim", "Cachoeiras de Macacu", "vendo roupas bolachas"],
+      "Cachoeiras de Macacu - RJ", "vendo roupas bolachas"],
     [["Olá, quero revender", "Eva", "Sim", "Goiás", "Distribuição"], "Goiás", "Distribuição"],
   ])("%j", async (falas, local, ramo) => {
     const { ultimo } = await conversar(falas);

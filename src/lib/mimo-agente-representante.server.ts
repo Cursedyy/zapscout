@@ -1,6 +1,8 @@
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
+  consumoProprioAgente,
   materialSolicitadoAgente,
+  ofertaVarejoAgente,
   motivoObrigatorioAgente,
   respostaEncaminhamento,
   ultimoBlocoAgente,
@@ -64,10 +66,13 @@ export async function responderRepresentanteAgente(
       ...responder(respostaEncaminhamento(c, obrigatorio)), motivo: obrigatorio,
       estado: obrigatorio === "parar" ? "bloqueada" : "humano", encaminhar: obrigatorio !== "parar",
     };
+  // "Consumo próprio" after the form (09/12/2026): the approved retail offer, as for any personal purchase.
+  const varejo = consumoProprioAgente(bloco) ? ofertaVarejoAgente(c) : null;
+  if (varejo) return { ...responder(varejo), resumo: "Representante orientado disse que quer comprar para consumo próprio; oferta do site enviada." };
   // Changed their mind: the resale buttons reopen the lead (migration 0083).
   if (/\b(?:quero|gostaria de|prefiro|posso)\b[^.!?\n]{0,30}\b(?:revender|distribuir)\b/.test(normal(bloco)))
     return responder(PERGUNTA_ASSUNTO_AGENTE);
-  if (temCatalogo && (materialSolicitadoAgente(bloco) === "catalogo" || /\bcatalogo\b/.test(normal(bloco))))
+  if (temCatalogo && (materialSolicitadoAgente(bloco) === "catalogo" || /\bcat[ao]l[ao]?g[ou]s?\b/.test(normal(bloco))))
     return { ...responder("Aqui está o nosso catálogo de produtos."), materialSolicitado: "catalogo" };
   const fixa = respostaFixa(bloco);
   if (fixa) return responder(fixa);

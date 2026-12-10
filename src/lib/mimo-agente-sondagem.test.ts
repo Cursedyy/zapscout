@@ -169,7 +169,7 @@ it("preserva uma correção já salva ao recuperar um dado antigo", () => {
 
 it.each([
   ["Como você se chama?", "Prefiro não informar"],
-  ["Em qual estado você pretende revender?", "Uberaba"],
+  ["Em qual estado você pretende revender?", "Bom Jesus"],
   ["Em qual estado você pretende revender?", "MG\nSP"],
   ["Qual é o seu ramo de atuação?", "Não sou revendedora"],
 ])("não fecha a ficha com uma resposta ambígua ou negativa", (pergunta, resposta) => {
