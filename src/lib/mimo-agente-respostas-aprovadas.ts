@@ -19,6 +19,9 @@ export const RESPOSTA_DESCONTO_VOLUME_AGENTE =
 // Owner 10/12/2026: boleto is accepted; under the credit policy it depends on the Financeiro's approval.
 export const RESPOSTA_BOLETO_AGENTE =
   "Aceitamos boleto sim! O pagamento no boleto passa por uma análise de crédito do nosso financeiro.";
+// Owner 10/12/2026: resellers may sell online and on marketplaces.
+export const RESPOSTA_VENDA_ONLINE_AGENTE =
+  "Pode sim! Você pode revender os produtos MiMo pela internet, inclusive em marketplaces.";
 export const RESPOSTA_HOMOLOGADA_AGENTE = "Sim, a MiMo é homologada nas redes.";
 export const RESPOSTA_PRAZO_ENTREGA_AGENTE =
   "O prazo de entrega varia de 5 a 10 dias úteis. Para a região Norte, de 10 a 15 dias úteis.";
@@ -46,6 +49,13 @@ const minimoMenor =
 const descontoVolume =
   /\bdescont\w*\b[^.!?\n]{0,40}\b(?:volume|quantidade|mais|maior|grande|atacado|caixas?|unidades)\b|\b(?:volume|quantidade|pegar mais|comprar mais|levar mais|maior quantidade)\b[^.!?\n]{0,40}\bdescont\w*\b/;
 const homologada = /\bhomologa\w*\b/;
+// The lead asking whether they may sell online ("posso vender no Mercado Livre?"), not whether MiMo sells
+// online ("vocês vendem pela internet?", a retail question): only the reseller's own verbs count.
+const canalOnline =
+  /\b(?:pela internet|na internet|internet|online|on line|marketplaces?|mercado ?livre|shopee|amazon|magalu|magazine luiza|americanas|shein|tiktok shop|ifood|e-?commerce|loja virtual|loja online|meu site|site proprio|redes sociais|instagram)\b/;
+const vendaPropria = /\b(?:re)?vend(?:er|o|emos|a)\b|\banunci(?:ar|o)\b/;
+const permissaoOnline =
+  /\b(?:posso|pode|podemos|da pra|da para|deixam|permit\w*|aceita\w*|liberad\w*|autoriza\w*|tem problema|consigo|tudo bem)\b|\?/;
 // Asking whether boleto is accepted; a boleto already issued (second copy, overdue, not received) is support.
 const boleto = /\bboletos?\b/;
 const boletoEmitido =
@@ -67,6 +77,7 @@ export function respostaAprovadaAgente(texto: string): string | null {
   if (descontoVolume.test(t)) return RESPOSTA_DESCONTO_VOLUME_AGENTE;
   if (minimoMenor.test(t)) return RESPOSTA_MINIMO_REDUZIDO_AGENTE;
   if (boleto.test(t) && !boletoEmitido.test(t)) return RESPOSTA_BOLETO_AGENTE;
+  if (canalOnline.test(t) && vendaPropria.test(t) && permissaoOnline.test(t)) return RESPOSTA_VENDA_ONLINE_AGENTE;
   if (homologada.test(t)) return RESPOSTA_HOMOLOGADA_AGENTE;
   if (entrega.test(t) && (norte.test(t) || ufNorte.test(texto)))
     return RESPOSTA_ENTREGA_NORTE_AGENTE;

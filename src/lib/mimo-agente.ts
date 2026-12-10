@@ -277,7 +277,8 @@ export function faltantesEncaminhamentoAgente(dados: Partial<Pick<DadosAgente, "
 }
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
-    !/^(?:(?:(?:vendo|trabalho|revendo)\s+)?(?:pela internet|na internet|internet|online)|loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
+    // Selling online is a branch (owner 10/12/2026); "loja física" and "estou começando" still say nothing.
+    !/^(?:loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
     !escolheuOutroRamoAgente(ramo.valor);
 }
 /** The "Outro" branch button: not a branch by itself, so the lead is asked to describe it. */
