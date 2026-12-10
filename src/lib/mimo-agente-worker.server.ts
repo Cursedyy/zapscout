@@ -42,6 +42,7 @@ import { opcoesPerguntaAgente } from "./mimo-agente-opcoes";
 import { perguntaPendenteAgente, semLembretesComPerguntaAgente, textoLembreteAgente } from "./mimo-agente-lembretes";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
+import { canonizarHistoricoAgente } from "./mimo-agente-historico";
 import { conteudoRecebidoMimo, marcadorImagemWhatsApp, mensagemMimo } from "./mimo-whatsapp";
 export { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
 import { uazBaixarImagem, uazBuscarMensagemRecebida, uazSendMenu, uazSendText, uazSendMedia, uazPresence } from "./uazapi.server";
@@ -140,7 +141,8 @@ export async function executarAgenteMimo() {
   const tarefa = tarefaSchema.parse(bruto);
   // A reminder that repeated a question is left out of the history: the lead's answer then goes to
   // the original question, exactly as if it had been given right away (see mimo-agente-lembretes).
-  const t = { ...tarefa, mensagens: semLembretesComPerguntaAgente(tarefa.mensagens) },
+  // Flow texts edited since a message went out are read in their current wording (mimo-agente-historico).
+  const t = { ...tarefa, mensagens: semLembretesComPerguntaAgente(canonizarHistoricoAgente(tarefa.mensagens)) },
     chave = { id: t.id, reserva: t.reserva };
   const materiais = materiaisSchema.parse((bruto as { materiais?: unknown }).materiais ?? []);
   const memoria = memoriaClienteAgente(t.mensagens, t.dados);
