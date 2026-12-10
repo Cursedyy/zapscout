@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { PERGUNTA_NOME_AGENTE } from "./mimo-agente-opcoes";
 import { configInicialAgente as config, finalizarResultadoAgente, respostaDeterministicaAgente, memoriaClienteAgente, proximaPerguntaSondagemAgente, respostaContingenciaAgente, revisaoRespostaAgente, type DadosAgente } from "./mimo-agente";
 const valores = {nome:"Ana",cidade_uf:"SC",estabelecimento:"loja",revenda:"quero revender"};
 const dados = Object.fromEntries(Object.entries(valores).map(([k,v])=>[k,{valor:v,evidencia:v}])) as DadosAgente;
@@ -82,6 +83,7 @@ it("pergunta comercial inicial mantém a intenção e coleta os dados sem invent
  const resultado=finalizarResultadoAgente(config,[{role:"user",content:"Qual o preço?"}],{},r,new Date(),false,true);
  expect(resultado).toMatchObject({estado:"agente",encaminhar:false,motivo:"condicao_comercial"});
  expect(resultado.resposta).not.toMatch(/como voc[eê] se chama|R\$/i);
+ expect(resultado.resposta).not.toContain(PERGUNTA_NOME_AGENTE);
 });
 
 const perguntaGenerica = "Pode me contar um pouco mais sobre o que você quer saber da MiMo?";

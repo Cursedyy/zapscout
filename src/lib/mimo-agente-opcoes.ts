@@ -3,19 +3,27 @@ export const PERGUNTA_ASSUNTO_AGENTE = "O que melhor descreve você?";
 export const TEXTO_MAIS_OPCOES = "Ou escolha uma destas:";
 /** Opening of the profile menu sent again after "apertei errado" (mimo-agente-escolhas.ts). */
 export const REINICIO_PERFIL_AGENTE = "Sem problemas! Vamos de novo.";
+// The flow texts below are edited by the management in the knowledge vault. Each is a plain literal (one per
+// text) and, when one changes, its previous wording goes to TEXTOS_ANTERIORES_AGENTE (mimo-agente-historico.ts)
+// so conversations in progress are still read.
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
-/** First reply to a new lead (owner 10/12/2026): the agent introduces itself as MiMo's customer service
- * ("atendimento"), then the name question. It still ends with PERGUNTA_NOME_AGENTE, so every reader of the
- * name question keeps working. Asked directly, it still says it is a virtual assistant (prompt rule). */
-export const ABERTURA_AGENTE = `Olá! Aqui é o atendimento da MiMo. ${PERGUNTA_NOME_AGENTE}`;
+/** Greeting of the first reply (owner 10/12/2026): the agent introduces itself as MiMo's customer service. */
+export const SAUDACAO_ABERTURA_AGENTE = "Olá! Aqui é o atendimento da MiMo.";
+/** First reply to a new lead: the greeting, then the name question. It always ends with PERGUNTA_NOME_AGENTE,
+ * so every reader of the name question keeps working. Asked directly, it still says it is a virtual
+ * assistant (prompt rule). */
+export const ABERTURA_AGENTE = `${SAUDACAO_ABERTURA_AGENTE} ${PERGUNTA_NOME_AGENTE}`;
+export const PERGUNTA_UF_REVENDA_AGENTE = "Em qual estado você pretende revender?";
 /** Resale minimum by state (owner 10/12/2026): R$ 800,00 in SC, R$ 1.000,00 elsewhere, unless the
  * reviewed commercial policy says otherwise. The amount is part of the text, so any amount asked
  * before (R$ 1.500,00 in early December, R$ 1.000,00 in November) is still read back from the history. */
-export const perguntaMinimoRevendaAgente = (valor: string) =>
-  `Nosso pedido mínimo para revender é de ${valor}. Você concorda com esse valor?`;
+export const MODELO_PERGUNTA_MINIMO_AGENTE = "Nosso pedido mínimo para revender é de {valor}. Você concorda com esse valor?";
 /** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
+export const MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE =
+  "Só para confirmar: na revenda, o pedido mínimo é de {valor}. Você aceita esse valor para seguir com a revenda?";
+export const perguntaMinimoRevendaAgente = (valor: string) => MODELO_PERGUNTA_MINIMO_AGENTE.replace("{valor}", valor);
 export const perguntaMinimoReformuladaAgente = (valor: string) =>
-  `Só para confirmar: na revenda, o pedido mínimo é de ${valor}. Você aceita esse valor para seguir com a revenda?`;
+  MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE.replace("{valor}", valor);
 /** The minimum questions as asked outside SC (R$ 1.000,00) and in SC (R$ 800,00), with the default policy. */
 export const PERGUNTA_MINIMO_REVENDA_AGENTE = perguntaMinimoRevendaAgente("R$ 1.000,00");
 export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.000,00");
@@ -24,8 +32,13 @@ export const PERGUNTA_MINIMO_REVENDA_SC_AGENTE = perguntaMinimoRevendaAgente("R$
 export const PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE = perguntaMinimoRevendaAgente("R$ 1.500,00");
 export const PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.500,00");
 const VALOR_MINIMO = String.raw`R\$ \d{1,3}(?:\.\d{3})*,\d{2}`;
-const PERGUNTA_MINIMO_ORIGINAL_RE = new RegExp(String.raw`Nosso pedido mínimo para revender é de (${VALOR_MINIMO})\. Você concorda com esse valor\?$`);
-const PERGUNTA_MINIMO_REFORMULADA_RE = new RegExp(String.raw`Só para confirmar: na revenda, o pedido mínimo é de (${VALOR_MINIMO})\. Você aceita esse valor para seguir com a revenda\?$`);
+/** The minimum question read back from a model: its fixed parts around the amount, at the end of the text. */
+const perguntaMinimoRe = (modelo: string) => {
+  const [inicio, fim] = modelo.split("{valor}").map((parte) => parte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`${inicio}(${VALOR_MINIMO})${fim}$`);
+};
+const PERGUNTA_MINIMO_ORIGINAL_RE = perguntaMinimoRe(MODELO_PERGUNTA_MINIMO_AGENTE);
+const PERGUNTA_MINIMO_REFORMULADA_RE = perguntaMinimoRe(MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE);
 /** The minimum question `texto` ends with: its amount and whether it is the rephrased one. */
 export function perguntaMinimoNoTextoAgente(texto: string): { valor: string; reformulada: boolean; pergunta: string } | null {
   const t = texto.trim();

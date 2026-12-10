@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { configInicialAgente, memoriaClienteAgente, objetivoConsumoAgente, respostaDeterministicaAgente, respostaSeguraAgente,
   type DadosAgente } from "./mimo-agente";
-import { PERGUNTA_MINIMO_REFORMULADA_AGENTE as reformulada, PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta } from "./mimo-agente-opcoes";
+import {
+  PERGUNTA_MINIMO_REFORMULADA_AGENTE as reformulada,
+  PERGUNTA_MINIMO_REVENDA_AGENTE as pergunta,
+  PERGUNTA_RAMO_AGENTE,
+} from "./mimo-agente-opcoes";
 
 const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
@@ -26,8 +30,8 @@ describe("aceite do mínimo seguido de outras mensagens antes da resposta", () =
     expect(objetivoConsumoAgente(msgs)).toBe(false);
     const r = respostaDeterministicaAgente(c, msgs, nome)!;
     expect(r).toMatchObject({ estado: "agente", encaminhar: false });
-    expect(r.resposta).toContain("ramo de atuação");
-    expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toContain("ramo de atuação");
+    expect(r.resposta).toContain(PERGUNTA_RAMO_AGENTE);
+    expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toContain(PERGUNTA_RAMO_AGENTE);
   });
 
   it("conversa antiga com o mínimo antes do estado aproveita o estado enviado junto e segue para o ramo", () => {
@@ -35,7 +39,7 @@ describe("aceite do mínimo seguido de outras mensagens antes da resposta", () =
     const r = respostaDeterministicaAgente(c, [...antiga, u("Sim, concordo"), u("AM")], nome)!;
     expect(r.dados.minimo_revenda?.valor).toBe(aceito);
     expect(r.dados.cidade_uf?.valor).toBe("AM");
-    expect(r.resposta).toContain("ramo de atuação");
+    expect(r.resposta).toContain(PERGUNTA_RAMO_AGENTE);
   });
 
   it.each([

@@ -21,6 +21,7 @@ import {
   PERGUNTA_RAMO_DISTRIBUICAO_AGENTE,
   PERGUNTA_REVENDA_AGENTE,
   PERGUNTA_UF_DISTRIBUICAO_AGENTE,
+  PERGUNTA_UF_REVENDA_AGENTE,
   querDistribuirAgente,
 } from "./mimo-agente-opcoes";
 export { PERGUNTA_MARKETING_AGENTE, PERGUNTA_PARCERIA_AGENTE, PERGUNTA_MINIMO_REDUZIDO_AGENTE } from "./mimo-agente-opcoes";
@@ -361,7 +362,7 @@ function perguntasPendentesSondagemAgente(c: ConfigAgente, dados: DadosAgente) {
     !dados.nome ? PERGUNTA_NOME_AGENTE : null,
     !localInformadoAgente(dados.cidade_uf)
       ? querDistribuirAgente(dados.revenda?.valor ?? "")
-        ? PERGUNTA_UF_DISTRIBUICAO_AGENTE : "Em qual estado você pretende revender?"
+        ? PERGUNTA_UF_DISTRIBUICAO_AGENTE : PERGUNTA_UF_REVENDA_AGENTE
       : null,
     minimoRevendaPendenteAgente(dados) ? perguntaMinimoRevendaAgente(minimoRevendaAgente(c, dados)) : null,
     !ramoInformadoAgente(dados.estabelecimento)
@@ -371,7 +372,6 @@ function perguntasPendentesSondagemAgente(c: ConfigAgente, dados: DadosAgente) {
   ].filter((pergunta): pergunta is string => pergunta !== null);
 }
 
-const PERGUNTA_UF_REVENDA_AGENTE = "Em qual estado você pretende revender?";
 const PERGUNTA_EXEMPLO_RAMO = "Que tipo de produto ou serviço você vende ou pretende vender?";
 const ESCLARECIMENTO_RAMO_AGENTE =
   "É o tipo de negócio ou trabalho que você faz. Por exemplo: tenho um mercado ou vendo doces. " +
@@ -487,7 +487,9 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   const nomeNaColeta = pergunta.trim().startsWith(normal(PREFIXO_DADOS_ENCAMINHAMENTO)) &&
     /\bseu nome\b/.test(pergunta) && linhasNome.length === 1;
   // A one-field answer belongs to the immediately preceding, single-field question.
-  if (/^(?:como (?:voce )?se chama|qual (?:e )?(?:o )?seu nome)\?$/.test(ultimaFrase) || pergunta.trim().endsWith(normal(AJUDA_NOME_REVENDA)) ||
+  // The flow questions are edited in the knowledge vault: each is also recognized by its current wording.
+  if (/^(?:como (?:voce )?se chama|qual (?:e )?(?:o )?seu nome)\?$/.test(ultimaFrase) || pergunta.trim().endsWith(normal(PERGUNTA_NOME_AGENTE)) ||
+    pergunta.trim().endsWith(normal(AJUDA_NOME_REVENDA)) ||
     nomeNaColeta) {
     const candidato = linhasNome.length === 1 ? linhasNome[0] : texto;
     const nome = candidato.replace(/^(?:meu nome é|me chamo)\s+/iu, "").replace(/[.!]$/, "").trim();
@@ -516,7 +518,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   const cidadeEsclarecida = /^Não identifiquei o estado de (.{2,50})\. Pode me dizer a sigla do estado\?$/u
     .exec((mensagens[indice]?.content ?? "").trim())?.[1];
   const esclarecimentoUf = !!cidadeEsclarecida || pergunta.trim().endsWith(normal(AJUDA_UF_REVENDA));
-  if (ultimaFrase === "em qual estado voce pretende revender?" || ultimaFrase === normal(PERGUNTA_UF_DISTRIBUICAO_AGENTE) ||
+  if ([PERGUNTA_UF_REVENDA_AGENTE, PERGUNTA_UF_DISTRIBUICAO_AGENTE].some((p) => pergunta.trim().endsWith(normal(p))) ||
       esclarecimentoUf) {
     // Only an explicit state answers it (owner 10/12/2026: ask the state, never deduce it from the city).
     const estado = estadoDeclaradoNaRespostaAgente(texto, true);
@@ -533,6 +535,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       : dados;
   }
   if ((perguntasDeCadastro.estabelecimento?.test(ultimaFrase) || ultimaFrase === normal(PERGUNTA_EXEMPLO_RAMO) ||
+    [PERGUNTA_RAMO_AGENTE, PERGUNTA_RAMO_DISTRIBUICAO_AGENTE].some((p) => pergunta.trim().endsWith(normal(p))) ||
     [`seu ramo de atuação. Pode me informar?`, `seu ramo de atuação. ${DUVIDA_EQUIPE_AGENTE} Pode me informar?`,
       `seu ramo de atuação. ${SUPORTE_EQUIPE_AGENTE} Pode me informar?`]
       .some((fim) => pergunta.trim() === normal(PREFIXO_DADOS_ENCAMINHAMENTO + fim))) && texto.length <= 120 &&
@@ -1074,9 +1077,9 @@ function orientacaoRevendaAgente(mensagens: MensagemAgente[], proxima: string) {
   const explicacao = "Na revenda, você compra os produtos da MiMo para vender aos seus clientes.";
   const anterior = mensagens.filter(m => m.role === "assistant").at(-1)?.content ?? "";
   if (pedido !== "revenda" || anterior.includes(proxima)) {
-    if (proxima === "Em qual estado você pretende revender?") return prefixo + explicacao + " " + AJUDA_UF_REVENDA;
-    if (proxima === "Como você se chama?") return prefixo + explicacao + " " + AJUDA_NOME_REVENDA;
-    if (proxima === "Qual é o seu ramo de atuação?") return prefixo + explicacao + " " + PERGUNTA_EXEMPLO_RAMO;
+    if (proxima === PERGUNTA_UF_REVENDA_AGENTE) return prefixo + explicacao + " " + AJUDA_UF_REVENDA;
+    if (proxima === PERGUNTA_NOME_AGENTE) return prefixo + explicacao + " " + AJUDA_NOME_REVENDA;
+    if (proxima === PERGUNTA_RAMO_AGENTE) return prefixo + explicacao + " " + PERGUNTA_EXEMPLO_RAMO;
   }
   return prefixo + explicacao + " " + proxima;
 }

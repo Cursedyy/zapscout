@@ -10,7 +10,7 @@ import {
   type ResultadoAgente,
 } from "./mimo-agente";
 import { lembreteAgente } from "./mimo-agente-lembretes";
-import { ABERTURA_AGENTE, PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_NOME_AGENTE } from "./mimo-agente-opcoes";
+import { ABERTURA_AGENTE, PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_NOME_AGENTE, SAUDACAO_ABERTURA_AGENTE } from "./mimo-agente-opcoes";
 import { respostaProdutoAgente } from "./mimo-agente-produtos";
 import { respostaAprovadaAgente } from "./mimo-agente-respostas-aprovadas";
 
@@ -24,10 +24,7 @@ function comResposta(pergunta: string, bloco: string) {
   // must keep the plain sequence.
   const resposta = bloco.includes("?") ? respostaAprovadaAgente(bloco) ?? respostaProdutoAgente(bloco, 300) : null;
   if (!resposta) return pergunta;
-  if (pergunta === ABERTURA_AGENTE) {
-    const saudacao = ABERTURA_AGENTE.slice(0, -PERGUNTA_NOME_AGENTE.length).trim();
-    return `${saudacao} ${resposta}\n\n${PERGUNTA_NOME_AGENTE}`;
-  }
+  if (pergunta === ABERTURA_AGENTE) return `${SAUDACAO_ABERTURA_AGENTE} ${resposta}\n\n${PERGUNTA_NOME_AGENTE}`;
   return `${resposta}\n\n${pergunta}`;
 }
 

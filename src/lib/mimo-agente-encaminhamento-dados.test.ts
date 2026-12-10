@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { configInicialAgente, finalizarResultadoAgente, motivoObrigatorioAgente, type MensagemAgente } from "./mimo-agente";
+import { PERGUNTA_RAMO_AGENTE } from "./mimo-agente-opcoes";
 
 const rascunho = { resposta: "Posso ajudar.", dados: {}, encaminhar: false, motivo: "" };
 const pedido: MensagemAgente = { role: "user", content: "Qual o frete?" };
@@ -75,7 +76,8 @@ it("não grava uma pergunta do cliente como ramo de atuação", () => {
 
   expect(resultado.dados.estabelecimento).toBeUndefined();
   expect(resultado).toMatchObject({ estado: "agente", encaminhar: false });
-  expect(resultado.resposta).toMatch(/ramo de atuação|tipo de produto ou serviço/i);
+  // The branch question in its current wording (edited in the knowledge vault) or the example question.
+  expect([PERGUNTA_RAMO_AGENTE, "tipo de produto ou serviço"].some((p) => resultado.resposta.includes(p))).toBe(true);
 });
 
 // #81, three independent reviews: accumulated intent matrix, run on the detector and on the real finalizer
