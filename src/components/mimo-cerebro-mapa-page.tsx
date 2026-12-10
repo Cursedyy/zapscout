@@ -74,47 +74,51 @@ export function MimoCerebroMapaPage() {
       )}
       {q.data?.pronto && !mapa && (
         <MimoAviso>
-          O mapa ainda não foi enviado. Use “Atualizar o mapa” abaixo com o arquivo do cofre.
+          {q.data.atualiza
+            ? "O mapa ainda não foi enviado. Use “Atualizar o mapa” abaixo com o arquivo do cofre."
+            : "O mapa ainda não foi enviado pela gestão."}
         </MimoAviso>
       )}
       {mapa && <Caderno mapa={mapa} atualizadoEm={q.data?.atualizadoEm ?? null} />}
 
-      <MimoRecolhivel titulo="Atualizar o mapa">
-        <div className="space-y-3 text-sm">
-          <p className="text-muted-foreground">
-            No computador do cofre, rode <code>node _sistema/gerar-grafo.mjs</code> e escolha aqui o
-            arquivo <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. Só os nomes das
-            notas, as áreas e as ligações são guardados.
-          </p>
-          <label className="inline-flex">
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              disabled={envio.isPending || !q.data?.pronto}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f) {
-                  setAviso("");
-                  envio.mutate(f);
-                }
-              }}
-            />
-            <span
-              className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-4 font-medium hover:bg-muted ${!q.data?.pronto ? "pointer-events-none opacity-50" : ""}`}
-            >
-              {envio.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Upload className="size-4" />
-              )}
-              Escolher grafo.json
-            </span>
-          </label>
-          {aviso && <MimoAviso tom={envio.isError ? "erro" : "ativo"}>{aviso}</MimoAviso>}
-        </div>
-      </MimoRecolhivel>
+      {q.data?.atualiza && (
+        <MimoRecolhivel titulo="Atualizar o mapa">
+          <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              No computador do cofre, rode <code>node _sistema/gerar-grafo.mjs</code> e escolha aqui
+              o arquivo <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. Só os nomes
+              das notas, as áreas e as ligações são guardados.
+            </p>
+            <label className="inline-flex">
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                disabled={envio.isPending || !q.data?.pronto}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) {
+                    setAviso("");
+                    envio.mutate(f);
+                  }
+                }}
+              />
+              <span
+                className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-4 font-medium hover:bg-muted ${!q.data?.pronto ? "pointer-events-none opacity-50" : ""}`}
+              >
+                {envio.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
+                Escolher grafo.json
+              </span>
+            </label>
+            {aviso && <MimoAviso tom={envio.isError ? "erro" : "ativo"}>{aviso}</MimoAviso>}
+          </div>
+        </MimoRecolhivel>
+      )}
     </section>
   );
 }
