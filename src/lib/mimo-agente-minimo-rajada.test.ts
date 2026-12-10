@@ -7,8 +7,9 @@ const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
 const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupom: "MIMO", cupomAutoaplicado: false, revisado: true } };
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
-const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a(pergunta)];
-const aceito = "Aceitou o pedido mínimo de R$ 1.500,00";
+// Owner 10/12/2026: state first, then the state's minimum (R$ 1.000,00 outside SC), then the branch.
+const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a("Em qual estado você pretende revender?"), u("SP"), a(pergunta)];
+const aceito = "Aceitou o pedido mínimo de R$ 1.000,00";
 
 // The lead taps "Sim" and keeps typing before the agent answers: everything arrives as one block.
 describe("aceite do mínimo seguido de outras mensagens antes da resposta", () => {
@@ -25,12 +26,13 @@ describe("aceite do mínimo seguido de outras mensagens antes da resposta", () =
     expect(objetivoConsumoAgente(msgs)).toBe(false);
     const r = respostaDeterministicaAgente(c, msgs, nome)!;
     expect(r).toMatchObject({ estado: "agente", encaminhar: false });
-    expect(r.resposta).toContain("Em qual estado");
-    expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toContain("Em qual estado");
+    expect(r.resposta).toContain("ramo de atuação");
+    expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toContain("ramo de atuação");
   });
 
-  it("aproveita o estado enviado junto e segue para o ramo", () => {
-    const r = respostaDeterministicaAgente(c, [...inicio, u("Sim, concordo"), u("AM")], nome)!;
+  it("conversa antiga com o mínimo antes do estado aproveita o estado enviado junto e segue para o ramo", () => {
+    const antiga = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a(pergunta)];
+    const r = respostaDeterministicaAgente(c, [...antiga, u("Sim, concordo"), u("AM")], nome)!;
     expect(r.dados.minimo_revenda?.valor).toBe(aceito);
     expect(r.dados.cidade_uf?.valor).toBe("AM");
     expect(r.resposta).toContain("ramo de atuação");

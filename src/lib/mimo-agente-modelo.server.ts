@@ -122,7 +122,11 @@ export async function chamarModeloAgente(
     rotulo: "[mimo-agente]",
     schema: SCHEMA_RESPOSTA_AGENTE,
     claude: async (schema) => {
-      const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, { timeoutMs: opcoes.timeoutMs, schema });
+      // First replies of 05–07/12/2026 took 27–48 s: Claude ran into the 45 s default timeout before
+      // Gemini answered. With TEMPO_MODELO_AGENTE_MS and no SDK retry, a slow call falls back at once.
+      const texto = await chamarClaude(systemPrompt, mensagens, MODELO_CLAUDE_AGENTE, {
+        timeoutMs: opcoes.timeoutMs, schema, effort: "low", maxRetries: opcoes.timeoutMs ? 0 : undefined,
+      });
       if (diag) {
         diag.provedor = "claude";
         delete diag.falhaClaude;
@@ -142,6 +146,10 @@ export async function chamarModeloAgente(
     semChaveGemini: (falha) => (diag ? erroDosDoisProvedores(diag, "sem GEMINI_API_KEY") : falha),
   });
 }
+
+/** Per provider call (owner 10/12/2026: "arrume o tempo de resposta"). A slow Claude call falls back to
+ * Gemini after this, instead of the 45 s default that left leads waiting almost a minute. */
+export const TEMPO_MODELO_AGENTE_MS = 15_000;
 
 export async function gerarRespostaAgente(
   config: ConfigAgente,
@@ -193,7 +201,7 @@ export async function gerarRespostaAgente(
           : `${variavel}\nA tentativa anterior foi rejeitada pela validação do servidor. Reformule de forma curta, sem links, valores ou condições comerciais, inclusive ao mencioná-los como exemplos ou ressalvas. Não afirme que enviou ou vai anexar um arquivo. Retome do último passo da conversa e peça apenas o próximo dado básico que ainda faltar. Não antecipe informações de pagamento ou entrega. ${instrucoesRevisao()}`,
       },
       mensagensGemini,
-      { somenteGemini, diagnostico },
+      { somenteGemini, diagnostico, timeoutMs: TEMPO_MODELO_AGENTE_MS },
     );
     // After a fallback the second attempt stays on Gemini instead of waiting on Claude again.
     somenteGemini = modelo.provedor === "gemini";

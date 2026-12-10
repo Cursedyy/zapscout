@@ -154,7 +154,7 @@ it.each([
 ])("esclarece a intenção de quem vem do anúncio sem chamar o modelo: %s", async (texto) => {
   const r = await gerarRespostaAgente(configInicialAgente, [{ role: "user", content: texto }], {});
   expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "", dados: {} });
-  expect(r.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
+  expect(r.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
   expect(gateway).not.toHaveBeenCalled();
 });
 

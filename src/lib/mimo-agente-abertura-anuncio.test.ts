@@ -33,8 +33,8 @@ describe("abertura pronta dos anúncios B2B", () => {
     "Olá! Tenho um empório e quero os produtos MiMo.",
     "Olá! Quero revender as barrinhas MiMo.",
     "Olá! Quero conhecer a linha MiMo para revender.",
-  ])("loja ou revenda segue para o pedido mínimo: %s", (abertura) => {
-    expect(proxima(abertura)?.resposta).toMatch(/pedido mínimo/);
+  ])("loja ou revenda segue para o estado (e depois o mínimo do estado): %s", (abertura) => {
+    expect(proxima(abertura)?.resposta).toBe("Em qual estado você pretende revender?");
   });
 
   it("negação e perguntas sobre distribuição não viram escolha de distribuidor", () => {

@@ -8,12 +8,12 @@ import {
   parceriaInfluenciaAgente,
   representacaoAgente,
   respostaAutomaticaAgente,
+  respostaContingenciaAgente,
   respostaDeterministicaAgente,
   RESPOSTA_CONSIGNADO_AGENTE,
   CATALOGO_MATERIAL_AGENTE,
   type MensagemAgente,
 } from "./mimo-agente";
-import { cidadeComUfAgente } from "./mimo-agente-cidades";
 import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
 import {
   FORMULARIO_INFLUENCER_AGENTE,
@@ -161,37 +161,36 @@ describe("nome com o lugar na mesma mensagem", () => {
     expect(depois?.resposta).not.toBe(PERGUNTA_UF_DISTRIBUICAO_AGENTE);
   });
 
-  it("'Ana sou de Diadema' usa a cidade", () => {
+  it("'Ana sou de Diadema' guarda o nome, mas a cidade sozinha não vira estado (owner 10/12/2026)", () => {
     const r = responder([
       u("Olá! Quero revender as barrinhas MiMo."),
       a(N),
       u("Ana sou de Diadema"),
     ]);
-    expect(r?.dados.cidade_uf?.valor).toBe("Diadema - SP");
+    expect(r?.dados.nome?.valor).toBe("Ana");
+    expect(r?.dados.cidade_uf).toBeUndefined();
   });
 });
 
-describe("estado pela cidade", () => {
-  it.each([
-    ["Feira de Santana", "Feira de Santana - BA"],
-    ["Belem", "Belém - PA"],
-    ["Diadema", "Diadema - SP"],
-    ["Cidade Cotia", "Cotia - SP"],
-    ["Campo Grande", "Campo Grande - MS"],
-    ["imperatriz", "Imperatriz - MA"],
-  ])("%s", (texto, valor) => {
-    expect(cidadeComUfAgente(texto)?.valor).toBe(valor);
-    const r = responder([...revenda("Aline"), u("Sim, concordo"), a(E), u(texto)]);
-    expect(r?.dados.cidade_uf?.valor).toBe(valor);
-    expect(r?.resposta).toBe(R);
-  });
-
-  it.each(["Jardim Monte Verde", "Bom Jesus", "Santa Rita", "quero revender aqui"])(
-    "sem estado certo, pergunta: %s",
+// Owner 10/12/2026: the state is asked, never deduced from the city (the IBGE city list was removed).
+describe("a cidade não define o estado", () => {
+  it.each(["Feira de Santana", "Belem", "Diadema", "Cidade Cotia", "Campo Grande", "imperatriz", "Santa Rita"])(
+    "%s: pergunta o estado de novo citando a cidade",
     (texto) => {
-      expect(cidadeComUfAgente(texto)).toBeNull();
+      const m = [...revenda("Aline"), u("Sim, concordo"), a(E), u(texto)];
+      const r = responder(m);
+      expect(r?.dados.cidade_uf).toBeUndefined();
+      expect(r?.resposta).not.toBe(R);
+      // The worker's review replaces the repeated question with this clarification.
+      expect(respostaContingenciaAgente(c, m, {}).resposta).toMatch(/^Não identifiquei o estado de .+\. Pode me dizer a sigla do estado\?$/);
     },
   );
+
+  it("com a sigla, segue para o ramo", () => {
+    const r = responder([...revenda("Aline"), u("Sim, concordo"), a(E), u("Feira de Santana BA")]);
+    expect(r?.dados.cidade_uf?.valor).toBe("Feira de Santana BA");
+    expect(r?.resposta).toBe(R);
+  });
 });
 
 describe("outros casos reais", () => {

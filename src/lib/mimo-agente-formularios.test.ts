@@ -92,7 +92,7 @@ it("prompt usa o atendimento curto aprovado pelo responsável", () => {
 });
 it("abertura coleta o nome antes de perguntar o assunto", () => {
   const r = respostaDeterministicaAgente(c, msg("Bom dia tudo bem?"), {});
-  expect(r?.resposta).toBe("Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?");
+  expect(r?.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
   expect(r?.resposta.length).toBeLessThan(180);
 });
 it("não pergunta o interesse novamente se o lead já disse que quer revender", () => {

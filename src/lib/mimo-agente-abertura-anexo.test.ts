@@ -12,7 +12,7 @@ it.each([
   [[u("[anexo indisponivel]"), u("Bom dia")]],
 ])("figurinha ou arquivo sem texto na abertura começa pelo nome (caso real)", (conversa) => {
   expect(respostaDeterministicaAgente(config, conversa, {})).toMatchObject({
-    resposta: "Olá! Sou a assistente virtual da MiMo e vou te ajudar com a revenda. Como você se chama?", estado: "agente", encaminhar: false, motivo: "",
+    resposta: "Olá! Aqui é o atendimento da MiMo. Como você se chama?", estado: "agente", encaminhar: false, motivo: "",
   });
 });
 
@@ -27,7 +27,7 @@ it("guarda o nome respondido ao pedido de nome, estado e ramo e não pergunta de
   const depois = [...conversa, a("O que melhor descreve você?"), u("Quero revender")];
   expect(memoriaClienteAgente(depois, {}).nome?.valor).toBe("gigi");
   const r = respostaDeterministicaAgente(config, depois, {});
-  expect(r?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.500,00. Você concorda com esse valor?");
+  expect(r?.resposta).toBe("Em qual estado você pretende revender?");
   expect(r?.dados.nome?.valor ?? memoriaClienteAgente(depois, {}).nome?.valor).toBe("gigi");
 });
 

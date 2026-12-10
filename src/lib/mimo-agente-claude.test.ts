@@ -26,6 +26,7 @@ import {
   gerarRespostaAgente,
   novoDiagnosticoModeloAgente,
   SCHEMA_RESPOSTA_AGENTE,
+  TEMPO_MODELO_AGENTE_MS,
 } from "./mimo-agente-modelo.server";
 import { configInicialAgente, resultadoAgenteSchema } from "./mimo-agente";
 
@@ -249,6 +250,11 @@ it("gera a resposta do agente pelo Claude e mantém a segunda tentativa no Gemin
   expect(r).toMatchObject({ estado: "agente", resposta: expect.stringContaining("loja") });
   expect(create).toHaveBeenCalledTimes(1);
   expect(create.mock.calls[0][0].output_config.format.schema).toBe(SCHEMA_RESPOSTA_AGENTE);
+  // Owner 10/12/2026 ("arrume o tempo de resposta"): low effort and a short timeout, so a slow Claude
+  // call falls back to Gemini instead of keeping the lead waiting up to 45 s.
+  expect(create.mock.calls[0][0].output_config.effort).toBe("low");
+  expect(opcoesCliente.mock.calls[0][0]).toMatchObject({ timeout: TEMPO_MODELO_AGENTE_MS });
+  expect(TEMPO_MODELO_AGENTE_MS).toBeLessThanOrEqual(15_000);
 
   create.mockReset();
   create.mockRejectedValue(new Anthropic.APIConnectionTimeoutError());
