@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Plus, Send } from "lucide-react";
+import { Check, Plus, RefreshCw, Send } from "lucide-react";
 import { Button } from "./ui/button";
 import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
 import { cn } from "@/lib/utils";
@@ -17,15 +17,21 @@ import {
   MAX_CHIPS_DISPARO,
   numerosDisparo,
   proximoEspacoDisparo,
+  type VinculoPainel,
 } from "@/lib/mimo-numeros-disparo";
 import { MimoAquecimentoChips } from "./mimo-aquecimento-chips";
+import { mesmoTelefoneBr } from "@/lib/mimo-aquecimento";
 
 type Conexao =
-  | { etapa: "qr"; id: string; qr: string | null }
+  /** esperado: reconexão de um chip que já existe (o mesmo número tem de ler o QR). */
+  | { etapa: "qr"; id: string; qr: string | null; esperado?: string }
   | { etapa: "confirmar"; id: string; numero: string; desafio: string }
-  | { etapa: "pronto"; numero: string };
+  | { etapa: "pronto"; numero: string; reconexao?: "reconectado" | "ja_conectado" };
 
 const ETAPAS = ["Ler o QR Code no celular do chip", "Confirmar o número", "Pronto para disparar"];
+const ETAPAS_RECONEXAO = ["Ler o QR Code no celular do chip", "Conferir o número", "Reconectado"];
+const outroNumero = (lido: string, chip: string) =>
+  `O QR Code foi lido por +${lido}, que não é o chip +${chip}. Desconecte esse aparelho em Aparelhos conectados e leia o código com o celular do chip.`;
 
 /**
  * Números de disparo da prospecção em massa (Carteira). Cada chip vira uma conexão comercial
@@ -39,6 +45,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
     criar = useServerFn(criarAuxiliarMimo),
     confirmar = useServerFn(confirmarNumeroAuxiliarMimo),
     renovar = useServerFn(renovarEspacoMimo);
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["mimo-comercial-numeros"],
     queryFn: () => painel(),
@@ -67,6 +74,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
 
   // Enquanto o QR está na tela, confere a cada 4 s se o chip já conectou (e renova o QR).
   const id = conexao?.etapa === "qr" ? conexao.id : null;
+  const esperado = conexao?.etapa === "qr" ? conexao.esperado : undefined;
   useEffect(() => {
     if (!id) return;
     let vivo = true;
@@ -74,9 +82,16 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
       consultar({ data: { id, finalidade: "entrada" } })
         .then((r) => {
           if (!vivo) return;
-          if (r.numero && r.desafio)
+          if (r.numero && esperado) {
+            // Reconexão: o vínculo já existe; basta o mesmo número voltar a ler o QR.
+            if (mesmoTelefoneBr(r.numero, esperado)) {
+              setErro("");
+              setConexao({ etapa: "pronto", numero: r.numero, reconexao: "reconectado" });
+              void qc.invalidateQueries({ queryKey: ["mimo-comercial-numeros"] });
+            } else setErro(outroNumero(r.numero, esperado));
+          } else if (r.numero && r.desafio)
             setConexao({ etapa: "confirmar", id, numero: r.numero, desafio: r.desafio });
-          else if (r.qrcode) setConexao({ etapa: "qr", id, qr: r.qrcode });
+          else if (r.qrcode) setConexao({ etapa: "qr", id, qr: r.qrcode, esperado });
         })
         .catch(() => undefined);
     }, 4000);
@@ -84,12 +99,32 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
       vivo = false;
       clearInterval(t);
     };
-  }, [id, consultar]);
+  }, [id, esperado, consultar, qc]);
 
   const dados = q.data?.disponivel ? q.data : null;
   const chips = dados ? numerosDisparo(dados.vinculos) : [];
   const proximo = dados ? proximoEspacoDisparo(dados.instancias, dados.vinculos) : null;
   const passo = !conexao ? -1 : conexao.etapa === "qr" ? 0 : conexao.etapa === "confirmar" ? 1 : 2;
+  const reconectando =
+    (conexao?.etapa === "qr" && !!conexao.esperado) ||
+    (conexao?.etapa === "pronto" && !!conexao.reconexao);
+
+  /** Confere o chip na hora; se caiu, mostra o QR do mesmo espaço (sem criar outro). */
+  function reconectar(chip: VinculoPainel) {
+    const alvo = chip.instancia_id;
+    if (!alvo) return;
+    void executar(async () => {
+      const vivo = await consultar({ data: { id: alvo, finalidade: "entrada" } });
+      if (vivo.numero) {
+        if (!mesmoTelefoneBr(vivo.numero, chip.numero_comercial))
+          throw Error(outroNumero(vivo.numero, chip.numero_comercial));
+        setConexao({ etapa: "pronto", numero: vivo.numero, reconexao: "ja_conectado" });
+        return;
+      }
+      const r = await parear({ data: { id: alvo, finalidade: "entrada" } });
+      setConexao({ etapa: "qr", id: alvo, qr: r.qrcode, esperado: chip.numero_comercial });
+    });
+  }
 
   function iniciar() {
     if (!proximo || proximo.tipo === "esgotado") return;
@@ -167,9 +202,23 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
                   <span className="font-medium tabular-nums">
                     Chip {i + 1} · +{v.numero_comercial}
                   </span>
-                  <MimoSelo tom={v.ativo ? "ativo" : "neutro"}>
-                    {v.ativo ? "Pronto para disparar" : "Pausado"}
-                  </MimoSelo>
+                  <span className="flex items-center gap-2">
+                    <MimoSelo tom={v.ativo ? "ativo" : "neutro"}>
+                      {v.ativo ? "Pronto para disparar" : "Pausado"}
+                    </MimoSelo>
+                    {administrador && !conexao && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={ocupado}
+                        aria-label={`Reconectar chip ${i + 1}`}
+                        onClick={() => reconectar(v)}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        Reconectar
+                      </Button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -192,7 +241,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
           {conexao && (
             <div className="space-y-4 rounded-xl border border-border p-4">
               <ol aria-label="Etapas da conexão do chip" className="grid gap-2 sm:grid-cols-3">
-                {ETAPAS.map((nome, i) => (
+                {(reconectando ? ETAPAS_RECONEXAO : ETAPAS).map((nome, i) => (
                   <li
                     key={nome}
                     aria-current={i === passo ? "step" : undefined}
@@ -273,7 +322,20 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
                 </div>
               )}
 
-              {conexao.etapa === "pronto" && (
+              {conexao.etapa === "pronto" && conexao.reconexao && (
+                <MimoAviso tom="ativo">
+                  {conexao.reconexao === "ja_conectado"
+                    ? `+${conexao.numero} está conectado e pronto para disparar.`
+                    : `+${conexao.numero} foi reconectado.`}{" "}
+                  Se alguma campanha dele pausou sozinha, clique em &quot;Iniciar envio&quot; de
+                  novo na Carteira.{" "}
+                  <a href="/mimo/carteira" className="font-medium underline underline-offset-4">
+                    Abrir a Carteira
+                  </a>
+                </MimoAviso>
+              )}
+
+              {conexao.etapa === "pronto" && !conexao.reconexao && (
                 <MimoAviso tom="ativo">
                   +{conexao.numero} está pronto. Ele já aparece em Carteira &gt; Prospecção em
                   massa, no passo &quot;Número que envia&quot;.{" "}
