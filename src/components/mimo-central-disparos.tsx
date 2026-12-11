@@ -23,6 +23,7 @@ import type { ChipCentral } from "@/lib/mimo-central-disparos.server";
 import { FormJanela } from "./mimo-central-janela";
 import { MimoCentralCampanhas } from "./mimo-central-campanhas";
 import { MimoCentralSair } from "./mimo-central-sair";
+import { MimoCentralComandos } from "./mimo-central-comandos";
 import { AquecimentoAte } from "./mimo-central-aquecimento";
 import { Link } from "@tanstack/react-router";
 
@@ -131,6 +132,14 @@ export function MimoCentralDisparos() {
           Atualizar
         </Button>
       </div>
+
+      {d?.podeEditar && ativos.length > 0 && (
+        <MimoCentralComandos
+          recarregar={async () => {
+            await q.refetch();
+          }}
+        />
+      )}
 
       {q.isPending ? (
         <p role="status" className="text-sm text-muted-foreground">
