@@ -46,6 +46,8 @@ describe("roteiro das redes", () => {
     expect(p).toMatch(/homologada da rede Mundo Verde/);
     expect(p).toMatch(/Nunca informe preço/);
     expect(p).toMatch(/acao "equipe"/);
+    // 11/12/2026: a loja indicou a Mirian e o agente chamou quem escreveu de "Mirian".
+    expect(p).toMatch(/quem escreveu NÃO é essa pessoa/);
     expect(promptRedes(conversa({ catalogo: null }))).toMatch(/catálogo não está disponível/);
     expect(promptRedes(conversa({ catalogo_enviado: true }))).toMatch(/já foi enviado/);
   });
