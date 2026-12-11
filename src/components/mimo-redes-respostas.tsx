@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bot, UserRound } from "lucide-react";
+import { Bot, MessageSquareReply, UserRound } from "lucide-react";
 import { Button } from "./ui/button";
+import { Textarea } from "./ui/textarea";
 import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
 import { cn } from "@/lib/utils";
 import {
   assumirConversaRedesMimo,
   configurarRedesMimo,
   painelRedesMimo,
+  responderConversaRedesMimo,
 } from "@/lib/mimo-redes-agente.functions";
 import type { ConversaPainelRedes } from "@/lib/mimo-redes-agente";
 
@@ -38,7 +40,8 @@ const QUEM: Record<string, string> = { recebida: "Loja", enviada: "Agente", equi
 export function MimoRedesRespostas() {
   const painel = useServerFn(painelRedesMimo),
     configurar = useServerFn(configurarRedesMimo),
-    assumir = useServerFn(assumirConversaRedesMimo);
+    assumir = useServerFn(assumirConversaRedesMimo),
+    responder = useServerFn(responderConversaRedesMimo);
   const q = useQuery({
     queryKey: ["mimo-redes-respostas"],
     queryFn: () => painel(),
@@ -46,16 +49,22 @@ export function MimoRedesRespostas() {
     refetchInterval: 30_000,
   });
   const [ocupado, setOcupado] = useState(""),
-    [erro, setErro] = useState("");
+    [erro, setErro] = useState(""),
+    [aberta, setAberta] = useState(""),
+    [texto, setTexto] = useState(""),
+    [enviada, setEnviada] = useState("");
 
   async function executar(chave: string, acao: () => Promise<unknown>) {
     setOcupado(chave);
     setErro("");
+    setEnviada("");
     try {
       await acao();
       await q.refetch();
+      return true;
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
+      return false;
     } finally {
       setOcupado("");
     }
@@ -106,7 +115,7 @@ export function MimoRedesRespostas() {
       {pendentes > 0 && (
         <MimoAviso tom="atencao">
           {pendentes === 1 ? "1 loja espera" : `${pendentes} lojas esperam`} a equipe comercial.
-          Responda pelo celular do chip ou chame o contato de compras.
+          Responda pelo chip aqui mesmo ou chame o contato de compras.
         </MimoAviso>
       )}
       {d.conversas.length === 0 ? (
@@ -172,6 +181,63 @@ export function MimoRedesRespostas() {
                   <span className="font-medium">{QUEM[c.ultima.direcao] ?? "Mensagem"}:</span>{" "}
                   {c.ultima.texto}
                 </p>
+              )}
+              {enviada === c.id && <MimoAviso tom="ativo">Mensagem enviada pelo chip.</MimoAviso>}
+              {aberta === c.id ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const t = texto.trim();
+                    if (!t) return;
+                    void executar(c.id, async () => {
+                      await responder({ data: { id: c.id, texto: t } });
+                      setAberta("");
+                      setTexto("");
+                    }).then((ok) => ok && setEnviada(c.id));
+                  }}
+                >
+                  <Textarea
+                    aria-label={`Mensagem para ${c.loja}`}
+                    value={texto}
+                    maxLength={1000}
+                    rows={3}
+                    placeholder="Escreva a mensagem que sai pelo chip da campanha"
+                    onChange={(e) => setTexto(e.target.value)}
+                  />
+                  <span className="flex gap-2">
+                    <Button size="sm" type="submit" disabled={!!ocupado || !texto.trim()}>
+                      {ocupado === c.id ? "Enviando…" : "Enviar pelo chip"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                      disabled={!!ocupado}
+                      onClick={() => {
+                        setAberta("");
+                        setTexto("");
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </span>
+                </form>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!!ocupado}
+                  aria-label={`Responder ${c.loja} pelo chip`}
+                  onClick={() => {
+                    setAberta(c.id);
+                    setTexto("");
+                    setEnviada("");
+                  }}
+                >
+                  <MessageSquareReply aria-hidden="true" />
+                  Responder pelo chip
+                </Button>
               )}
             </li>
           ))}

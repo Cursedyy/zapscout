@@ -309,3 +309,58 @@ export async function assumirConversaRedes(
   if (r.error || !r.data?.length) throw Error("Não foi possível mudar a conversa.");
   return { id: d.id, estado: d.para };
 }
+
+/**
+ * A equipe responde a loja pelo próprio chip, sem pegar o celular. A conversa passa para a
+ * equipe antes do envio (o agente não fala junto) e o texto fica como "pendente" para o eco do
+ * webhook não registrar a mesma mensagem duas vezes.
+ */
+export async function responderConversaRedes(
+  c: Contexto,
+  d: { id: string; texto: string },
+  deps: {
+    token?: (empresa: string, vinculo: string) => Promise<string>;
+    enviar?: (token: string, telefone: string, texto: string) => Promise<string | null>;
+  } = {},
+) {
+  const acesso = await exigirMimo(c.supabase, c.userId);
+  if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
+  const texto = d.texto.trim();
+  if (!texto) throw Error("Escreva a mensagem.");
+  const db = banco();
+  const conv = await db
+    .from("mimo_redes_conversas")
+    .update({
+      estado: "equipe",
+      motivo: "A equipe respondeu pelo painel.",
+      proxima_em: null,
+      reserva: null,
+      tentativas: 0,
+      pendente: texto,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", d.id)
+    .eq("empresa_id", acesso.empresaId)
+    .select("id,vinculo_id,telefone");
+  const linha = conv.data?.[0] as { id: string; vinculo_id: string; telefone: string } | undefined;
+  if (conv.error || !linha) throw Error("Conversa não encontrada.");
+  const token = await (deps.token ?? ((e, v) => tokenRemetenteProspeccao(supabaseAdmin, e, v)))(
+    acesso.empresaId,
+    linha.vinculo_id,
+  ).catch(() => {
+    throw Error("O chip desta conversa não está conectado. Reconecte em Números de disparo.");
+  });
+  const id = await (
+    deps.enviar ?? (async (t, n, x) => (await uazSendText(t, n, x, { delay: 1500 })).id ?? null)
+  )(token, linha.telefone, texto).catch(() => {
+    throw Error("O WhatsApp não aceitou o envio. Tente de novo em instantes.");
+  });
+  const m = await db.from("mimo_redes_mensagens").insert({
+    conversa_id: linha.id,
+    direcao: "equipe",
+    texto: texto.slice(0, 4000),
+    message_id: id ? id.slice(0, 200) : null,
+  });
+  if (m.error && m.error.code !== "23505") console.error("[mimo-redes] registro do envio", m.error);
+  return { id: linha.id, enviada: true };
+}
