@@ -271,3 +271,84 @@ it("três falhas seguidas passam a conversa para a equipe", async () => {
 it("a migração pode ser aplicada de novo", async () => {
   await db.exec(MIGRACAO);
 });
+
+const COMPRAS = readFileSync("drizzle/migrations/0095_mimo_redes_chamar_compras.sql", "utf8");
+const reservarCompras = (agora = SEGUNDA) =>
+  db.query<{ r: Record<string, unknown> | null }>("SELECT mimo_redes_compras_reservar($1) AS r", [
+    agora,
+  ]);
+
+it("0095: conversas que já tinham contato de compras não são chamadas de novo", async () => {
+  await db.query(
+    `UPDATE mimo_redes_conversas SET contato_compras = '{"nome":"Mirian","telefone":"5541999126763"}'
+     WHERE envio_id = $1`,
+    [envio],
+  );
+  await db.exec(COMPRAS);
+  await db.query("UPDATE mimo_redes_conversas SET updated_at = now() - interval '5 minutes'");
+  expect((await reservarCompras()).rows[0].r).toBeNull();
+});
+
+it("0095: chama o contato de compras uma vez, no horário, e registra na Carteira", async () => {
+  await db.query(
+    `UPDATE mimo_redes_conversas SET compras_chamado_em = NULL, compras_tentativas = 0,
+       updated_at = now() - interval '5 minutes' WHERE envio_id = $1`,
+    [envio],
+  );
+  expect((await reservarCompras("2030-01-06 12:00:00-03")).rows[0].r).toBeNull(); // domingo
+  const r = (await reservarCompras()).rows[0].r!;
+  expect(r).toMatchObject({
+    pular: false,
+    telefone: "5541999126763",
+    nome: "Mirian",
+    loja: "Mundo Verde Água Verde",
+    rede: "Mundo Verde",
+    vinculo_id: chip,
+  });
+  expect((await reservarCompras()).rows[0].r).toBeNull(); // já reservado
+  await db.query("SELECT mimo_redes_compras_registrar($1,$2,$3,true)", [
+    r.id,
+    "Olá, Mirian!",
+    "m-c1",
+  ]);
+  const m = await db.query<{ texto: string }>(
+    "SELECT texto FROM mimo_redes_mensagens WHERE message_id = 'm-c1'",
+  );
+  expect(m.rows[0].texto).toBe("Para Mirian: Olá, Mirian!");
+  const a = await db.query<{ descricao: string; resultado: string }>(
+    "SELECT descricao, resultado FROM mimo_carteira_atividades WHERE resultado = 'Contato de compras chamado'",
+  );
+  expect(a.rows[0].descricao).toMatch(/Mirian \(5541999126763\) chamado pelo chip/);
+  const c = await db.query<{ estado: string; motivo: string }>(
+    "SELECT estado, motivo FROM mimo_redes_conversas WHERE envio_id = $1",
+    [envio],
+  );
+  expect(c.rows[0]).toEqual({
+    estado: "equipe",
+    motivo: "Chamamos Mirian pelo chip. A resposta chega em Leads.",
+  });
+});
+
+it("0095: falha tenta de novo até 3 vezes; quem pediu para sair é pulado", async () => {
+  await db.query(
+    `UPDATE mimo_redes_conversas SET compras_chamado_em = NULL, compras_tentativas = 0,
+       updated_at = now() - interval '5 minutes' WHERE envio_id = $1`,
+    [envio],
+  );
+  for (let i = 0; i < 3; i++) {
+    const r = (await reservarCompras()).rows[0].r!;
+    expect(r.pular).toBe(false);
+    await db.query("SELECT mimo_redes_compras_registrar($1,'x',NULL,false)", [r.id]);
+    await db.query("UPDATE mimo_redes_conversas SET updated_at = now() - interval '5 minutes'");
+  }
+  expect((await reservarCompras()).rows[0].r).toBeNull();
+  await db.query(
+    `UPDATE mimo_redes_conversas SET compras_chamado_em = NULL, compras_tentativas = 0,
+       updated_at = now() - interval '5 minutes' WHERE envio_id = $1`,
+    [envio],
+  );
+  await db.query("INSERT INTO mimo_prospeccao_saidas VALUES ($1, '554199126763')", [empresa]);
+  expect((await reservarCompras()).rows[0].r).toMatchObject({ pular: true });
+  expect((await reservarCompras()).rows[0].r).toBeNull();
+  await db.exec(COMPRAS);
+});

@@ -136,14 +136,15 @@ it("chama o contato de compras indicado pelo chip", async () => {
   });
   abrir();
   await userEvent.click(await screen.findByRole("button", { name: "Chamar Mirian pelo chip" }));
-  await userEvent.type(
-    screen.getByRole("textbox", { name: "Mensagem para Mirian" }),
-    "Olá, Mirian!",
-  );
+  const caixa = screen.getByRole("textbox", {
+    name: "Mensagem para Mirian",
+  }) as HTMLTextAreaElement;
+  // Já vem com a mensagem padrão (sem preço); a equipe pode ajustar antes de enviar.
+  expect(caixa.value).toMatch(/^Olá, Mirian! Tudo bem\?.*Mundo Verde Água Verde.*catálogo\?$/);
   api.responder.mockResolvedValueOnce({ id: "c1", enviada: true });
   await userEvent.click(screen.getByRole("button", { name: "Enviar pelo chip" }));
   expect(api.responder).toHaveBeenCalledWith({
-    data: { id: "c1", texto: "Olá, Mirian!", para: "compras" },
+    data: { id: "c1", texto: caixa.value, para: "compras" },
   });
   expect(await screen.findByText("Mensagem enviada pelo chip.")).toBeTruthy();
 });

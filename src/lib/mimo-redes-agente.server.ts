@@ -14,6 +14,8 @@ import {
   RESPOSTA_EQUIPE_REDES,
   SCHEMA_RESPOSTA_REDES,
   tempoDigitandoRedes,
+  lerReservaComprasRedes,
+  mensagemComprasRedes,
   telefoneRedes,
   type ConversaPainelRedes,
   type ConversaRedes,
@@ -129,6 +131,13 @@ export async function processarRedes(
 const TEMPO_MODELO_MS = 20_000;
 
 export async function executarRedesMimo() {
+  const r = await responderLojasMimo();
+  if (r !== "ocioso") return r;
+  const c = await executarComprasMimo();
+  return c === "ocioso" ? r : `compras_${c}`;
+}
+
+async function responderLojasMimo() {
   const db = banco();
   return processarRedes({
     reservar: async () => {
@@ -325,7 +334,7 @@ export async function responderConversaRedes(
   if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
   const texto = d.texto.trim();
   if (!texto) throw Error("Escreva a mensagem.");
-  if (d.para === "compras") return chamarCompras(acesso.empresaId, d.id, texto, deps);
+  if (d.para === "compras") return chamarCompras(acesso.empresaId, d.id, texto, deps, c.userId);
   const db = banco();
   const conv = await db
     .from("mimo_redes_conversas")
@@ -388,6 +397,7 @@ async function chamarCompras(
   id: string,
   texto: string,
   deps: DependenciasResposta,
+  autor: string,
 ) {
   const db = banco();
   const conv = await db
@@ -413,22 +423,71 @@ async function chamarCompras(
   if (saiu.error) throw Error("Não foi possível conferir a lista de quem pediu para sair.");
   if (saiu.data) throw Error("Este contato pediu para não receber mensagens.");
   const msg = await enviarPeloChip(empresa, linha.vinculo_id, telefone, texto, deps);
-  const nome = linha.contato_compras?.nome?.trim() || "o contato de compras";
-  const m = await db.from("mimo_redes_mensagens").insert({
-    conversa_id: linha.id,
-    direcao: "equipe",
-    texto: `Para ${nome}: ${texto}`.slice(0, 4000),
-    message_id: msg ? msg.slice(0, 200) : null,
-  });
-  if (m.error && m.error.code !== "23505") console.error("[mimo-redes] registro do envio", m.error);
-  await db
-    .from("mimo_redes_conversas")
-    .update({
-      estado: "equipe",
-      motivo: `A equipe chamou ${nome} pelo chip.`.slice(0, 300),
-      proxima_em: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", linha.id);
+  await registrarCompras(linha.id, texto, msg, true, autor);
   return { id: linha.id, enviada: true };
+}
+
+async function registrarCompras(
+  id: string,
+  texto: string,
+  messageId: string | null,
+  ok: boolean,
+  autor?: string,
+) {
+  const r = await banco().rpc("mimo_redes_compras_registrar", {
+    _id: id,
+    _texto: texto,
+    _message_id: messageId,
+    _ok: ok,
+    ...(autor ? { _autor: autor } : {}),
+  });
+  if (r.error) console.error("[mimo-redes] registro do contato de compras", r.error.code);
+}
+
+export type DependenciasCompras = {
+  reservar(): Promise<unknown>;
+  token(empresa: string, vinculo: string): Promise<string>;
+  enviar(token: string, telefone: string, texto: string): Promise<string | null>;
+  registrar(id: string, texto: string, messageId: string | null, ok: boolean): Promise<void>;
+};
+
+/**
+ * A loja indicou quem compra: o mesmo chip da campanha chama essa pessoa com a mensagem padrão.
+ * A resposta dela chega como lead comum, para a equipe.
+ */
+export async function chamarComprasRedes(
+  d: DependenciasCompras,
+): Promise<"ocioso" | "chamado" | "pulado" | "falha"> {
+  const bruto = await d.reservar();
+  if (!bruto) return "ocioso";
+  const r = lerReservaComprasRedes(bruto);
+  if (r.pular) return "pulado";
+  const texto = mensagemComprasRedes(r);
+  try {
+    const token = await d.token(r.empresa_id, r.vinculo_id);
+    const id = await d.enviar(token, r.telefone, texto);
+    await d.registrar(r.id, texto, id, true);
+    return "chamado";
+  } catch (e) {
+    console.error("[mimo-redes] chamar contato de compras", curto(e));
+    await d.registrar(r.id, texto, null, false);
+    return "falha";
+  }
+}
+
+function executarComprasMimo() {
+  return chamarComprasRedes({
+    reservar: async () => {
+      const r = await banco().rpc("mimo_redes_compras_reservar", {});
+      if (r.error) {
+        if (TABELA_AUSENTE.includes(r.error.code) || r.error.code === "42883") return null;
+        throw Error("redes_compras_reserva_falhou");
+      }
+      return r.data;
+    },
+    token: (e, v) => tokenRemetenteProspeccao(supabaseAdmin, e, v),
+    enviar: async (t, n, x) =>
+      (await uazSendText(t, n, x, { delay: tempoDigitandoRedes(x) })).id ?? null,
+    registrar: registrarCompras,
+  });
 }

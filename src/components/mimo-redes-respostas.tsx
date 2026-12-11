@@ -12,7 +12,7 @@ import {
   painelRedesMimo,
   responderConversaRedesMimo,
 } from "@/lib/mimo-redes-agente.functions";
-import type { ConversaPainelRedes } from "@/lib/mimo-redes-agente";
+import { mensagemComprasRedes, type ConversaPainelRedes } from "@/lib/mimo-redes-agente";
 
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {
@@ -73,9 +73,13 @@ export function MimoRedesRespostas() {
     }
   }
 
-  function abrir(id: string, para: "loja" | "compras") {
-    setAberta({ id, para });
-    setTexto("");
+  function abrir(c: ConversaPainelRedes, para: "loja" | "compras") {
+    setAberta({ id: c.id, para });
+    setTexto(
+      para === "compras"
+        ? mensagemComprasRedes({ nome: c.contatoCompras?.nome ?? "", loja: c.loja, rede: c.rede })
+        : "",
+    );
     setEnviada("");
   }
 
@@ -240,7 +244,7 @@ export function MimoRedesRespostas() {
                     variant="outline"
                     disabled={!!ocupado}
                     aria-label={`Responder ${c.loja} pelo chip`}
-                    onClick={() => abrir(c.id, "loja")}
+                    onClick={() => abrir(c, "loja")}
                   >
                     <MessageSquareReply aria-hidden="true" />
                     Responder pelo chip
@@ -251,7 +255,7 @@ export function MimoRedesRespostas() {
                       variant="outline"
                       disabled={!!ocupado}
                       aria-label={`Chamar ${destino(c, "compras")} pelo chip`}
-                      onClick={() => abrir(c.id, "compras")}
+                      onClick={() => abrir(c, "compras")}
                     >
                       <UserRound aria-hidden="true" />
                       Chamar {destino(c, "compras")}

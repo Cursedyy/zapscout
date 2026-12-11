@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mensagemComprasRedes } from "./mimo-redes-agente";
 
 const estado = vi.hoisted(() => ({
   papel: "gestor",
@@ -11,12 +12,17 @@ const estado = vi.hoisted(() => ({
     contato_compras: { nome: "Mirian", telefone: "41 9-9912-6763" },
   } as object | null,
   saiu: false,
+  rpcs: [] as object[],
 }));
 vi.mock("./mimo-leads.server", () => ({
   exigirMimo: async () => ({ papel: estado.papel, empresaId: "e1" }),
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
+    rpc: async (nome: string, args: object) => {
+      estado.rpcs.push({ nome, ...args });
+      return { data: true, error: null };
+    },
     from: (tabela: string) => ({
       update: (v: object) => {
         estado.updates.push({ tabela, ...v });
@@ -45,7 +51,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-const { responderConversaRedes } = await import("./mimo-redes-agente.server");
+const { chamarComprasRedes, responderConversaRedes } = await import("./mimo-redes-agente.server");
 const ctx = { supabase: {} as never, userId: "u1" };
 
 beforeEach(() => {
@@ -54,6 +60,7 @@ beforeEach(() => {
   estado.updates = [];
   estado.inserts = [];
   estado.saiu = false;
+  estado.rpcs = [];
   estado.conversa = {
     id: "c1",
     vinculo_id: "v1",
@@ -123,11 +130,14 @@ it("chama o contato de compras pelo chip da conversa", async () => {
   );
   expect(r).toEqual({ id: "c1", enviada: true });
   expect(enviar).toHaveBeenCalledWith("tok", "5541999126763", "Olá, Mirian!");
-  expect(estado.inserts[0]).toMatchObject({
-    texto: "Para Mirian: Olá, Mirian!",
-    direcao: "equipe",
+  expect(estado.rpcs[0]).toEqual({
+    nome: "mimo_redes_compras_registrar",
+    _id: "c1",
+    _texto: "Olá, Mirian!",
+    _message_id: "msg-2",
+    _ok: true,
+    _autor: "u1",
   });
-  expect(estado.updates[0]).toMatchObject({ motivo: "A equipe chamou Mirian pelo chip." });
 });
 
 it("não chama contato que pediu para sair nem telefone inválido", async () => {
@@ -141,6 +151,7 @@ it("não chama contato que pediu para sair nem telefone inválido", async () => 
     ),
   ).rejects.toThrow(/pediu para não receber/);
   estado.saiu = false;
+  estado.rpcs = [];
   estado.conversa = { id: "c1", vinculo_id: "v1", contato_compras: { telefone: "123" } };
   await expect(
     responderConversaRedes(
@@ -150,4 +161,59 @@ it("não chama contato que pediu para sair nem telefone inválido", async () => 
     ),
   ).rejects.toThrow(/contato de compras válido/);
   expect(enviar).not.toHaveBeenCalled();
+});
+
+describe("chamada automática do contato de compras", () => {
+  const reserva = {
+    pular: false,
+    id: "c1",
+    empresa_id: "e1",
+    vinculo_id: "v1",
+    telefone: "5541999126763",
+    nome: "Mirian Stresser",
+    loja: "MUNDO VERDE AGUA VERDE CURITIBA",
+    rede: "Mundo Verde",
+  };
+
+  it("manda a mensagem padrão pelo chip e registra", async () => {
+    const enviar = vi.fn(async () => "m1");
+    const registrar = vi.fn(async () => {});
+    const r = await chamarComprasRedes({
+      reservar: async () => reserva,
+      token: async () => "tok",
+      enviar,
+      registrar,
+    });
+    expect(r).toBe("chamado");
+    const texto =
+      "Olá, Mirian! Tudo bem? Aqui é da equipe comercial da MiMo Esse Pode. A loja Mundo Verde Agua Verde Curitiba passou seu contato como responsável pelas compras. Somos fornecedores homologados da Mundo Verde, com alimentação saudável para crianças. Posso te enviar nosso catálogo?";
+    expect(enviar).toHaveBeenCalledWith("tok", "5541999126763", texto);
+    expect(registrar).toHaveBeenCalledWith("c1", texto, "m1", true);
+    expect(texto).not.toMatch(/R\$|\d+[.,]\d{2}|reais|%/);
+  });
+
+  it("nada a fazer, pulado e falha de envio", async () => {
+    const registrar = vi.fn(async () => {});
+    const base = { token: async () => "tok", enviar: async () => "x", registrar };
+    expect(await chamarComprasRedes({ ...base, reservar: async () => null })).toBe("ocioso");
+    expect(
+      await chamarComprasRedes({ ...base, reservar: async () => ({ pular: true, id: "c1" }) }),
+    ).toBe("pulado");
+    expect(registrar).not.toHaveBeenCalled();
+    const r = await chamarComprasRedes({
+      ...base,
+      reservar: async () => reserva,
+      token: async () => {
+        throw Error("desconectado");
+      },
+    });
+    expect(r).toBe("falha");
+    expect(registrar).toHaveBeenCalledWith("c1", expect.any(String), null, false);
+  });
+
+  it("sem nome nem rede usa a versão neutra", () => {
+    expect(mensagemComprasRedes({ nome: "", loja: "", rede: "" })).toBe(
+      "Olá! Tudo bem? Aqui é da equipe comercial da MiMo Esse Pode. A loja passou seu contato como responsável pelas compras. Trabalhamos com alimentação saudável para crianças. Posso te enviar nosso catálogo?",
+    );
+  });
 });
