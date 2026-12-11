@@ -48,7 +48,17 @@ export async function receberWhatsappMimo(db:SupabaseClient<Database>,ownerId:st
   throw new Error('mimo_recebimento_falhou');
  }
  if(!mensagem.fromMe&&pedidoSaidaProspeccao(mensagem.texto))await registrarSaidaProspeccao(db,v.id,mensagem);
+ // Chip de disparo: resposta da loja vai para o agente das redes; mensagem que saiu do chip e não
+ // foi o agente marca que a equipe assumiu. Falha aqui não perde a mensagem (já registrada acima).
+ else if(v.instancia_id&&v.finalidade==='entrada')await agenteRedes(db,v.id,mensagem);
  return true;
+}
+
+async function agenteRedes(db:SupabaseClient<Database>,vinculo:string,m:{telefone:string;messageId:string;texto:string;fromMe:boolean}) {
+ const r=await (db as unknown as SupabaseClient<Database&{public:{Functions:{mimo_redes_receber:{Args:{_vinculo:string;_telefone:string;_message_id:string;_texto:string};Returns:unknown};mimo_redes_eco:{Args:{_vinculo:string;_telefone:string;_message_id:string;_texto:string};Returns:unknown}}}}>)
+  .rpc(m.fromMe?'mimo_redes_eco':'mimo_redes_receber',{_vinculo:vinculo,_telefone:m.telefone,_message_id:m.messageId,_texto:m.texto.slice(0,4000)});
+ // Migração 0094 ainda não aplicada: nada a fazer.
+ if(r.error&&!['PGRST202','42883'].includes(r.error.code??''))console.error('[mimo-whatsapp] agente_redes_falhou');
 }
 
 /** O número recebedor e o outro lado são chips de disparo ativos da mesma empresa. */

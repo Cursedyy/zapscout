@@ -30,6 +30,7 @@ import {
   type FiltrosProspeccao,
 } from "@/lib/mimo-prospeccao";
 import { cn } from "@/lib/utils";
+import { MimoRedesRespostas } from "./mimo-redes-respostas";
 import {
   MimoAviso,
   MimoIndicador,
@@ -408,13 +409,18 @@ export function MimoProspeccaoAba() {
             Após o envio, a unidade passa para &quot;Em contato&quot; e a mensagem aparece no
             histórico dela.
           </li>
-          <li>Quando o contato responde, ele entra como lead no painel pelo número de envio.</li>
+          <li>
+            Quando o contato responde, ele entra como lead no painel e o agente das redes responde
+            pelo mesmo chip (veja &quot;Respostas das lojas&quot;).
+          </li>
           <li>
             Se o número desconectar, a campanha pausa sozinha e avisa aqui. Nenhum envio é repetido
             automaticamente.
           </li>
         </ul>
       </MimoRecolhivel>
+
+      <MimoRedesRespostas />
 
       <section className="space-y-3" aria-label="Campanhas">
         <h2 className="font-display text-lg">Campanhas</h2>

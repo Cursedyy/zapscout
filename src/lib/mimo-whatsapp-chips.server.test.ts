@@ -91,6 +91,40 @@ it("loja que responde ao chip continua virando lead", async () => {
     "mimo_receber_whatsapp",
     expect.objectContaining({ _telefone: "5511987654321" }),
   );
+  // E a resposta vai para o agente das redes.
+  expect(b.rpc).toHaveBeenCalledWith(
+    "mimo_redes_receber",
+    expect.objectContaining({ _vinculo: "v1", _telefone: "5511987654321", _texto: "Oi" }),
+  );
+});
+
+it("mensagem que sai do chip para a loja passa pelo eco do agente das redes", async () => {
+  const b = dbMock();
+  await receberWhatsappMimo(
+    b.db,
+    "owner",
+    "token-teste",
+    { id: "5", chatid: "5511987654321", fromMe: true },
+    "Oi, aqui é a Ana",
+  );
+  expect(b.rpc).toHaveBeenCalledWith(
+    "mimo_redes_eco",
+    expect.objectContaining({ _telefone: "5511987654321" }),
+  );
+  expect(b.rpc).not.toHaveBeenCalledWith("mimo_redes_receber", expect.anything());
+});
+
+it("SAIR no chip registra a saída e não chama o agente das redes", async () => {
+  const b = dbMock();
+  await receberWhatsappMimo(
+    b.db,
+    "owner",
+    "token-teste",
+    { id: "6", chatid: "5511987654321", fromMe: false },
+    "SAIR",
+  );
+  expect(b.rpc).toHaveBeenCalledWith("mimo_prospeccao_registrar_saida", expect.anything());
+  expect(b.rpc).not.toHaveBeenCalledWith("mimo_redes_receber", expect.anything());
 });
 
 it("número de vendedor não entra no filtro", async () => {
@@ -103,4 +137,5 @@ it("número de vendedor não entra no filtro", async () => {
     "Oi",
   );
   expect(b.rpc).toHaveBeenCalled();
+  expect(b.rpc).not.toHaveBeenCalledWith("mimo_redes_receber", expect.anything());
 });

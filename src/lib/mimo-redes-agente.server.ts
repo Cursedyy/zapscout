@@ -1,0 +1,311 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { chamarClaude, chamarClaudeComFallback, MODELO_CLAUDE_AGENTE } from "./claude.server";
+import { chamarGemini, type MensagemGemini } from "./gemini.server";
+import { exigirMimo } from "./mimo-leads.server";
+import { tokenRemetenteProspeccao } from "./mimo-prospeccao-remetente.server";
+import {
+  aguardaRespostaRedes,
+  decidirRedes,
+  historicoRedes,
+  lerConversaRedes,
+  promptRedes,
+  RESPOSTA_EQUIPE_REDES,
+  SCHEMA_RESPOSTA_REDES,
+  tempoDigitandoRedes,
+  type ConversaPainelRedes,
+  type ConversaRedes,
+  type PainelRedes,
+  type DecisaoRedes,
+} from "./mimo-redes-agente";
+import { uazSendMedia, uazSendText } from "./uazapi.server";
+
+const banco = () => supabaseAdmin as unknown as SupabaseClient;
+const TABELA_AUSENTE = ["42P01", "PGRST205", "PGRST202"];
+
+export type ResultadoEnvioRedes =
+  | {
+      envio: "enviada";
+      texto: string;
+      message_id: string | null;
+      estado: DecisaoRedes["estado"];
+      motivo: string;
+      contato_compras: DecisaoRedes["contatoCompras"];
+      catalogo: boolean;
+      interesse: DecisaoRedes["interesse"];
+      resumo: string;
+    }
+  | { envio: "falha" | "cancelada"; erro: string };
+
+export type DependenciasRedes = {
+  reservar(): Promise<unknown>;
+  gerar(sistema: string, mensagens: MensagemGemini[]): Promise<string>;
+  token(c: ConversaRedes): Promise<string>;
+  urlCatalogo(path: string): Promise<string | null>;
+  preparar(c: ConversaRedes, texto: string): Promise<boolean>;
+  enviarTexto(
+    token: string,
+    telefone: string,
+    texto: string,
+    digitando: number,
+  ): Promise<string | null>;
+  enviarCatalogo(
+    token: string,
+    telefone: string,
+    url: string,
+    mime: string,
+    legenda: string,
+  ): Promise<string | null>;
+  concluir(c: ConversaRedes, r: ResultadoEnvioRedes): Promise<void>;
+};
+
+const curto = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+
+/** Uma resposta por chamada: reserva, gera, envia pelo chip e registra. */
+export async function processarRedes(
+  d: DependenciasRedes,
+): Promise<"ocioso" | "respondida" | "falha" | "cancelada"> {
+  const bruto = await d.reservar();
+  if (!bruto) return "ocioso";
+  const c = lerConversaRedes(bruto);
+  const cancelar = async (erro: string) => {
+    await d.concluir(c, { envio: "cancelada", erro });
+    return "cancelada" as const;
+  };
+  const falhar = async (erro: string) => {
+    await d.concluir(c, { envio: "falha", erro });
+    return "falha" as const;
+  };
+  if (!aguardaRespostaRedes(c)) return cancelar("Nada novo da loja para responder.");
+  let decisao: DecisaoRedes;
+  try {
+    decisao = decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c);
+  } catch (e) {
+    return falhar("Modelo: " + curto(e));
+  }
+  let token: string;
+  try {
+    token = await d.token(c);
+  } catch (e) {
+    return falhar("Chip: " + curto(e));
+  }
+  let url: string | null = null;
+  if (decisao.catalogo && c.catalogo) url = await d.urlCatalogo(c.catalogo.path).catch(() => null);
+  if (decisao.catalogo && !url)
+    decisao = {
+      ...decisao,
+      catalogo: false,
+      estado: "equipe",
+      motivo: "Pediu o catálogo, que não abriu.",
+      texto: RESPOSTA_EQUIPE_REDES,
+    };
+  if (!(await d.preparar(c, decisao.texto)))
+    return cancelar("A conversa foi assumida ou o agente foi desligado.");
+  let messageId: string | null;
+  try {
+    messageId =
+      decisao.catalogo && url && c.catalogo
+        ? await d.enviarCatalogo(token, c.telefone, url, c.catalogo.mime, decisao.texto)
+        : await d.enviarTexto(token, c.telefone, decisao.texto, tempoDigitandoRedes(decisao.texto));
+  } catch (e) {
+    return falhar("Envio: " + curto(e));
+  }
+  await d.concluir(c, {
+    envio: "enviada",
+    texto: decisao.texto,
+    message_id: messageId,
+    estado: decisao.estado,
+    motivo: decisao.motivo,
+    contato_compras: decisao.contatoCompras,
+    catalogo: decisao.catalogo,
+    interesse: decisao.interesse,
+    resumo: decisao.resumo,
+  });
+  return "respondida";
+}
+
+const TEMPO_MODELO_MS = 20_000;
+
+export async function executarRedesMimo() {
+  const db = banco();
+  return processarRedes({
+    reservar: async () => {
+      const r = await db.rpc("mimo_redes_reservar", {});
+      if (r.error) {
+        if (TABELA_AUSENTE.includes(r.error.code)) return null;
+        throw Error("redes_reserva_falhou");
+      }
+      return r.data;
+    },
+    gerar: (sistema, mensagens) =>
+      process.env.ANTHROPIC_API_KEY
+        ? chamarClaudeComFallback<string>({
+            rotulo: "[mimo-redes]",
+            schema: SCHEMA_RESPOSTA_REDES,
+            claude: (schema) =>
+              chamarClaude(sistema, mensagens, MODELO_CLAUDE_AGENTE, {
+                timeoutMs: TEMPO_MODELO_MS,
+                schema,
+                effort: "low",
+                maxRetries: 0,
+              }),
+            gemini: () =>
+              chamarGemini(sistema, mensagens, undefined, { timeoutMs: TEMPO_MODELO_MS }),
+          })
+        : chamarGemini(sistema, mensagens, undefined, { timeoutMs: TEMPO_MODELO_MS }),
+    token: (c) => tokenRemetenteProspeccao(supabaseAdmin, c.empresa_id, c.vinculo_id),
+    urlCatalogo: async (path) => {
+      const s = await db.storage.from("mimo-agente-materiais").createSignedUrl(path, 600);
+      return s.error ? null : (s.data?.signedUrl ?? null);
+    },
+    preparar: async (c, texto) => {
+      const r = await db.rpc("mimo_redes_preparar", {
+        _id: c.id,
+        _reserva: c.reserva,
+        _texto: texto,
+      });
+      return !r.error && r.data === true;
+    },
+    enviarTexto: async (token, telefone, texto, digitando) =>
+      (await uazSendText(token, telefone, texto, { delay: digitando })).id ?? null,
+    enviarCatalogo: async (token, telefone, url, mime, legenda) =>
+      (
+        await uazSendMedia(token, telefone, url, {
+          type: mime === "application/pdf" ? "document" : "image",
+          caption: legenda,
+          ...(mime === "application/pdf" ? { docName: "Catálogo de produtos MiMo.pdf" } : {}),
+        })
+      ).id ?? null,
+    concluir: async (c, r) => {
+      const x = await db.rpc("mimo_redes_concluir", { _id: c.id, _reserva: c.reserva, _r: r });
+      if (x.error) throw Error("redes_conclusao_falhou");
+    },
+  });
+}
+
+/* ---------- Painel (Carteira > Prospecção em massa) ---------- */
+
+type Contexto = { supabase: SupabaseClient<Database>; userId: string };
+
+export async function painelRedes(c: Contexto): Promise<PainelRedes> {
+  const acesso = await exigirMimo(c.supabase, c.userId);
+  if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
+  const db = banco();
+  const [cfg, conv] = await Promise.all([
+    db.from("mimo_redes_agente").select("ativo").eq("empresa_id", acesso.empresaId).maybeSingle(),
+    db
+      .from("mimo_redes_conversas")
+      .select("id,unidade_id,telefone,estado,motivo,respostas,contato_compras,resumo,updated_at")
+      .eq("empresa_id", acesso.empresaId)
+      .order("updated_at", { ascending: false })
+      .limit(60),
+  ]);
+  const erro = cfg.error ?? conv.error;
+  if (erro && TABELA_AUSENTE.includes(erro.code))
+    return {
+      disponivel: false,
+      motivo: "O agente das redes ainda não foi ativado no banco (migração 0094).",
+    };
+  if (erro) throw Error("Não foi possível consultar as respostas das lojas.");
+  const linhas = (conv.data ?? []) as {
+    id: string;
+    unidade_id: string;
+    telefone: string;
+    estado: ConversaPainelRedes["estado"];
+    motivo: string;
+    respostas: number;
+    contato_compras: { nome?: string; telefone: string } | null;
+    resumo: string;
+    updated_at: string;
+  }[];
+  const ids = linhas.map((l) => l.id),
+    unidades = [...new Set(linhas.map((l) => l.unidade_id))];
+  const [msgs, uni] = await Promise.all([
+    ids.length
+      ? db
+          .from("mimo_redes_mensagens")
+          .select("conversa_id,direcao,texto,created_at")
+          .in("conversa_id", ids)
+          .order("created_at", { ascending: false })
+          .limit(400)
+      : Promise.resolve({ data: [], error: null }),
+    unidades.length
+      ? db.from("mimo_carteira_unidades").select("id,nome,rede").in("id", unidades)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (msgs.error || uni.error) throw Error("Não foi possível consultar as respostas das lojas.");
+  const ultima = new Map<string, { direcao: string; texto: string; em: string }>();
+  for (const m of (msgs.data ?? []) as {
+    conversa_id: string;
+    direcao: string;
+    texto: string;
+    created_at: string;
+  }[])
+    if (!ultima.has(m.conversa_id))
+      ultima.set(m.conversa_id, { direcao: m.direcao, texto: m.texto, em: m.created_at });
+  const lojas = new Map(
+    ((uni.data ?? []) as { id: string; nome: string; rede: string }[]).map((u) => [u.id, u]),
+  );
+  return {
+    disponivel: true,
+    ativo: (cfg.data as { ativo?: boolean } | null)?.ativo ?? true,
+    podeConfigurar: acesso.papel === "administrador",
+    conversas: linhas.map((l) => ({
+      id: l.id,
+      loja: lojas.get(l.unidade_id)?.nome ?? "Loja",
+      rede: lojas.get(l.unidade_id)?.rede ?? "",
+      telefone: l.telefone,
+      estado: l.estado,
+      motivo: l.motivo,
+      respostas: l.respostas,
+      contatoCompras: l.contato_compras
+        ? { nome: l.contato_compras.nome ?? "", telefone: l.contato_compras.telefone }
+        : null,
+      resumo: l.resumo,
+      ultima: ultima.get(l.id) ?? null,
+      atualizada: l.updated_at,
+    })),
+  };
+}
+
+export async function configurarRedes(c: Contexto, d: { ativo: boolean }) {
+  const acesso = await exigirMimo(c.supabase, c.userId);
+  if (acesso.papel !== "administrador")
+    throw Error("Só o administrador liga e desliga o agente das redes.");
+  const r = await banco().from("mimo_redes_agente").upsert(
+    {
+      empresa_id: acesso.empresaId,
+      ativo: d.ativo,
+      atualizado_por: c.userId,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "empresa_id" },
+  );
+  if (r.error) throw Error("Não foi possível salvar.");
+  return { ativo: d.ativo };
+}
+
+/** Equipe assume (o agente para) ou devolve ao agente (responde a próxima mensagem da loja). */
+export async function assumirConversaRedes(
+  c: Contexto,
+  d: { id: string; para: "equipe" | "agente" },
+) {
+  const acesso = await exigirMimo(c.supabase, c.userId);
+  if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
+  const r = await banco()
+    .from("mimo_redes_conversas")
+    .update({
+      estado: d.para,
+      motivo: d.para === "equipe" ? "A equipe assumiu pelo painel." : "",
+      proxima_em: null,
+      reserva: null,
+      tentativas: 0,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", d.id)
+    .eq("empresa_id", acesso.empresaId)
+    .select("id");
+  if (r.error || !r.data?.length) throw Error("Não foi possível mudar a conversa.");
+  return { id: d.id, estado: d.para };
+}

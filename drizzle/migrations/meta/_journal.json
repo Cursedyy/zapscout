@@ -652,6 +652,13 @@
       "when": 1796819878889,
       "tag": "0093_mimo_disparo_100_chips",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797000310414,
+      "tag": "0094_mimo_agente_redes",
+      "breakpoints": true
     }
   ]
 }
