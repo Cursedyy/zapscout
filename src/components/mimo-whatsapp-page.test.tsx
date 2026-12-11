@@ -25,7 +25,7 @@ vi.mock("@/lib/mimo-central-disparos.functions", () => ({
   trocarChipCampanhaCentralMimo: vi.fn(), moverFilaCentralMimo: vi.fn(),
   dividirFilaCentralMimo: vi.fn(), encerrarCampanhaCentralMimo: vi.fn(),
   listaSairCentralMimo: async () => [], removerSairCentralMimo: vi.fn(),
-  aquecimentoAteCentralMimo: vi.fn(),
+  aquecimentoAteCentralMimo: vi.fn(), interpretarComandoCentralMimo: vi.fn(),
 }));
 vi.mock("@/lib/mimo-aquecimento.functions", () => ({
   painelAquecimentoMimo: async () => ({ disponivel: false, motivo: "sintético" }),

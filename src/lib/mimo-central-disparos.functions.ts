@@ -12,6 +12,7 @@ import {
   moverFilaSchema,
   trocarChipCampanhaSchema,
 } from "./mimo-central-disparos";
+import { comandoSchema } from "./mimo-central-comandos";
 
 /** Central de disparos: administrador e gestor veem; só o administrador altera. */
 export const painelCentralDisparosMimo = createServerFn({ method: "GET" })
@@ -91,3 +92,11 @@ export const aquecimentoAteCentralMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => aquecimentoAteSchema.parse(v))
   .handler(async ({ context, data }) => (await servidor()).aquecimentoAteCentral(context, data));
+
+/** Fase 2: a IA só monta o plano; executar é com os mesmos botões, depois da confirmação. */
+export const interpretarComandoCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => comandoSchema.parse(v))
+  .handler(async ({ context, data }) =>
+    (await import("./mimo-central-comandos.server")).interpretarComandoCentral(context, data),
+  );
