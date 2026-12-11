@@ -48,10 +48,7 @@ export type ResultadoAquecimento =
   | "sem_chips"
   | "aguardando"
   | "limite"
-  | "cancelada"
-  | "enviada"
-  | "resposta"
-  | "falha";
+  | { enviadas: number; respostas: number; falhas: number; canceladas: number };
 
 export type DependenciasAquecimento = {
   agora(): Date;
@@ -59,7 +56,8 @@ export type DependenciasAquecimento = {
   novoId(): string;
   configs(): Promise<ConfigAquecimento[] | null>;
   chips(empresa: string): Promise<ChipAquecimento[]>;
-  proximaAgendada(empresa: string, agora: Date): Promise<MensagemAgendada | null>;
+  /** Respostas vencidas, da mais antiga para a mais nova. */
+  agendadas(empresa: string, agora: Date, limite: number): Promise<MensagemAgendada[]>;
   /** agendada → enviando; false quando outra execução já pegou a mensagem. */
   reservar(id: string): Promise<boolean>;
   uso(empresa: string, inicioDia: Date): Promise<Map<string, UsoChip>>;
@@ -141,59 +139,86 @@ async function aquecerEmpresa(
   const chips = await deps.chips(empresa);
   if (chips.length < 2) return "sem_chips";
 
-  // 1) Resposta já combinada de uma conversa em andamento.
-  const pendente = await deps.proximaAgendada(empresa, agora);
-  if (pendente) {
-    const de = chips.find((c) => c.id === pendente.de_vinculo);
-    const para = chips.find((c) => c.id === pendente.para_vinculo);
-    const atraso = agora.getTime() - new Date(pendente.agendada_para).getTime();
+  // Cada chip entra em no máximo uma ação por execução; as ações rodam em paralelo.
+  const resumo = { enviadas: 0, respostas: 0, falhas: 0, canceladas: 0 };
+  const ocupados = new Set<string>();
+  const tarefas: Promise<void>[] = [];
+  const cheio = () => tarefas.length >= AQUECIMENTO.maxAcoesPorExecucao;
+
+  // 1) Respostas já combinadas de conversas em andamento.
+  for (const p of await deps.agendadas(empresa, agora, AQUECIMENTO.maxAcoesPorExecucao * 2)) {
+    if (cheio()) break;
+    const de = chips.find((c) => c.id === p.de_vinculo);
+    const para = chips.find((c) => c.id === p.para_vinculo);
+    const atraso = agora.getTime() - new Date(p.agendada_para).getTime();
     if (!de || !para || atraso > AQUECIMENTO.validadeRespostaMinutos * 60_000) {
-      await deps.concluir(pendente.id, "cancelada", {
+      await deps.concluir(p.id, "cancelada", {
         motivo: !de || !para ? "Chip não está mais disponível." : "Passou da hora de responder.",
       });
-      return "cancelada";
+      resumo.canceladas += 1;
+      continue;
     }
-    if (!(await deps.reservar(pendente.id))) return "aguardando";
-    const ok = await enviarUmaVez(deps, pendente.id, empresa, de, para, pendente.texto);
-    if (ok)
-      await agendarResposta(
-        deps,
-        empresa,
-        pendente.conversa,
-        pendente.passo,
-        de,
-        para,
-        pendente.texto,
-        hora,
-        agora,
-      );
-    return ok ? "resposta" : "falha";
+    if (ocupados.has(de.id) || ocupados.has(para.id)) continue;
+    ocupados.add(de.id).add(para.id);
+    tarefas.push(
+      (async () => {
+        if (!(await deps.reservar(p.id))) return;
+        if (await enviarUmaVez(deps, p.id, empresa, de, para, p.texto)) {
+          resumo.respostas += 1;
+          await agendarResposta(deps, empresa, p.conversa, p.passo, de, para, p.texto, hora, agora);
+        } else resumo.falhas += 1;
+      })(),
+    );
   }
 
-  // 2) Conversa nova, ao acaso, para o ritmo não ser regular.
-  if (deps.sortear() >= AQUECIMENTO.chanceConversaNova) return "aguardando";
-  const par = escolherPar(chips, await deps.uso(empresa, inicioDia), agora, deps.sortear);
-  if (!par) return "limite";
-  const conversa = deps.novoId();
-  const texto = textoAquecimento(1, hora, deps.sortear);
-  const id = await deps.gravar(
-    {
-      empresa_id: empresa,
-      conversa,
-      passo: 1,
-      de_vinculo: par.de.id,
-      para_vinculo: par.para.id,
-      texto,
-      agendada_para: agora.toISOString(),
-    },
-    "enviando",
-  );
-  const ok = await enviarUmaVez(deps, id, empresa, par.de, par.para, texto);
-  if (ok) await agendarResposta(deps, empresa, conversa, 1, par.de, par.para, texto, hora, agora);
-  return ok ? "enviada" : "falha";
+  // 2) Conversas novas, ao acaso: uma tentativa para cada par de chips.
+  let uso: Map<string, UsoChip> | null = null;
+  let semPar = false;
+  for (let t = 0; t < Math.max(1, Math.floor(chips.length / 2)) && !cheio(); t++) {
+    if (deps.sortear() >= AQUECIMENTO.chanceConversaNova) continue;
+    uso ??= await deps.uso(empresa, inicioDia);
+    const par = escolherPar(
+      chips.filter((c) => !ocupados.has(c.id)),
+      uso,
+      agora,
+      deps.sortear,
+    );
+    if (!par) {
+      semPar = true;
+      break;
+    }
+    ocupados.add(par.de.id).add(par.para.id);
+    const conversa = deps.novoId();
+    const texto = textoAquecimento(1, hora, deps.sortear);
+    tarefas.push(
+      (async () => {
+        const id = await deps.gravar(
+          {
+            empresa_id: empresa,
+            conversa,
+            passo: 1,
+            de_vinculo: par.de.id,
+            para_vinculo: par.para.id,
+            texto,
+            agendada_para: agora.toISOString(),
+          },
+          "enviando",
+        );
+        if (await enviarUmaVez(deps, id, empresa, par.de, par.para, texto)) {
+          resumo.enviadas += 1;
+          await agendarResposta(deps, empresa, conversa, 1, par.de, par.para, texto, hora, agora);
+        } else resumo.falhas += 1;
+      })(),
+    );
+  }
+
+  const r = await Promise.allSettled(tarefas);
+  if (r.some((x) => x.status === "rejected")) throw Error("aquecimento_registro_falhou");
+  if (!tarefas.length && !resumo.canceladas) return semPar ? "limite" : "aguardando";
+  return resumo;
 }
 
-/** Uma ação por empresa a cada execução do cron de 5 minutos. */
+/** A cada execução do cron de 5 minutos, para cada empresa com o aquecimento ligado. */
 export async function processarAquecimento(
   deps: DependenciasAquecimento,
 ): Promise<ResultadoAquecimento> {
@@ -239,7 +264,7 @@ export async function executarAquecimentoMimo(): Promise<ResultadoAquecimento> {
       return (r.data ?? []).map((c) => ({ empresaId: c.empresa_id, ativo: c.ativo, ate: c.ate }));
     },
     chips: chipsAquecimento,
-    proximaAgendada: async (empresa, agora) => {
+    agendadas: async (empresa, agora, limite) => {
       const r = await db
         .from("mimo_aquecimento_mensagens")
         .select("id,conversa,passo,de_vinculo,para_vinculo,texto,agendada_para")
@@ -247,10 +272,9 @@ export async function executarAquecimentoMimo(): Promise<ResultadoAquecimento> {
         .eq("estado", "agendada")
         .lte("agendada_para", agora.toISOString())
         .order("agendada_para")
-        .limit(1)
-        .maybeSingle();
+        .limit(limite);
       if (r.error) throw Error("aquecimento_fila_falhou");
-      return r.data as MensagemAgendada | null;
+      return (r.data ?? []) as MensagemAgendada[];
     },
     reservar: async (id) => {
       const r = await db

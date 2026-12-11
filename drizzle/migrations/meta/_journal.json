@@ -645,6 +645,13 @@
       "when": 1796733478889,
       "tag": "0092_mimo_aquecimento_disparo",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796819878889,
+      "tag": "0093_mimo_disparo_100_chips",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ export const AQUECIMENTO = {
   /** Horário de São Paulo, todos os dias: [início, fim). */
   horaInicio: 8,
   horaFim: 21,
-  /** Chance de abrir uma conversa nova a cada execução do cron (5 min): ~20 conversas por dia. */
+  /** Chance de abrir conversa, por par de chips, a cada execução do cron (5 min): ~20 por par/dia. */
   chanceConversaNova: 0.13,
   /** Teto de mensagens enviadas por chip no dia, somando aberturas e respostas. */
   maxEnviosChipDia: 30,
@@ -21,6 +21,8 @@ export const AQUECIMENTO = {
   /** Resposta que passou disso sem sair (fora do horário, cron parado) é cancelada. */
   validadeRespostaMinutos: 120,
   maxDias: 30,
+  /** Envios simultâneos por execução (cada chip entra em no máximo um). */
+  maxAcoesPorExecucao: 20,
 } as const;
 export const MAX_PASSOS = AQUECIMENTO.chanceResposta.length + 1;
 

@@ -3,8 +3,15 @@
  * (instância própria na UAZAPI) com finalidade "entrada". Nunca o número do agente (conexão
  * principal) nem o número pessoal de vendedor (finalidade "fechamento").
  */
-export const ESPACOS_DISPARO = ["comercial_1", "comercial_2", "comercial_3"] as const;
-export type EspacoDisparo = (typeof ESPACOS_DISPARO)[number];
+/** Até 100 chips por administrador (o plano da UAZAPI comporta 100 conexões). */
+export const MAX_CHIPS_DISPARO = 100;
+export type EspacoDisparo = `comercial_${number}`;
+export const ESPACOS_DISPARO: readonly EspacoDisparo[] = Array.from(
+  { length: MAX_CHIPS_DISPARO },
+  (_, i) => `comercial_${i + 1}` as const,
+);
+/** Mesma regra do banco (migração 0093): comercial_1 a comercial_100. */
+export const ESPACO_DISPARO_RE = /^comercial_([1-9][0-9]?|100)$/;
 
 export type InstanciaPainel = {
   id: string;

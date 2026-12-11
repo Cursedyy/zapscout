@@ -76,7 +76,7 @@ export function MimoAquecimentoChips({
           </h3>
           <p className="text-sm text-muted-foreground">
             Os chips trocam mensagens curtas entre si todos os dias, das {AQUECIMENTO.horaInicio}h
-            às {AQUECIMENTO.horaFim}h, como num uso normal (cerca de 15 a 25 por chip por dia).
+            às {AQUECIMENTO.horaFim}h, como num uso normal (cerca de 20 a 30 por chip por dia).
             Essas conversas não viram lead.
           </p>
         </div>

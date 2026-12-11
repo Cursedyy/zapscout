@@ -34,10 +34,10 @@ function cenario(
         ? null
         : [{ empresaId: "e", ...(o.cfg ?? { ativo: true, ate: "2026-12-18" }) }],
     chips: async () => o.chips ?? [A, B],
-    proximaAgendada: async (_e, agora) =>
-      (linhas.find(
+    agendadas: async (_e, agora) =>
+      linhas.filter(
         (l) => l.estado === "agendada" && new Date(l.agendada_para) <= agora,
-      ) as unknown as MensagemAgendada) ?? null,
+      ) as unknown as MensagemAgendada[],
     reservar: async (id) => {
       const l = linhas.find((x) => x.id === id && x.estado === "agendada");
       if (l) l.estado = "enviando";
@@ -78,7 +78,12 @@ it("desligado, vencido, fora do horário ou com um chip só: não envia nada", a
 it("abre conversa nova e agenda a resposta do outro chip", async () => {
   // sorteios: abrir? sim · de=a · para=b · frase · sem saudação · digitando · responder? sim · minutos · frase
   const c = cenario({ sorteios: [0.01, 0, 0, 0, 0.1, 0, 0.1, 0.5, 0] });
-  expect(await processarAquecimento(c.deps)).toBe("enviada");
+  expect(await processarAquecimento(c.deps)).toEqual({
+    enviadas: 1,
+    respostas: 0,
+    falhas: 0,
+    canceladas: 0,
+  });
   expect(c.enviar).toHaveBeenCalledWith("e", A, B, expect.any(String), expect.any(Number));
   expect(c.linhas[0]).toMatchObject({
     passo: 1,
@@ -102,8 +107,8 @@ it("sem sorteio para abrir conversa, só espera", async () => {
   expect(c.enviar).not.toHaveBeenCalled();
 });
 
-it("resposta agendada sai antes de qualquer conversa nova", async () => {
-  const c = cenario({ sorteios: [0, 0.99] });
+it("resposta agendada sai e ocupa os dois chips nesta execução", async () => {
+  const c = cenario({ sorteios: [0.99, 0, 0.99] });
   await c.deps.gravar(
     {
       empresa_id: "e",
@@ -116,13 +121,13 @@ it("resposta agendada sai antes de qualquer conversa nova", async () => {
     },
     "agendada",
   );
-  expect(await processarAquecimento(c.deps)).toBe("resposta");
+  expect(await processarAquecimento(c.deps)).toMatchObject({ respostas: 1, enviadas: 0 });
   expect(c.enviar).toHaveBeenCalledWith("e", B, A, "Tudo certo!", expect.any(Number));
   expect(c.linhas).toHaveLength(1);
 });
 
 it("resposta atrasada demais ou de chip que saiu é cancelada sem enviar", async () => {
-  const c = cenario();
+  const c = cenario({ sorteios: [0.99] });
   await c.deps.gravar(
     {
       empresa_id: "e",
@@ -135,9 +140,9 @@ it("resposta atrasada demais ou de chip que saiu é cancelada sem enviar", async
     },
     "agendada",
   );
-  expect(await processarAquecimento(c.deps)).toBe("cancelada");
+  expect(await processarAquecimento(c.deps)).toMatchObject({ canceladas: 1 });
   expect(c.linhas[0].estado).toBe("cancelada");
-  const d = cenario({ chips: [A, { id: "c", numero: "555399990000" }] });
+  const d = cenario({ chips: [A, { id: "c", numero: "555399990000" }], sorteios: [0.99] });
   await d.deps.gravar(
     {
       empresa_id: "e",
@@ -150,7 +155,7 @@ it("resposta atrasada demais ou de chip que saiu é cancelada sem enviar", async
     },
     "agendada",
   );
-  expect(await processarAquecimento(d.deps)).toBe("cancelada");
+  expect(await processarAquecimento(d.deps)).toMatchObject({ canceladas: 1 });
   expect(c.enviar).not.toHaveBeenCalled();
   expect(d.enviar).not.toHaveBeenCalled();
 });
@@ -158,8 +163,39 @@ it("resposta atrasada demais ou de chip que saiu é cancelada sem enviar", async
 it("falha no envio fica registrada, não repete e encerra a conversa", async () => {
   const c = cenario({ sorteios: [0.01] });
   c.enviar.mockRejectedValueOnce(new Error("UAZAPI /send/text [500]: http"));
-  expect(await processarAquecimento(c.deps)).toBe("falha");
+  expect(await processarAquecimento(c.deps)).toMatchObject({ falhas: 1, enviadas: 0 });
   expect(c.enviar).toHaveBeenCalledTimes(1);
   expect(c.linhas).toHaveLength(1);
   expect(c.linhas[0]).toMatchObject({ estado: "falha", motivo: expect.stringContaining("500") });
+});
+
+it("com muitos chips, várias conversas saem na mesma execução e nenhum chip entra em duas", async () => {
+  const chips = Array.from({ length: 10 }, (_, i) => ({
+    id: `c${i}`,
+    numero: `5553981${String(i).padStart(6, "0")}`,
+  }));
+  // Toda tentativa abre conversa; demais sorteios aleatórios.
+  let n = 0;
+  const c = cenario({ chips });
+  c.deps.sortear = () => (n++ % 2 === 0 ? 0.01 : Math.random());
+  c.deps.novoId = () => `conversa-${n}`;
+  const r = await processarAquecimento(c.deps);
+  expect(typeof r === "object" && r.enviadas + r.falhas).toBeGreaterThanOrEqual(1);
+  const aberturas = c.linhas.filter((l) => l.passo === 1);
+  const usados = aberturas.flatMap((l) => [l.de_vinculo, l.para_vinculo]);
+  expect(new Set(usados).size).toBe(usados.length);
+  expect(aberturas.length).toBeLessThanOrEqual(5);
+  expect(c.enviar).toHaveBeenCalledTimes(aberturas.length);
+});
+
+it("respostas pendentes de chips diferentes saem juntas; duas do mesmo chip, uma por vez", async () => {
+  const C = { id: "c", numero: "555399990001" };
+  const D = { id: "d", numero: "555399990002" };
+  const c = cenario({ chips: [A, B, C, D], sorteios: [0, 0.99, 0, 0.99, 0.99, 0.99] });
+  const base = { empresa_id: "e", passo: 2, texto: "Oi", agendada_para: "2026-12-11T12:58:00Z" };
+  await c.deps.gravar({ ...base, conversa: "k1", de_vinculo: "b", para_vinculo: "a" }, "agendada");
+  await c.deps.gravar({ ...base, conversa: "k2", de_vinculo: "d", para_vinculo: "c" }, "agendada");
+  await c.deps.gravar({ ...base, conversa: "k3", de_vinculo: "a", para_vinculo: "c" }, "agendada");
+  expect(await processarAquecimento(c.deps)).toMatchObject({ respostas: 2 });
+  expect(c.linhas.map((l) => l.estado)).toEqual(["enviada", "enviada", "agendada"]);
 });
