@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   envios: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("./mimo-redes-respostas", () => ({ MimoRedesRespostas: () => null }));
 vi.mock("@/lib/mimo-prospeccao.functions", () => ({
   painelProspeccaoMimo: api.painel,
   previaProspeccaoMimo: api.previa,

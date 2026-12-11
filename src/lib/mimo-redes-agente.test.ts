@@ -1,0 +1,251 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  AGENTE_REDES,
+  decidirRedes,
+  historicoRedes,
+  lerConversaRedes,
+  promptRedes,
+  RESPOSTA_EQUIPE_REDES,
+  telefoneRedes,
+  type ConversaRedes,
+} from "./mimo-redes-agente";
+import { processarRedes, type DependenciasRedes } from "./mimo-redes-agente.server";
+
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
+
+const conversa = (extra: Partial<ConversaRedes> = {}): ConversaRedes =>
+  lerConversaRedes({
+    id: "c1",
+    reserva: "r1",
+    empresa_id: "e1",
+    vinculo_id: "v1",
+    telefone: "5541999990001",
+    respostas: 0,
+    catalogo_enviado: false,
+    contato_compras: null,
+    contato: "Loja",
+    campanha: "Mundo Verde · piloto chip 1",
+    mensagem_campanha: "Olá! Quem fala é o time da MiMo Esse Pode. Você cuida das compras?",
+    unidade: { nome: "Mundo Verde Água Verde", rede: "Mundo Verde", cidade: "Curitiba", uf: "PR" },
+    mensagens: [
+      {
+        direcao: "recebida",
+        texto: "Bom dia, contato para compras é o 41 9-9912-6763 Mirian.",
+        em: null,
+      },
+    ],
+    catalogo: { id: "m1", path: "e1/m1.pdf", mime: "application/pdf" },
+    ...extra,
+  });
+const modelo = (o: object) =>
+  JSON.stringify({ motivo: "", contato_compras: null, interesse: "indefinido", resumo: "", ...o });
+
+describe("roteiro das redes", () => {
+  it("o prompt fala da rede, proíbe valores e manda passar para a equipe", () => {
+    const p = promptRedes(conversa());
+    expect(p).toMatch(/homologada da rede Mundo Verde/);
+    expect(p).toMatch(/Nunca informe preço/);
+    expect(p).toMatch(/acao "equipe"/);
+    expect(promptRedes(conversa({ catalogo: null }))).toMatch(/catálogo não está disponível/);
+    expect(promptRedes(conversa({ catalogo_enviado: true }))).toMatch(/já foi enviado/);
+  });
+
+  it("o histórico abre com a mensagem da campanha e junta mensagens seguidas da loja", () => {
+    const h = historicoRedes(
+      conversa({
+        mensagens: [
+          { direcao: "recebida", texto: "Bom dia", em: null },
+          { direcao: "recebida", texto: "Sou eu", em: null },
+        ],
+      }),
+    );
+    expect(h.map((m) => m.role)).toEqual(["assistant", "user"]);
+    expect(h[1].content).toBe("Bom dia\nSou eu");
+  });
+
+  it("telefone do contato de compras com DDD vira 55 + DDD + número", () => {
+    expect(telefoneRedes("41 9-9912-6763")).toBe("5541999126763");
+    expect(telefoneRedes("(41) 3333-4444")).toBe("554133334444");
+    expect(telefoneRedes("99912-6763")).toBeNull();
+  });
+
+  it("contato de compras indicado: anota e passa para a equipe", () => {
+    const d = decidirRedes(
+      modelo({
+        resposta: "Agradeço! Nossa equipe comercial vai falar com a Mirian.",
+        acao: "equipe",
+        motivo: "Indicou o contato de compras.",
+        contato_compras: { nome: "Mirian", telefone: "41 9-9912-6763" },
+        interesse: "sim",
+      }),
+      conversa(),
+    );
+    expect(d).toMatchObject({
+      estado: "equipe",
+      catalogo: false,
+      contatoCompras: { nome: "Mirian", telefone: "5541999126763" },
+    });
+  });
+
+  it("nunca fala de valores: troca a resposta pela passagem para a equipe", () => {
+    const d = decidirRedes(
+      modelo({ resposta: "A caixa sai por R$ 89,90.", acao: "responder" }),
+      conversa(),
+    );
+    expect(d).toMatchObject({ texto: RESPOSTA_EQUIPE_REDES, estado: "equipe" });
+    expect(
+      decidirRedes(modelo({ resposta: "Damos 10% de desconto", acao: "responder" }), conversa())
+        .estado,
+    ).toBe("equipe");
+  });
+
+  it("catálogo só se existe e ainda não foi enviado", () => {
+    expect(
+      decidirRedes(modelo({ resposta: "Segue o catálogo!", acao: "catalogo" }), conversa()),
+    ).toMatchObject({
+      catalogo: true,
+      estado: "agente",
+    });
+    expect(
+      decidirRedes(
+        modelo({ resposta: "Segue o catálogo!", acao: "catalogo" }),
+        conversa({ catalogo: null }),
+      ),
+    ).toMatchObject({ catalogo: false, estado: "equipe", texto: RESPOSTA_EQUIPE_REDES });
+    expect(
+      decidirRedes(
+        modelo({ resposta: "Segue!", acao: "catalogo" }),
+        conversa({ catalogo_enviado: true }),
+      ).estado,
+    ).toBe("equipe");
+  });
+
+  it("depois do limite de respostas a conversa vai para a equipe", () => {
+    const d = decidirRedes(
+      modelo({ resposta: "Claro!", acao: "responder" }),
+      conversa({ respostas: AGENTE_REDES.maxRespostas - 1 }),
+    );
+    expect(d.estado).toBe("equipe");
+    expect(d.texto).toBe("Claro!");
+  });
+
+  it("sem interesse encerra; JSON com texto em volta é aceito", () => {
+    const d = decidirRedes(
+      "Resposta:\n" +
+        modelo({ resposta: "Agradeço a atenção!", acao: "encerrar", interesse: "nao" }),
+      conversa(),
+    );
+    expect(d).toMatchObject({ estado: "encerrada", interesse: "nao" });
+    expect(() => decidirRedes("sem json", conversa())).toThrow();
+  });
+});
+
+describe("worker do agente das redes", () => {
+  const deps = (extra: Partial<DependenciasRedes> = {}) => {
+    const d = {
+      reservar: vi.fn(async (): Promise<unknown> => conversa()),
+      gerar: vi.fn(async () =>
+        modelo({ resposta: "Que bom! Posso te mandar o catálogo?", acao: "responder" }),
+      ),
+      token: vi.fn(async () => "tok"),
+      urlCatalogo: vi.fn(async (): Promise<string | null> => "https://arquivo/c.pdf"),
+      preparar: vi.fn(async () => true),
+      enviarTexto: vi.fn(async (): Promise<string | null> => "w1"),
+      enviarCatalogo: vi.fn(async (): Promise<string | null> => "w2"),
+      concluir: vi.fn(async () => undefined),
+      ...extra,
+    };
+    return d;
+  };
+
+  it("sem nada na fila fica ocioso", async () => {
+    expect(await processarRedes(deps({ reservar: vi.fn(async () => null) }))).toBe("ocioso");
+  });
+
+  it("responde pelo chip com tempo digitando e registra", async () => {
+    const d = deps();
+    expect(await processarRedes(d)).toBe("respondida");
+    expect(d.preparar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "c1" }),
+      "Que bom! Posso te mandar o catálogo?",
+    );
+    expect(d.enviarTexto).toHaveBeenCalledWith(
+      "tok",
+      "5541999990001",
+      "Que bom! Posso te mandar o catálogo?",
+      expect.any(Number),
+    );
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ envio: "enviada", message_id: "w1", estado: "agente" }),
+    );
+  });
+
+  it("manda o catálogo como documento com a resposta na legenda", async () => {
+    const d = deps({
+      gerar: vi.fn(async () => modelo({ resposta: "Segue o catálogo!", acao: "catalogo" })),
+    });
+    await processarRedes(d);
+    expect(d.enviarCatalogo).toHaveBeenCalledWith(
+      "tok",
+      "5541999990001",
+      "https://arquivo/c.pdf",
+      "application/pdf",
+      "Segue o catálogo!",
+    );
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ catalogo: true }),
+    );
+  });
+
+  it("catálogo que não abre: passa para a equipe em vez de prometer o arquivo", async () => {
+    const d = deps({
+      gerar: vi.fn(async () => modelo({ resposta: "Segue o catálogo!", acao: "catalogo" })),
+      urlCatalogo: vi.fn(async () => null),
+    });
+    await processarRedes(d);
+    expect(d.enviarTexto).toHaveBeenCalledWith(
+      "tok",
+      expect.any(String),
+      RESPOSTA_EQUIPE_REDES,
+      expect.any(Number),
+    );
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ estado: "equipe", catalogo: false }),
+    );
+  });
+
+  it("conversa assumida no meio do caminho não envia", async () => {
+    const d = deps({ preparar: vi.fn(async () => false) });
+    expect(await processarRedes(d)).toBe("cancelada");
+    expect(d.enviarTexto).not.toHaveBeenCalled();
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ envio: "cancelada" }),
+    );
+  });
+
+  it("falha do modelo ou do envio fica para nova tentativa", async () => {
+    const a = deps({ gerar: vi.fn(async () => Promise.reject(Error("timeout"))) });
+    expect(await processarRedes(a)).toBe("falha");
+    expect(a.enviarTexto).not.toHaveBeenCalled();
+    const b = deps({ enviarTexto: vi.fn(async () => Promise.reject(Error("UAZAPI 500"))) });
+    expect(await processarRedes(b)).toBe("falha");
+    expect(b.concluir).toHaveBeenCalledWith(expect.anything(), {
+      envio: "falha",
+      erro: "Envio: UAZAPI 500",
+    });
+  });
+
+  it("última mensagem não é da loja: não responde", async () => {
+    const d = deps({
+      reservar: vi.fn(async () =>
+        conversa({ mensagens: [{ direcao: "enviada", texto: "Oi", em: null }] }),
+      ),
+    });
+    expect(await processarRedes(d)).toBe("cancelada");
+    expect(d.gerar).not.toHaveBeenCalled();
+  });
+});

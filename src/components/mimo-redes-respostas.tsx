@@ -1,0 +1,182 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Bot, UserRound } from "lucide-react";
+import { Button } from "./ui/button";
+import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
+import { cn } from "@/lib/utils";
+import {
+  assumirConversaRedesMimo,
+  configurarRedesMimo,
+  painelRedesMimo,
+} from "@/lib/mimo-redes-agente.functions";
+import type { ConversaPainelRedes } from "@/lib/mimo-redes-agente";
+
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+const telefone = (t: string) => `+${t}`;
+const ESTADO: Record<
+  ConversaPainelRedes["estado"],
+  { rotulo: string; tom: "ativo" | "atencao" | "neutro" }
+> = {
+  agente: { rotulo: "Agente respondendo", tom: "ativo" },
+  equipe: { rotulo: "Com a equipe", tom: "atencao" },
+  encerrada: { rotulo: "Encerrada", tom: "neutro" },
+};
+const QUEM: Record<string, string> = { recebida: "Loja", enviada: "Agente", equipe: "Equipe" };
+
+/**
+ * Respostas das lojas às campanhas: o agente das redes responde pelo chip, anota o contato de
+ * compras e passa para a equipe. Aqui a equipe vê o que pede ação e assume ou devolve a conversa.
+ */
+export function MimoRedesRespostas() {
+  const painel = useServerFn(painelRedesMimo),
+    configurar = useServerFn(configurarRedesMimo),
+    assumir = useServerFn(assumirConversaRedesMimo);
+  const q = useQuery({
+    queryKey: ["mimo-redes-respostas"],
+    queryFn: () => painel(),
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const [ocupado, setOcupado] = useState(""),
+    [erro, setErro] = useState("");
+
+  async function executar(chave: string, acao: () => Promise<unknown>) {
+    setOcupado(chave);
+    setErro("");
+    try {
+      await acao();
+      await q.refetch();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
+    } finally {
+      setOcupado("");
+    }
+  }
+
+  if (q.isLoading) return null;
+  if (q.error) return null;
+  const d = q.data;
+  if (!d) return null;
+  if (!d.disponivel)
+    return (
+      <section className={cn(mimoCartao, "space-y-2")} aria-label="Respostas das lojas">
+        <h2 className="font-display text-lg">Respostas das lojas</h2>
+        <MimoAviso tom="neutro">{d.motivo}</MimoAviso>
+      </section>
+    );
+  const pendentes = d.conversas.filter((c) => c.estado === "equipe").length;
+
+  return (
+    <section className={cn(mimoCartao, "space-y-4")} aria-label="Respostas das lojas">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="font-display text-lg">Respostas das lojas</h2>
+          <p className="text-sm text-muted-foreground">
+            O agente das redes responde pelo chip da campanha: descobre quem compra, anota o
+            contato, manda o catálogo e passa para a equipe quando o assunto é preço, pedido ou
+            condição. Segunda a sábado, das 8h às 20h.
+          </p>
+        </div>
+        <span className="flex items-center gap-2">
+          <MimoSelo tom={d.ativo ? "ativo" : "neutro"}>
+            {d.ativo ? "Agente ligado" : "Agente desligado"}
+          </MimoSelo>
+          {d.podeConfigurar && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!ocupado}
+              onClick={() => void executar("cfg", () => configurar({ data: { ativo: !d.ativo } }))}
+            >
+              {d.ativo ? "Desligar" : "Ligar"}
+            </Button>
+          )}
+        </span>
+      </div>
+
+      {erro && <MimoAviso tom="erro">{erro}</MimoAviso>}
+      {pendentes > 0 && (
+        <MimoAviso tom="atencao">
+          {pendentes === 1 ? "1 loja espera" : `${pendentes} lojas esperam`} a equipe comercial.
+          Responda pelo celular do chip ou chame o contato de compras.
+        </MimoAviso>
+      )}
+      {d.conversas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma loja respondeu ainda.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {d.conversas.map((c) => (
+            <li key={c.id} className="space-y-2 py-3" aria-label={c.loja}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium">
+                    {c.loja}
+                    {c.rede && <span className="text-muted-foreground"> · {c.rede}</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {telefone(c.telefone)} · {c.respostas}{" "}
+                    {c.respostas === 1 ? "resposta do agente" : "respostas do agente"} ·{" "}
+                    {quando(c.atualizada)}
+                  </p>
+                </div>
+                <span className="flex items-center gap-2">
+                  <MimoSelo tom={ESTADO[c.estado].tom}>{ESTADO[c.estado].rotulo}</MimoSelo>
+                  {c.estado === "agente" ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!ocupado}
+                      aria-label={`Assumir conversa de ${c.loja}`}
+                      onClick={() =>
+                        void executar(c.id, () => assumir({ data: { id: c.id, para: "equipe" } }))
+                      }
+                    >
+                      <UserRound aria-hidden="true" />
+                      Assumir
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!!ocupado}
+                      aria-label={`Devolver ao agente a conversa de ${c.loja}`}
+                      onClick={() =>
+                        void executar(c.id, () => assumir({ data: { id: c.id, para: "agente" } }))
+                      }
+                    >
+                      <Bot aria-hidden="true" />
+                      Devolver ao agente
+                    </Button>
+                  )}
+                </span>
+              </div>
+              {c.contatoCompras && (
+                <p className="text-sm">
+                  <span className="font-medium">Contato de compras:</span>{" "}
+                  {c.contatoCompras.nome || "sem nome"} ({telefone(c.contatoCompras.telefone)})
+                </p>
+              )}
+              {c.estado !== "agente" && c.motivo && (
+                <p className="text-sm text-muted-foreground">{c.motivo}</p>
+              )}
+              {c.ultima && (
+                <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                  <span className="font-medium">{QUEM[c.ultima.direcao] ?? "Mensagem"}:</span>{" "}
+                  {c.ultima.texto}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
