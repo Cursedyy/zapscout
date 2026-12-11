@@ -673,6 +673,13 @@
       "when": 1797000411414,
       "tag": "0096_mimo_redes_eco_catalogo",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797000412414,
+      "tag": "0097_mimo_central_disparos",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+/**
+ * Central de disparos (WhatsApp > Central de disparos): regras puras usadas pela tela e pelo
+ * servidor. O banco (migração 0097) confere de novo tudo o que é gravado.
+ */
+
+/** Janela de envio: dias ISO (1 = segunda) e horas de São Paulo, fim exclusivo. */
+export type Janela = { dias: number[]; inicio: number; fim: number };
+/** A regra geral da prospecção: segunda a sexta, 9h às 18h. A janela só estreita. */
+export const REGRA_GERAL: Janela = { dias: [1, 2, 3, 4, 5], inicio: 9, fim: 18 };
+export const NOMES_DIAS = ["", "seg", "ter", "qua", "qui", "sex", "sáb", "dom"] as const;
+
+export const janelaSchema = z
+  .object({
+    dias: z
+      .array(z.number().int().min(1).max(5))
+      .min(1)
+      .max(5)
+      .transform((d) => [...new Set(d)].sort((a, b) => a - b)),
+    inicio: z.number().int().min(9).max(17),
+    fim: z.number().int().min(10).max(18),
+  })
+  .strict()
+  .refine((j) => j.inicio < j.fim, "A hora final precisa ser depois da inicial.");
+
+export function descreverJanela(j: Janela | null | undefined) {
+  if (!j) return "Seg a sex, 9h às 18h (regra geral)";
+  const dias = j.dias.length === 5 ? "Seg a sex" : j.dias.map((d) => NOMES_DIAS[d]).join(", ");
+  return `${dias.charAt(0).toUpperCase()}${dias.slice(1)}, ${j.inicio}h às ${j.fim}h`;
+}
+
+const uuid = z.string().uuid();
+export const configurarChipSchema = z
+  .object({
+    vinculoId: uuid,
+    apelido: z.string().trim().max(40).optional(),
+    pausado: z.boolean().optional(),
+    janela: janelaSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (d) => d.apelido !== undefined || d.pausado !== undefined || d.janela !== undefined,
+    "Nada para alterar.",
+  );
+export const aposentarChipSchema = z
+  .object({ vinculoId: uuid, confirmacao: z.string().trim().max(20) })
+  .strict();
+
+/** Últimos 4 dígitos do número: é o "nome" do chip para quem opera. */
+export const finalNumero = (numero: string) => numero.replace(/\D/g, "").slice(-4);
+
+export type StatusChip = "conectado" | "desconectado" | "desconhecido";
+export type EstadoEnvioChip = {
+  estado: string;
+  motivo: string;
+  reservado_em: string | null;
+  saiu_em: string | null;
+};
+export type Risco = { nivel: "baixo" | "medio" | "alto"; motivos: string[] };
+
+/**
+ * Sinal de risco de bloqueio do chip. Alto: caiu, 3 recusas seguidas ou muita gente pedindo
+ * SAIR. Médio: alguma recusa recente, falha no aquecimento ou limite acima de 10/dia.
+ */
+export function riscoChip(c: {
+  status: StatusChip;
+  /** Envios do chip, do mais recente para o mais antigo. */
+  envios: EstadoEnvioChip[];
+  falhasAquecimento24h: number;
+  limite: number;
+  agora: Date;
+}): Risco {
+  const motivos: string[] = [];
+  let nivel: Risco["nivel"] = "baixo";
+  const subir = (n: Risco["nivel"], motivo: string) => {
+    motivos.push(motivo);
+    if (n === "alto" || (n === "medio" && nivel === "baixo")) nivel = n;
+  };
+  if (c.status === "desconectado") subir("alto", "WhatsApp desconectado");
+  const feitos = c.envios.filter((e) => e.estado !== "pendente" && e.estado !== "pulada");
+  let seguidas = 0;
+  for (const e of feitos) {
+    if (e.estado !== "falha") break;
+    seguidas += 1;
+  }
+  if (seguidas >= 3) subir("alto", `${seguidas} recusas seguidas`);
+  const semana = c.agora.getTime() - 7 * 86_400_000;
+  const recentes = feitos.filter((e) => e.reservado_em && Date.parse(e.reservado_em) >= semana);
+  const enviados = recentes.filter((e) => e.estado === "enviada" || e.estado === "incerta").length;
+  const sairam = recentes.filter((e) => e.saiu_em).length;
+  if (enviados >= 5 && sairam / enviados >= 0.2)
+    subir("alto", `${sairam} de ${enviados} pediram SAIR na semana`);
+  const falhas24 = feitos.filter(
+    (e) =>
+      e.estado === "falha" &&
+      e.reservado_em &&
+      Date.parse(e.reservado_em) >= c.agora.getTime() - 86_400_000,
+  ).length;
+  if (falhas24 > 0 && seguidas < 3) subir("medio", `${falhas24} recusa(s) nas últimas 24 h`);
+  if (c.falhasAquecimento24h > 0)
+    subir("medio", `${c.falhasAquecimento24h} falha(s) no aquecimento em 24 h`);
+  if (c.limite > 10) subir("medio", `Limite de ${c.limite}/dia (acima de 10)`);
+  return { nivel, motivos };
+}
