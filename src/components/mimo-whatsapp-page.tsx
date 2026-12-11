@@ -15,6 +15,7 @@ import {
 } from "./ui/alert-dialog";
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoComercialNumeros } from "./mimo-comercial-numeros";
+import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
 import {
   MimoAviso,
   MimoCabecalho,
@@ -354,6 +355,7 @@ export function MimoWhatsAppPage() {
           )}
         </p>
       </div>
+      {d.papel === "administrador" && <MimoNumerosDisparo administrador />}
       <section className="space-y-3">
         <h2 className="text-lg">
           {d.gestao ? "Números vinculados à MiMo" : "Meu vínculo com a MiMo"}

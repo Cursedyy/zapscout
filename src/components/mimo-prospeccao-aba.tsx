@@ -312,8 +312,8 @@ export function MimoProspeccaoAba() {
             <MimoAviso tom="atencao">
               <p>
                 Nenhum número pode enviar ainda. O número que atende os clientes com a IA não é
-                usado, para ele não ser bloqueado pelo WhatsApp. Conecte outro número em WhatsApp e
-                escolha a finalidade &quot;Entrada&quot;.
+                usado, para ele não ser bloqueado pelo WhatsApp. Conecte um chip em WhatsApp, no
+                cartão &quot;Números de disparo&quot;.
               </p>
               <a
                 href="/mimo/whatsapp"
