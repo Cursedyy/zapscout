@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   configurarChipSchema,
+  editarCampanhaSchema,
+  partesDivisao,
+  problemaMensagem,
   descreverJanela,
   janelaSchema,
   riscoChip,
@@ -72,6 +75,33 @@ describe("risco de bloqueio do chip", () => {
     // Recusa antiga (mais de 24 h) não pesa.
     expect(riscoChip({ ...base, envios: [envio("falha", 30), envio("enviada", 40)] }).nivel).toBe(
       "baixo",
+    );
+  });
+});
+
+describe("campanhas", () => {
+  it("texto precisa do SAIR e não pode ter preço", () => {
+    expect(problemaMensagem("Olá! Somos a MiMo. Para sair, responda SAIR.")).toBe("");
+    expect(problemaMensagem("Olá! Somos a MiMo, alimentos infantis saudáveis.")).toMatch(/SAIR/);
+    expect(problemaMensagem("Kit por R$ 99,90! Para sair, responda SAIR.")).toMatch(/preço/);
+    expect(problemaMensagem("curta sair")).toMatch(/20 a 1.500/);
+  });
+  it("divide em partes iguais, a primeira com a sobra", () => {
+    expect(partesDivisao(122, 2)).toEqual([61, 61]);
+    expect(partesDivisao(7, 3)).toEqual([3, 2, 2]);
+  });
+  it("limite só de 1 a 40 e edição precisa de algo", () => {
+    const id = crypto.randomUUID();
+    expect(
+      editarCampanhaSchema.safeParse({ campanhaId: id, limiteDiario: 41, confirmado: true })
+        .success,
+    ).toBe(false);
+    expect(
+      editarCampanhaSchema.safeParse({ campanhaId: id, limiteDiario: 12, confirmado: true })
+        .success,
+    ).toBe(true);
+    expect(editarCampanhaSchema.safeParse({ campanhaId: id, confirmado: false }).success).toBe(
+      false,
     );
   });
 });
