@@ -31,6 +31,9 @@ const ESTADO: Record<
   equipe: { rotulo: "Com a equipe", tom: "atencao" },
   encerrada: { rotulo: "Encerrada", tom: "neutro" },
 };
+/** Para quem vai a mensagem: a loja ou o contato de compras que ela indicou. */
+const destino = (c: ConversaPainelRedes, para: "loja" | "compras") =>
+  para === "compras" ? c.contatoCompras?.nome || "o contato de compras" : c.loja;
 const QUEM: Record<string, string> = { recebida: "Loja", enviada: "Agente", equipe: "Equipe" };
 
 /**
@@ -50,7 +53,7 @@ export function MimoRedesRespostas() {
   });
   const [ocupado, setOcupado] = useState(""),
     [erro, setErro] = useState(""),
-    [aberta, setAberta] = useState(""),
+    [aberta, setAberta] = useState<{ id: string; para: "loja" | "compras" } | null>(null),
     [texto, setTexto] = useState(""),
     [enviada, setEnviada] = useState("");
 
@@ -68,6 +71,12 @@ export function MimoRedesRespostas() {
     } finally {
       setOcupado("");
     }
+  }
+
+  function abrir(id: string, para: "loja" | "compras") {
+    setAberta({ id, para });
+    setTexto("");
+    setEnviada("");
   }
 
   if (q.isLoading) return null;
@@ -183,26 +192,27 @@ export function MimoRedesRespostas() {
                 </p>
               )}
               {enviada === c.id && <MimoAviso tom="ativo">Mensagem enviada pelo chip.</MimoAviso>}
-              {aberta === c.id ? (
+              {aberta?.id === c.id ? (
                 <form
                   className="space-y-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const t = texto.trim();
                     if (!t) return;
+                    const para = aberta.para;
                     void executar(c.id, async () => {
-                      await responder({ data: { id: c.id, texto: t } });
-                      setAberta("");
+                      await responder({ data: { id: c.id, texto: t, para } });
+                      setAberta(null);
                       setTexto("");
                     }).then((ok) => ok && setEnviada(c.id));
                   }}
                 >
                   <Textarea
-                    aria-label={`Mensagem para ${c.loja}`}
+                    aria-label={`Mensagem para ${destino(c, aberta.para)}`}
                     value={texto}
                     maxLength={1000}
                     rows={3}
-                    placeholder="Escreva a mensagem que sai pelo chip da campanha"
+                    placeholder={`Mensagem para ${destino(c, aberta.para)}, pelo chip da campanha`}
                     onChange={(e) => setTexto(e.target.value)}
                   />
                   <span className="flex gap-2">
@@ -215,7 +225,7 @@ export function MimoRedesRespostas() {
                       variant="ghost"
                       disabled={!!ocupado}
                       onClick={() => {
-                        setAberta("");
+                        setAberta(null);
                         setTexto("");
                       }}
                     >
@@ -224,20 +234,30 @@ export function MimoRedesRespostas() {
                   </span>
                 </form>
               ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!ocupado}
-                  aria-label={`Responder ${c.loja} pelo chip`}
-                  onClick={() => {
-                    setAberta(c.id);
-                    setTexto("");
-                    setEnviada("");
-                  }}
-                >
-                  <MessageSquareReply aria-hidden="true" />
-                  Responder pelo chip
-                </Button>
+                <span className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!!ocupado}
+                    aria-label={`Responder ${c.loja} pelo chip`}
+                    onClick={() => abrir(c.id, "loja")}
+                  >
+                    <MessageSquareReply aria-hidden="true" />
+                    Responder pelo chip
+                  </Button>
+                  {c.contatoCompras && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!ocupado}
+                      aria-label={`Chamar ${destino(c, "compras")} pelo chip`}
+                      onClick={() => abrir(c.id, "compras")}
+                    >
+                      <UserRound aria-hidden="true" />
+                      Chamar {destino(c, "compras")}
+                    </Button>
+                  )}
+                </span>
               )}
             </li>
           ))}

@@ -14,6 +14,7 @@ import {
   RESPOSTA_EQUIPE_REDES,
   SCHEMA_RESPOSTA_REDES,
   tempoDigitandoRedes,
+  telefoneRedes,
   type ConversaPainelRedes,
   type ConversaRedes,
   type PainelRedes,
@@ -317,16 +318,14 @@ export async function assumirConversaRedes(
  */
 export async function responderConversaRedes(
   c: Contexto,
-  d: { id: string; texto: string },
-  deps: {
-    token?: (empresa: string, vinculo: string) => Promise<string>;
-    enviar?: (token: string, telefone: string, texto: string) => Promise<string | null>;
-  } = {},
+  d: { id: string; texto: string; para?: "loja" | "compras" },
+  deps: DependenciasResposta = {},
 ) {
   const acesso = await exigirMimo(c.supabase, c.userId);
   if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
   const texto = d.texto.trim();
   if (!texto) throw Error("Escreva a mensagem.");
+  if (d.para === "compras") return chamarCompras(acesso.empresaId, d.id, texto, deps);
   const db = banco();
   const conv = await db
     .from("mimo_redes_conversas")
@@ -344,17 +343,7 @@ export async function responderConversaRedes(
     .select("id,vinculo_id,telefone");
   const linha = conv.data?.[0] as { id: string; vinculo_id: string; telefone: string } | undefined;
   if (conv.error || !linha) throw Error("Conversa não encontrada.");
-  const token = await (deps.token ?? ((e, v) => tokenRemetenteProspeccao(supabaseAdmin, e, v)))(
-    acesso.empresaId,
-    linha.vinculo_id,
-  ).catch(() => {
-    throw Error("O chip desta conversa não está conectado. Reconecte em Números de disparo.");
-  });
-  const id = await (
-    deps.enviar ?? (async (t, n, x) => (await uazSendText(t, n, x, { delay: 1500 })).id ?? null)
-  )(token, linha.telefone, texto).catch(() => {
-    throw Error("O WhatsApp não aceitou o envio. Tente de novo em instantes.");
-  });
+  const id = await enviarPeloChip(acesso.empresaId, linha.vinculo_id, linha.telefone, texto, deps);
   const m = await db.from("mimo_redes_mensagens").insert({
     conversa_id: linha.id,
     direcao: "equipe",
@@ -362,5 +351,84 @@ export async function responderConversaRedes(
     message_id: id ? id.slice(0, 200) : null,
   });
   if (m.error && m.error.code !== "23505") console.error("[mimo-redes] registro do envio", m.error);
+  return { id: linha.id, enviada: true };
+}
+
+type DependenciasResposta = {
+  token?: (empresa: string, vinculo: string) => Promise<string>;
+  enviar?: (token: string, telefone: string, texto: string) => Promise<string | null>;
+};
+
+async function enviarPeloChip(
+  empresa: string,
+  vinculo: string,
+  telefone: string,
+  texto: string,
+  deps: DependenciasResposta,
+) {
+  const token = await (deps.token ?? ((e, v) => tokenRemetenteProspeccao(supabaseAdmin, e, v)))(
+    empresa,
+    vinculo,
+  ).catch(() => {
+    throw Error("O chip desta conversa não está conectado. Reconecte em Números de disparo.");
+  });
+  return (
+    deps.enviar ?? (async (t, n, x) => (await uazSendText(t, n, x, { delay: 1500 })).id ?? null)
+  )(token, telefone, texto).catch(() => {
+    throw Error("O WhatsApp não aceitou o envio. Tente de novo em instantes.");
+  });
+}
+
+/**
+ * Chama, pelo mesmo chip, o contato de compras que a loja indicou. A resposta dele chega como
+ * lead comum (não é conversa de campanha, então o agente das redes não responde).
+ */
+async function chamarCompras(
+  empresa: string,
+  id: string,
+  texto: string,
+  deps: DependenciasResposta,
+) {
+  const db = banco();
+  const conv = await db
+    .from("mimo_redes_conversas")
+    .select("id,vinculo_id,contato_compras")
+    .eq("id", id)
+    .eq("empresa_id", empresa)
+    .maybeSingle();
+  const linha = conv.data as {
+    id: string;
+    vinculo_id: string;
+    contato_compras: { nome?: string; telefone?: string } | null;
+  } | null;
+  if (conv.error || !linha) throw Error("Conversa não encontrada.");
+  const telefone = telefoneRedes(linha.contato_compras?.telefone);
+  if (!telefone) throw Error("Esta loja não indicou um contato de compras válido.");
+  const saiu = await db
+    .from("mimo_prospeccao_saidas")
+    .select("telefone")
+    .eq("empresa_id", empresa)
+    .eq("telefone", telefone)
+    .maybeSingle();
+  if (saiu.error) throw Error("Não foi possível conferir a lista de quem pediu para sair.");
+  if (saiu.data) throw Error("Este contato pediu para não receber mensagens.");
+  const msg = await enviarPeloChip(empresa, linha.vinculo_id, telefone, texto, deps);
+  const nome = linha.contato_compras?.nome?.trim() || "o contato de compras";
+  const m = await db.from("mimo_redes_mensagens").insert({
+    conversa_id: linha.id,
+    direcao: "equipe",
+    texto: `Para ${nome}: ${texto}`.slice(0, 4000),
+    message_id: msg ? msg.slice(0, 200) : null,
+  });
+  if (m.error && m.error.code !== "23505") console.error("[mimo-redes] registro do envio", m.error);
+  await db
+    .from("mimo_redes_conversas")
+    .update({
+      estado: "equipe",
+      motivo: `A equipe chamou ${nome} pelo chip.`.slice(0, 300),
+      proxima_em: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", linha.id);
   return { id: linha.id, enviada: true };
 }
