@@ -62,12 +62,21 @@ type ConfigChip = {
 type Campanha = {
   id: string;
   nome: string;
+  mensagem: string;
   vinculo_id: string;
   limite_diario: number;
   estado: "pausada" | "ativa" | "concluida";
   aviso: string;
   janela: Janela | null;
   created_at: string;
+};
+/** Campanha na central, com a contagem da fila (para editar, mover e dividir). */
+export type CampanhaCentral = Campanha & {
+  fila: number;
+  enviadas: number;
+  falhas: number;
+  puladas: number;
+  sair: number;
 };
 type Envio = EstadoEnvioChip & { campanha_id: string; ordem: number };
 
@@ -125,6 +134,7 @@ export type PainelCentral =
       podeEditar: boolean;
       aquecimento: { ativo: boolean; ate: string | null };
       chips: ChipCentral[];
+      campanhas: CampanhaCentral[];
       auditoria: AuditoriaCentral[];
     };
 
@@ -144,7 +154,7 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       .eq("empresa_id", empresa),
     db
       .from("mimo_prospeccao_campanhas")
-      .select("id,nome,vinculo_id,limite_diario,estado,aviso,janela,created_at")
+      .select("id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,janela,created_at")
       .eq("empresa_id", empresa)
       .order("created_at", { ascending: false })
       .limit(500),
@@ -272,6 +282,18 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
     podeEditar: a.papel === "administrador",
     aquecimento: { ativo: !!cfgAq?.ativo, ate: cfgAq?.ate ?? null },
     chips,
+    campanhas: listaCampanhas.map((k) => {
+      const meus = envios.filter((e) => e.campanha_id === k.id);
+      const conta = (f: (e: Envio) => boolean) => meus.filter(f).length;
+      return {
+        ...k,
+        fila: conta((e) => e.estado === "pendente"),
+        enviadas: conta((e) => e.estado === "enviada" || e.estado === "incerta"),
+        falhas: conta((e) => e.estado === "falha"),
+        puladas: conta((e) => e.estado === "pulada"),
+        sair: conta((e) => !!e.saiu_em),
+      };
+    }),
     auditoria: (
       (auditoria.data ?? []) as {
         id: string;
@@ -356,6 +378,130 @@ export async function aposentarChipCentral(
   return r.data as { aposentado: boolean; campanhas_pausadas: number };
 }
 
+/* ---------- Campanhas (migração 0098) ---------- */
+
+async function rpcCampanha<T>(fn: string, args: Record<string, unknown>, padrao: string) {
+  const r = await banco().rpc(fn, args);
+  if (r.error) throw Error(mensagem(r.error, padrao, "0098"));
+  return r.data as T;
+}
+
+export async function estadoCampanhaCentral(
+  c: Contexto,
+  d: { campanhaId: string; estado: "ativa" | "pausada" },
+) {
+  const a = await acesso(c, true);
+  if (d.estado === "ativa") {
+    const k = await banco()
+      .from("mimo_prospeccao_campanhas")
+      .select("vinculo_id")
+      .eq("empresa_id", a.empresaId)
+      .eq("id", d.campanhaId)
+      .maybeSingle();
+    if (k.error || !k.data) throw Error("Campanha não encontrada.");
+    // Confere agora que o chip está conectado, para não ligar uma campanha que pausaria sozinha.
+    const { tokenRemetenteProspeccao } = await import("./mimo-prospeccao-remetente.server");
+    try {
+      await tokenRemetenteProspeccao(
+        supabaseAdmin as unknown as SupabaseClient<Database>,
+        a.empresaId,
+        (k.data as { vinculo_id: string }).vinculo_id,
+      );
+    } catch (e) {
+      throw Error(
+        `Não dá para iniciar: ${e instanceof Error && e.message ? e.message : "o chip está indisponível."}`,
+      );
+    }
+  }
+  return rpcCampanha<{ estado: string; alterado: boolean }>(
+    "mimo_disparo_campanha_estado",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _estado: d.estado },
+    "Não foi possível alterar a campanha.",
+  );
+}
+
+export async function editarCampanhaCentral(
+  c: Contexto,
+  d: {
+    campanhaId: string;
+    nome?: string;
+    mensagem?: string;
+    limiteDiario?: number;
+    janela?: Janela | null;
+    confirmado: boolean;
+  },
+) {
+  const a = await acesso(c, true);
+  if (d.limiteDiario !== undefined && !d.confirmado)
+    throw Error("Confirme a mudança do limite diário.");
+  const dados: Record<string, unknown> = {};
+  if (d.nome !== undefined) dados.nome = d.nome;
+  if (d.mensagem !== undefined) dados.mensagem = d.mensagem;
+  if (d.limiteDiario !== undefined) dados.limite_diario = d.limiteDiario;
+  if (d.janela !== undefined) dados.janela = d.janela;
+  return rpcCampanha<{ alterado: boolean; limite_diario: number }>(
+    "mimo_disparo_campanha_editar",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _dados: dados },
+    "Não foi possível salvar a campanha.",
+  );
+}
+
+export async function trocarChipCampanhaCentral(
+  c: Contexto,
+  d: { campanhaId: string; vinculoId: string },
+) {
+  const a = await acesso(c, true);
+  return rpcCampanha<{ vinculo_id: string }>(
+    "mimo_disparo_campanha_chip",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _vinculo: d.vinculoId },
+    "Não foi possível trocar o chip.",
+  );
+}
+
+export async function moverFilaCentral(
+  c: Contexto,
+  d: { origemId: string; destinoId: string; quantidade: number },
+) {
+  const a = await acesso(c, true);
+  return rpcCampanha<{ movidos: number }>(
+    "mimo_disparo_fila_mover",
+    {
+      _empresa: a.empresaId,
+      _usuario: c.userId,
+      _origem: d.origemId,
+      _destino: d.destinoId,
+      _quantidade: d.quantidade,
+    },
+    "Não foi possível mover a fila.",
+  );
+}
+
+export async function dividirFilaCentral(
+  c: Contexto,
+  d: { campanhaId: string; vinculos: string[]; confirmado: boolean },
+) {
+  const a = await acesso(c, true);
+  if (!d.confirmado) throw Error("Confirme a divisão da fila.");
+  return rpcCampanha<{ partes: { campanha: string; na_fila: number }[] }>(
+    "mimo_disparo_fila_dividir",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _vinculos: d.vinculos },
+    "Não foi possível dividir a fila.",
+  );
+}
+
+export async function encerrarCampanhaCentral(
+  c: Contexto,
+  d: { campanhaId: string; confirmado: boolean },
+) {
+  const a = await acesso(c, true);
+  if (!d.confirmado) throw Error("Confirme o encerramento da campanha.");
+  return rpcCampanha<{ liberados: number }>(
+    "mimo_disparo_campanha_encerrar",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId },
+    "Não foi possível encerrar a campanha.",
+  );
+}
+
 /** Erros das funções do banco são frases para a tela; o resto vira mensagem genérica. */
 const CONHECIDOS = [
   "Só o administrador",
@@ -365,10 +511,24 @@ const CONHECIDOS = [
   "Ajuste inválido",
   "Apelido com até 40",
   "Janela fora da regra",
+  "Campanha não encontrada",
+  "Campanha encerrada",
+  "Nome com 2 a 120",
+  "Mensagem com 20 a 1.500",
+  "A mensagem precisa dizer como sair",
+  "A mensagem não pode ter preço",
+  "Limite diário de 1 a 40",
+  "Pause a campanha antes",
+  "A campanha já usa esse chip",
+  "Escolha outra campanha",
+  "Quantidade inválida",
+  "A fila tem só",
+  "Escolha de 2 a 10 chips",
+  "Estado inválido",
 ];
-function mensagem(e: Erro, padrao: string) {
+function mensagem(e: Erro, padrao: string, migracao = "0097") {
   const m = e?.message ?? "";
   if (AUSENTE.includes(e?.code ?? ""))
-    return "A Central de disparos ainda não foi ativada no banco (migração 0097).";
+    return `A Central de disparos ainda não foi ativada no banco (migração ${migracao}).`;
   return CONHECIDOS.some((k) => m.startsWith(k)) ? `${m}.` : padrao;
 }

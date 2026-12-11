@@ -103,3 +103,60 @@ export function riscoChip(c: {
   if (c.limite > 10) subir("medio", `Limite de ${c.limite}/dia (acima de 10)`);
   return { nivel, motivos };
 }
+
+/* ---------- Campanhas (migração 0098) ---------- */
+
+/** Faixa segura do limite diário por chip; acima de AVISO a tela alerta o risco. */
+export const LIMITE = { min: 1, max: 40, aviso: 10 } as const;
+
+/** Problema do texto da campanha (o banco confere de novo): precisa do SAIR e nunca traz preço. */
+export function problemaMensagem(texto: string) {
+  const t = texto.trim();
+  if (t.length < 20 || t.length > 1500) return "A mensagem precisa ter de 20 a 1.500 letras.";
+  if (!/sair/i.test(t)) return "A mensagem precisa dizer como sair (responda SAIR).";
+  if (/r\s*\$/i.test(t)) return "A mensagem não pode ter preço (R$).";
+  return "";
+}
+
+const campanhaId = z.object({ campanhaId: uuid });
+export const estadoCampanhaSchema = campanhaId
+  .extend({ estado: z.enum(["ativa", "pausada"]) })
+  .strict();
+export const editarCampanhaSchema = campanhaId
+  .extend({
+    nome: z.string().trim().min(2).max(120).optional(),
+    mensagem: z
+      .string()
+      .trim()
+      .refine((m) => !problemaMensagem(m), { message: "Mensagem inválida." })
+      .optional(),
+    limiteDiario: z.number().int().min(LIMITE.min).max(LIMITE.max).optional(),
+    janela: janelaSchema.nullable().optional(),
+    /** A tela pede confirmação para mudar o limite. */
+    confirmado: z.boolean(),
+  })
+  .strict()
+  .refine(
+    (d) =>
+      d.nome !== undefined ||
+      d.mensagem !== undefined ||
+      d.limiteDiario !== undefined ||
+      d.janela !== undefined,
+    "Nada para alterar.",
+  );
+export const trocarChipCampanhaSchema = campanhaId.extend({ vinculoId: uuid }).strict();
+export const moverFilaSchema = z
+  .object({ origemId: uuid, destinoId: uuid, quantidade: z.number().int().min(1).max(5000) })
+  .strict();
+export const dividirFilaSchema = campanhaId
+  .extend({ vinculos: z.array(uuid).min(2).max(10), confirmado: z.boolean() })
+  .strict();
+export const encerrarCampanhaSchema = campanhaId.extend({ confirmado: z.boolean() }).strict();
+
+/** Partes iguais, alternando na ordem da fila: a 1ª parte fica com o chip da campanha. */
+export function partesDivisao(fila: number, chips: number) {
+  return Array.from(
+    { length: chips },
+    (_, i) => Math.floor(fila / chips) + (i < fila % chips ? 1 : 0),
+  );
+}

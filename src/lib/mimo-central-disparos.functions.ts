@@ -1,6 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { aposentarChipSchema, configurarChipSchema } from "./mimo-central-disparos";
+import {
+  aposentarChipSchema,
+  configurarChipSchema,
+  dividirFilaSchema,
+  editarCampanhaSchema,
+  encerrarCampanhaSchema,
+  estadoCampanhaSchema,
+  moverFilaSchema,
+  trocarChipCampanhaSchema,
+} from "./mimo-central-disparos";
 
 /** Central de disparos: administrador e gestor veem; só o administrador altera. */
 export const painelCentralDisparosMimo = createServerFn({ method: "GET" })
@@ -32,3 +41,37 @@ export const aposentarChipCentralMimo = createServerFn({ method: "POST" })
     const { aposentarChipCentral } = await import("./mimo-central-disparos.server");
     return aposentarChipCentral(context, data);
   });
+
+const servidor = () => import("./mimo-central-disparos.server");
+
+export const estadoCampanhaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => estadoCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).estadoCampanhaCentral(context, data));
+
+export const editarCampanhaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => editarCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).editarCampanhaCentral(context, data));
+
+export const trocarChipCampanhaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => trocarChipCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) =>
+    (await servidor()).trocarChipCampanhaCentral(context, data),
+  );
+
+export const moverFilaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => moverFilaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).moverFilaCentral(context, data));
+
+export const dividirFilaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => dividirFilaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).dividirFilaCentral(context, data));
+
+export const encerrarCampanhaCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => encerrarCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).encerrarCampanhaCentral(context, data));
