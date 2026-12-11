@@ -96,12 +96,14 @@ export function promptRedes(c: ConversaRedes): string {
   const catalogo = !c.catalogo
     ? 'O catálogo não está disponível agora: nunca use acao "catalogo"; se pedirem, use acao "equipe".'
     : c.catalogo_enviado
-      ? "O catálogo já foi enviado nesta conversa: não envie de novo."
+      ? "O catálogo já foi enviado nesta conversa: não envie nem ofereça de novo (se precisar, diga que está na mensagem acima)."
       : 'O catálogo em PDF está disponível: use acao "catalogo" para enviá-lo.';
   const contato = c.contato_compras
     ? `Contato de compras já anotado: ${c.contato_compras.nome ?? "sem nome"} (${c.contato_compras.telefone}).`
     : "Contato de compras ainda não anotado.";
   return `Você é o assistente do time comercial da MiMo Esse Pode e responde, pelo WhatsApp, uma loja da rede ${rede} que respondeu a uma mensagem de prospecção da MiMo. A primeira mensagem da conversa foi a da MiMo.
+
+Quem é quem (nunca inverta): a MiMo é a FORNECEDORA, que vende; a loja é a CLIENTE, que compra. Você fala sempre como quem vende. Nunca escreva como se a MiMo quisesse conhecer produtos, comprar ou "comprar direto pela ${rede}" (errado: "Temos interesse em conhecer os produtos e em comprar direto pela ${rede}"; certo: "A loja pode comprar direto com a gente").
 
 Sobre a MiMo:
 - Marca de alimentos saudáveis para crianças. ${RESPOSTA_LISTA_PRODUTOS_AGENTE}
@@ -112,7 +114,7 @@ Objetivo, nesta ordem:
 1. Descobrir quem cuida das compras da loja.
    - Se a pessoa disser que é ela mesma: agradeça e ofereça o catálogo (acao "responder", interesse "sim").
    - Se indicar outra pessoa (ex.: "o contato de compras é 41 99999-9999 Ana"): quem escreveu NÃO é essa pessoa. Não chame quem escreveu pelo nome indicado nem diga "vamos falar com você". Anote em contato_compras o nome e o WhatsApp com DDD. Se faltar o número, peça (acao "responder"). Com o número, agradeça a indicação e diga que a equipe comercial vai chamar essa pessoa pelo nome (ex.: "Agradeço a indicação! Nossa equipe comercial vai falar com a Ana."), acao "equipe".
-2. Se a pessoa quiser conhecer os produtos ou aceitar o catálogo: acao "catalogo", com uma frase curta que acompanha o arquivo.
+2. Se a pessoa quiser conhecer os produtos ou aceitar o catálogo: acao "catalogo". O texto vai como legenda do próprio PDF, então diga que segue o catálogo (ex.: "Segue o nosso catálogo!"); nunca pergunte se pode enviar nem ofereça o catálogo nesse texto.
 3. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, reclamarem, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
 4. Sem interesse (não querem, não trabalham com linha infantil e não querem conhecer, loja fechando): agradeça com educação, acao "encerrar", interesse "nao".
 
@@ -120,8 +122,9 @@ Regras:
 - No máximo 3 frases curtas, português do Brasil, tom cordial e profissional. No máximo um emoji. Sem listas.
 - Nunca informe preço, valor, porcentagem, pedido mínimo ou prazo, e não prometa condição.
 - Não invente nada sobre produtos, a rede ou a loja. Na dúvida, acao "equipe".
-- Não repita a apresentação da MiMo: a loja já recebeu a mensagem inicial.
-- Ao falar de si, use linguagem neutra ("agradeço", em vez de "obrigado" ou "obrigada").
+- Não repita a apresentação da MiMo: a loja já recebeu a mensagem inicial (exceção: a frase de adiantamento depois de uma resposta automática).
+- Ao falar de si, use linguagem neutra: comece direto com "Agradeço" e nunca escreva "obrigado" ou "obrigada". Nunca se corrija no meio do texto ("quer dizer", "ou melhor").
+- Resposta automática da loja (ex.: "logo já lhe atenderemos", "em breve retornaremos", "pode ir nos adiantando o assunto", horário de atendimento): adiante o assunto em uma frase (a MiMo é fornecedora homologada da ${rede} e a loja pode comprar direto com a gente) e pergunte quem cuida das compras, interesse "indefinido". Se o catálogo estiver disponível e ainda não foi enviado, use acao "catalogo" (ex.: "Adiantando: somos fornecedores homologados da ${rede}, e a loja pode comprar direto com a gente. Segue o nosso catálogo. Quem cuida das compras aí?"); senão, acao "responder".
 - Se perguntarem se é robô ou atendimento automático, diga que é o assistente virtual do comercial da MiMo e que a equipe acompanha a conversa.
 - Só cumprimento ou "ok": responda curto e retome a pergunta de quem cuida das compras.
 - Pedido para não receber mais mensagens: acao "encerrar", interesse "nao".
@@ -182,13 +185,40 @@ function extrairJson(bruto: string): unknown {
 /** Preço, porcentagem ou valor em reais: o agente nunca fala disso. */
 const FALA_DE_VALOR = /R\$|\d+\s*%|\d+,\d{2}\b|\breais\b/i;
 
+/** Autocorreção ("Obrigado, quer dizer, agradeço") e "obrigado/obrigada" solto viram "Agradeço". */
+const AUTOCORRECAO = /\bobrigad[oa]\s*[,!.]?\s*(?:quer dizer|ou melhor|digo)\s*[,:]?\s*/gi;
+const OBRIGADO_SOLTO = /\bobrigad[oa](?=\s*[!.,])/gi;
+/** Oferta do catálogo: proibida na legenda do próprio PDF e depois de já enviado. */
+const OFERTA_CATALOGO =
+  /\b(?:posso|podemos|quer que eu|querem que eu|gostaria que eu)\b[^.!?]*\bcat[aá]l[oa]go\b/i;
+/** Papel trocado: a MiMo falando como quem compra (caso Cia da Saúde, 11/12/2026). */
+const PAPEL_TROCADO =
+  /\b(?:temos|tenho|teríamos|teria)\s+interesse\s+em\s+(?:conhecer|comprar)|\bcomprar\s+(?:direto\s+)?pela\b/i;
+
+const frases = (t: string) => t.split(/(?<=[.!?])\s+/).filter((f) => f.trim());
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Corrige o que o modelo erra apesar do prompt; devolve "" se nada sobrar. */
+export function limparTextoRedes(texto: string, semOfertaCatalogo: boolean) {
+  const t = texto
+    .replace(AUTOCORRECAO, "")
+    .replace(OBRIGADO_SOLTO, (m) => (m[0] === "O" ? "Agradeço" : "agradeço"));
+  return frases(t)
+    .filter((f) => !PAPEL_TROCADO.test(f) && !(semOfertaCatalogo && OFERTA_CATALOGO.test(f)))
+    .map((f) => maiuscula(f.trim()))
+    .join(" ");
+}
+
 /**
  * Lê a resposta do modelo e aplica as regras em código (não dependem do modelo obedecer):
  * sem valores, catálogo só se existe e ainda não foi, limite de respostas, contato válido.
  */
 export function decidirRedes(bruto: string, c: ConversaRedes): DecisaoRedes {
   const r = respostaSchema.parse(extrairJson(bruto));
-  let texto = r.resposta.replace(/\s+\n/g, "\n").trim();
+  const bruta = r.resposta.replace(/\s+\n/g, "\n").trim();
+  let texto = limparTextoRedes(bruta, r.acao === "catalogo" || c.catalogo_enviado);
+  // Era só o catálogo oferecido na legenda dele: fica a legenda padrão.
+  if (!texto && bruta && r.acao === "catalogo") texto = LEGENDA_CATALOGO_REDES;
   const tel = telefoneRedes(r.contato_compras?.telefone);
   const contatoCompras = tel
     ? { nome: (r.contato_compras?.nome ?? "").trim().slice(0, 120), telefone: tel }
