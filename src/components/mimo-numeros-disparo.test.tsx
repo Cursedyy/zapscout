@@ -169,3 +169,83 @@ it("recupera o espaço antes de usá-lo e mostra o erro da UAZAPI sem abrir o QR
   expect(api.consultar).not.toHaveBeenCalled();
   expect(api.parear).not.toHaveBeenCalled();
 });
+
+const CHIP = {
+  id: "v2",
+  instancia_id: "c2",
+  numero_comercial: "555381004693",
+  finalidade: "entrada",
+  ativo: true,
+  confirmado_em: "2026-12-11T13:00:00Z",
+};
+
+it("reconecta um chip que caiu: mostra o QR do mesmo espaço e conclui quando o mesmo número lê", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  api.consultar.mockResolvedValueOnce({
+    status: "disconnected",
+    numero: null,
+    qrcode: null,
+    desafio: null,
+  });
+  api.parear.mockResolvedValue({ status: "connecting", qrcode: QR });
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Reconectar chip 1" }));
+  expect(api.parear).toHaveBeenCalledWith({ data: { id: "c2", finalidade: "entrada" } });
+  expect(api.criar).not.toHaveBeenCalled();
+  expect(api.renovar).not.toHaveBeenCalled();
+  expect(await screen.findByRole("img", { name: "QR Code do chip de disparo" })).toBeTruthy();
+  expect(screen.getByText("Reconectado")).toBeTruthy();
+  // WhatsApp informa o número com o nono dígito: é o mesmo chip.
+  api.consultar.mockResolvedValue({
+    status: "connected",
+    numero: "5553981004693",
+    qrcode: null,
+    desafio: "d",
+  });
+  expect(await screen.findByText(/foi reconectado/, {}, { timeout: 6000 })).toBeTruthy();
+  expect(api.confirmar).not.toHaveBeenCalled();
+}, 15000);
+
+it("reconectar um chip que já está conectado só confirma, sem QR", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  api.consultar.mockResolvedValue({
+    status: "connected",
+    numero: "555381004693",
+    qrcode: null,
+    desafio: "d",
+  });
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Reconectar chip 1" }));
+  expect(await screen.findByText(/está conectado e pronto para disparar/)).toBeTruthy();
+  expect(api.parear).not.toHaveBeenCalled();
+});
+
+it("QR lido por outro número não reconecta e avisa", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  api.consultar.mockResolvedValueOnce({
+    status: "disconnected",
+    numero: null,
+    qrcode: null,
+    desafio: null,
+  });
+  api.parear.mockResolvedValue({ status: "connecting", qrcode: QR });
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Reconectar chip 1" }));
+  api.consultar.mockResolvedValue({
+    status: "connected",
+    numero: "5553977770000",
+    qrcode: null,
+    desafio: "d",
+  });
+  expect((await screen.findByRole("alert", {}, { timeout: 6000 })).textContent).toMatch(
+    "não é o chip +555381004693",
+  );
+  expect(screen.queryByText(/foi reconectado/)).toBeNull();
+}, 15000);
+
+it("gestor não vê o botão de reconectar", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  abrir(false);
+  await screen.findByText(/Chip 1/);
+  expect(screen.queryByRole("button", { name: "Reconectar chip 1" })).toBeNull();
+});
