@@ -1,8 +1,15 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
-import { Pause, Play, Plus } from "lucide-react";
+import { MoreHorizontal, Pause, Play, Plus } from "lucide-react";
 import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCampo } from "./mimo-ui";
 import { FormJanela } from "./mimo-central-janela";
 import { cn } from "@/lib/utils";
@@ -34,8 +41,8 @@ const ESTADO = {
 } as const;
 
 /**
- * Campanhas da Central de disparos: iniciar/pausar, editar (nome, texto, limite, janela),
- * trocar chip, mover e dividir a fila, encerrar. Limite, divisão e encerramento pedem
+ * Campanhas da Central de disparos, em tabela: iniciar/pausar na linha e, no menu ⋯, editar
+ * (nome, texto, limite, janela), trocar chip, mover e dividir a fila, encerrar. Limite, divisão e encerramento pedem
  * confirmação. Toda ação vai para o histórico da central. Gestor só vê.
  */
 export function MimoCentralCampanhas({
@@ -44,6 +51,7 @@ export function MimoCentralCampanhas({
   nomeChip,
   podeEditar,
   recarregar,
+  acoes,
 }: {
   campanhas: CampanhaCentral[];
   /** Chips ativos, na ordem da central. */
@@ -51,6 +59,8 @@ export function MimoCentralCampanhas({
   nomeChip: (id: string) => string;
   podeEditar: boolean;
   recarregar: () => Promise<void>;
+  /** Botões extras no cabeçalho (ex.: Atualizar). */
+  acoes?: ReactNode;
 }) {
   const [aberto, setAberto] = useState<{ id: string; painel: Painel } | null>(null),
     [ocupado, setOcupado] = useState(false),
@@ -85,17 +95,18 @@ export function MimoCentralCampanhas({
   return (
     <section aria-labelledby="central-campanhas-titulo" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="central-campanhas-titulo" className="text-base font-medium">
+        <h2 id="central-campanhas-titulo" className="text-lg">
           Campanhas ({abertas.length} abertas)
-        </h3>
+        </h2>
         <div className="flex flex-wrap gap-2">
+          {acoes}
           {concluidas.length > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => setEncerradas(!encerradas)}>
+            <Button variant="ghost" onClick={() => setEncerradas(!encerradas)}>
               {encerradas ? "Esconder concluídas" : `Mostrar concluídas (${concluidas.length})`}
             </Button>
           )}
           {podeEditar && (
-            <Button size="sm" variant="outline" asChild>
+            <Button asChild>
               <Link to="/mimo/carteira">
                 <Plus />
                 Nova campanha (Carteira)
@@ -119,32 +130,71 @@ export function MimoCentralCampanhas({
       {lista.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma campanha aberta.</p>
       ) : (
-        <ul aria-label="Campanhas" className="space-y-2">
-          {lista.map((k) => (
-            <CartaoCampanha
-              key={k.id}
-              k={k}
-              chip={nomeChip(k.vinculo_id)}
-              chips={chips}
-              outras={abertas.filter((o) => o.id !== k.id)}
-              nomeChip={nomeChip}
-              podeEditar={podeEditar && k.estado !== "concluida"}
-              ocupado={ocupado}
-              painel={aberto?.id === k.id ? aberto.painel : null}
-              abrir={(p) => {
-                setErro("");
-                setAberto(p ? { id: k.id, painel: p } : null);
-              }}
-              executar={executar}
-            />
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+          <table aria-label="Campanhas" className="w-full min-w-[46rem] text-sm">
+            <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Campanha
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium">
+                  Chip
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium">
+                  Estado
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Na fila
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Enviadas
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  SAIR
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Limite/dia
+                </th>
+                <th scope="col" className="px-3 py-3">
+                  <span className="sr-only">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((k) => (
+                <LinhaCampanha
+                  key={k.id}
+                  k={k}
+                  chip={nomeChip(k.vinculo_id)}
+                  chips={chips}
+                  outras={abertas.filter((o) => o.id !== k.id)}
+                  nomeChip={nomeChip}
+                  podeEditar={podeEditar && k.estado !== "concluida"}
+                  ocupado={ocupado}
+                  painel={aberto?.id === k.id ? aberto.painel : null}
+                  abrir={(p) => {
+                    setErro("");
+                    setAberto(p ? { id: k.id, painel: p } : null);
+                  }}
+                  executar={executar}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
-function CartaoCampanha({
+const MENU: [Painel, string][] = [
+  ["editar", "Editar nome, texto, limite e janela"],
+  ["chip", "Trocar chip"],
+  ["mover", "Mover fila"],
+  ["dividir", "Dividir fila"],
+];
+
+function LinhaCampanha({
   k,
   chip,
   chips,
@@ -168,91 +218,112 @@ function CartaoCampanha({
   executar: Acao;
 }) {
   const estado = useServerFn(estadoCampanhaCentralMimo);
-  const alternar = (p: Painel) => abrir(painel === p ? null : p);
+  const celula = "border-t border-border px-3 py-3 align-middle";
   return (
-    <li aria-label={k.nome} className="space-y-2 rounded-xl border border-border p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{k.nome}</span>
-        <MimoSelo tom={ESTADO[k.estado].tom}>{ESTADO[k.estado].texto}</MimoSelo>
-        <span className="text-muted-foreground">· {chip}</span>
-      </div>
-      <p className="tabular-nums text-muted-foreground">
-        Na fila {k.fila} · enviadas {k.enviadas} · recusas {k.falhas} · puladas {k.puladas} · SAIR{" "}
-        {k.sair} · limite {k.limite_diario}/dia · {descreverJanela(k.janela)}
-      </p>
-      {k.aviso && <p className="text-[var(--warning)]">{k.aviso}</p>}
-
-      {podeEditar && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant={k.estado === "ativa" ? "outline" : "default"}
-            disabled={ocupado}
-            onClick={() =>
-              executar(async () => {
-                const novo = k.estado === "ativa" ? "pausada" : "ativa";
-                await estado({ data: { campanhaId: k.id, estado: novo } });
-                return novo === "ativa" ? `"${k.nome}": envio iniciado.` : `"${k.nome}": pausada.`;
-              })
-            }
-          >
-            {k.estado === "ativa" ? <Pause /> : <Play />}
-            {k.estado === "ativa" ? "Pausar" : "Iniciar envio"}
-          </Button>
-          {(
-            [
-              ["editar", "Editar"],
-              ["chip", "Trocar chip"],
-              ["mover", "Mover fila"],
-              ["dividir", "Dividir fila"],
-            ] as const
-          ).map(([p, rotulo]) => (
-            <Button
-              key={p}
-              size="sm"
-              variant="outline"
-              disabled={ocupado}
-              aria-expanded={painel === p}
-              onClick={() => alternar(p)}
-            >
-              {rotulo}
-            </Button>
-          ))}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive"
-            disabled={ocupado}
-            aria-expanded={painel === "encerrar"}
-            onClick={() => alternar("encerrar")}
-          >
-            Encerrar
-          </Button>
-        </div>
+    <Fragment>
+      <tr aria-label={k.nome}>
+        <th scope="row" className={cn(celula, "px-4 text-left font-medium")}>
+          {k.nome}
+          <span className="block text-xs font-normal text-muted-foreground">
+            {descreverJanela(k.janela)}
+            {k.falhas + k.puladas > 0 && ` · ${k.falhas} recusa(s), ${k.puladas} pulada(s)`}
+          </span>
+          {k.aviso && (
+            <span className="block text-xs font-normal text-[var(--warning)]">{k.aviso}</span>
+          )}
+        </th>
+        <td className={celula}>{chip}</td>
+        <td className={celula}>
+          <MimoSelo tom={ESTADO[k.estado].tom}>{ESTADO[k.estado].texto}</MimoSelo>
+        </td>
+        <td className={cn(celula, "text-right tabular-nums")}>{k.fila}</td>
+        <td className={cn(celula, "text-right tabular-nums")}>{k.enviadas}</td>
+        <td className={cn(celula, "text-right tabular-nums")}>{k.sair}</td>
+        <td className={cn(celula, "text-right tabular-nums")}>{k.limite_diario}</td>
+        <td className={cn(celula, "whitespace-nowrap text-right")}>
+          {podeEditar && (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                size="sm"
+                variant={k.estado === "ativa" ? "outline" : "default"}
+                disabled={ocupado}
+                onClick={() =>
+                  executar(async () => {
+                    const novo = k.estado === "ativa" ? "pausada" : "ativa";
+                    await estado({ data: { campanhaId: k.id, estado: novo } });
+                    return novo === "ativa"
+                      ? `"${k.nome}": envio iniciado.`
+                      : `"${k.nome}": pausada.`;
+                  })
+                }
+              >
+                {k.estado === "ativa" ? <Pause /> : <Play />}
+                {k.estado === "ativa" ? "Pausar" : "Iniciar envio"}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={ocupado}
+                    aria-label={`Mais ações de ${k.nome}`}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {MENU.map(([p, rotulo]) => (
+                    <DropdownMenuItem key={p} onSelect={() => abrir(p)}>
+                      {rotulo}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => abrir("encerrar")}
+                  >
+                    Encerrar campanha
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+        </td>
+      </tr>
+      {painel && (
+        <tr>
+          <td colSpan={8} className="border-t border-border bg-muted/30 px-4 py-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="font-medium">{k.nome}</span>
+              <Button size="sm" variant="ghost" onClick={() => abrir(null)}>
+                Fechar
+              </Button>
+            </div>
+            {painel === "editar" && <FormEditar k={k} ocupado={ocupado} executar={executar} />}
+            {painel === "chip" && (
+              <FormTrocarChip k={k} chips={chips} ocupado={ocupado} executar={executar} />
+            )}
+            {painel === "mover" && (
+              <FormMover
+                k={k}
+                outras={outras}
+                nomeChip={nomeChip}
+                ocupado={ocupado}
+                executar={executar}
+              />
+            )}
+            {painel === "dividir" && (
+              <FormDividir k={k} chips={chips} ocupado={ocupado} executar={executar} />
+            )}
+            {painel === "encerrar" && <FormEncerrar k={k} ocupado={ocupado} executar={executar} />}
+          </td>
+        </tr>
       )}
-
-      {painel === "editar" && <FormEditar k={k} ocupado={ocupado} executar={executar} />}
-      {painel === "chip" && (
-        <FormTrocarChip k={k} chips={chips} ocupado={ocupado} executar={executar} />
-      )}
-      {painel === "mover" && (
-        <FormMover
-          k={k}
-          outras={outras}
-          nomeChip={nomeChip}
-          ocupado={ocupado}
-          executar={executar}
-        />
-      )}
-      {painel === "dividir" && (
-        <FormDividir k={k} chips={chips} ocupado={ocupado} executar={executar} />
-      )}
-      {painel === "encerrar" && <FormEncerrar k={k} ocupado={ocupado} executar={executar} />}
-    </li>
+    </Fragment>
   );
 }
 
-const caixa = "space-y-2 rounded-lg border border-border p-3";
+const caixa = "space-y-2 rounded-lg border border-border bg-card p-3 text-left";
 
 function FormEditar({
   k,

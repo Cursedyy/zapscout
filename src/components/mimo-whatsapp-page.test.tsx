@@ -9,23 +9,42 @@ const api = vi.hoisted(() => ({
   ativar: vi.fn(),
   pausar: vi.fn(),
   trocar: vi.fn(),
+  painel: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "gestor-sintetico" }, loading: false }) }));
-vi.mock('@/lib/mimo-comercial-v2.functions', () => ({
-  painelNumerosMimo: async () => ({disponivel:false,motivo:'Configuração comercial pendente.'}),
-  consultarAuxiliarMimo: vi.fn(), parearAuxiliarMimo: vi.fn(), criarAuxiliarMimo: vi.fn(),
-  confirmarNumeroAuxiliarMimo: vi.fn(), configurarAvisosMimo: vi.fn(), ativarAvisosMimo: vi.fn(),
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/mimo/carteira">{children}</a>,
+}));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ user: { id: "gestor-sintetico" }, loading: false }),
+}));
+vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
+  painelNumerosMimo: async () => ({
+    disponivel: false,
+    motivo: "Configuração comercial pendente.",
+  }),
+  consultarAuxiliarMimo: vi.fn(),
+  parearAuxiliarMimo: vi.fn(),
+  criarAuxiliarMimo: vi.fn(),
+  confirmarNumeroAuxiliarMimo: vi.fn(),
+  configurarAvisosMimo: vi.fn(),
+  ativarAvisosMimo: vi.fn(),
 }));
 vi.mock("@/lib/mimo-central-disparos.functions", () => ({
-  painelCentralDisparosMimo: async () => ({ disponivel: false, motivo: "Central sintética." }),
+  painelCentralDisparosMimo: (...a: unknown[]) => api.painel(...a),
   statusChipsCentralMimo: async () => ({}),
-  configurarChipCentralMimo: vi.fn(), aposentarChipCentralMimo: vi.fn(),
-  estadoCampanhaCentralMimo: vi.fn(), editarCampanhaCentralMimo: vi.fn(),
-  trocarChipCampanhaCentralMimo: vi.fn(), moverFilaCentralMimo: vi.fn(),
-  dividirFilaCentralMimo: vi.fn(), encerrarCampanhaCentralMimo: vi.fn(),
-  listaSairCentralMimo: async () => [], removerSairCentralMimo: vi.fn(),
-  aquecimentoAteCentralMimo: vi.fn(), interpretarComandoCentralMimo: vi.fn(),
+  configurarChipCentralMimo: vi.fn(),
+  aposentarChipCentralMimo: vi.fn(),
+  estadoCampanhaCentralMimo: vi.fn(),
+  editarCampanhaCentralMimo: vi.fn(),
+  trocarChipCampanhaCentralMimo: vi.fn(),
+  moverFilaCentralMimo: vi.fn(),
+  dividirFilaCentralMimo: vi.fn(),
+  encerrarCampanhaCentralMimo: vi.fn(),
+  listaSairCentralMimo: async () => [],
+  removerSairCentralMimo: vi.fn(),
+  aquecimentoAteCentralMimo: vi.fn(),
+  interpretarComandoCentralMimo: vi.fn(),
 }));
 vi.mock("@/lib/mimo-aquecimento.functions", () => ({
   painelAquecimentoMimo: async () => ({ disponivel: false, motivo: "sintético" }),
@@ -37,7 +56,13 @@ vi.mock("@/lib/mimo-whatsapp.functions", () => ({
   ativarWhatsAppMimo: api.ativar,
   pausarWhatsAppMimo: api.pausar,
   trocarWhatsAppMimo: api.trocar,
-  criarWhatsAppSecundarioMimo: vi.fn(async () => ({ status: "desconectado", qrcode: null })), statusWhatsAppSecundarioMimo: vi.fn(async () => ({ status: "desconectado", qrcode: null, numero: null })), ativarWhatsAppSecundarioMimo: vi.fn(async () => ({ ativo: true })),
+  criarWhatsAppSecundarioMimo: vi.fn(async () => ({ status: "desconectado", qrcode: null })),
+  statusWhatsAppSecundarioMimo: vi.fn(async () => ({
+    status: "desconectado",
+    qrcode: null,
+    numero: null,
+  })),
+  ativarWhatsAppSecundarioMimo: vi.fn(async () => ({ ativo: true })),
 }));
 import { MimoWhatsAppPage } from "./mimo-whatsapp-page";
 const base = {
@@ -55,6 +80,7 @@ let client: QueryClient;
 beforeEach(() => {
   vi.resetAllMocks();
   api.estado.mockResolvedValue(base);
+  api.painel.mockResolvedValue({ disponivel: false, motivo: "Central sintética." });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => {
@@ -129,4 +155,80 @@ it("após confirmar a troca exibe o QR do novo pareamento sem ativar serviços",
     data: { numero: "5511999999999", desafio: "sintetico", confirmado: true },
   });
   expect(api.ativar).not.toHaveBeenCalled();
+});
+
+const chip = {
+  id: "chip-a",
+  numero: "5511900000001",
+  final: "0001",
+  apelido: "",
+  ativo: true,
+  aposentadoEm: null,
+  pausado: false,
+  janela: null,
+  aquecendo: false,
+  redesAgente: true,
+  noAquecimento: true,
+  campanhas: [],
+  enviadosHoje: 3,
+  limiteHoje: 5,
+  fila: 40,
+  respostas: 2,
+  conversasEquipe: 1,
+  sair: 0,
+  recusas: 0,
+  ultimoErro: "",
+  risco: { nivel: "baixo", motivos: [] },
+};
+const campanha = {
+  id: "camp-a",
+  nome: "Rede sintética",
+  vinculo_id: "chip-a",
+  estado: "ativa",
+  limite_diario: 5,
+  janela: null,
+  mensagem: "Oi. Responda SAIR para não receber.",
+  aviso: "",
+  fila: 40,
+  enviadas: 3,
+  falhas: 0,
+  puladas: 0,
+  sair: 0,
+};
+it("administrador vê a central em abas: visão geral e campanhas em tabela", async () => {
+  api.estado.mockResolvedValue({
+    ...base,
+    papel: "administrador",
+    status: "connected",
+    numero: "5511900000009",
+    qrcode: null,
+    conversaPessoalDisponivel: true,
+    desafio: "d",
+    vinculos: [
+      {
+        id: "v",
+        numero: "5511900000009",
+        ativo: true,
+        minhaConexao: true,
+        confirmadoEm: "2026-12-01T12:00:00Z",
+      },
+    ],
+  });
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    podeEditar: false,
+    porChip: true,
+    aquecimento: { ativo: false, ate: null },
+    chips: [chip],
+    campanhas: [campanha],
+    auditoria: [],
+  });
+  abrir();
+  expect(await screen.findByRole("tab", { name: "Visão geral", selected: true })).toBeTruthy();
+  expect(await screen.findByText("Enviados hoje")).toBeTruthy();
+  expect(screen.getByText("Chip 1: 1 conversa(s) com a equipe")).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole("tab", { name: /Campanhas/ }));
+  const tabela = await screen.findByRole("table", { name: "Campanhas" });
+  expect(tabela.textContent).toContain("Rede sintética");
+  expect(screen.queryByRole("button", { name: /Mais ações/ })).toBeNull();
 });

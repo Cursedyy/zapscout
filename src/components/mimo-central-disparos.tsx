@@ -23,7 +23,6 @@ import type { ChipCentral } from "@/lib/mimo-central-disparos.server";
 import { FormJanela } from "./mimo-central-janela";
 import { MimoCentralCampanhas } from "./mimo-central-campanhas";
 import { MimoCentralSair } from "./mimo-central-sair";
-import { MimoCentralComandos } from "./mimo-central-comandos";
 import { AquecimentoAte } from "./mimo-central-aquecimento";
 import { Link } from "@tanstack/react-router";
 
@@ -34,8 +33,12 @@ const ROTULO_STATUS: Record<StatusChip, { texto: string; tom: MimoTom }> = {
   desconectado: { texto: "Desconectado", tom: "erro" },
   desconhecido: { texto: "Status incerto", tom: "atencao" },
 };
-const ESTADO_CAMPANHA = { ativa: "Enviando", pausada: "Pausada", concluida: "Concluída" } as const;
-const quando = (iso: string) =>
+export const ESTADO_CAMPANHA = {
+  ativa: "Enviando",
+  pausada: "Pausada",
+  concluida: "Concluída",
+} as const;
+export const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo",
     day: "2-digit",
@@ -44,16 +47,18 @@ const quando = (iso: string) =>
     minute: "2-digit",
   });
 
-/**
- * Central de disparos: um cartão por chip de disparo da prospecção em massa, com números do dia,
- * risco de bloqueio e controles (pausar tudo, apelido, janela de envio, aposentar). Toda ação
- * passa por função de servidor e fica no histórico. Gestor só vê.
- */
-export function MimoCentralDisparos() {
+/** Risco com o status ao vivo: desconectado é sempre alto. */
+export function riscoDoChip(c: ChipCentral, aoVivo?: { status: StatusChip }) {
+  return aoVivo?.status === "desconectado"
+    ? { nivel: "alto" as const, motivos: ["WhatsApp desconectado", ...c.risco.motivos] }
+    : c.risco;
+}
+export { ROTULO_STATUS };
+
+/** Dados da central (uma consulta compartilhada por todas as abas da página do WhatsApp). */
+export function useCentralDisparos() {
   const painel = useServerFn(painelCentralDisparosMimo),
-    statusFn = useServerFn(statusChipsCentralMimo),
-    configurar = useServerFn(configurarChipCentralMimo),
-    aposentar = useServerFn(aposentarChipCentralMimo);
+    statusFn = useServerFn(statusChipsCentralMimo);
   const q = useQuery({
     queryKey: ["mimo-central-disparos"],
     queryFn: () => painel(),
@@ -66,6 +71,74 @@ export function MimoCentralDisparos() {
     retry: false,
     refetchInterval: 120_000,
   });
+  const d = q.data?.disponivel ? q.data : null;
+  const nomes = new Map(d?.chips.map((c, i) => [c.id, c.apelido || `Chip ${i + 1}`]) ?? []);
+  return {
+    q,
+    status,
+    d,
+    nomes,
+    ativos: d?.chips.filter((c) => c.ativo) ?? [],
+    aposentados: d?.chips.filter((c) => !c.ativo) ?? [],
+    recarregar: async () => {
+      await q.refetch();
+    },
+  };
+}
+export type CentralDisparos = ReturnType<typeof useCentralDisparos>;
+
+/** Aviso de carregando/erro/indisponível da central; null quando os dados estão prontos. */
+export function EstadoCentral({ central }: { central: CentralDisparos }) {
+  const { q, d } = central;
+  if (q.isPending)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Consultando os chips…
+      </p>
+    );
+  if (q.isError)
+    return (
+      <MimoAviso tom="erro" role="alert">
+        {q.error instanceof Error ? q.error.message : "Não foi possível consultar a central."}
+      </MimoAviso>
+    );
+  if (!d)
+    return (
+      <MimoAviso tom="atencao">
+        {q.data && !q.data.disponivel ? q.data.motivo : "Central indisponível."}
+      </MimoAviso>
+    );
+  return null;
+}
+
+/** Botão Atualizar da central (painel e status ao vivo dos chips). */
+export function AtualizarCentral({ central }: { central: CentralDisparos }) {
+  const { q, status } = central;
+  const girando = q.isFetching || status.isFetching;
+  return (
+    <Button
+      variant="outline"
+      disabled={girando}
+      onClick={() => {
+        void q.refetch();
+        void status.refetch();
+      }}
+    >
+      <RefreshCw className={girando ? "motion-safe:animate-spin" : ""} />
+      Atualizar
+    </Button>
+  );
+}
+
+/**
+ * Aba Chips da central: um cartão por chip de disparo da prospecção em massa, com números do
+ * dia, risco de bloqueio e controles (pausar, apelido, janela, agente das redes, aquecimento,
+ * aposentar). Toda ação passa por função de servidor e fica no histórico. Gestor só vê.
+ */
+export function MimoCentralChips({ central }: { central: CentralDisparos }) {
+  const configurar = useServerFn(configurarChipCentralMimo),
+    aposentar = useServerFn(aposentarChipCentralMimo);
+  const { q, status, d, nomes, ativos, aposentados } = central;
   const [edicao, setEdicao] = useState<Edicao>(null),
     [ocupado, setOcupado] = useState(false),
     [erro, setErro] = useState(""),
@@ -90,74 +163,37 @@ export function MimoCentralDisparos() {
     }
   }
 
-  const d = q.data?.disponivel ? q.data : null;
-  const nomes = new Map(d?.chips.map((c, i) => [c.id, c.apelido || `Chip ${i + 1}`]) ?? []);
-  const ativos = d?.chips.filter((c) => c.ativo) ?? [];
-  const aposentados = d?.chips.filter((c) => !c.ativo) ?? [];
-
   return (
-    <section aria-labelledby="central-disparos-titulo" className={cn(mimoCartao, "space-y-4")}>
+    <section aria-labelledby="central-chips-titulo" className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
-          <h2 id="central-disparos-titulo" className="flex items-center gap-2 text-lg">
+          <h2 id="central-chips-titulo" className="flex items-center gap-2 text-lg">
             <Satellite aria-hidden="true" className="size-5 text-primary" />
-            Central de disparos
+            Chips de disparo
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Cada chip da prospecção em massa: status, envios do dia, fila, respostas e risco de
-            bloqueio. {d && !d.podeEditar && "Só o administrador altera."}
+            Status, envios do dia, fila, respostas e risco de bloqueio de cada chip.{" "}
+            {d && !d.podeEditar && "Só o administrador altera."}
           </p>
           {d && (
             <AquecimentoAte
               ativo={d.aquecimento.ativo}
               ate={d.aquecimento.ate}
               podeEditar={d.podeEditar}
-              recarregar={async () => {
-                await q.refetch();
-              }}
+              recarregar={central.recarregar}
             />
           )}
         </div>
-        <Button
-          variant="outline"
-          disabled={q.isFetching || status.isFetching}
-          onClick={() => {
-            void q.refetch();
-            void status.refetch();
-          }}
-        >
-          <RefreshCw
-            className={q.isFetching || status.isFetching ? "motion-safe:animate-spin" : ""}
-          />
-          Atualizar
-        </Button>
+        <AtualizarCentral central={central} />
       </div>
 
-      {d?.podeEditar && ativos.length > 0 && (
-        <MimoCentralComandos
-          recarregar={async () => {
-            await q.refetch();
-          }}
-        />
-      )}
-
-      {q.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Consultando os chips…
-        </p>
-      ) : q.isError ? (
-        <MimoAviso tom="erro" role="alert">
-          {q.error instanceof Error ? q.error.message : "Não foi possível consultar a central."}
-        </MimoAviso>
-      ) : !d ? (
-        <MimoAviso tom="atencao">
-          {q.data && !q.data.disponivel ? q.data.motivo : "Central indisponível."}
-        </MimoAviso>
-      ) : ativos.length === 0 ? (
+      <EstadoCentral central={central} />
+      {d && ativos.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Nenhum chip de disparo conectado. Conecte em Números de disparo, abaixo.
+          Nenhum chip de disparo conectado. Conecte na aba Números e conexão.
         </p>
-      ) : (
+      )}
+      {d && ativos.length > 0 && (
         <ul
           aria-label="Chips de disparo"
           className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]"
@@ -228,28 +264,6 @@ export function MimoCentralDisparos() {
         </MimoAviso>
       )}
 
-      {d && (
-        <MimoCentralCampanhas
-          campanhas={d.campanhas}
-          chips={ativos.map((c) => ({ id: c.id, nome: nomes.get(c.id) ?? "Chip" }))}
-          nomeChip={(id) => nomes.get(id) ?? "Chip aposentado"}
-          podeEditar={d.podeEditar}
-          recarregar={async () => {
-            await q.refetch();
-          }}
-        />
-      )}
-
-      {d?.porChip && (
-        <MimoCentralSair
-          podeEditar={d.podeEditar}
-          nomeChip={(id) => (id ? (nomes.get(id) ?? "Chip aposentado") : "—")}
-          recarregar={async () => {
-            await q.refetch();
-          }}
-        />
-      )}
-
       {aposentados.length > 0 && (
         <MimoRecolhivel titulo={`Chips aposentados (${aposentados.length})`}>
           <ul className="space-y-1">
@@ -263,23 +277,72 @@ export function MimoCentralDisparos() {
           </ul>
         </MimoRecolhivel>
       )}
+    </section>
+  );
+}
 
+/** Aba Campanhas: tabela de campanhas com as ações no menu ⋯. */
+export function MimoCentralCampanhasAba({ central }: { central: CentralDisparos }) {
+  const { d, nomes, ativos } = central;
+  return (
+    <div className="space-y-4">
+      <EstadoCentral central={central} />
       {d && (
-        <MimoRecolhivel titulo={`Histórico da central (${d.auditoria.length})`}>
-          {d.auditoria.length === 0 ? (
-            <p className="text-muted-foreground">Nenhuma ação registrada ainda.</p>
-          ) : (
-            <ul aria-label="Histórico da central" className="space-y-1">
-              {d.auditoria.map((a) => (
-                <li key={a.id}>
-                  <span className="tabular-nums text-muted-foreground">{quando(a.quando)}</span> ·{" "}
-                  <strong className="font-medium">{a.quem}</strong> · {a.resumo}
-                </li>
-              ))}
-            </ul>
-          )}
-        </MimoRecolhivel>
+        <MimoCentralCampanhas
+          campanhas={d.campanhas}
+          chips={ativos.map((c) => ({ id: c.id, nome: nomes.get(c.id) ?? "Chip" }))}
+          nomeChip={(id) => nomes.get(id) ?? "Chip aposentado"}
+          podeEditar={d.podeEditar}
+          recarregar={central.recarregar}
+          acoes={<AtualizarCentral central={central} />}
+        />
       )}
+    </div>
+  );
+}
+
+/** Aba Lista de SAIR. */
+export function MimoCentralSairAba({ central }: { central: CentralDisparos }) {
+  const { d, nomes } = central;
+  return (
+    <div className="space-y-4">
+      <EstadoCentral central={central} />
+      {d && !d.porChip && (
+        <MimoAviso tom="atencao">A lista de SAIR ainda não está disponível.</MimoAviso>
+      )}
+      {d?.porChip && (
+        <MimoCentralSair
+          podeEditar={d.podeEditar}
+          nomeChip={(id) => (id ? (nomes.get(id) ?? "Chip aposentado") : "—")}
+          recarregar={central.recarregar}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Aba Histórico: toda ação feita na central, com quem fez e quando. */
+export function MimoCentralHistorico({ central }: { central: CentralDisparos }) {
+  const { d } = central;
+  return (
+    <section aria-labelledby="central-historico-titulo" className={cn(mimoCartao, "space-y-3")}>
+      <h2 id="central-historico-titulo" className="text-lg">
+        Histórico da central{d ? ` (${d.auditoria.length})` : ""}
+      </h2>
+      <EstadoCentral central={central} />
+      {d &&
+        (d.auditoria.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhuma ação registrada ainda.</p>
+        ) : (
+          <ul aria-label="Histórico da central" className="space-y-1 text-sm">
+            {d.auditoria.map((a) => (
+              <li key={a.id}>
+                <span className="tabular-nums text-muted-foreground">{quando(a.quando)}</span> ·{" "}
+                <strong className="font-medium">{a.quem}</strong> · {a.resumo}
+              </li>
+            ))}
+          </ul>
+        ))}
     </section>
   );
 }
@@ -315,11 +378,7 @@ function CartaoChip({
   alternar: (chave: "redesAgente" | "aquecimento", valor: boolean) => void;
   aposentar: (confirmacao: string) => void;
 }) {
-  // Risco com o status ao vivo: desconectado é sempre alto.
-  const risco =
-    aoVivo?.status === "desconectado"
-      ? { nivel: "alto" as const, motivos: ["WhatsApp desconectado", ...c.risco.motivos] }
-      : c.risco;
+  const risco = riscoDoChip(c, aoVivo);
   const titulo = `${nome} · final ${c.final}`;
   return (
     <li

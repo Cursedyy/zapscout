@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MessageCircle, QrCode, RefreshCw } from "lucide-react";
@@ -16,7 +16,15 @@ import {
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoComercialNumeros } from "./mimo-comercial-numeros";
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
-import { MimoCentralDisparos } from "./mimo-central-disparos";
+import {
+  MimoCentralCampanhasAba,
+  MimoCentralChips,
+  MimoCentralHistorico,
+  MimoCentralSairAba,
+  useCentralDisparos,
+} from "./mimo-central-disparos";
+import { MimoCentralVisao, type AbaWhatsApp, type ResumoConexao } from "./mimo-central-visao";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import {
   MimoAviso,
   MimoCabecalho,
@@ -118,18 +126,9 @@ export function MimoWhatsAppPage() {
   const conectado = d.status === "connected";
   const passo = !conectado ? 0 : atual ? 2 : 1;
   const tomStatus: MimoTom = conectado ? "ativo" : d.status === "connecting" ? "atencao" : "neutro";
-  return (
-    <section className="w-full space-y-6 px-4 py-6 md:px-8 md:py-8">
-      <MimoCabecalho
-        faixa={d.gestao ? "Atendimento · Entrada de contatos" : "Atendimento · Conexão pessoal"}
-        titulo="WhatsApp MiMo"
-        icon={MessageCircle}
-        descricao={
-          d.gestao
-            ? "Conecte o número comercial e confirme a entrada automática de novos contatos no menu Leads."
-            : "Use seu WhatsApp pessoal para enviar e receber mensagens no chat de leads já cadastrados na MiMo. Seu número não cadastra novos leads automaticamente."
-        }
-      />
+  const central = d.papel === "administrador" || d.papel === "gestor";
+  const conexao = (
+    <>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-6">
           <ol aria-label="Etapas da conexão" className="grid gap-2 sm:grid-cols-3">
@@ -474,8 +473,8 @@ export function MimoWhatsAppPage() {
           </section>
         </div>
       </div>
-      {(d.papel === "administrador" || d.papel === "gestor") && <MimoCentralDisparos />}
       <div
+        id="numeros-disparo"
         className={cn(
           "grid items-start gap-6",
           d.papel === "administrador" && d.gestao && "xl:grid-cols-2",
@@ -488,6 +487,134 @@ export function MimoWhatsAppPage() {
           </MimoRecolhivel>
         )}
       </div>
+    </>
+  );
+  return (
+    <section className="w-full space-y-6 px-4 py-6 md:px-8 md:py-8">
+      <MimoCabecalho
+        faixa={
+          central
+            ? "Atendimento · WhatsApp"
+            : d.gestao
+              ? "Atendimento · Entrada de contatos"
+              : "Atendimento · Conexão pessoal"
+        }
+        titulo="WhatsApp MiMo"
+        icon={MessageCircle}
+        descricao={
+          central
+            ? "Disparos, respostas das lojas e números conectados num lugar só."
+            : d.gestao
+              ? "Conecte o número comercial e confirme a entrada automática de novos contatos no menu Leads."
+              : "Use seu WhatsApp pessoal para enviar e receber mensagens no chat de leads já cadastrados na MiMo. Seu número não cadastra novos leads automaticamente."
+        }
+      />
+      {central ? (
+        <AbasWhatsApp
+          inicial={d.gestao && passo < 2 ? "conexao" : "visao"}
+          resumo={{
+            conectado,
+            final: d.numero ? d.numero.slice(-4) : null,
+            leadsAtivos: !!atual,
+            vinculos: d.vinculos.filter((v) => v.ativo).length,
+          }}
+          conexao={conexao}
+        />
+      ) : (
+        conexao
+      )}
     </section>
+  );
+}
+
+const ABAS: AbaWhatsApp[] = ["visao", "chips", "campanhas", "sair", "conexao", "historico"];
+/** Âncoras antigas que levam a uma aba (ex.: o botão Reconectar do chip). */
+const ANCORAS: Record<string, AbaWhatsApp> = { "numeros-disparo": "conexao" };
+const abaDoHash = (hash: string): AbaWhatsApp | null => {
+  const h = hash.replace(/^#/, "");
+  return (ABAS as string[]).includes(h) ? (h as AbaWhatsApp) : (ANCORAS[h] ?? null);
+};
+const gatilho =
+  "rounded-none border-b-2 border-transparent px-3 py-2.5 text-sm data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none";
+
+/**
+ * Abas da página do WhatsApp para administrador e gestor: visão geral, chips, campanhas, lista de
+ * SAIR, números e conexão, histórico. A aba fica no endereço (#chips…) para voltar nela.
+ */
+function AbasWhatsApp({
+  inicial,
+  resumo,
+  conexao,
+}: {
+  inicial: AbaWhatsApp;
+  resumo: ResumoConexao;
+  conexao: ReactNode;
+}) {
+  const central = useCentralDisparos();
+  const [aba, setAba] = useState<AbaWhatsApp>(
+    () => (typeof window !== "undefined" && abaDoHash(window.location.hash)) || inicial,
+  );
+  useEffect(() => {
+    const aoMudar = () => {
+      const h = window.location.hash.replace(/^#/, "");
+      const nova = abaDoHash(h);
+      if (!nova) return;
+      setAba(nova);
+      if (ANCORAS[h])
+        requestAnimationFrame(() => document.getElementById(h)?.scrollIntoView({ block: "start" }));
+    };
+    window.addEventListener("hashchange", aoMudar);
+    return () => window.removeEventListener("hashchange", aoMudar);
+  }, []);
+  function irPara(nova: AbaWhatsApp) {
+    setAba(nova);
+    window.history.replaceState(null, "", `#${nova}`);
+  }
+  const d = central.d;
+  const abertas = d?.campanhas.filter((k) => k.estado !== "concluida").length;
+  return (
+    <Tabs value={aba} onValueChange={(v) => irPara(v as AbaWhatsApp)} className="space-y-6">
+      <TabsList
+        aria-label="Seções do WhatsApp"
+        className="h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-border bg-transparent p-0"
+      >
+        <TabsTrigger value="visao" className={gatilho}>
+          Visão geral
+        </TabsTrigger>
+        <TabsTrigger value="chips" className={gatilho}>
+          Chips{d ? ` (${central.ativos.length})` : ""}
+        </TabsTrigger>
+        <TabsTrigger value="campanhas" className={gatilho}>
+          Campanhas{abertas !== undefined ? ` (${abertas})` : ""}
+        </TabsTrigger>
+        <TabsTrigger value="sair" className={gatilho}>
+          Lista de SAIR
+        </TabsTrigger>
+        <TabsTrigger value="conexao" className={gatilho}>
+          Números e conexão
+        </TabsTrigger>
+        <TabsTrigger value="historico" className={gatilho}>
+          Histórico
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="visao" className="mt-0">
+        <MimoCentralVisao central={central} conexao={resumo} irPara={irPara} />
+      </TabsContent>
+      <TabsContent value="chips" className="mt-0">
+        <MimoCentralChips central={central} />
+      </TabsContent>
+      <TabsContent value="campanhas" className="mt-0">
+        <MimoCentralCampanhasAba central={central} />
+      </TabsContent>
+      <TabsContent value="sair" className="mt-0">
+        <MimoCentralSairAba central={central} />
+      </TabsContent>
+      <TabsContent value="conexao" className="mt-0 space-y-6">
+        {conexao}
+      </TabsContent>
+      <TabsContent value="historico" className="mt-0">
+        <MimoCentralHistorico central={central} />
+      </TabsContent>
+    </Tabs>
   );
 }
