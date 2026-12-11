@@ -666,6 +666,13 @@
       "when": 1797000410414,
       "tag": "0095_mimo_redes_chamar_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797000411414,
+      "tag": "0096_mimo_redes_eco_catalogo",
+      "breakpoints": true
     }
   ]
 }

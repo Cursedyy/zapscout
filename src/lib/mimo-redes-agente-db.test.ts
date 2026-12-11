@@ -352,3 +352,60 @@ it("0095: falha tenta de novo até 3 vezes; quem pediu para sair é pulado", asy
   expect((await reservarCompras()).rows[0].r).toBeNull();
   await db.exec(COMPRAS);
 });
+
+it("0096: eco do catálogo (anexo sem legenda) não para o agente; texto da equipe para", async () => {
+  await db.exec(readFileSync("drizzle/migrations/0096_mimo_redes_eco_catalogo.sql", "utf8"));
+  await db.query("DELETE FROM mimo_prospeccao_saidas");
+  await db.query(
+    "DELETE FROM mimo_redes_mensagens WHERE conversa_id IN (SELECT id FROM mimo_redes_conversas WHERE envio_id = $1)",
+    [envio],
+  );
+  await db.query(
+    "UPDATE mimo_redes_conversas SET estado = 'agente', proxima_em = now(), reserva = NULL, tentativas = 0, pendente = NULL WHERE envio_id = $1",
+    [envio],
+  );
+  const estado = async () =>
+    (
+      await db.query<{ estado: string }>(
+        "SELECT estado FROM mimo_redes_conversas WHERE envio_id = $1",
+        [envio],
+      )
+    ).rows[0].estado;
+  const eco = (texto: string, id: string) =>
+    db.query<{ r: { equipe: boolean } }>("SELECT mimo_redes_eco($1,$2,$3,$4) r", [
+      chip,
+      TEL,
+      id,
+      texto,
+    ]);
+  // Sem o agente enviando nada: anexo é da equipe (alguém mandou foto pelo celular).
+  expect((await eco("[imagem]", "c0")).rows[0].r.equipe).toBe(true);
+  await db.query(
+    "UPDATE mimo_redes_conversas SET estado = 'agente', proxima_em = now() WHERE envio_id = $1",
+    [envio],
+  );
+  await db.query("DELETE FROM mimo_redes_mensagens WHERE direcao = 'equipe'");
+  const r = (await reservar()).rows[0].r!;
+  await db.query("SELECT mimo_redes_preparar($1,$2,$3)", [r.id, r.reserva, "Segue o catálogo!"]);
+  // Durante o envio: o eco do PDF chega sem legenda.
+  expect((await eco("[anexo indisponivel]", "c1")).rows[0].r.equipe).toBe(false);
+  await db.query("SELECT mimo_redes_concluir($1,$2,$3)", [
+    r.id,
+    r.reserva,
+    {
+      envio: "enviada",
+      texto: "Segue o catálogo!",
+      message_id: "c2",
+      estado: "agente",
+      catalogo: true,
+      interesse: "sim",
+    },
+  ]);
+  // Logo depois da resposta (eco atrasado, outro id): ainda do agente.
+  expect((await eco("[documento]", "c3")).rows[0].r.equipe).toBe(false);
+  expect(await estado()).toBe("agente");
+  // Texto digitado pela equipe para o agente na hora.
+  expect((await eco("Oi, aqui é a Ana", "c4")).rows[0].r.equipe).toBe(true);
+  expect(await estado()).toBe("equipe");
+  await db.exec(readFileSync("drizzle/migrations/0096_mimo_redes_eco_catalogo.sql", "utf8"));
+});
