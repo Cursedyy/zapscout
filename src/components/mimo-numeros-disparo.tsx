@@ -1,0 +1,291 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Check, Plus, Send } from "lucide-react";
+import { Button } from "./ui/button";
+import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
+import { cn } from "@/lib/utils";
+import {
+  confirmarNumeroAuxiliarMimo,
+  consultarAuxiliarMimo,
+  criarAuxiliarMimo,
+  painelNumerosMimo,
+  parearAuxiliarMimo,
+} from "@/lib/mimo-comercial-v2.functions";
+import { numerosDisparo, proximoEspacoDisparo } from "@/lib/mimo-numeros-disparo";
+
+type Conexao =
+  | { etapa: "qr"; id: string; qr: string | null }
+  | { etapa: "confirmar"; id: string; numero: string; desafio: string }
+  | { etapa: "pronto"; numero: string };
+
+const ETAPAS = ["Ler o QR Code no celular do chip", "Confirmar o número", "Pronto para disparar"];
+
+/**
+ * Números de disparo da prospecção em massa (Carteira). Cada chip vira uma conexão comercial
+ * adicional com finalidade "entrada": as respostas entram como lead, e o chip nunca é o número
+ * do agente nem o de vendedor. Só o administrador conecta (o banco confere o papel).
+ */
+export function MimoNumerosDisparo({ administrador }: { administrador: boolean }) {
+  const painel = useServerFn(painelNumerosMimo),
+    consultar = useServerFn(consultarAuxiliarMimo),
+    parear = useServerFn(parearAuxiliarMimo),
+    criar = useServerFn(criarAuxiliarMimo),
+    confirmar = useServerFn(confirmarNumeroAuxiliarMimo);
+  const q = useQuery({
+    queryKey: ["mimo-comercial-numeros"],
+    queryFn: () => painel(),
+    retry: false,
+  });
+  const [conexao, setConexao] = useState<Conexao | null>(null),
+    [ciente, setCiente] = useState(false),
+    [ocupado, setOcupado] = useState(false),
+    [erro, setErro] = useState("");
+  const trava = useRef(false);
+
+  async function executar(fn: () => Promise<void>) {
+    if (trava.current) return;
+    trava.current = true;
+    setOcupado(true);
+    setErro("");
+    try {
+      await fn();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível concluir.");
+    } finally {
+      trava.current = false;
+      setOcupado(false);
+    }
+  }
+
+  // Enquanto o QR está na tela, confere a cada 4 s se o chip já conectou (e renova o QR).
+  const id = conexao?.etapa === "qr" ? conexao.id : null;
+  useEffect(() => {
+    if (!id) return;
+    let vivo = true;
+    const t = setInterval(() => {
+      consultar({ data: { id, finalidade: "entrada" } })
+        .then((r) => {
+          if (!vivo) return;
+          if (r.numero && r.desafio)
+            setConexao({ etapa: "confirmar", id, numero: r.numero, desafio: r.desafio });
+          else if (r.qrcode) setConexao({ etapa: "qr", id, qr: r.qrcode });
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [id, consultar]);
+
+  const dados = q.data?.disponivel ? q.data : null;
+  const chips = dados ? numerosDisparo(dados.vinculos) : [];
+  const proximo = dados ? proximoEspacoDisparo(dados.instancias, dados.vinculos) : null;
+  const passo = !conexao ? -1 : conexao.etapa === "qr" ? 0 : conexao.etapa === "confirmar" ? 1 : 2;
+
+  function iniciar() {
+    if (!proximo || proximo.tipo === "esgotado") return;
+    void executar(async () => {
+      setCiente(false);
+      const alvo =
+        proximo.tipo === "usar" ? proximo.id : (await criar({ data: { slot: proximo.espaco } })).id;
+      const vivo = await consultar({ data: { id: alvo, finalidade: "entrada" } });
+      if (vivo.numero && vivo.desafio) {
+        setConexao({ etapa: "confirmar", id: alvo, numero: vivo.numero, desafio: vivo.desafio });
+        return;
+      }
+      const r = await parear({ data: { id: alvo, finalidade: "entrada" } });
+      setConexao({ etapa: "qr", id: alvo, qr: r.qrcode });
+      await q.refetch();
+    });
+  }
+
+  return (
+    <section className={cn(mimoCartao, "space-y-4")} aria-labelledby="numeros-disparo-titulo">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-xl">
+          <h2 id="numeros-disparo-titulo" className="flex items-center gap-2 text-lg">
+            <Send aria-hidden="true" className="size-4 text-primary" />
+            Números de disparo
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Chips usados pela Prospecção em massa da Carteira. Use chips só para isso: nunca o
+            número da IA nem o WhatsApp de um vendedor. Quem responder entra como lead no painel.
+          </p>
+        </div>
+        {administrador && !conexao && proximo && proximo.tipo !== "esgotado" && (
+          <Button disabled={ocupado || q.isPending} onClick={iniciar}>
+            <Plus aria-hidden="true" />
+            Conectar número de disparo
+          </Button>
+        )}
+      </div>
+
+      {q.isPending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Consultando números de disparo…
+        </p>
+      ) : q.isError ? (
+        <MimoAviso tom="erro" role="alert">
+          Não foi possível consultar os números de disparo.{" "}
+          <button
+            type="button"
+            className="underline underline-offset-4"
+            onClick={() => void q.refetch()}
+          >
+            Tentar novamente
+          </button>
+        </MimoAviso>
+      ) : !dados ? (
+        <MimoAviso tom="atencao">
+          {q.data && !q.data.disponivel ? q.data.motivo : "Configuração pendente."}
+        </MimoAviso>
+      ) : (
+        <>
+          {chips.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+              Nenhum chip de disparo conectado ainda.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {chips.map((v, i) => (
+                <li
+                  key={v.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-4 py-3"
+                >
+                  <span className="font-medium tabular-nums">
+                    Chip {i + 1} · +{v.numero_comercial}
+                  </span>
+                  <MimoSelo tom={v.ativo ? "ativo" : "neutro"}>
+                    {v.ativo ? "Pronto para disparar" : "Pausado"}
+                  </MimoSelo>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!administrador && (
+            <p className="text-sm text-muted-foreground">
+              Só o administrador conecta números de disparo.
+            </p>
+          )}
+          {administrador && proximo?.tipo === "esgotado" && !conexao && (
+            <MimoAviso tom="atencao">
+              Os 3 espaços de conexão adicional estão em uso
+              {proximo.travados > 0 &&
+                ` (${proximo.travados} com criação interrompida, que precisa de revisão na UAZAPI)`}
+              . Pause um número que não usa mais para liberar espaço.
+            </MimoAviso>
+          )}
+
+          {conexao && (
+            <div className="space-y-4 rounded-xl border border-border p-4">
+              <ol aria-label="Etapas da conexão do chip" className="grid gap-2 sm:grid-cols-3">
+                {ETAPAS.map((nome, i) => (
+                  <li
+                    key={nome}
+                    aria-current={i === passo ? "step" : undefined}
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm",
+                      i < passo && "border-success/30 bg-success/10",
+                      i === passo && "border-primary",
+                      i > passo && "text-muted-foreground",
+                    )}
+                  >
+                    {i < passo ? (
+                      <Check aria-hidden="true" className="size-4 text-success" />
+                    ) : (
+                      <span className="tabular-nums">{i + 1}</span>
+                    )}
+                    {nome}
+                  </li>
+                ))}
+              </ol>
+
+              {conexao.etapa === "qr" && (
+                <div className="space-y-2">
+                  <p className="text-sm">
+                    No celular do chip, abra o WhatsApp &gt; Aparelhos conectados &gt; Conectar um
+                    aparelho e leia o código. Esta tela avança sozinha quando o chip conectar.
+                  </p>
+                  {conexao.qr ? (
+                    <img
+                      src={conexao.qr}
+                      alt="QR Code do chip de disparo"
+                      className="size-56 rounded-lg border bg-card object-contain p-2"
+                    />
+                  ) : (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Gerando o QR Code…
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {conexao.etapa === "confirmar" && (
+                <div className="space-y-3">
+                  <p className="text-sm">
+                    Chip conectado: <strong className="tabular-nums">+{conexao.numero}</strong>
+                  </p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={ciente}
+                      disabled={ocupado}
+                      onChange={(e) => setCiente(e.target.checked)}
+                    />
+                    Confirmo que +{conexao.numero} é um chip só de disparo: não é o número da IA nem
+                    o WhatsApp de um vendedor.
+                  </label>
+                  <Button
+                    disabled={ocupado || !ciente}
+                    onClick={() =>
+                      void executar(async () => {
+                        if (conexao.etapa !== "confirmar") return;
+                        await confirmar({
+                          data: {
+                            id: conexao.id,
+                            finalidade: "entrada",
+                            numero: conexao.numero,
+                            desafio: conexao.desafio,
+                            confirmado: true,
+                          },
+                        });
+                        setConexao({ etapa: "pronto", numero: conexao.numero });
+                        await q.refetch();
+                      })
+                    }
+                  >
+                    Usar como número de disparo
+                  </Button>
+                </div>
+              )}
+
+              {conexao.etapa === "pronto" && (
+                <MimoAviso tom="ativo">
+                  +{conexao.numero} está pronto. Ele já aparece em Carteira &gt; Prospecção em
+                  massa, no passo &quot;Número que envia&quot;.{" "}
+                  <a href="/mimo/carteira" className="font-medium underline underline-offset-4">
+                    Abrir a Carteira
+                  </a>
+                </MimoAviso>
+              )}
+
+              <Button variant="outline" disabled={ocupado} onClick={() => setConexao(null)}>
+                {conexao.etapa === "pronto" ? "Fechar" : "Cancelar"}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+
+      {erro && (
+        <MimoAviso tom="erro" role="alert">
+          {erro}
+        </MimoAviso>
+      )}
+    </section>
+  );
+}
