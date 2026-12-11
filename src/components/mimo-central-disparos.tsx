@@ -149,7 +149,10 @@ export function MimoCentralDisparos() {
           Nenhum chip de disparo conectado. Conecte em Números de disparo, abaixo.
         </p>
       ) : (
-        <ul aria-label="Chips de disparo" className="grid gap-3 lg:grid-cols-2">
+        <ul
+          aria-label="Chips de disparo"
+          className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]"
+        >
           {ativos.map((c) => (
             <CartaoChip
               key={c.id}
@@ -337,7 +340,7 @@ function CartaoChip({
         )}
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-6">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 text-sm">
         {(
           [
             ["Hoje", `${c.enviadosHoje}/${c.limiteHoje || "—"}`],
