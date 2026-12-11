@@ -638,6 +638,13 @@
       "when": 1796647078889,
       "tag": "0091_mimo_prospeccao_sair",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796733478889,
+      "tag": "0092_mimo_aquecimento_disparo",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
   confirmarNumeroAuxiliarMimo: api.confirmar,
   renovarEspacoMimo: api.renovar,
 }));
+vi.mock("./mimo-aquecimento-chips", () => ({ MimoAquecimentoChips: () => null }));
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
 
 const QR = "data:image/png;base64,c3ludGhldGlj";

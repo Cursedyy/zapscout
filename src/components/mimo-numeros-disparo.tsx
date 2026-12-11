@@ -14,6 +14,7 @@ import {
   renovarEspacoMimo,
 } from "@/lib/mimo-comercial-v2.functions";
 import { numerosDisparo, proximoEspacoDisparo } from "@/lib/mimo-numeros-disparo";
+import { MimoAquecimentoChips } from "./mimo-aquecimento-chips";
 
 type Conexao =
   | { etapa: "qr"; id: string; qr: string | null }
@@ -169,6 +170,8 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
               ))}
             </ul>
           )}
+
+          {chips.length > 0 && <MimoAquecimentoChips administrador={administrador} chips={chips} />}
 
           {!administrador && (
             <p className="text-sm text-muted-foreground">
