@@ -13,7 +13,11 @@ import {
   parearAuxiliarMimo,
   renovarEspacoMimo,
 } from "@/lib/mimo-comercial-v2.functions";
-import { numerosDisparo, proximoEspacoDisparo } from "@/lib/mimo-numeros-disparo";
+import {
+  MAX_CHIPS_DISPARO,
+  numerosDisparo,
+  proximoEspacoDisparo,
+} from "@/lib/mimo-numeros-disparo";
 import { MimoAquecimentoChips } from "./mimo-aquecimento-chips";
 
 type Conexao =
@@ -180,8 +184,8 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
           )}
           {administrador && proximo?.tipo === "esgotado" && !conexao && (
             <MimoAviso tom="atencao">
-              Os 3 espaços de conexão adicional já têm número ativo. Pause um número que não usa
-              mais para liberar espaço.
+              Os {MAX_CHIPS_DISPARO} espaços de conexão adicional já têm número ativo. Pause um
+              número que não usa mais para liberar espaço.
             </MimoAviso>
           )}
 

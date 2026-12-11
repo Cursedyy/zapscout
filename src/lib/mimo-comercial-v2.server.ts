@@ -86,7 +86,7 @@ export async function criarAuxiliar(c:Context,slot:string){
 }
 const LIMITE_UAZAPI='A UAZAPI, que conecta os WhatsApps, não deixou criar mais uma conexão: o plano chegou ao limite de conexões ou houve tentativas demais. Libere ou contrate uma conexão no painel da UAZAPI e avise a gestão antes de tentar de novo.';
 /**
- * Recupera um espaço comercial adicional (comercial_1..3) que não funciona mais, para conectar um
+ * Recupera um espaço comercial adicional (comercial_1..100) que não funciona mais, para conectar um
  * chip nele. Nunca mexe em espaço com número ativo. Três casos:
  *  - token aceito pela UAZAPI: nada muda (renovado: false);
  *  - token recusado (401: a conexão foi apagada na UAZAPI): cria uma conexão nova no lugar;
