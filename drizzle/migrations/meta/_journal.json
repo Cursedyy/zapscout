@@ -687,6 +687,13 @@
       "when": 1797000413414,
       "tag": "0098_mimo_central_campanhas",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797000414414,
+      "tag": "0099_mimo_central_chips_sair",
+      "breakpoints": true
     }
   ]
 }

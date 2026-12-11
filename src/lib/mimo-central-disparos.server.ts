@@ -3,7 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { exigirMimo } from "./mimo-leads.server";
 import { tokenVinculoComercial } from "./mimo-recuperacao-remetente.server";
-import { relogioSP } from "./mimo-aquecimento";
+import { relogioSP, validarAte } from "./mimo-aquecimento";
 import {
   finalNumero,
   riscoChip,
@@ -58,6 +58,8 @@ type ConfigChip = {
   pausado: boolean;
   janela: Janela | null;
   aposentado_em: string | null;
+  redes_agente?: boolean;
+  aquecimento?: boolean;
 };
 type Campanha = {
   id: string;
@@ -107,11 +109,17 @@ export type ChipCentral = {
   pausado: boolean;
   janela: Janela | null;
   aquecendo: boolean;
+  /** Agente das redes responde por este chip (0099). */
+  redesAgente: boolean;
+  /** Chip participa do aquecimento (0099). */
+  noAquecimento: boolean;
   campanhas: { id: string; nome: string; estado: Campanha["estado"]; limite: number }[];
   enviadosHoje: number;
   limiteHoje: number;
   fila: number;
   respostas: number;
+  /** Conversas das redes que estão com a equipe (precisam de alguém). */
+  conversasEquipe: number;
   sair: number;
   recusas: number;
   ultimoErro: string;
@@ -132,6 +140,8 @@ export type PainelCentral =
   | {
       disponivel: true;
       podeEditar: boolean;
+      /** Migração 0099 aplicada: agente e aquecimento por chip, lista de SAIR. */
+      porChip: boolean;
       aquecimento: { ativo: boolean; ate: string | null };
       chips: ChipCentral[];
       campanhas: CampanhaCentral[];
@@ -148,10 +158,19 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
   const { data: hoje, inicioDia } = relogioSP(agora);
   const ontem = new Date(agora.getTime() - 86_400_000).toISOString();
   const [config, campanhas, aq, aqFalhas, auditoria] = await Promise.all([
-    db
-      .from("mimo_disparo_chips")
-      .select("vinculo_id,apelido,pausado,janela,aposentado_em")
-      .eq("empresa_id", empresa),
+    (async () => {
+      const base = "vinculo_id,apelido,pausado,janela,aposentado_em";
+      const r = await db
+        .from("mimo_disparo_chips")
+        .select(`${base},redes_agente,aquecimento`)
+        .eq("empresa_id", empresa);
+      // Sem a 0099 ainda: lê o resto e esconde os controles por chip.
+      if (r.error?.code !== "42703") return { ...r, porChip: !r.error };
+      return {
+        ...(await db.from("mimo_disparo_chips").select(base).eq("empresa_id", empresa)),
+        porChip: false,
+      };
+    })(),
     db
       .from("mimo_prospeccao_campanhas")
       .select("id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,janela,created_at")
@@ -191,7 +210,11 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
         .range(de, ate),
     ),
     db.from("mimo_prospeccao_saidas").select("vinculo_id").eq("empresa_id", empresa).limit(5000),
-    db.from("mimo_redes_conversas").select("vinculo_id").eq("empresa_id", empresa).limit(5000),
+    db
+      .from("mimo_redes_conversas")
+      .select("vinculo_id,estado")
+      .eq("empresa_id", empresa)
+      .limit(5000),
     (async () => {
       const ids = [
         ...new Set(
@@ -225,6 +248,12 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
   };
   const sairPorChip = contar(saidas.data, "vinculo_id");
   const respostasPorChip = contar(conversas.data, "vinculo_id");
+  const equipePorChip = contar(
+    ((conversas.data ?? []) as { vinculo_id: string; estado: string }[]).filter(
+      (x) => x.estado === "equipe",
+    ),
+    "vinculo_id",
+  );
   const falhasAq = contar(aqFalhas.data, "de_vinculo");
   const cfgAq = aq.data as { ativo: boolean; ate: string } | null;
   const aquecimentoLigado = !!cfgAq?.ativo && cfgAq.ate >= hoje;
@@ -250,7 +279,9 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       aposentadoEm: cfg?.aposentado_em ?? null,
       pausado: !!cfg?.pausado,
       janela: cfg?.janela ?? null,
-      aquecendo: aquecimentoLigado && v.ativo,
+      aquecendo: aquecimentoLigado && v.ativo && cfg?.aquecimento !== false,
+      redesAgente: cfg?.redes_agente !== false,
+      noAquecimento: cfg?.aquecimento !== false,
       campanhas: campanhasChip.map((k) => ({
         id: k.id,
         nome: k.nome,
@@ -264,6 +295,7 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       limiteHoje,
       fila: meus.filter((e) => e.estado === "pendente").length,
       respostas: respostasPorChip.get(v.id) ?? 0,
+      conversasEquipe: equipePorChip.get(v.id) ?? 0,
       sair: sairPorChip.get(v.id) ?? 0,
       recusas: meus.filter((e) => e.estado === "falha").length,
       ultimoErro: falha?.motivo || aviso,
@@ -280,6 +312,7 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
   return {
     disponivel: true,
     podeEditar: a.papel === "administrador",
+    porChip: config.porChip,
     aquecimento: { ativo: !!cfgAq?.ativo, ate: cfgAq?.ate ?? null },
     chips,
     campanhas: listaCampanhas.map((k) => {
@@ -343,20 +376,36 @@ export async function statusChipsCentral(
 
 export async function configurarChipCentral(
   c: Contexto,
-  d: { vinculoId: string; apelido?: string; pausado?: boolean; janela?: Janela | null },
+  d: {
+    vinculoId: string;
+    apelido?: string;
+    pausado?: boolean;
+    janela?: Janela | null;
+    redesAgente?: boolean;
+    aquecimento?: boolean;
+  },
 ) {
   const a = await acesso(c, true);
   const dados: Record<string, unknown> = {};
   if (d.apelido !== undefined) dados.apelido = d.apelido;
   if (d.pausado !== undefined) dados.pausado = d.pausado;
   if (d.janela !== undefined) dados.janela = d.janela;
+  if (d.redesAgente !== undefined) dados.redes_agente = d.redesAgente;
+  if (d.aquecimento !== undefined) dados.aquecimento = d.aquecimento;
   const r = await banco().rpc("mimo_disparo_chip_configurar", {
     _empresa: a.empresaId,
     _usuario: c.userId,
     _vinculo: d.vinculoId,
     _dados: dados,
   });
-  if (r.error) throw Error(mensagem(r.error, "Não foi possível salvar o chip."));
+  if (r.error)
+    throw Error(
+      mensagem(
+        r.error,
+        "Não foi possível salvar o chip.",
+        d.redesAgente !== undefined || d.aquecimento !== undefined ? "0099" : "0097",
+      ),
+    );
   return r.data as { apelido: string; pausado: boolean; janela: Janela | null; alterado: boolean };
 }
 
@@ -380,9 +429,14 @@ export async function aposentarChipCentral(
 
 /* ---------- Campanhas (migração 0098) ---------- */
 
-async function rpcCampanha<T>(fn: string, args: Record<string, unknown>, padrao: string) {
+async function rpcCampanha<T>(
+  fn: string,
+  args: Record<string, unknown>,
+  padrao: string,
+  migracao = "0098",
+) {
   const r = await banco().rpc(fn, args);
-  if (r.error) throw Error(mensagem(r.error, padrao, "0098"));
+  if (r.error) throw Error(mensagem(r.error, padrao, migracao));
   return r.data as T;
 }
 
@@ -502,6 +556,105 @@ export async function encerrarCampanhaCentral(
   );
 }
 
+/* ---------- Lista de SAIR e aquecimento (migração 0099) ---------- */
+
+export type SaidaCentral = {
+  telefone: string;
+  nome: string;
+  unidade: string;
+  vinculoId: string | null;
+  texto: string;
+  quando: string;
+};
+
+/** Quem pediu para sair (mais recentes primeiro). Administrador e gestor veem. */
+export async function listaSairCentral(c: Contexto): Promise<SaidaCentral[]> {
+  const a = await acesso(c, false);
+  const db = banco();
+  const s = await db
+    .from("mimo_prospeccao_saidas")
+    .select("telefone,vinculo_id,envio_id,texto,created_at")
+    .eq("empresa_id", a.empresaId)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (s.error) throw Error("Não foi possível consultar a lista de SAIR.");
+  const linhas = (s.data ?? []) as {
+    telefone: string;
+    vinculo_id: string | null;
+    envio_id: string | null;
+    texto: string;
+    created_at: string;
+  }[];
+  const ids = [...new Set(linhas.map((l) => l.envio_id).filter((x): x is string => !!x))];
+  const envios = new Map<string, { nome: string; unidade: string }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const e = await db
+      .from("mimo_prospeccao_envios")
+      .select("id,nome,unidade")
+      .eq("empresa_id", a.empresaId)
+      .in("id", ids.slice(i, i + 200));
+    for (const x of (e.data ?? []) as { id: string; nome: string; unidade: string }[])
+      envios.set(x.id, { nome: x.nome, unidade: x.unidade });
+  }
+  return linhas.map((l) => ({
+    telefone: l.telefone,
+    nome: envios.get(l.envio_id ?? "")?.nome ?? "",
+    unidade: envios.get(l.envio_id ?? "")?.unidade ?? "",
+    vinculoId: l.vinculo_id,
+    texto: l.texto,
+    quando: l.created_at,
+  }));
+}
+
+export async function removerSairCentral(
+  c: Contexto,
+  d: { telefone: string; justificativa: string; confirmacao: string },
+) {
+  const a = await acesso(c, true);
+  if (d.confirmacao.replace(/\D/g, "") !== d.telefone.slice(-4))
+    throw Error("Para confirmar, digite os 4 últimos números do contato.");
+  return rpcCampanha<{ removido: boolean; final: string }>(
+    "mimo_disparo_sair_remover",
+    {
+      _empresa: a.empresaId,
+      _usuario: c.userId,
+      _telefone: d.telefone,
+      _justificativa: d.justificativa,
+    },
+    "Não foi possível tirar o número da lista de SAIR.",
+    "0099",
+  );
+}
+
+/** Muda só a data final do aquecimento (liga/desliga fica na seção do aquecimento). */
+export async function aquecimentoAteCentral(c: Contexto, d: { ate: string }) {
+  const a = await acesso(c, true);
+  const problema = validarAte(d.ate, relogioSP(new Date()).data);
+  if (problema) throw Error(problema);
+  const atual = await banco()
+    .from("mimo_aquecimento_disparo")
+    .select("ativo,ate")
+    .eq("empresa_id", a.empresaId)
+    .maybeSingle();
+  if (atual.error) throw Error("Não foi possível consultar o aquecimento.");
+  const antes = atual.data as { ativo: boolean; ate: string } | null;
+  if (!antes) throw Error("Ligue o aquecimento na seção Números de disparo primeiro.");
+  if (antes.ate === d.ate) return { ate: d.ate, alterado: false };
+  const { configurarAquecimento } = await import("./mimo-aquecimento.server");
+  await configurarAquecimento(c, { ativo: antes.ativo, ate: d.ate });
+  const r = await banco().rpc("mimo_disparo_auditar", {
+    _empresa: a.empresaId,
+    _usuario: c.userId,
+    _acao: "aquecimento_ate",
+    _alvo: null,
+    _resumo: `Aquecimento até ${d.ate.split("-").reverse().join("/")}`,
+    _antes: { ate: antes.ate },
+    _depois: { ate: d.ate },
+  });
+  if (r.error) console.error("central: auditoria do aquecimento falhou", r.error.code);
+  return { ate: d.ate, alterado: true };
+}
+
 /** Erros das funções do banco são frases para a tela; o resto vira mensagem genérica. */
 const CONHECIDOS = [
   "Só o administrador",
@@ -525,6 +678,8 @@ const CONHECIDOS = [
   "A fila tem só",
   "Escolha de 2 a 10 chips",
   "Estado inválido",
+  "Escreva quem pediu",
+  "Número fora da lista de SAIR",
 ];
 function mensagem(e: Erro, padrao: string, migracao = "0097") {
   const m = e?.message ?? "";

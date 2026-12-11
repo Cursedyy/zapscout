@@ -125,13 +125,19 @@ export function MimoRecolhivel({
   titulo,
   className,
   children,
+  aoAlternar,
 }: {
   titulo: ReactNode;
   className?: string;
   children: ReactNode;
+  /** Avisa quando abre ou fecha (para carregar o conteúdo só ao abrir). */
+  aoAlternar?: (aberto: boolean) => void;
 }) {
   return (
-    <details className={cn("group rounded-2xl border border-border bg-card text-sm", className)}>
+    <details
+      className={cn("group rounded-2xl border border-border bg-card text-sm", className)}
+      onToggle={aoAlternar && ((e) => aoAlternar(e.currentTarget.open))}
+    >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-medium transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         {titulo}
         <ChevronDown

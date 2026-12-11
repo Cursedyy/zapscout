@@ -17,6 +17,16 @@ vi.mock('@/lib/mimo-comercial-v2.functions', () => ({
   consultarAuxiliarMimo: vi.fn(), parearAuxiliarMimo: vi.fn(), criarAuxiliarMimo: vi.fn(),
   confirmarNumeroAuxiliarMimo: vi.fn(), configurarAvisosMimo: vi.fn(), ativarAvisosMimo: vi.fn(),
 }));
+vi.mock("@/lib/mimo-central-disparos.functions", () => ({
+  painelCentralDisparosMimo: async () => ({ disponivel: false, motivo: "Central sintética." }),
+  statusChipsCentralMimo: async () => ({}),
+  configurarChipCentralMimo: vi.fn(), aposentarChipCentralMimo: vi.fn(),
+  estadoCampanhaCentralMimo: vi.fn(), editarCampanhaCentralMimo: vi.fn(),
+  trocarChipCampanhaCentralMimo: vi.fn(), moverFilaCentralMimo: vi.fn(),
+  dividirFilaCentralMimo: vi.fn(), encerrarCampanhaCentralMimo: vi.fn(),
+  listaSairCentralMimo: async () => [], removerSairCentralMimo: vi.fn(),
+  aquecimentoAteCentralMimo: vi.fn(),
+}));
 vi.mock("@/lib/mimo-aquecimento.functions", () => ({
   painelAquecimentoMimo: async () => ({ disponivel: false, motivo: "sintético" }),
   configurarAquecimentoMimo: async () => ({}),
