@@ -251,6 +251,8 @@ export const assumirRedesSchema = z.object({
 export const responderRedesSchema = z.object({
   id: z.string().uuid(),
   texto: z.string().trim().min(1).max(1000),
+  /** "loja": responde quem respondeu a campanha; "compras": chama o contato de compras indicado. */
+  para: z.enum(["loja", "compras"]).default("loja"),
 });
 
 /** Tempo "digitando" antes de enviar: 2 a 7 s, conforme o tamanho do texto. */

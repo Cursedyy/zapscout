@@ -5,6 +5,12 @@ const estado = vi.hoisted(() => ({
   linha: { id: "c1", vinculo_id: "v1", telefone: "5541999990001" } as object | null,
   updates: [] as object[],
   inserts: [] as object[],
+  conversa: {
+    id: "c1",
+    vinculo_id: "v1",
+    contato_compras: { nome: "Mirian", telefone: "41 9-9912-6763" },
+  } as object | null,
+  saiu: false,
 }));
 vi.mock("./mimo-leads.server", () => ({
   exigirMimo: async () => ({ papel: estado.papel, empresaId: "e1" }),
@@ -16,7 +22,18 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         estado.updates.push({ tabela, ...v });
         const q = {
           eq: () => q,
+          then: (r: (v: unknown) => unknown) => r({ error: null }),
           select: async () => ({ data: estado.linha ? [estado.linha] : [], error: null }),
+        };
+        return q;
+      },
+      select: () => {
+        const q = {
+          eq: () => q,
+          maybeSingle: async () =>
+            tabela === "mimo_prospeccao_saidas"
+              ? { data: estado.saiu ? { telefone: "x" } : null, error: null }
+              : { data: estado.conversa, error: null },
         };
         return q;
       },
@@ -36,6 +53,12 @@ beforeEach(() => {
   estado.linha = { id: "c1", vinculo_id: "v1", telefone: "5541999990001" };
   estado.updates = [];
   estado.inserts = [];
+  estado.saiu = false;
+  estado.conversa = {
+    id: "c1",
+    vinculo_id: "v1",
+    contato_compras: { nome: "Mirian", telefone: "41 9-9912-6763" },
+  };
 });
 
 it("passa a conversa para a equipe, envia pelo chip e registra a mensagem", async () => {
@@ -88,5 +111,43 @@ it("recusa vendedor, conversa de outra empresa e chip desconectado", async () =>
       },
     ),
   ).rejects.toThrow(/não está conectado/);
+  expect(enviar).not.toHaveBeenCalled();
+});
+
+it("chama o contato de compras pelo chip da conversa", async () => {
+  const enviar = vi.fn(async () => "msg-2");
+  const r = await responderConversaRedes(
+    ctx,
+    { id: "c1", texto: "Olá, Mirian!", para: "compras" },
+    { enviar, token: async () => "tok" },
+  );
+  expect(r).toEqual({ id: "c1", enviada: true });
+  expect(enviar).toHaveBeenCalledWith("tok", "5541999126763", "Olá, Mirian!");
+  expect(estado.inserts[0]).toMatchObject({
+    texto: "Para Mirian: Olá, Mirian!",
+    direcao: "equipe",
+  });
+  expect(estado.updates[0]).toMatchObject({ motivo: "A equipe chamou Mirian pelo chip." });
+});
+
+it("não chama contato que pediu para sair nem telefone inválido", async () => {
+  const enviar = vi.fn(async () => "x");
+  estado.saiu = true;
+  await expect(
+    responderConversaRedes(
+      ctx,
+      { id: "c1", texto: "oi", para: "compras" },
+      { enviar, token: async () => "t" },
+    ),
+  ).rejects.toThrow(/pediu para não receber/);
+  estado.saiu = false;
+  estado.conversa = { id: "c1", vinculo_id: "v1", contato_compras: { telefone: "123" } };
+  await expect(
+    responderConversaRedes(
+      ctx,
+      { id: "c1", texto: "oi", para: "compras" },
+      { enviar, token: async () => "t" },
+    ),
+  ).rejects.toThrow(/contato de compras válido/);
   expect(enviar).not.toHaveBeenCalled();
 });

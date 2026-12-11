@@ -121,8 +121,41 @@ it("responde a loja pelo chip e mostra o erro quando o chip está desconectado",
   api.responder.mockResolvedValueOnce({ id: "c1", enviada: true });
   await userEvent.click(screen.getByRole("button", { name: "Enviar pelo chip" }));
   expect(api.responder).toHaveBeenLastCalledWith({
-    data: { id: "c1", texto: "Desculpe a confusão!" },
+    data: { id: "c1", texto: "Desculpe a confusão!", para: "loja" },
   });
   expect(await screen.findByText("Mensagem enviada pelo chip.")).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("chama o contato de compras indicado pelo chip", async () => {
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    ativo: true,
+    podeConfigurar: true,
+    conversas: [conversa()],
+  });
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Chamar Mirian pelo chip" }));
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Mensagem para Mirian" }),
+    "Olá, Mirian!",
+  );
+  api.responder.mockResolvedValueOnce({ id: "c1", enviada: true });
+  await userEvent.click(screen.getByRole("button", { name: "Enviar pelo chip" }));
+  expect(api.responder).toHaveBeenCalledWith({
+    data: { id: "c1", texto: "Olá, Mirian!", para: "compras" },
+  });
+  expect(await screen.findByText("Mensagem enviada pelo chip.")).toBeTruthy();
+});
+
+it("sem contato de compras não mostra o botão de chamar", async () => {
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    ativo: true,
+    podeConfigurar: true,
+    conversas: [conversa({ contatoCompras: null })],
+  });
+  abrir();
+  await screen.findByRole("button", { name: /Responder .* pelo chip/ });
+  expect(screen.queryByRole("button", { name: /^Chamar / })).toBeNull();
 });
