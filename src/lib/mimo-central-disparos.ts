@@ -37,10 +37,17 @@ export const configurarChipSchema = z
     apelido: z.string().trim().max(40).optional(),
     pausado: z.boolean().optional(),
     janela: janelaSchema.nullable().optional(),
+    redesAgente: z.boolean().optional(),
+    aquecimento: z.boolean().optional(),
   })
   .strict()
   .refine(
-    (d) => d.apelido !== undefined || d.pausado !== undefined || d.janela !== undefined,
+    (d) =>
+      d.apelido !== undefined ||
+      d.pausado !== undefined ||
+      d.janela !== undefined ||
+      d.redesAgente !== undefined ||
+      d.aquecimento !== undefined,
     "Nada para alterar.",
   );
 export const aposentarChipSchema = z
@@ -160,3 +167,18 @@ export function partesDivisao(fila: number, chips: number) {
     (_, i) => Math.floor(fila / chips) + (i < fila % chips ? 1 : 0),
   );
 }
+
+/* ---------- Lista de SAIR e aquecimento (migração 0099) ---------- */
+
+/** Sair da lista de SAIR só com o pedido explícito do contato, descrito na justificativa. */
+export const removerSairSchema = z
+  .object({
+    telefone: z.string().regex(/^55[1-9][0-9][0-9]{8,9}$/),
+    justificativa: z.string().trim().min(15).max(300),
+    /** Os 4 últimos dígitos, digitados para confirmar. */
+    confirmacao: z.string().trim().max(20),
+  })
+  .strict();
+export const aquecimentoAteSchema = z
+  .object({ ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+  .strict();

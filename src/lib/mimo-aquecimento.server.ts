@@ -232,18 +232,35 @@ export async function processarAquecimento(
 /** Chips de disparo que podem aquecer: os mesmos que a prospecção pode usar para enviar. */
 async function chipsAquecimento(empresa: string): Promise<ChipAquecimento[]> {
   const admin = supabaseAdmin as unknown as SupabaseClient<Database>;
-  const [permitidos, v] = await Promise.all([
+  const [permitidos, v, fora] = await Promise.all([
     remetentesProspeccao(admin, empresa),
     admin
       .from("mimo_whatsapp_vinculos")
       .select("id,numero_comercial,instancia_id,finalidade")
       .eq("empresa_id", empresa)
       .eq("ativo", true),
+    // Chips tirados do aquecimento na Central de disparos (migração 0099; sem ela, nenhum).
+    (admin as unknown as SupabaseClient)
+      .from("mimo_disparo_chips")
+      .select("vinculo_id")
+      .eq("empresa_id", empresa)
+      .eq("aquecimento", false),
   ]);
   if (v.error) throw Error("aquecimento_chips_falhou");
+  if (fora.error && !["42703", "42P01", "PGRST205", "PGRST204"].includes(fora.error.code ?? ""))
+    throw Error("aquecimento_chips_falhou");
   const ok = new Set(permitidos.filter((p) => p.permitido).map((p) => p.id));
+  const excluidos = new Set(
+    ((fora.data ?? []) as { vinculo_id: string }[]).map((x) => x.vinculo_id),
+  );
   return (v.data ?? [])
-    .filter((l) => l.instancia_id !== null && l.finalidade === "entrada" && ok.has(l.id))
+    .filter(
+      (l) =>
+        l.instancia_id !== null &&
+        l.finalidade === "entrada" &&
+        ok.has(l.id) &&
+        !excluidos.has(l.id),
+    )
     .map((l) => ({ id: l.id, numero: l.numero_comercial }));
 }
 

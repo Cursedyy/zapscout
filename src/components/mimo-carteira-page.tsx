@@ -70,7 +70,12 @@ export function MimoCarteiraPage() {
   const qc = useQueryClient();
   const gestao = ["administrador", "gestor"].includes(contexto.papel);
   const membros = Object.fromEntries(contexto.membros.map((m) => [m.user_id, m.nome]));
-  const [aba, setAba] = useState("carteira"),
+  // A Central de disparos abre direto a Prospecção (respostas das lojas) com #prospeccao.
+  const [aba, setAba] = useState(() =>
+      typeof window !== "undefined" && window.location.hash === "#prospeccao"
+        ? "prospeccao"
+        : "carteira",
+    ),
     [f, setF] = useState<FiltrosCarteira>(() => filtrosCarteiraSchema.parse({}));
   const [busca, setBusca] = useState("");
   const [ficha, setFicha] = useState<string | null>(null);

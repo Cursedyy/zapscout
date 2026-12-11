@@ -22,6 +22,9 @@ import { descreverJanela, type Janela, type StatusChip } from "@/lib/mimo-centra
 import type { ChipCentral } from "@/lib/mimo-central-disparos.server";
 import { FormJanela } from "./mimo-central-janela";
 import { MimoCentralCampanhas } from "./mimo-central-campanhas";
+import { MimoCentralSair } from "./mimo-central-sair";
+import { AquecimentoAte } from "./mimo-central-aquecimento";
+import { Link } from "@tanstack/react-router";
 
 type Edicao = { id: string; tipo: "apelido" | "janela" | "aposentar" } | null;
 
@@ -103,6 +106,16 @@ export function MimoCentralDisparos() {
             Cada chip da prospecção em massa: status, envios do dia, fila, respostas e risco de
             bloqueio. {d && !d.podeEditar && "Só o administrador altera."}
           </p>
+          {d && (
+            <AquecimentoAte
+              ativo={d.aquecimento.ativo}
+              ate={d.aquecimento.ate}
+              podeEditar={d.podeEditar}
+              recarregar={async () => {
+                await q.refetch();
+              }}
+            />
+          )}
         </div>
         <Button
           variant="outline"
@@ -171,6 +184,16 @@ export function MimoCentralDisparos() {
                   return `${nomes.get(c.id)}: ${descreverJanela(janela)}.`;
                 })
               }
+              porChip={d.porChip}
+              alternar={(chave, valor) =>
+                void executar(async () => {
+                  await configurar({ data: { vinculoId: c.id, [chave]: valor } });
+                  const n = nomes.get(c.id);
+                  return chave === "redesAgente"
+                    ? `${n}: agente das redes ${valor ? "ligado" : "desligado"}.`
+                    : `${n}: ${valor ? "volta ao" : "fora do"} aquecimento.`;
+                })
+              }
               aposentar={(confirmacao) =>
                 void executar(async () => {
                   const r = await aposentar({ data: { vinculoId: c.id, confirmacao } });
@@ -199,6 +222,16 @@ export function MimoCentralDisparos() {
           chips={ativos.map((c) => ({ id: c.id, nome: nomes.get(c.id) ?? "Chip" }))}
           nomeChip={(id) => nomes.get(id) ?? "Chip aposentado"}
           podeEditar={d.podeEditar}
+          recarregar={async () => {
+            await q.refetch();
+          }}
+        />
+      )}
+
+      {d?.porChip && (
+        <MimoCentralSair
+          podeEditar={d.podeEditar}
+          nomeChip={(id) => (id ? (nomes.get(id) ?? "Chip aposentado") : "—")}
           recarregar={async () => {
             await q.refetch();
           }}
@@ -251,6 +284,8 @@ function CartaoChip({
   pausar,
   renomear,
   salvarJanela,
+  porChip,
+  alternar,
   aposentar,
 }: {
   chip: ChipCentral;
@@ -264,6 +299,8 @@ function CartaoChip({
   pausar: (pausado: boolean) => void;
   renomear: (apelido: string) => void;
   salvarJanela: (janela: Janela | null) => void;
+  porChip: boolean;
+  alternar: (chave: "redesAgente" | "aquecimento", valor: boolean) => void;
   aposentar: (confirmacao: string) => void;
 }) {
   // Risco com o status ao vivo: desconectado é sempre alto.
@@ -291,6 +328,8 @@ function CartaoChip({
         )}
         {c.pausado && <MimoSelo tom="atencao">Disparos pausados</MimoSelo>}
         {c.aquecendo && <MimoSelo tom="ativo">Aquecendo</MimoSelo>}
+        {porChip && !c.noAquecimento && <MimoSelo>Fora do aquecimento</MimoSelo>}
+        {porChip && !c.redesAgente && <MimoSelo tom="atencao">Agente das redes desligado</MimoSelo>}
         {risco.nivel !== "baixo" && (
           <MimoSelo tom={risco.nivel === "alto" ? "erro" : "atencao"}>
             Risco {risco.nivel === "alto" ? "alto" : "médio"}
@@ -330,6 +369,20 @@ function CartaoChip({
         </ul>
       )}
       <p className="text-sm text-muted-foreground">Janela: {descreverJanela(c.janela)}</p>
+      {c.respostas > 0 && (
+        <p className="text-sm">
+          {c.conversasEquipe > 0 ? (
+            <strong className="font-medium text-[var(--warning)]">
+              {c.conversasEquipe} conversa(s) com a equipe.{" "}
+            </strong>
+          ) : (
+            <span className="text-muted-foreground">Respostas com o agente das redes. </span>
+          )}
+          <Link to="/mimo/carteira" hash="prospeccao" className="text-primary underline">
+            Ver respostas das lojas
+          </Link>
+        </p>
+      )}
       {aoVivo?.detalhe && aoVivo.status !== "conectado" && (
         <p className="text-sm text-destructive">{aoVivo.detalhe}</p>
       )}
@@ -367,6 +420,26 @@ function CartaoChip({
           >
             Janela de envio
           </Button>
+          {porChip && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={ocupado}
+                onClick={() => alternar("redesAgente", !c.redesAgente)}
+              >
+                {c.redesAgente ? "Desligar agente das redes" : "Ligar agente das redes"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={ocupado}
+                onClick={() => alternar("aquecimento", !c.noAquecimento)}
+              >
+                {c.noAquecimento ? "Tirar do aquecimento" : "Incluir no aquecimento"}
+              </Button>
+            </>
+          )}
           <Button size="sm" variant="outline" asChild>
             <a href="#numeros-disparo">Reconectar</a>
           </Button>

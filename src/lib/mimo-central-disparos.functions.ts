@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   aposentarChipSchema,
+  aquecimentoAteSchema,
+  removerSairSchema,
   configurarChipSchema,
   dividirFilaSchema,
   editarCampanhaSchema,
@@ -75,3 +77,17 @@ export const encerrarCampanhaCentralMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => encerrarCampanhaSchema.parse(v))
   .handler(async ({ context, data }) => (await servidor()).encerrarCampanhaCentral(context, data));
+
+export const listaSairCentralMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => (await servidor()).listaSairCentral(context));
+
+export const removerSairCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => removerSairSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).removerSairCentral(context, data));
+
+export const aquecimentoAteCentralMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => aquecimentoAteSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).aquecimentoAteCentral(context, data));
