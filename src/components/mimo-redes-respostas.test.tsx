@@ -5,12 +5,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { MimoRedesRespostas } from "./mimo-redes-respostas";
 
-const api = vi.hoisted(() => ({ painel: vi.fn(), configurar: vi.fn(), assumir: vi.fn() }));
+const api = vi.hoisted(() => ({
+  painel: vi.fn(),
+  configurar: vi.fn(),
+  assumir: vi.fn(),
+  responder: vi.fn(),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-redes-agente.functions", () => ({
   painelRedesMimo: api.painel,
   configurarRedesMimo: api.configurar,
   assumirConversaRedesMimo: api.assumir,
+  responderConversaRedesMimo: api.responder,
 }));
 afterEach(() => {
   cleanup();
@@ -92,4 +98,31 @@ it("gestor não liga nem desliga; sem migração mostra o aviso", async () => {
   });
   abrir();
   expect(await screen.findByText(/migração 0094/)).toBeTruthy();
+});
+
+it("responde a loja pelo chip e mostra o erro quando o chip está desconectado", async () => {
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    ativo: true,
+    podeConfigurar: false,
+    conversas: [conversa()],
+  });
+  abrir();
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Responder Mundo Verde Água Verde pelo chip" }),
+  );
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Mensagem para Mundo Verde Água Verde" }),
+    "  Desculpe a confusão!  ",
+  );
+  api.responder.mockRejectedValueOnce(Error("O chip desta conversa não está conectado."));
+  await userEvent.click(screen.getByRole("button", { name: "Enviar pelo chip" }));
+  expect(await screen.findByText("O chip desta conversa não está conectado.")).toBeTruthy();
+  api.responder.mockResolvedValueOnce({ id: "c1", enviada: true });
+  await userEvent.click(screen.getByRole("button", { name: "Enviar pelo chip" }));
+  expect(api.responder).toHaveBeenLastCalledWith({
+    data: { id: "c1", texto: "Desculpe a confusão!" },
+  });
+  expect(await screen.findByText("Mensagem enviada pelo chip.")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
 });

@@ -248,6 +248,11 @@ export const assumirRedesSchema = z.object({
   para: z.enum(["equipe", "agente"]),
 });
 
+export const responderRedesSchema = z.object({
+  id: z.string().uuid(),
+  texto: z.string().trim().min(1).max(1000),
+});
+
 /** Tempo "digitando" antes de enviar: 2 a 7 s, conforme o tamanho do texto. */
 export const tempoDigitandoRedes = (texto: string) =>
   Math.min(7000, Math.max(2000, texto.length * 45));
