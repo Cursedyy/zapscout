@@ -659,6 +659,13 @@
       "when": 1797000310414,
       "tag": "0094_mimo_agente_redes",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797000410414,
+      "tag": "0095_mimo_redes_chamar_compras",
+      "breakpoints": true
     }
   ]
 }

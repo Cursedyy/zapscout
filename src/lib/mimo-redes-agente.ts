@@ -258,3 +258,51 @@ export const responderRedesSchema = z.object({
 /** Tempo "digitando" antes de enviar: 2 a 7 s, conforme o tamanho do texto. */
 export const tempoDigitandoRedes = (texto: string) =>
   Math.min(7000, Math.max(2000, texto.length * 45));
+
+/* ---------- Chamar o contato de compras indicado pela loja ---------- */
+
+const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e"]);
+/** "MUNDO VERDE AGUA VERDE" vira "Mundo Verde Agua Verde"; nome já misto fica como está. */
+export function nomeLojaRedes(nome: string) {
+  const n = nome.trim().replace(/\s+/g, " ");
+  if (/[a-zà-ú]/.test(n)) return n;
+  return n
+    .toLowerCase()
+    .split(" ")
+    .map((p, i) => (i > 0 && MINUSCULAS.has(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(" ");
+}
+
+/** Primeira mensagem ao contato de compras: o texto aprovado em 11/12/2026, sem preço. */
+export function mensagemComprasRedes(x: { nome: string; loja: string; rede: string }) {
+  const nome = x.nome.trim().split(/\s+/)[0] ?? "";
+  const loja = nomeLojaRedes(x.loja);
+  const rede = x.rede.trim();
+  return [
+    nome ? `Olá, ${nome}! Tudo bem?` : "Olá! Tudo bem?",
+    "Aqui é da equipe comercial da MiMo Esse Pode.",
+    loja
+      ? `A loja ${loja} passou seu contato como responsável pelas compras.`
+      : "A loja passou seu contato como responsável pelas compras.",
+    rede
+      ? `Somos fornecedores homologados da ${rede}, com alimentação saudável para crianças.`
+      : "Trabalhamos com alimentação saudável para crianças.",
+    "Posso te enviar nosso catálogo?",
+  ].join(" ");
+}
+
+const reservaComprasSchema = z.union([
+  z.object({ pular: z.literal(true), id: z.string() }),
+  z.object({
+    pular: z.literal(false),
+    id: z.string(),
+    empresa_id: z.string(),
+    vinculo_id: z.string(),
+    telefone: z.string().regex(/^55[1-9][0-9][0-9]{8,9}$/),
+    nome: z.string(),
+    loja: z.string(),
+    rede: z.string(),
+  }),
+]);
+export type ReservaComprasRedes = z.infer<typeof reservaComprasSchema>;
+export const lerReservaComprasRedes = (bruto: unknown) => reservaComprasSchema.parse(bruto);
