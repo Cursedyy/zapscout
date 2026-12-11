@@ -1,0 +1,374 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { exigirMimo } from "./mimo-leads.server";
+import { tokenVinculoComercial } from "./mimo-recuperacao-remetente.server";
+import { relogioSP } from "./mimo-aquecimento";
+import {
+  finalNumero,
+  riscoChip,
+  type EstadoEnvioChip,
+  type Janela,
+  type Risco,
+  type StatusChip,
+} from "./mimo-central-disparos";
+
+/* As tabelas das migrações 0073, 0091, 0092, 0094 e 0097 não estão nos tipos gerados. */
+const banco = () => supabaseAdmin as unknown as SupabaseClient;
+const AUSENTE = ["42P01", "PGRST205", "PGRST202", "42883", "42703"];
+const PAGINA = 1000;
+type Contexto = { supabase: SupabaseClient<Database>; userId: string };
+type Erro = { code?: string; message?: string } | null;
+
+async function acesso(c: Contexto, escrever: boolean) {
+  const a = await exigirMimo(c.supabase, c.userId);
+  if (escrever ? a.papel !== "administrador" : !["administrador", "gestor"].includes(a.papel))
+    throw Error(
+      escrever
+        ? "Só o administrador altera os disparos."
+        : "Acesso exclusivo à administração e gestão.",
+    );
+  return a;
+}
+
+async function todas<R>(
+  pagina: (de: number, ate: number) => PromiseLike<{ data: R[] | null; error: Erro }>,
+) {
+  const linhas: R[] = [];
+  for (let i = 0; i < 20; i++) {
+    const r = await pagina(i * PAGINA, (i + 1) * PAGINA - 1);
+    if (r.error) throw r.error;
+    linhas.push(...(r.data ?? []));
+    if ((r.data ?? []).length < PAGINA) return linhas;
+  }
+  return linhas;
+}
+
+type Vinculo = {
+  id: string;
+  numero_comercial: string;
+  instancia_id: string | null;
+  finalidade: string | null;
+  ativo: boolean;
+  confirmado_em: string;
+};
+type ConfigChip = {
+  vinculo_id: string;
+  apelido: string;
+  pausado: boolean;
+  janela: Janela | null;
+  aposentado_em: string | null;
+};
+type Campanha = {
+  id: string;
+  nome: string;
+  vinculo_id: string;
+  limite_diario: number;
+  estado: "pausada" | "ativa" | "concluida";
+  aviso: string;
+  janela: Janela | null;
+  created_at: string;
+};
+type Envio = EstadoEnvioChip & { campanha_id: string; ordem: number };
+
+/** Chips de disparo da empresa (ativos e aposentados), sem o número do agente. */
+async function chipsDaEmpresa(empresa: string) {
+  const db = banco();
+  const [v, ia] = await Promise.all([
+    db
+      .from("mimo_whatsapp_vinculos")
+      .select("id,numero_comercial,instancia_id,finalidade,ativo,confirmado_em")
+      .eq("empresa_id", empresa)
+      .eq("finalidade", "entrada")
+      .not("instancia_id", "is", null)
+      .order("confirmado_em"),
+    db.rpc("mimo_recuperacao_vinculo_ia", { _empresa: empresa }),
+  ]);
+  if (v.error || ia.error) throw Error("Não foi possível consultar os chips.");
+  return ((v.data ?? []) as Vinculo[]).filter((l) => l.id !== ia.data);
+}
+
+export type ChipCentral = {
+  id: string;
+  numero: string;
+  final: string;
+  apelido: string;
+  ativo: boolean;
+  aposentadoEm: string | null;
+  pausado: boolean;
+  janela: Janela | null;
+  aquecendo: boolean;
+  campanhas: { id: string; nome: string; estado: Campanha["estado"]; limite: number }[];
+  enviadosHoje: number;
+  limiteHoje: number;
+  fila: number;
+  respostas: number;
+  sair: number;
+  recusas: number;
+  ultimoErro: string;
+  risco: Risco;
+};
+export type AuditoriaCentral = {
+  id: string;
+  acao: string;
+  resumo: string;
+  quem: string;
+  quando: string;
+  /** Estado antes e depois, em JSON (para a tela mostrar). */
+  antes: string;
+  depois: string;
+};
+export type PainelCentral =
+  | { disponivel: false; motivo: string }
+  | {
+      disponivel: true;
+      podeEditar: boolean;
+      aquecimento: { ativo: boolean; ate: string | null };
+      chips: ChipCentral[];
+      auditoria: AuditoriaCentral[];
+    };
+
+const CONTA_NO_DIA = new Set(["enviando", "enviada", "incerta", "falha"]);
+
+export async function painelCentral(c: Contexto): Promise<PainelCentral> {
+  const a = await acesso(c, false);
+  const db = banco();
+  const empresa = a.empresaId;
+  const agora = new Date();
+  const { data: hoje, inicioDia } = relogioSP(agora);
+  const ontem = new Date(agora.getTime() - 86_400_000).toISOString();
+  const [config, campanhas, aq, aqFalhas, auditoria] = await Promise.all([
+    db
+      .from("mimo_disparo_chips")
+      .select("vinculo_id,apelido,pausado,janela,aposentado_em")
+      .eq("empresa_id", empresa),
+    db
+      .from("mimo_prospeccao_campanhas")
+      .select("id,nome,vinculo_id,limite_diario,estado,aviso,janela,created_at")
+      .eq("empresa_id", empresa)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    db.from("mimo_aquecimento_disparo").select("ativo,ate").eq("empresa_id", empresa).maybeSingle(),
+    db
+      .from("mimo_aquecimento_mensagens")
+      .select("de_vinculo")
+      .eq("empresa_id", empresa)
+      .eq("estado", "falha")
+      .gte("created_at", ontem)
+      .limit(1000),
+    db
+      .from("mimo_disparo_auditoria")
+      .select("id,acao,resumo,usuario_id,antes,depois,created_at")
+      .eq("empresa_id", empresa)
+      .order("created_at", { ascending: false })
+      .limit(40),
+  ]);
+  const erro = config.error ?? campanhas.error ?? auditoria.error;
+  if (erro && AUSENTE.includes(erro.code ?? ""))
+    return {
+      disponivel: false,
+      motivo: "A Central de disparos ainda não foi ativada no banco (migração 0097).",
+    };
+  if (erro) throw Error("Não foi possível consultar a Central de disparos.");
+  const [vinculos, envios, saidas, conversas, perfis] = await Promise.all([
+    chipsDaEmpresa(empresa),
+    todas<Envio>((de, ate) =>
+      db
+        .from("mimo_prospeccao_envios")
+        .select("campanha_id,estado,motivo,reservado_em,saiu_em,ordem")
+        .eq("empresa_id", empresa)
+        .order("ordem", { ascending: false })
+        .range(de, ate),
+    ),
+    db.from("mimo_prospeccao_saidas").select("vinculo_id").eq("empresa_id", empresa).limit(5000),
+    db.from("mimo_redes_conversas").select("vinculo_id").eq("empresa_id", empresa).limit(5000),
+    (async () => {
+      const ids = [
+        ...new Set(
+          ((auditoria.data ?? []) as { usuario_id: string | null }[])
+            .map((x) => x.usuario_id)
+            .filter((x): x is string => !!x),
+        ),
+      ];
+      if (!ids.length) return new Map<string, string>();
+      const p = await db.from("profiles").select("id,nome").in("id", ids);
+      return new Map(
+        ((p.data ?? []) as { id: string; nome: string | null }[]).map((x) => [x.id, x.nome ?? ""]),
+      );
+    })(),
+  ]);
+  const listaCampanhas = (campanhas.data ?? []) as Campanha[];
+  const campanhaDoChip = new Map(listaCampanhas.map((k) => [k.id, k.vinculo_id]));
+  const porChip = new Map<string, Envio[]>();
+  for (const e of envios) {
+    const v = campanhaDoChip.get(e.campanha_id);
+    if (!v) continue;
+    porChip.set(v, [...(porChip.get(v) ?? []), e]);
+  }
+  const contar = (linhas: { vinculo_id?: string; de_vinculo?: string }[] | null, campo: string) => {
+    const m = new Map<string, number>();
+    for (const l of linhas ?? []) {
+      const k = (l as Record<string, string>)[campo];
+      if (k) m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  };
+  const sairPorChip = contar(saidas.data, "vinculo_id");
+  const respostasPorChip = contar(conversas.data, "vinculo_id");
+  const falhasAq = contar(aqFalhas.data, "de_vinculo");
+  const cfgAq = aq.data as { ativo: boolean; ate: string } | null;
+  const aquecimentoLigado = !!cfgAq?.ativo && cfgAq.ate >= hoje;
+  const configs = new Map(((config.data ?? []) as ConfigChip[]).map((x) => [x.vinculo_id, x]));
+
+  const chips = vinculos.map((v): ChipCentral => {
+    const cfg = configs.get(v.id);
+    const meus = porChip.get(v.id) ?? [];
+    const campanhasChip = listaCampanhas.filter((k) => k.vinculo_id === v.id);
+    const ativas = campanhasChip.filter((k) => k.estado === "ativa");
+    const limiteHoje = Math.max(
+      0,
+      ...(ativas.length ? ativas : campanhasChip).map((k) => k.limite_diario),
+    );
+    const falha = meus.find((e) => e.estado === "falha");
+    const aviso = campanhasChip.find((k) => k.aviso)?.aviso ?? "";
+    return {
+      id: v.id,
+      numero: v.numero_comercial,
+      final: finalNumero(v.numero_comercial),
+      apelido: cfg?.apelido ?? "",
+      ativo: v.ativo && !cfg?.aposentado_em,
+      aposentadoEm: cfg?.aposentado_em ?? null,
+      pausado: !!cfg?.pausado,
+      janela: cfg?.janela ?? null,
+      aquecendo: aquecimentoLigado && v.ativo,
+      campanhas: campanhasChip.map((k) => ({
+        id: k.id,
+        nome: k.nome,
+        estado: k.estado,
+        limite: k.limite_diario,
+      })),
+      enviadosHoje: meus.filter(
+        (e) =>
+          CONTA_NO_DIA.has(e.estado) && e.reservado_em && new Date(e.reservado_em) >= inicioDia,
+      ).length,
+      limiteHoje,
+      fila: meus.filter((e) => e.estado === "pendente").length,
+      respostas: respostasPorChip.get(v.id) ?? 0,
+      sair: sairPorChip.get(v.id) ?? 0,
+      recusas: meus.filter((e) => e.estado === "falha").length,
+      ultimoErro: falha?.motivo || aviso,
+      // O status ao vivo vem de statusChipsCentral; aqui o risco considera só o banco.
+      risco: riscoChip({
+        status: "desconhecido",
+        envios: meus,
+        falhasAquecimento24h: falhasAq.get(v.id) ?? 0,
+        limite: limiteHoje,
+        agora,
+      }),
+    };
+  });
+  return {
+    disponivel: true,
+    podeEditar: a.papel === "administrador",
+    aquecimento: { ativo: !!cfgAq?.ativo, ate: cfgAq?.ate ?? null },
+    chips,
+    auditoria: (
+      (auditoria.data ?? []) as {
+        id: string;
+        acao: string;
+        resumo: string;
+        usuario_id: string | null;
+        antes: unknown;
+        depois: unknown;
+        created_at: string;
+      }[]
+    ).map((x) => ({
+      id: x.id,
+      acao: x.acao,
+      resumo: x.resumo,
+      quem: (x.usuario_id && perfis.get(x.usuario_id)) || "Sistema",
+      quando: x.created_at,
+      antes: x.antes == null ? "" : JSON.stringify(x.antes),
+      depois: x.depois == null ? "" : JSON.stringify(x.depois),
+    })),
+  };
+}
+
+/** Status ao vivo na UAZAPI de cada chip ativo (separado do painel: pode levar alguns segundos). */
+export async function statusChipsCentral(
+  c: Contexto,
+): Promise<Record<string, { status: StatusChip; detalhe: string }>> {
+  const a = await acesso(c, false);
+  const chips = (await chipsDaEmpresa(a.empresaId)).filter((v) => v.ativo);
+  const admin = supabaseAdmin as unknown as SupabaseClient<Database>;
+  const r = await Promise.allSettled(
+    chips.map((v) => tokenVinculoComercial(admin, a.empresaId, v.id)),
+  );
+  return Object.fromEntries(
+    chips.map((v, i) => {
+      const x = r[i]!;
+      if (x.status === "fulfilled") return [v.id, { status: "conectado", detalhe: "" }];
+      const msg = x.reason instanceof Error ? x.reason.message : "";
+      return [
+        v.id,
+        msg.includes("precisa estar conectado")
+          ? { status: "desconectado", detalhe: "WhatsApp desconectado" }
+          : { status: "desconhecido", detalhe: msg || "Não foi possível consultar." },
+      ];
+    }),
+  );
+}
+
+export async function configurarChipCentral(
+  c: Contexto,
+  d: { vinculoId: string; apelido?: string; pausado?: boolean; janela?: Janela | null },
+) {
+  const a = await acesso(c, true);
+  const dados: Record<string, unknown> = {};
+  if (d.apelido !== undefined) dados.apelido = d.apelido;
+  if (d.pausado !== undefined) dados.pausado = d.pausado;
+  if (d.janela !== undefined) dados.janela = d.janela;
+  const r = await banco().rpc("mimo_disparo_chip_configurar", {
+    _empresa: a.empresaId,
+    _usuario: c.userId,
+    _vinculo: d.vinculoId,
+    _dados: dados,
+  });
+  if (r.error) throw Error(mensagem(r.error, "Não foi possível salvar o chip."));
+  return r.data as { apelido: string; pausado: boolean; janela: Janela | null; alterado: boolean };
+}
+
+export async function aposentarChipCentral(
+  c: Contexto,
+  d: { vinculoId: string; confirmacao: string },
+) {
+  const a = await acesso(c, true);
+  const chip = (await chipsDaEmpresa(a.empresaId)).find((v) => v.id === d.vinculoId);
+  if (!chip) throw Error("Chip de disparo não encontrado.");
+  if (d.confirmacao.replace(/\D/g, "") !== finalNumero(chip.numero_comercial))
+    throw Error("Para aposentar, digite os 4 últimos números do chip.");
+  const r = await banco().rpc("mimo_disparo_chip_aposentar", {
+    _empresa: a.empresaId,
+    _usuario: c.userId,
+    _vinculo: d.vinculoId,
+  });
+  if (r.error) throw Error(mensagem(r.error, "Não foi possível aposentar o chip."));
+  return r.data as { aposentado: boolean; campanhas_pausadas: number };
+}
+
+/** Erros das funções do banco são frases para a tela; o resto vira mensagem genérica. */
+const CONHECIDOS = [
+  "Só o administrador",
+  "Chip de disparo não encontrado",
+  "Chip aposentado",
+  "Chip já aposentado",
+  "Ajuste inválido",
+  "Apelido com até 40",
+  "Janela fora da regra",
+];
+function mensagem(e: Erro, padrao: string) {
+  const m = e?.message ?? "";
+  if (AUSENTE.includes(e?.code ?? ""))
+    return "A Central de disparos ainda não foi ativada no banco (migração 0097).";
+  return CONHECIDOS.some((k) => m.startsWith(k)) ? `${m}.` : padrao;
+}

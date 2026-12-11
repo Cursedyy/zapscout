@@ -147,7 +147,11 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
   }
 
   return (
-    <section className={cn(mimoCartao, "space-y-4")} aria-labelledby="numeros-disparo-titulo">
+    <section
+      id="numeros-disparo"
+      className={cn(mimoCartao, "scroll-mt-4 space-y-4")}
+      aria-labelledby="numeros-disparo-titulo"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
           <h2 id="numeros-disparo-titulo" className="flex items-center gap-2 text-lg">

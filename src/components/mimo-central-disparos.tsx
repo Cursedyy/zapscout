@@ -1,0 +1,563 @@
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Pause, Play, RefreshCw, Satellite } from "lucide-react";
+import { Button } from "./ui/button";
+import {
+  MimoAviso,
+  MimoRecolhivel,
+  MimoSelo,
+  mimoCampo,
+  mimoCartao,
+  type MimoTom,
+} from "./mimo-ui";
+import { cn } from "@/lib/utils";
+import {
+  aposentarChipCentralMimo,
+  configurarChipCentralMimo,
+  painelCentralDisparosMimo,
+  statusChipsCentralMimo,
+} from "@/lib/mimo-central-disparos.functions";
+import {
+  descreverJanela,
+  NOMES_DIAS,
+  REGRA_GERAL,
+  type Janela,
+  type StatusChip,
+} from "@/lib/mimo-central-disparos";
+import type { ChipCentral } from "@/lib/mimo-central-disparos.server";
+
+type Edicao = { id: string; tipo: "apelido" | "janela" | "aposentar" } | null;
+
+const ROTULO_STATUS: Record<StatusChip, { texto: string; tom: MimoTom }> = {
+  conectado: { texto: "Conectado", tom: "ativo" },
+  desconectado: { texto: "Desconectado", tom: "erro" },
+  desconhecido: { texto: "Status incerto", tom: "atencao" },
+};
+const ESTADO_CAMPANHA = { ativa: "Enviando", pausada: "Pausada", concluida: "Concluída" } as const;
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/**
+ * Central de disparos: um cartão por chip de disparo da prospecção em massa, com números do dia,
+ * risco de bloqueio e controles (pausar tudo, apelido, janela de envio, aposentar). Toda ação
+ * passa por função de servidor e fica no histórico. Gestor só vê.
+ */
+export function MimoCentralDisparos() {
+  const painel = useServerFn(painelCentralDisparosMimo),
+    statusFn = useServerFn(statusChipsCentralMimo),
+    configurar = useServerFn(configurarChipCentralMimo),
+    aposentar = useServerFn(aposentarChipCentralMimo);
+  const q = useQuery({
+    queryKey: ["mimo-central-disparos"],
+    queryFn: () => painel(),
+    retry: false,
+    refetchInterval: 60_000,
+  });
+  const status = useQuery({
+    queryKey: ["mimo-central-disparos-status"],
+    queryFn: () => statusFn(),
+    retry: false,
+    refetchInterval: 120_000,
+  });
+  const [edicao, setEdicao] = useState<Edicao>(null),
+    [ocupado, setOcupado] = useState(false),
+    [erro, setErro] = useState(""),
+    [aviso, setAviso] = useState("");
+  const trava = useRef(false);
+
+  async function executar(fn: () => Promise<string>) {
+    if (trava.current) return;
+    trava.current = true;
+    setOcupado(true);
+    setErro("");
+    setAviso("");
+    try {
+      setAviso(await fn());
+      setEdicao(null);
+      await q.refetch();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível concluir.");
+    } finally {
+      trava.current = false;
+      setOcupado(false);
+    }
+  }
+
+  const d = q.data?.disponivel ? q.data : null;
+  const nomes = new Map(d?.chips.map((c, i) => [c.id, c.apelido || `Chip ${i + 1}`]) ?? []);
+  const ativos = d?.chips.filter((c) => c.ativo) ?? [];
+  const aposentados = d?.chips.filter((c) => !c.ativo) ?? [];
+
+  return (
+    <section aria-labelledby="central-disparos-titulo" className={cn(mimoCartao, "space-y-4")}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-xl">
+          <h2 id="central-disparos-titulo" className="flex items-center gap-2 text-lg">
+            <Satellite aria-hidden="true" className="size-5 text-primary" />
+            Central de disparos
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Cada chip da prospecção em massa: status, envios do dia, fila, respostas e risco de
+            bloqueio. {d && !d.podeEditar && "Só o administrador altera."}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          disabled={q.isFetching || status.isFetching}
+          onClick={() => {
+            void q.refetch();
+            void status.refetch();
+          }}
+        >
+          <RefreshCw
+            className={q.isFetching || status.isFetching ? "motion-safe:animate-spin" : ""}
+          />
+          Atualizar
+        </Button>
+      </div>
+
+      {q.isPending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Consultando os chips…
+        </p>
+      ) : q.isError ? (
+        <MimoAviso tom="erro" role="alert">
+          {q.error instanceof Error ? q.error.message : "Não foi possível consultar a central."}
+        </MimoAviso>
+      ) : !d ? (
+        <MimoAviso tom="atencao">
+          {q.data && !q.data.disponivel ? q.data.motivo : "Central indisponível."}
+        </MimoAviso>
+      ) : ativos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nenhum chip de disparo conectado. Conecte em Números de disparo, abaixo.
+        </p>
+      ) : (
+        <ul aria-label="Chips de disparo" className="grid gap-3 lg:grid-cols-2">
+          {ativos.map((c) => (
+            <CartaoChip
+              key={c.id}
+              chip={c}
+              nome={nomes.get(c.id) ?? "Chip"}
+              aoVivo={status.data?.[c.id]}
+              consultando={status.isPending}
+              podeEditar={d.podeEditar}
+              ocupado={ocupado}
+              edicao={edicao?.id === c.id ? edicao.tipo : null}
+              abrir={(tipo) => {
+                setErro("");
+                setEdicao(tipo ? { id: c.id, tipo } : null);
+              }}
+              pausar={(pausado) =>
+                void executar(async () => {
+                  await configurar({ data: { vinculoId: c.id, pausado } });
+                  return pausado
+                    ? `${nomes.get(c.id)}: disparos pausados. As campanhas esperam até você retomar.`
+                    : `${nomes.get(c.id)}: disparos retomados.`;
+                })
+              }
+              renomear={(apelido) =>
+                void executar(async () => {
+                  await configurar({ data: { vinculoId: c.id, apelido } });
+                  return apelido ? `Chip renomeado para “${apelido}”.` : "Apelido removido.";
+                })
+              }
+              salvarJanela={(janela) =>
+                void executar(async () => {
+                  await configurar({ data: { vinculoId: c.id, janela } });
+                  return `${nomes.get(c.id)}: ${descreverJanela(janela)}.`;
+                })
+              }
+              aposentar={(confirmacao) =>
+                void executar(async () => {
+                  const r = await aposentar({ data: { vinculoId: c.id, confirmacao } });
+                  return `${nomes.get(c.id)} aposentado. ${r.campanhas_pausadas} campanha(s) pausada(s).`;
+                })
+              }
+            />
+          ))}
+        </ul>
+      )}
+
+      {aviso && (
+        <MimoAviso tom="ativo" role="status">
+          {aviso}
+        </MimoAviso>
+      )}
+      {erro && (
+        <MimoAviso tom="erro" role="alert">
+          {erro}
+        </MimoAviso>
+      )}
+
+      {aposentados.length > 0 && (
+        <MimoRecolhivel titulo={`Chips aposentados (${aposentados.length})`}>
+          <ul className="space-y-1">
+            {aposentados.map((c) => (
+              <li key={c.id} className="text-muted-foreground">
+                {nomes.get(c.id)} · final {c.final}
+                {c.aposentadoEm && ` · aposentado em ${quando(c.aposentadoEm)}`} · {c.recusas}{" "}
+                recusa(s), {c.sair} SAIR
+              </li>
+            ))}
+          </ul>
+        </MimoRecolhivel>
+      )}
+
+      {d && (
+        <MimoRecolhivel titulo={`Histórico da central (${d.auditoria.length})`}>
+          {d.auditoria.length === 0 ? (
+            <p className="text-muted-foreground">Nenhuma ação registrada ainda.</p>
+          ) : (
+            <ul aria-label="Histórico da central" className="space-y-1">
+              {d.auditoria.map((a) => (
+                <li key={a.id}>
+                  <span className="tabular-nums text-muted-foreground">{quando(a.quando)}</span> ·{" "}
+                  <strong className="font-medium">{a.quem}</strong> · {a.resumo}
+                </li>
+              ))}
+            </ul>
+          )}
+        </MimoRecolhivel>
+      )}
+    </section>
+  );
+}
+
+function CartaoChip({
+  chip: c,
+  nome,
+  aoVivo,
+  consultando,
+  podeEditar,
+  ocupado,
+  edicao,
+  abrir,
+  pausar,
+  renomear,
+  salvarJanela,
+  aposentar,
+}: {
+  chip: ChipCentral;
+  nome: string;
+  aoVivo?: { status: StatusChip; detalhe: string };
+  consultando: boolean;
+  podeEditar: boolean;
+  ocupado: boolean;
+  edicao: NonNullable<Edicao>["tipo"] | null;
+  abrir: (tipo: NonNullable<Edicao>["tipo"] | null) => void;
+  pausar: (pausado: boolean) => void;
+  renomear: (apelido: string) => void;
+  salvarJanela: (janela: Janela | null) => void;
+  aposentar: (confirmacao: string) => void;
+}) {
+  // Risco com o status ao vivo: desconectado é sempre alto.
+  const risco =
+    aoVivo?.status === "desconectado"
+      ? { nivel: "alto" as const, motivos: ["WhatsApp desconectado", ...c.risco.motivos] }
+      : c.risco;
+  const titulo = `${nome} · final ${c.final}`;
+  return (
+    <li
+      aria-label={titulo}
+      className={cn(
+        "space-y-3 rounded-xl border p-4",
+        risco.nivel === "alto" ? "border-destructive/40" : "border-border",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-medium">{titulo}</h3>
+        {aoVivo ? (
+          <MimoSelo tom={ROTULO_STATUS[aoVivo.status].tom}>
+            {ROTULO_STATUS[aoVivo.status].texto}
+          </MimoSelo>
+        ) : (
+          consultando && <MimoSelo>Consultando…</MimoSelo>
+        )}
+        {c.pausado && <MimoSelo tom="atencao">Disparos pausados</MimoSelo>}
+        {c.aquecendo && <MimoSelo tom="ativo">Aquecendo</MimoSelo>}
+        {risco.nivel !== "baixo" && (
+          <MimoSelo tom={risco.nivel === "alto" ? "erro" : "atencao"}>
+            Risco {risco.nivel === "alto" ? "alto" : "médio"}
+          </MimoSelo>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-6">
+        {(
+          [
+            ["Hoje", `${c.enviadosHoje}/${c.limiteHoje || "—"}`],
+            ["Na fila", c.fila],
+            ["Respostas", c.respostas],
+            ["SAIR", c.sair],
+            ["Recusas", c.recusas],
+            ["Campanhas", c.campanhas.length],
+          ] as const
+        ).map(([rotulo, valor]) => (
+          <div key={rotulo} className="rounded-lg bg-muted/50 px-2 py-1.5">
+            <dt className="text-xs text-muted-foreground">{rotulo}</dt>
+            <dd className="font-medium tabular-nums">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {c.campanhas.length > 0 && (
+        <ul aria-label={`Campanhas do ${nome}`} className="space-y-0.5 text-sm">
+          {c.campanhas.map((k) => (
+            <li key={k.id}>
+              {k.nome} ·{" "}
+              <span className={k.estado === "ativa" ? "text-success" : "text-muted-foreground"}>
+                {ESTADO_CAMPANHA[k.estado]}
+              </span>{" "}
+              · {k.limite}/dia
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-muted-foreground">Janela: {descreverJanela(c.janela)}</p>
+      {aoVivo?.detalhe && aoVivo.status !== "conectado" && (
+        <p className="text-sm text-destructive">{aoVivo.detalhe}</p>
+      )}
+      {c.ultimoErro && <p className="text-sm text-muted-foreground">Último erro: {c.ultimoErro}</p>}
+      {risco.motivos.length > 0 && (
+        <p className="text-sm text-muted-foreground">Sinais: {risco.motivos.join(" · ")}</p>
+      )}
+
+      {podeEditar && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={c.pausado ? "default" : "outline"}
+            disabled={ocupado}
+            onClick={() => pausar(!c.pausado)}
+          >
+            {c.pausado ? <Play /> : <Pause />}
+            {c.pausado ? "Retomar disparos" : "Pausar disparos"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={ocupado}
+            aria-expanded={edicao === "apelido"}
+            onClick={() => abrir(edicao === "apelido" ? null : "apelido")}
+          >
+            Renomear
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={ocupado}
+            aria-expanded={edicao === "janela"}
+            onClick={() => abrir(edicao === "janela" ? null : "janela")}
+          >
+            Janela de envio
+          </Button>
+          <Button size="sm" variant="outline" asChild>
+            <a href="#numeros-disparo">Reconectar</a>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-destructive"
+            disabled={ocupado}
+            aria-expanded={edicao === "aposentar"}
+            onClick={() => abrir(edicao === "aposentar" ? null : "aposentar")}
+          >
+            Aposentar
+          </Button>
+        </div>
+      )}
+
+      {edicao === "apelido" && (
+        <FormApelido atual={c.apelido} ocupado={ocupado} salvar={renomear} />
+      )}
+      {edicao === "janela" && (
+        <FormJanela atual={c.janela} ocupado={ocupado} salvar={salvarJanela} />
+      )}
+      {edicao === "aposentar" && (
+        <FormAposentar final={c.final} nome={nome} ocupado={ocupado} confirmar={aposentar} />
+      )}
+    </li>
+  );
+}
+
+function FormApelido({
+  atual,
+  ocupado,
+  salvar,
+}: {
+  atual: string;
+  ocupado: boolean;
+  salvar: (apelido: string) => void;
+}) {
+  const [valor, setValor] = useState(atual);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        salvar(valor.trim());
+      }}
+    >
+      <label className="min-w-48 flex-1 space-y-1 text-sm">
+        <span className="block">Apelido (vazio = Chip N)</span>
+        <input
+          className={mimoCampo}
+          value={valor}
+          maxLength={40}
+          onChange={(e) => setValor(e.target.value)}
+        />
+      </label>
+      <Button size="sm" type="submit" disabled={ocupado || valor.trim() === atual}>
+        Salvar apelido
+      </Button>
+    </form>
+  );
+}
+
+const HORAS = Array.from({ length: 10 }, (_, i) => 9 + i);
+function FormJanela({
+  atual,
+  ocupado,
+  salvar,
+}: {
+  atual: Janela | null;
+  ocupado: boolean;
+  salvar: (janela: Janela | null) => void;
+}) {
+  const [j, setJ] = useState<Janela>(atual ?? REGRA_GERAL);
+  const valida = j.dias.length > 0 && j.inicio < j.fim;
+  return (
+    <form
+      className="space-y-2 rounded-lg border border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valida) salvar(j);
+      }}
+    >
+      <fieldset className="flex flex-wrap gap-3 text-sm">
+        <legend className="mb-1 text-sm">Dias (a prospecção nunca envia sábado e domingo)</legend>
+        {[1, 2, 3, 4, 5].map((dia) => (
+          <label key={dia} className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={j.dias.includes(dia)}
+              onChange={(e) =>
+                setJ({
+                  ...j,
+                  dias: e.target.checked
+                    ? [...j.dias, dia].sort((a, b) => a - b)
+                    : j.dias.filter((x) => x !== dia),
+                })
+              }
+            />
+            {NOMES_DIAS[dia]}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-end gap-2 text-sm">
+        <label className="space-y-1">
+          <span className="block">Das</span>
+          <select
+            className={cn(mimoCampo, "w-24")}
+            value={j.inicio}
+            onChange={(e) => setJ({ ...j, inicio: Number(e.target.value) })}
+          >
+            {HORAS.slice(0, -1).map((h) => (
+              <option key={h} value={h}>
+                {h}h
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="block">Até</span>
+          <select
+            className={cn(mimoCampo, "w-24")}
+            value={j.fim}
+            onChange={(e) => setJ({ ...j, fim: Number(e.target.value) })}
+          >
+            {HORAS.slice(1).map((h) => (
+              <option key={h} value={h}>
+                {h}h
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button size="sm" type="submit" disabled={ocupado || !valida}>
+          Salvar janela
+        </Button>
+        {atual && (
+          <Button
+            size="sm"
+            type="button"
+            variant="outline"
+            disabled={ocupado}
+            onClick={() => salvar(null)}
+          >
+            Voltar à regra geral
+          </Button>
+        )}
+      </div>
+      {!valida && (
+        <p className="text-sm text-destructive">
+          Escolha pelo menos um dia e uma hora final depois da inicial.
+        </p>
+      )}
+    </form>
+  );
+}
+
+function FormAposentar({
+  final,
+  nome,
+  ocupado,
+  confirmar,
+}: {
+  final: string;
+  nome: string;
+  ocupado: boolean;
+  confirmar: (confirmacao: string) => void;
+}) {
+  const [valor, setValor] = useState("");
+  return (
+    <form
+      className="space-y-2 rounded-lg border border-destructive/30 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valor.trim() === final) confirmar(valor.trim());
+      }}
+    >
+      <p className="text-sm">
+        Aposentar o {nome}: ele deixa de disparar e de aquecer, e as campanhas dele são pausadas. O
+        histórico fica guardado e o WhatsApp não é desconectado. Para confirmar, digite{" "}
+        <strong className="tabular-nums">{final}</strong>.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <input
+          aria-label={`Digite ${final} para aposentar`}
+          inputMode="numeric"
+          className={cn(mimoCampo, "w-28")}
+          value={valor}
+          maxLength={4}
+          onChange={(e) => setValor(e.target.value)}
+        />
+        <Button
+          size="sm"
+          type="submit"
+          variant="destructive"
+          disabled={ocupado || valor.trim() !== final}
+        >
+          Aposentar chip
+        </Button>
+      </div>
+    </form>
+  );
+}

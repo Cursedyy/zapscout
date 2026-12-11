@@ -16,6 +16,7 @@ import {
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoComercialNumeros } from "./mimo-comercial-numeros";
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
+import { MimoCentralDisparos } from "./mimo-central-disparos";
 import {
   MimoAviso,
   MimoCabecalho,
@@ -355,6 +356,7 @@ export function MimoWhatsAppPage() {
           )}
         </p>
       </div>
+      {(d.papel === "administrador" || d.papel === "gestor") && <MimoCentralDisparos />}
       {d.papel === "administrador" && <MimoNumerosDisparo administrador />}
       <section className="space-y-3">
         <h2 className="text-lg">
