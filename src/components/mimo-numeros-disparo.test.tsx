@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   parear: vi.fn(),
   criar: vi.fn(),
   confirmar: vi.fn(),
+  renovar: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
 vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
   parearAuxiliarMimo: api.parear,
   criarAuxiliarMimo: api.criar,
   confirmarNumeroAuxiliarMimo: api.confirmar,
+  renovarEspacoMimo: api.renovar,
 }));
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
 
@@ -100,6 +102,7 @@ it("reaproveita um espaço já criado sem criar outro e pula o QR se o chip já 
       instancias: [{ id: "c1", nome: "comercial_1", tipo: "comercial_1", status: "connected" }],
     }),
   );
+  api.renovar.mockResolvedValue({ id: "c1", renovado: false });
   api.consultar.mockResolvedValue({
     status: "connected",
     numero: "5553988880000",
@@ -108,6 +111,7 @@ it("reaproveita um espaço já criado sem criar outro e pula o QR se o chip já 
   });
   abrir();
   await userEvent.click(await screen.findByRole("button", { name: "Conectar número de disparo" }));
+  expect(api.renovar).toHaveBeenCalledWith({ data: { id: "c1" } });
   expect(api.criar).not.toHaveBeenCalled();
   expect(api.parear).not.toHaveBeenCalled();
   expect(await screen.findByRole("button", { name: "Usar como número de disparo" })).toBeTruthy();
@@ -149,4 +153,18 @@ it("lista os chips de disparo e não lista o número da IA nem o de vendedor", a
   expect(screen.queryByText(/5553911110000/)).toBeNull();
   expect(screen.queryByText(/5553922220000/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Conectar número de disparo" })).toBeNull();
+});
+
+it("recupera o espaço antes de usá-lo e mostra o erro da UAZAPI sem abrir o QR", async () => {
+  api.painel.mockResolvedValue(
+    painel({
+      instancias: [{ id: "c1", nome: "comercial_1", tipo: "comercial_1", status: "disconnected" }],
+    }),
+  );
+  api.renovar.mockRejectedValue(new Error("Limite da UAZAPI"));
+  abrir();
+  await userEvent.click(await screen.findByRole("button", { name: "Conectar número de disparo" }));
+  expect(await screen.findByText("Limite da UAZAPI")).toBeTruthy();
+  expect(api.consultar).not.toHaveBeenCalled();
+  expect(api.parear).not.toHaveBeenCalled();
 });

@@ -11,6 +11,7 @@ import {
   criarAuxiliarMimo,
   painelNumerosMimo,
   parearAuxiliarMimo,
+  renovarEspacoMimo,
 } from "@/lib/mimo-comercial-v2.functions";
 import { numerosDisparo, proximoEspacoDisparo } from "@/lib/mimo-numeros-disparo";
 
@@ -31,7 +32,8 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
     consultar = useServerFn(consultarAuxiliarMimo),
     parear = useServerFn(parearAuxiliarMimo),
     criar = useServerFn(criarAuxiliarMimo),
-    confirmar = useServerFn(confirmarNumeroAuxiliarMimo);
+    confirmar = useServerFn(confirmarNumeroAuxiliarMimo),
+    renovar = useServerFn(renovarEspacoMimo);
   const q = useQuery({
     queryKey: ["mimo-comercial-numeros"],
     queryFn: () => painel(),
@@ -88,8 +90,11 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
     if (!proximo || proximo.tipo === "esgotado") return;
     void executar(async () => {
       setCiente(false);
+      // Espaço já existente passa pela recuperação: se a conexão sumiu na UAZAPI, nasce outra no lugar.
       const alvo =
-        proximo.tipo === "usar" ? proximo.id : (await criar({ data: { slot: proximo.espaco } })).id;
+        proximo.tipo === "usar"
+          ? (await renovar({ data: { id: proximo.id } })).id
+          : (await criar({ data: { slot: proximo.espaco } })).id;
       const vivo = await consultar({ data: { id: alvo, finalidade: "entrada" } });
       if (vivo.numero && vivo.desafio) {
         setConexao({ etapa: "confirmar", id: alvo, numero: vivo.numero, desafio: vivo.desafio });
@@ -172,10 +177,8 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
           )}
           {administrador && proximo?.tipo === "esgotado" && !conexao && (
             <MimoAviso tom="atencao">
-              Os 3 espaços de conexão adicional estão em uso
-              {proximo.travados > 0 &&
-                ` (${proximo.travados} com criação interrompida, que precisa de revisão na UAZAPI)`}
-              . Pause um número que não usa mais para liberar espaço.
+              Os 3 espaços de conexão adicional já têm número ativo. Pause um número que não usa
+              mais para liberar espaço.
             </MimoAviso>
           )}
 

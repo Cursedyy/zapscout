@@ -1,6 +1,6 @@
 import {createServerFn} from '@tanstack/react-start';
 import {requireSupabaseAuth} from '@/integrations/supabase/auth-middleware';
-import {auxiliarSchema,confirmarAuxiliarSchema,slotSchema,avisoConfigSchema,avisoAtivarSchema} from './mimo-comercial-v2';
+import {auxiliarSchema,confirmarAuxiliarSchema,slotSchema,espacoSchema,avisoConfigSchema,avisoAtivarSchema} from './mimo-comercial-v2';
 export const painelNumerosMimo=createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const {painelComercialV2}=await import('./mimo-comercial-v2.server');return painelComercialV2(context);
 });
@@ -12,6 +12,9 @@ export const parearAuxiliarMimo=createServerFn({method:'POST'}).middleware([requ
 });
 export const criarAuxiliarMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>slotSchema.parse(v)).handler(async({context,data})=>{
  const {criarAuxiliar}=await import('./mimo-comercial-v2.server');return criarAuxiliar(context,data.slot);
+});
+export const renovarEspacoMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>espacoSchema.parse(v)).handler(async({context,data})=>{
+ const {renovarAuxiliar}=await import('./mimo-comercial-v2.server');return renovarAuxiliar(context,data.id);
 });
 export const confirmarNumeroAuxiliarMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>confirmarAuxiliarSchema.parse(v)).handler(async({context,data})=>{
  const {confirmarAuxiliar}=await import('./mimo-comercial-v2.server');return confirmarAuxiliar(context,data);
