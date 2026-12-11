@@ -3,7 +3,9 @@ import {
   AGENTE_REDES,
   decidirRedes,
   historicoRedes,
+  LEGENDA_CATALOGO_REDES,
   lerConversaRedes,
+  limparTextoRedes,
   promptRedes,
   RESPOSTA_EQUIPE_REDES,
   telefoneRedes,
@@ -120,6 +122,39 @@ describe("roteiro das redes", () => {
         conversa({ catalogo_enviado: true }),
       ).estado,
     ).toBe("equipe");
+  });
+
+  it("o prompt fala como fornecedor, trata resposta automática e não oferece o catálogo na legenda", () => {
+    const p = promptRedes(conversa());
+    expect(p).toMatch(/a MiMo é a FORNECEDORA/);
+    expect(p).toMatch(/Resposta automática da loja/);
+    expect(p).toMatch(/legenda do próprio PDF/);
+    expect(p).toMatch(/Nunca se corrija/);
+  });
+
+  // Caso real, Cia da Saúde 11/12/2026: resposta automática da loja e o agente respondeu como comprador.
+  it("limpa papel trocado, autocorreção e oferta do catálogo na legenda dele", () => {
+    const d = decidirRedes(
+      modelo({
+        resposta:
+          "Obrigado, quer dizer, agradeço o retorno! Temos interesse em conhecer os produtos e, se fizer sentido para a loja, em comprar direto pela Cia da Saúde. Posso enviar o catálogo para vocês darem uma olhada.",
+        acao: "catalogo",
+      }),
+      conversa(),
+    );
+    expect(d).toMatchObject({ texto: "Agradeço o retorno!", catalogo: true, estado: "agente" });
+    expect(
+      decidirRedes(
+        modelo({ resposta: "Posso te mandar o catálogo?", acao: "catalogo" }),
+        conversa(),
+      ).texto,
+    ).toBe(LEGENDA_CATALOGO_REDES);
+    expect(limparTextoRedes("Obrigada! Quem cuida das compras?", false)).toBe(
+      "Agradeço! Quem cuida das compras?",
+    );
+    // Antes de enviar, oferecer o catálogo numa resposta comum continua permitido.
+    expect(limparTextoRedes("Posso enviar o catálogo?", false)).toBe("Posso enviar o catálogo?");
+    expect(limparTextoRedes("Posso enviar o catálogo?", true)).toBe("");
   });
 
   it("depois do limite de respostas a conversa vai para a equipe", () => {
