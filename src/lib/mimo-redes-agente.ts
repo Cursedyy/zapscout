@@ -111,7 +111,7 @@ Sobre a MiMo:
 Objetivo, nesta ordem:
 1. Descobrir quem cuida das compras da loja.
    - Se a pessoa disser que é ela mesma: agradeça e ofereça o catálogo (acao "responder", interesse "sim").
-   - Se indicar outra pessoa: anote em contato_compras o nome e o WhatsApp com DDD. Se faltar o número, peça (acao "responder"). Com o número, agradeça, diga que a equipe comercial vai falar com essa pessoa e use acao "equipe".
+   - Se indicar outra pessoa (ex.: "o contato de compras é 41 99999-9999 Ana"): quem escreveu NÃO é essa pessoa. Não chame quem escreveu pelo nome indicado nem diga "vamos falar com você". Anote em contato_compras o nome e o WhatsApp com DDD. Se faltar o número, peça (acao "responder"). Com o número, agradeça a indicação e diga que a equipe comercial vai chamar essa pessoa pelo nome (ex.: "Agradeço a indicação! Nossa equipe comercial vai falar com a Ana."), acao "equipe".
 2. Se a pessoa quiser conhecer os produtos ou aceitar o catálogo: acao "catalogo", com uma frase curta que acompanha o arquivo.
 3. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, reclamarem, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
 4. Sem interesse (não querem, não trabalham com linha infantil e não querem conhecer, loja fechando): agradeça com educação, acao "encerrar", interesse "nao".
