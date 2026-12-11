@@ -3,6 +3,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { hashTokenMimo,mensagemMimo,numeroConectadoMimo,conteudoRecebidoMimo,referenciaAnuncioMimo,idEnvioMimo,ecoOpcoesExtrasAgenteMimo } from './mimo-whatsapp';
 import { uazStatus, type UazStatus } from './uazapi.server';
 import { pedidoSaidaProspeccao } from './mimo-prospeccao';
+import { mesmoTelefoneBr } from './mimo-aquecimento';
 const consultasEmAndamento = new Map<string, Promise<UazStatus>>();
 async function numeroAoVivo(hash: string, token: string) {
  let consulta = consultasEmAndamento.get(hash);
@@ -12,7 +13,7 @@ async function numeroAoVivo(hash: string, token: string) {
 
 export async function receberWhatsappMimo(db:SupabaseClient<Database>,ownerId:string,token:string,item:unknown,texto:string) {
  const hash=await hashTokenMimo(token);
- const {data:v,error} = await db.from('mimo_whatsapp_vinculos').select('id,empresa_id,instancia_id,owner_id,numero_comercial').eq('token_sha256',hash).eq('owner_id',ownerId).eq('ativo',true).maybeSingle();
+ const {data:v,error} = await db.from('mimo_whatsapp_vinculos').select('id,empresa_id,instancia_id,owner_id,numero_comercial,finalidade').eq('token_sha256',hash).eq('owner_id',ownerId).eq('ativo',true).maybeSingle();
  if(error)throw new Error('mimo_vinculo_consulta');
  if(!v)return false;
  // Fail closed when the current credential is duplicated across owners or no longer belongs to the confirmed instance.
@@ -29,6 +30,8 @@ export async function receberWhatsappMimo(db:SupabaseClient<Database>,ownerId:st
  if(ecoOpcoesExtrasAgenteMimo(item,texto))return true;
  const mensagem=mensagemMimo(item,conteudoRecebidoMimo(item,texto));
  if(!mensagem){await db.from('mimo_whatsapp_diagnosticos').insert({empresa_id:v.empresa_id,vinculo_id:v.id,codigo:'evento_ignorado_invalido_ou_sem_id'});return true;}
+ // Conversa entre dois chips de disparo da MiMo (aquecimento): nunca vira lead nem conversa no painel.
+ if(await conversaEntreChips(db,v,mensagem.telefone))return true;
  let atual: UazStatus;
  try { atual=await numeroAoVivo(hash,token); } catch { throw new Error('mimo_numero_live_indisponivel'); }
  if(atual.status!=='connected'||!numeroConectadoMimo(atual.profileNumber))throw new Error('mimo_numero_live_pendente');
@@ -46,6 +49,14 @@ export async function receberWhatsappMimo(db:SupabaseClient<Database>,ownerId:st
  }
  if(!mensagem.fromMe&&pedidoSaidaProspeccao(mensagem.texto))await registrarSaidaProspeccao(db,v.id,mensagem);
  return true;
+}
+
+/** O número recebedor e o outro lado são chips de disparo ativos da mesma empresa. */
+async function conversaEntreChips(db:SupabaseClient<Database>,v:{id:string;empresa_id:string;instancia_id:string|null;finalidade?:string|null},telefone:string){
+ if(!v.instancia_id||v.finalidade!=='entrada')return false;
+ const {data,error}=await db.from('mimo_whatsapp_vinculos').select('id,numero_comercial').eq('empresa_id',v.empresa_id).eq('ativo',true).eq('finalidade','entrada').not('instancia_id','is',null);
+ if(error)throw new Error('mimo_chips_consulta');
+ return (data??[]).some(o=>o.id!==v.id&&mesmoTelefoneBr(o.numero_comercial,telefone));
 }
 
 /**

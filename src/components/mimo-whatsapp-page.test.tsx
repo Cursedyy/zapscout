@@ -17,6 +17,10 @@ vi.mock('@/lib/mimo-comercial-v2.functions', () => ({
   consultarAuxiliarMimo: vi.fn(), parearAuxiliarMimo: vi.fn(), criarAuxiliarMimo: vi.fn(),
   confirmarNumeroAuxiliarMimo: vi.fn(), configurarAvisosMimo: vi.fn(), ativarAvisosMimo: vi.fn(),
 }));
+vi.mock("@/lib/mimo-aquecimento.functions", () => ({
+  painelAquecimentoMimo: async () => ({ disponivel: false, motivo: "sintético" }),
+  configurarAquecimentoMimo: async () => ({}),
+}));
 vi.mock("@/lib/mimo-whatsapp.functions", () => ({
   estadoWhatsAppMimo: api.estado,
   conectarWhatsAppMimo: api.conectar,
