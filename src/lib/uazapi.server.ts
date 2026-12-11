@@ -125,6 +125,26 @@ export async function uazInitInstance(name: string): Promise<{ token: string }> 
   return { token };
 }
 
+/**
+ * Conexões existentes no servidor (admintoken). Usada só para recuperar o token de uma conexão
+ * cuja criação foi interrompida antes de o token ser salvo, sem criar outra com o mesmo nome.
+ */
+export async function uazListarInstancias(): Promise<{ name: string; token: string }[]> {
+  const data = await call<unknown>("/instance/all", { method: "GET", useAdmin: true });
+  const lista = Array.isArray(data)
+    ? data
+    : data && typeof data === "object" && Array.isArray((data as { instances?: unknown }).instances)
+      ? (data as { instances: unknown[] }).instances
+      : null;
+  if (!lista) throw new UazApiError("resposta", "listar instâncias");
+  return lista.flatMap((i) => {
+    const x = (i ?? {}) as { name?: unknown; token?: unknown };
+    return typeof x.name === "string" && typeof x.token === "string" && x.token
+      ? [{ name: x.name, token: x.token }]
+      : [];
+  });
+}
+
 export type ImagemWhatsApp = {
   bytes: Uint8Array;
   mime: "image/jpeg" | "image/png" | "image/webp";

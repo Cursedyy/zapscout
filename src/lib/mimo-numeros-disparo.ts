@@ -21,9 +21,6 @@ export type VinculoPainel = {
   confirmado_em: string;
 };
 
-const ehEspaco = (tipo: string): tipo is EspacoDisparo =>
-  (ESPACOS_DISPARO as readonly string[]).includes(tipo);
-
 /** Chips de disparo já confirmados (ativos ou pausados), do mais antigo para o mais novo. */
 export function numerosDisparo(vinculos: VinculoPainel[]) {
   return vinculos
@@ -34,12 +31,13 @@ export function numerosDisparo(vinculos: VinculoPainel[]) {
 export type ProximoEspaco =
   | { tipo: "usar"; id: string; espaco: EspacoDisparo }
   | { tipo: "criar"; espaco: EspacoDisparo }
-  | { tipo: "esgotado"; travados: number };
+  | { tipo: "esgotado" };
 
 /**
- * Onde conectar o próximo chip: primeiro um espaço já criado e sem número ativo; senão, um espaço
- * ainda não criado. Espaço com criação interrompida ("criacao_incerta") nunca é reaproveitado
- * nem recriado automaticamente: o servidor recusa, para não deixar conexão órfã na UAZAPI.
+ * Onde conectar o próximo chip: primeiro um espaço já criado e sem número ativo; depois, um espaço
+ * ainda não criado; por último, um espaço cuja criação foi interrompida ("criacao_incerta"). Um
+ * espaço existente sempre passa pela recuperação no servidor (renovarEspacoMimo) antes de ser
+ * usado: ela confere o token na UAZAPI e só cria conexão nova quando a antiga não existe mais.
  */
 export function proximoEspacoDisparo(
   instancias: InstanciaPainel[],
@@ -48,15 +46,16 @@ export function proximoEspacoDisparo(
   const ocupadas = new Set(
     vinculos.filter((v) => v.ativo && v.instancia_id).map((v) => v.instancia_id),
   );
-  for (const espaco of ESPACOS_DISPARO) {
-    const i = instancias.find((x) => x.tipo === espaco);
-    if (i && i.status !== "criacao_incerta" && !ocupadas.has(i.id))
-      return { tipo: "usar", id: i.id, espaco };
-  }
-  const livre = ESPACOS_DISPARO.find((e) => !instancias.some((i) => i.tipo === e));
-  if (livre) return { tipo: "criar", espaco: livre };
-  return {
-    tipo: "esgotado",
-    travados: instancias.filter((i) => ehEspaco(i.tipo) && i.status === "criacao_incerta").length,
-  };
+  const livres = (travadas: boolean) =>
+    ESPACOS_DISPARO.flatMap((espaco) => {
+      const i = instancias.find((x) => x.tipo === espaco);
+      return i && (i.status === "criacao_incerta") === travadas && !ocupadas.has(i.id)
+        ? [{ tipo: "usar" as const, id: i.id, espaco }]
+        : [];
+    });
+  const pronta = livres(false)[0];
+  if (pronta) return pronta;
+  const nova = ESPACOS_DISPARO.find((e) => !instancias.some((i) => i.tipo === e));
+  if (nova) return { tipo: "criar", espaco: nova };
+  return livres(true)[0] ?? { tipo: "esgotado" };
 }

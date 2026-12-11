@@ -4,7 +4,8 @@ import {comercialV2} from './mimo-comercial-v2-db';
 import {exigirMimo} from './mimo-leads.server';
 import {acessoConexaoMimo,desafioNumeroMimo,verificarDesafioNumeroMimo,numeroConectado,qrSeguroMimo} from './mimo-whatsapp-conexao.server';
 import {hashTokenMimo} from './mimo-whatsapp';
-import {uazStatus,uazConnect,uazInitInstance,uazUpdateWebhook,UazApiError} from './uazapi.server';
+import {uazStatus,uazConnect,uazInitInstance,uazListarInstancias,uazUpdateWebhook,UazApiError} from './uazapi.server';
+import {ESPACOS_DISPARO} from './mimo-numeros-disparo';
 import {publicWebhookUrl} from './whatsapp.functions';
 import {schemaAusente} from './mimo-comercial';
 import {COMERCIAL_PENDENTE,identidadeAuxiliar,type AuxiliarInput,type ConfirmarAuxiliar} from './mimo-comercial-v2';
@@ -82,6 +83,47 @@ export async function criarAuxiliar(c:Context,slot:string){
  const salvo=await db.from('uazapi_instancias').update({token:i.token,status:'disconnected'}).eq('id',r.data.id).eq('user_id',c.userId).is('token',null).select('id').maybeSingle();
  if(salvo.error||!salvo.data)throw Error('Criação pendente de revisão. Não tente recriar automaticamente.');
  return {id:salvo.data.id};
+}
+const LIMITE_UAZAPI='A UAZAPI, que conecta os WhatsApps, não deixou criar mais uma conexão: o plano chegou ao limite de conexões ou houve tentativas demais. Libere ou contrate uma conexão no painel da UAZAPI e avise a gestão antes de tentar de novo.';
+/**
+ * Recupera um espaço comercial adicional (comercial_1..3) que não funciona mais, para conectar um
+ * chip nele. Nunca mexe em espaço com número ativo. Três casos:
+ *  - token aceito pela UAZAPI: nada muda (renovado: false);
+ *  - token recusado (401: a conexão foi apagada na UAZAPI): cria uma conexão nova no lugar;
+ *  - criação interrompida (sem token): procura na UAZAPI a conexão com o nome do espaço e adota o
+ *    token; só cria se ela não existir. Se a lista da UAZAPI não puder ser lida, não cria nada,
+ *    para não deixar conexão órfã ocupando o plano.
+ */
+export async function renovarAuxiliar(c:Context,id:string){
+ const {db}=await recursos(c);
+ const r=await db.from('uazapi_instancias').select('id,user_id,tipo,token,status').eq('id',id).eq('user_id',c.userId).maybeSingle();
+ if(r.error||!r.data||!(ESPACOS_DISPARO as readonly string[]).includes(r.data.tipo))throw Error('Espaço de conexão indisponível. Nenhuma conexão foi alterada.');
+ const ativos=await comercialV2(db).from('mimo_whatsapp_vinculos').select('id').eq('instancia_id',id).eq('ativo',true);
+ if(ativos.error)throw Error('Não foi possível conferir os números deste espaço. Nenhuma conexão foi alterada.');
+ if((ativos.data??[]).length)throw Error('Este espaço tem um número ativo. Pause o número antes de usar o espaço para outro chip.');
+ const antigo=r.data.token;
+ if(antigo){
+  try{await uazStatus(antigo,AbortSignal.timeout(7000));return {id,renovado:false};}
+  catch(e){if(!(e instanceof UazApiError&&e.status===401))throw e;}
+ }
+ const nome=`mimo_${id}`;
+ let token:string|null=null;
+ if(!antigo){
+  const lista=await uazListarInstancias().catch(()=>null);
+  if(!lista)throw Error('Não foi possível conferir na UAZAPI se a criação interrompida chegou a criar a conexão. Nada foi criado.');
+  const achadas=lista.filter(i=>i.name===nome);
+  if(achadas.length>1)throw Error('A UAZAPI tem mais de uma conexão com o nome deste espaço. Revise no painel da UAZAPI antes de continuar.');
+  token=achadas[0]?.token??null;
+ }
+ // Marca antes de criar no provedor; a troca só vale se o espaço não mudou no meio do caminho.
+ const base=db.from('uazapi_instancias').update({status:'criacao_incerta'}).eq('id',id).eq('user_id',c.userId);
+ const marca=await (antigo?base.eq('token',antigo):base.is('token',null)).select('id').maybeSingle();
+ if(marca.error||!marca.data)throw Error('O espaço mudou enquanto era recuperado. Atualize a página e tente de novo.');
+ if(!token)token=(await uazInitInstance(nome).catch((e:unknown)=>{if(e instanceof UazApiError&&e.status===429)throw Error(LIMITE_UAZAPI);throw e;})).token;
+ await acessoConexaoMimo(c);
+ const salvo=await db.from('uazapi_instancias').update({token,status:'disconnected'}).eq('id',id).eq('user_id',c.userId).eq('status','criacao_incerta').select('id').maybeSingle();
+ if(salvo.error||!salvo.data)throw Error('Recuperação pendente de revisão. Não tente de novo automaticamente.');
+ return {id,renovado:true};
 }
 export async function confirmarAuxiliar(c:Context,input:ConfirmarAuxiliar){
  const {a,db}=await recursos(c);const i=await selecionada(db,c.userId,input.id);

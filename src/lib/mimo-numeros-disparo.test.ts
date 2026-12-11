@@ -41,7 +41,7 @@ describe("proximoEspacoDisparo", () => {
     });
   });
 
-  it("cria o próximo espaço quando os existentes estão ocupados ou travados", () => {
+  it("cria o próximo espaço antes de recorrer a um travado", () => {
     const r = proximoEspacoDisparo(
       [inst("a", "comercial_1"), inst("c", "comercial_3", "criacao_incerta")],
       [vinc("v", "a", "entrada")],
@@ -65,16 +65,22 @@ describe("proximoEspacoDisparo", () => {
     });
   });
 
-  it("avisa quando os três espaços acabaram, contando os travados", () => {
-    const r = proximoEspacoDisparo(
-      [
-        inst("a", "comercial_1"),
-        inst("b", "comercial_2"),
-        inst("c", "comercial_3", "criacao_incerta"),
-      ],
-      [vinc("v1", "a", "entrada"), vinc("v2", "b", "entrada")],
-    );
-    expect(r).toEqual({ tipo: "esgotado", travados: 1 });
+  it("usa espaço travado só quando não há outro, e esgota quando todos têm número ativo", () => {
+    const travado = [
+      inst("a", "comercial_1"),
+      inst("b", "comercial_2"),
+      inst("c", "comercial_3", "criacao_incerta"),
+    ];
+    expect(
+      proximoEspacoDisparo(travado, [vinc("v1", "a", "entrada"), vinc("v2", "b", "entrada")]),
+    ).toEqual({ tipo: "usar", id: "c", espaco: "comercial_3" });
+    expect(
+      proximoEspacoDisparo(travado, [
+        vinc("v1", "a", "entrada"),
+        vinc("v2", "b", "entrada"),
+        vinc("v3", "c", "entrada"),
+      ]),
+    ).toEqual({ tipo: "esgotado" });
   });
 });
 
