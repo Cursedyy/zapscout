@@ -10,6 +10,7 @@ export const filtrosIniciais: FiltrosMimo = {
   etapa: "",
   responsavel: "",
   pagina: 0,
+  semProposta: false,
 };
 // A fila é compartilhada, então a chave não depende do usuário; sai quando um vendedor assume.
 export const leadsEmEsperaMimoOptions = queryOptions({
