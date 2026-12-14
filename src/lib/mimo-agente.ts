@@ -381,6 +381,28 @@ function negocioNaoEsclarecidoAgente(mensagens: MensagemAgente[]) {
   }
   return false;
 }
+const SEM_RAMO_AGENTE = "(ramo não informado)";
+/** The lead could not say the branch ("não sei ainda"): after the example question, or a second branch question,
+ * the answer goes to the team as written, marked, instead of the same question forever (simulator 14/12/2026).
+ * A lead question, or a request with its own path (person, stop, support, own use), is not an answer. */
+function ramoNaoEsclarecidoAgente(mensagens: MensagemAgente[]): DadosAgente["estabelecimento"] {
+  let pergunta = "";
+  let respostas = 0;
+  for (let i = 0; i < mensagens.length; i++) {
+    if (mensagens[i].role === "assistant") { pergunta = mensagens[i].content.trim(); continue; }
+    let fim = i + 1;
+    while (fim < mensagens.length && mensagens[fim].role === "user") fim++;
+    const bloco = mensagens.slice(i, fim).map((m) => m.content.trim()).filter(Boolean).join("\n");
+    i = fim - 1;
+    const exemplo = pergunta.endsWith(PERGUNTA_EXEMPLO_RAMO);
+    if (!exemplo && !pergunta.endsWith(PERGUNTA_RAMO_AGENTE) && !pergunta.endsWith(PERGUNTA_RAMO_DISTRIBUICAO_AGENTE)) continue;
+    if (!bloco || bloco.split("\n").some(perguntaDoClienteAgente) || motivoObrigatorioAgente(bloco) ||
+      ["consumo", "suporte"].includes(assuntoAtendimentoAgente(bloco))) continue;
+    if (exemplo || ++respostas > 1)
+      return { valor: `${bloco.replace(/\s+/g, " ").slice(0, 120).trim()} ${SEM_RAMO_AGENTE}`, evidencia: bloco };
+  }
+  return undefined;
+}
 /** "Passa a tabela de preços", "lista de valores"...: a request for the whole price list. */
 export function pedidoTabelaPrecosAgente(texto: string) {
   return /\b(?:tabela|lista)s? (?:de |com (?:os )?)?(?:precos?|valores?)\b/.test(normal(texto));
@@ -705,6 +727,10 @@ export function memoriaClienteAgente(mensagens: MensagemAgente[], salvos: DadosA
   if (objetivoConsumoAgente(mensagens)) delete dados.revenda;
   if (dados.estabelecimento && profissaoAgente(dados.estabelecimento.valor) && negocioNaoEsclarecidoAgente(mensagens))
     dados.estabelecimento = { ...dados.estabelecimento, valor: `${dados.estabelecimento.valor} ${SEM_NEGOCIO_AGENTE}` };
+  if (!ramoDescritoAgente(dados.estabelecimento)) {
+    const semRamo = ramoNaoEsclarecidoAgente(mensagens.slice(Math.max(reinicio, 0)));
+    if (semRamo) dados.estabelecimento = semRamo;
+  }
   return dados;
 }
 
