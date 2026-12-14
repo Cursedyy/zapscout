@@ -15,6 +15,17 @@ import { UazApiError, uazSendMedia, uazSendText } from "./uazapi.server";
 export const INTERVALO_MINIMO_MINUTOS = 6;
 /** Uma em cada três execuções é pulada ao acaso, para os intervalos não serem regulares. */
 export const CHANCE_DE_PULAR = 1 / 3;
+/** Limite usado para o ritmo quando não dá para ler as campanhas: fica no lado lento. */
+const LIMITE_RITMO_PADRAO = 10;
+/**
+ * Intervalo mínimo entre envios do mesmo chip, para espalhar o limite do dia pela janela das 9h às
+ * 18h em vez de mandar tudo de manhã. Usa 80% da janela (sobra folga para caber tudo) e varia 20%
+ * para mais ou para menos. Com 10 por dia: cerca de 35 a 52 minutos.
+ */
+export function intervaloEntreEnvios(limiteDiario: number, sortear: () => number = Math.random) {
+  const base = ((18 - 9) * 60 * 0.8) / Math.max(1, limiteDiario);
+  return Math.max(INTERVALO_MINIMO_MINUTOS, Math.round(base * (0.8 + sortear() * 0.4)));
+}
 
 export type TrabalhoProspeccao = {
   id: string;
@@ -131,8 +142,18 @@ export async function executarProspeccaoMimo(): Promise<ResultadoProspeccao> {
   const db = supabaseAdmin as unknown as SupabaseClient<DB>;
   return processarProspeccao({
     reservar: async () => {
+      // O ritmo é um só por execução: vale o maior limite entre as campanhas ligadas, para ninguém
+      // deixar de cumprir o próprio limite.
+      const l = await (supabaseAdmin as unknown as SupabaseClient)
+        .from("mimo_prospeccao_campanhas")
+        .select("limite_diario")
+        .eq("estado", "ativa")
+        .order("limite_diario", { ascending: false })
+        .limit(1);
+      const limite =
+        (l.data as { limite_diario: number }[] | null)?.[0]?.limite_diario ?? LIMITE_RITMO_PADRAO;
       const r = await db.rpc("mimo_prospeccao_reservar", {
-        _intervalo_minutos: INTERVALO_MINIMO_MINUTOS,
+        _intervalo_minutos: intervaloEntreEnvios(limite),
       });
       // Migração 0073 ainda não aplicada: a função não existe. Não é erro do cron.
       if (r.error && (r.error.code === "PGRST202" || r.error.code === "42883"))

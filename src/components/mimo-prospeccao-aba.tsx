@@ -397,8 +397,8 @@ export function MimoProspeccaoAba() {
             A campanha nasce pausada. Nada sai antes de você clicar em &quot;Iniciar envio&quot;.
           </li>
           <li>
-            Segunda a sexta, das 9h às 18h, uma mensagem por vez, com intervalos irregulares de pelo
-            menos 6 minutos.
+            Segunda a sexta, das 9h às 18h, uma mensagem por vez, com os envios espalhados pelo dia
+            em intervalos irregulares (com 10 por dia, um a cada 35 a 55 minutos).
           </li>
           <li>O limite diário vale para o número de envio, somando todas as campanhas.</li>
           <li>

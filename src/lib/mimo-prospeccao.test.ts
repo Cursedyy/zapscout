@@ -7,7 +7,11 @@ import {
   renderMensagemProspeccao,
   telefoneProspeccao,
 } from "./mimo-prospeccao";
-import { processarProspeccao, type TrabalhoProspeccao } from "./mimo-prospeccao-worker.server";
+import {
+  intervaloEntreEnvios,
+  processarProspeccao,
+  type TrabalhoProspeccao,
+} from "./mimo-prospeccao-worker.server";
 import { UazApiError } from "./uazapi.server";
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
@@ -149,6 +153,17 @@ describe("prospecção em massa: envio", () => {
       messageId: "msg-1",
       texto: "Oi, Ana! Unidade Alfa.",
     });
+  });
+
+  it("espalha o limite do dia pela janela de 9 horas, com intervalo irregular", () => {
+    expect([0, 0.5, 1].map((s) => intervaloEntreEnvios(10, () => s))).toEqual([35, 43, 52]);
+    expect(intervaloEntreEnvios(5, () => 0.5)).toBe(86);
+    // Nunca menos que o mínimo, mesmo no limite mais alto.
+    expect(intervaloEntreEnvios(100, () => 0)).toBe(6);
+    // No ritmo médio, e com a espera do cron e do sorteio, os envios do dia cabem na janela.
+    for (const n of [5, 10, 20]) {
+      expect((n - 1) * (intervaloEntreEnvios(n, () => 0.5) + 5)).toBeLessThan(540);
+    }
   });
 
   it("campanha com imagem: vai numa mensagem só, com o texto como legenda", async () => {
