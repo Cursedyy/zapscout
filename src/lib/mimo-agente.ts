@@ -16,12 +16,14 @@ import {
   perguntaMinimoNoTextoAgente,
   perguntaMinimoReformuladaAgente,
   perguntaMinimoRevendaAgente,
+  PERGUNTA_NEGOCIO_AGENTE,
   PERGUNTA_PARCERIA_AGENTE,
   PERGUNTA_RAMO_AGENTE,
   PERGUNTA_RAMO_DISTRIBUICAO_AGENTE,
   PERGUNTA_REVENDA_AGENTE,
   PERGUNTA_UF_DISTRIBUICAO_AGENTE,
   PERGUNTA_UF_REVENDA_AGENTE,
+  REVENDE_POR_CONTA_PROPRIA_AGENTE,
   querDistribuirAgente,
 } from "./mimo-agente-opcoes";
 export { PERGUNTA_MARKETING_AGENTE, PERGUNTA_PARCERIA_AGENTE, PERGUNTA_MINIMO_REDUZIDO_AGENTE } from "./mimo-agente-opcoes";
@@ -316,7 +318,11 @@ export function faltantesEncaminhamentoAgente(dados: Partial<Pick<DadosAgente, "
     !ramoInformadoAgente(dados.estabelecimento) && "ramo de atuação",
   ].filter((campo): campo is string => !!campo);
 }
+/** A branch the team can work with: a job alone ("operadora de máquina") still needs PERGUNTA_NEGOCIO_AGENTE. */
 function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
+  return ramoDescritoAgente(ramo) && !profissaoAgente(ramo!.valor);
+}
+function ramoDescritoAgente(ramo: DadosAgente["estabelecimento"]) {
   return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
     // Selling online is a branch (owner 10/12/2026); "loja física" and "estou começando" still say nothing.
     !/^(?:loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
@@ -326,12 +332,62 @@ function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
 function escolheuOutroRamoAgente(texto: string) {
   return /^outros?(?: ramos?)?[.!]*$/.test(normal(texto).trim());
 }
+// Jobs held for someone else, or no job at all. Trades that usually have their own customers (confeiteira,
+// cabeleireira, nutricionista, personal) stay out: for them the job is the branch.
+const profissoesAgente =
+  "operador(?:a)?|motorista|motoboy|entregador(?:a)?|professor(?:a)?|pedagog[oa]|auxiliar|assistente|ajudante|enfermeir[oa]|" +
+  "tecnic[oa] (?:de|em) (?:enfermagem|seguranca|radiologia|laboratorio)|medic[oa]|dentista|fisioterapeuta|" +
+  "vigilante|vigia|porteir[oa]|recepcionista|secretari[oa]|faxineir[oa]|diarista|domestica|empregad[oa]|baba|" +
+  "cuidador(?:a)?|pedreir[oa]|pintor(?:a)?|eletricista|encanador(?:a)?|mecanico|soldador(?:a)?|metalurgic[oa]|" +
+  "funcionari[oa]|servidor(?:a)? public[oa]|policial|bombeir[oa]|militar|advogad[oa]|engenheir[oa]|contador(?:a)?|" +
+  "analista|estoquista|repositor(?:a)?|balconista|atendente|garcom|garconete|bancari[oa]|agricultor(?:a)?|" +
+  "estudante|aposentad[oa]|desempregad[oa]|dona de casa|do lar|clt";
+const profissaoRe = new RegExp(
+  "^(?:(?:eu )?(?:sou|trabalho (?:como|de)|atuo como|estou) |minha profissao e )?(?:um |uma )?" +
+  `(?:${profissoesAgente})(?= |$)([a-z ]{0,60})$`,
+);
+/** The whole answer is a job, with nothing about a business or sales ("motorista, vendo doces" is a branch). */
+function profissaoAgente(texto: string) {
+  const resto = profissaoRe.exec(normal(texto).replace(/[.!]+$/, "").replace(/\s+/g, " ").trim())?.[1];
+  return resto !== undefined &&
+    !/\b(?:tenho|temos|(?:re)?vend\w*|loja|negocio|comercio|empresa|don[oa]|abrindo|abrir|montando|autonom[oa]|propri[oa])\b/.test(resto);
+}
+const perguntaNegocioAgente = (texto = "") => texto.trim().endsWith(PERGUNTA_NEGOCIO_AGENTE);
+/** Answers to PERGUNTA_NEGOCIO_AGENTE that mean an individual reseller. */
+function contaPropriaAgente(texto: string) {
+  const t = normal(texto).replace(/[.!]+$/, "").trim();
+  return !/\bnao (?:(?:e|vou|seria|quero)\b[^,.]*)?por conta\b/.test(t) && (
+    /\bconta propria\b|\bpor minha conta\b|\bpessoa fisica\b|\bautonom[oa]\b|\bsozinh[oa]\b/.test(t) ||
+    /^(?:ainda )?nao(?: tenho)?(?: ainda)?(?: (?:um |nenhum )?negocio)?(?: ainda)?$/.test(t) ||
+    /^(?:eu )?(?:(?:vou|quero|pretendo) )?(?:revender|comecar(?: agora)?)$/.test(t));
+}
+/** "Já tenho um negócio", "sim": there is a business, but not which one. */
+function negocioSemDescricaoAgente(texto: string) {
+  return /^(?:sim|(?:sim,? )?(?:eu )?(?:ja )?(?:tenho|temos)(?: (?:um|uma|meu|minha))?(?: (?:negocio|comercio|empresa))?(?: propri[oa])?)$/
+    .test(normal(texto).replace(/[.!]+$/, "").trim());
+}
+const SEM_NEGOCIO_AGENTE = "(negócio não informado)";
+/** The business question goes out once: after an answer that does not settle it, the job goes to the team as
+ * it is, marked, instead of the same question again. A lead question in return is not an answer. */
+function negocioNaoEsclarecidoAgente(mensagens: MensagemAgente[]) {
+  const indice = mensagens.map((m) => m.role === "assistant" && perguntaNegocioAgente(m.content)).indexOf(true);
+  if (indice < 0) return false;
+  let pergunta = "";
+  for (const m of mensagens.slice(indice)) {
+    if (m.role === "assistant") { pergunta = m.content.trim(); continue; }
+    if (perguntaDoClienteAgente(m.content)) continue;
+    if (pergunta.endsWith(PERGUNTA_EXEMPLO_RAMO) ||
+      (perguntaNegocioAgente(pergunta) && !negocioSemDescricaoAgente(m.content))) return true;
+  }
+  return false;
+}
 /** "Passa a tabela de preços", "lista de valores"...: a request for the whole price list. */
 export function pedidoTabelaPrecosAgente(texto: string) {
   return /\b(?:tabela|lista)s? (?:de |com (?:os )?)?(?:precos?|valores?)\b/.test(normal(texto));
 }
 const perguntaRamoTabelaAgente = (texto: string) =>
-  texto.trim().endsWith(PERGUNTA_RAMO_AGENTE) || texto.trim().endsWith(PERGUNTA_EXEMPLO_RAMO);
+  texto.trim().endsWith(PERGUNTA_RAMO_AGENTE) || texto.trim().endsWith(PERGUNTA_EXEMPLO_RAMO) ||
+  perguntaNegocioAgente(texto);
 /**
  * Price list flow: the team only needs the branch (buttons), then takes over. Returns how many
  * branch questions the agent already asked since the request (0 = the request is the current
@@ -396,7 +452,8 @@ function perguntasPendentesSondagemAgente(c: ConfigAgente, dados: DadosAgente) {
       : null,
     minimoRevendaPendenteAgente(dados) ? perguntaMinimoRevendaAgente(minimoRevendaAgente(c, dados)) : null,
     !ramoInformadoAgente(dados.estabelecimento)
-      ? querDistribuirAgente(dados.revenda?.valor ?? "") ? PERGUNTA_RAMO_DISTRIBUICAO_AGENTE : PERGUNTA_RAMO_AGENTE
+      ? dados.estabelecimento && profissaoAgente(dados.estabelecimento.valor) ? PERGUNTA_NEGOCIO_AGENTE
+        : querDistribuirAgente(dados.revenda?.valor ?? "") ? PERGUNTA_RAMO_DISTRIBUICAO_AGENTE : PERGUNTA_RAMO_AGENTE
       : null,
     !dados.revenda ? PERGUNTA_REVENDA_AGENTE : null,
   ].filter((pergunta): pergunta is string => pergunta !== null);
@@ -564,8 +621,18 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       ? { ...dados, cidade_uf: { valor: cidade + " " + SEM_UF_AGENTE, evidencia: texto.trim() } }
       : dados;
   }
+  const linhasRamo = texto.split(/\n+/).map((linha) => linha.trim()).filter(Boolean);
+  if (pergunta.trim().endsWith(normal(PERGUNTA_NEGOCIO_AGENTE))) {
+    if (texto.length <= 200 && !texto.includes("?") && linhasRamo.some(contaPropriaAgente))
+      return { ...dados, estabelecimento: { valor: REVENDE_POR_CONTA_PROPRIA_AGENTE, evidencia: texto } };
+    if (negocioSemDescricaoAgente(texto)) return dados;
+  }
+  // The job typed and then the "Pessoa física" button, in the same block (real case 14/12/2026).
+  if (pergunta.trim().endsWith(normal(PERGUNTA_RAMO_AGENTE)) && linhasRamo.length > 1 &&
+    linhasRamo.includes(REVENDE_POR_CONTA_PROPRIA_AGENTE))
+    return { ...dados, estabelecimento: { valor: REVENDE_POR_CONTA_PROPRIA_AGENTE, evidencia: REVENDE_POR_CONTA_PROPRIA_AGENTE } };
   if ((perguntasDeCadastro.estabelecimento?.test(ultimaFrase) || ultimaFrase === normal(PERGUNTA_EXEMPLO_RAMO) ||
-    [PERGUNTA_RAMO_AGENTE, PERGUNTA_RAMO_DISTRIBUICAO_AGENTE].some((p) => pergunta.trim().endsWith(normal(p))) ||
+    [PERGUNTA_RAMO_AGENTE, PERGUNTA_RAMO_DISTRIBUICAO_AGENTE, PERGUNTA_NEGOCIO_AGENTE].some((p) => pergunta.trim().endsWith(normal(p))) ||
     [`seu ramo de atuação. Pode me informar?`, `seu ramo de atuação. ${DUVIDA_EQUIPE_AGENTE} Pode me informar?`,
       `seu ramo de atuação. ${SUPORTE_EQUIPE_AGENTE} Pode me informar?`]
       .some((fim) => pergunta.trim() === normal(PREFIXO_DADOS_ENCAMINHAMENTO + fim))) && texto.length <= 120 &&
@@ -580,7 +647,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       return { ...dados, estabelecimento: { valor: texto, evidencia: texto } };
     // Any other short description of what the lead sells is the branch, in the lead's words.
     const ramo = texto.trim().replace(/[.!]+$/, "").trim();
-    if (ramoLivreAgente(ramo) && ramoInformadoAgente({ valor: ramo, evidencia: ramo }))
+    if ((ramoLivreAgente(ramo) || profissaoAgente(ramo)) && ramoDescritoAgente({ valor: ramo, evidencia: ramo }))
       return { ...dados, estabelecimento: { valor: ramo, evidencia: texto.trim() } };
   }
   if (!/\bnome\b/.test(pergunta) || !/\bestado\b/.test(pergunta) || !/\bramo\b/.test(pergunta)) return dados;
@@ -592,7 +659,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   if (!/^[\p{L}][\p{L}\p{M}'’ -]{1,59}$/u.test(nome) ||
     /\b(?:ola|oi|nao|sim|bom dia|boa tarde|boa noite)\b/.test(normal(nome)) ||
     !estadosExplicitosAgente(estado, true).length ||
-    !/^[\p{L}].{1,119}$/u.test(ramo) || ramo.includes("?") || !ramoInformadoAgente({ valor: ramo, evidencia: ramo })) return dados;
+    !/^[\p{L}].{1,119}$/u.test(ramo) || ramo.includes("?") || !ramoDescritoAgente({ valor: ramo, evidencia: ramo })) return dados;
   return {
     nome: { valor: nome, evidencia: nome },
     cidade_uf: { valor: estado, evidencia: estado },
@@ -631,6 +698,8 @@ export function memoriaClienteAgente(mensagens: MensagemAgente[], salvos: DadosA
     evidencia: minimo.evidencia,
   };
   if (objetivoConsumoAgente(mensagens)) delete dados.revenda;
+  if (dados.estabelecimento && profissaoAgente(dados.estabelecimento.valor) && negocioNaoEsclarecidoAgente(mensagens))
+    dados.estabelecimento = { ...dados.estabelecimento, valor: `${dados.estabelecimento.valor} ${SEM_NEGOCIO_AGENTE}` };
   return dados;
 }
 
@@ -1348,7 +1417,8 @@ export function respostaDeterministicaAgente(
   if (!temImagem && anterior && !fluxo.motivo && !fluxo.pergunta && !fluxo.politica && !fluxo.formulario &&
       !ramoInformadoAgente(memoria.estabelecimento) &&
       /^(?:(?:o\s*que (?:e|significa)|qual o significado d[eo]|como assim) (?:o |um |meu )?(?:ramo(?: de atuacao)?|tipo de negocio)|(?:como assim|nao entendi(?: (?:a pergunta|o ramo))?))[.!? ]*$/.test(texto) &&
-      perguntasAgente(anterior).some((pergunta) => perguntasDeCadastro.estabelecimento?.test(pergunta))) {
+      (perguntaNegocioAgente(anterior) ||
+        perguntasAgente(anterior).some((pergunta) => perguntasDeCadastro.estabelecimento?.test(pergunta)))) {
     return {
       resposta: ESCLARECIMENTO_RAMO_AGENTE,
       dados: memoria,
@@ -1358,10 +1428,11 @@ export function respostaDeterministicaAgente(
       resumo: "Aguardando a descrição do negócio após explicar o ramo de atuação.",
     };
   }
-  // "Outro" on the branch buttons: ask what the lead sells; the written answer becomes the branch.
+  // "Outro" on the branch buttons, or "Já tenho um negócio" after a job: ask what the lead sells; the written answer becomes the branch.
   if (!temImagem && anterior && !fluxo.motivo && !fluxo.pergunta && !fluxo.politica && !fluxo.formulario &&
-      !ramoInformadoAgente(memoria.estabelecimento) && escolheuOutroRamoAgente(texto) &&
-      perguntasAgente(anterior).some((pergunta) => perguntasDeCadastro.estabelecimento?.test(pergunta))) {
+      !ramoInformadoAgente(memoria.estabelecimento) &&
+      (perguntaNegocioAgente(anterior) ? negocioSemDescricaoAgente(texto) : escolheuOutroRamoAgente(texto) &&
+        perguntasAgente(anterior).some((pergunta) => perguntasDeCadastro.estabelecimento?.test(pergunta)))) {
     return {
       resposta: PERGUNTA_EXEMPLO_RAMO,
       dados: memoria,
@@ -1543,7 +1614,7 @@ export function aguardandoCadastroAgente(mensagens: MensagemAgente[]) {
     perguntasAgente(texto).some(pergunta =>
       [perguntasDeCadastro.nome, perguntasDeCadastro.cidade_uf, perguntasDeCadastro.estabelecimento]
         .some(padrao => padrao?.test(pergunta))) ||
-    texto.includes(normal(PERGUNTA_EXEMPLO_RAMO));
+    texto.includes(normal(PERGUNTA_EXEMPLO_RAMO)) || texto.includes(normal(PERGUNTA_NEGOCIO_AGENTE));
 }
 
 export function exigirDadosEncaminhamentoAgente(
@@ -1557,6 +1628,7 @@ export function exigirDadosEncaminhamentoAgente(
   // Support goes straight to the team, without commercial qualification (owner's decision 09/12/2026).
   if (resultado.motivo === "suporte") return resultado;
   const { nome, cidade_uf, estabelecimento } = resultado.dados;
+  const soProfissao = !!estabelecimento && profissaoAgente(estabelecimento.valor);
   // Price list: only the branch is asked (buttons, then once in free text), never name or state.
   const tabela = resultado.motivo === "condicao_comercial" ? tabelaPrecosNaVezAgente(mensagens) : null;
   if (tabela !== null) {
@@ -1566,7 +1638,7 @@ export function exigirDadosEncaminhamentoAgente(
       ...resultado,
       estado: "agente",
       encaminhar: false,
-      resposta: tabela === 0 ? PERGUNTA_RAMO_AGENTE : PERGUNTA_EXEMPLO_RAMO,
+      resposta: soProfissao ? PERGUNTA_NEGOCIO_AGENTE : tabela === 0 ? PERGUNTA_RAMO_AGENTE : PERGUNTA_EXEMPLO_RAMO,
       resumo: "Pediu a tabela de preços; aguardando o ramo de atuação para encaminhar à equipe.",
     };
   }
@@ -1584,6 +1656,14 @@ export function exigirDadosEncaminhamentoAgente(
   if (pedidoDoLead === "atendimento_humano" || recusouDados) {
     const lista = new Intl.ListFormat("pt-BR").format(pendentes);
     return { ...resultado, resumo: `${resultado.resumo ? `${resultado.resumo} ` : ""}Faltou coletar: ${lista}.` };
+  }
+  // Only a job is known: the business question goes once, and never holds the lead's request a second time.
+  if (soProfissao && pendentes.length === 1) {
+    if (mensagens.some((m) => m.role === "assistant" && perguntaNegocioAgente(m.content))) return resultado;
+    return {
+      ...resultado, estado: "agente", encaminhar: false,
+      resposta: `${PREFIXO_DADOS_ENCAMINHAMENTO}mais uma informação. ${PERGUNTA_NEGOCIO_AGENTE}`,
+    };
   }
   const campos = new Intl.ListFormat("pt-BR").format(faltantes);
   // A lead question held back to collect data is acknowledged ("Para encaminhar seu atendimento…");
@@ -1671,7 +1751,9 @@ export function finalizarResultadoAgente(
     const d = r.dados[k];
     if (
       d &&
-      !(k === "estabelecimento" && perguntaDoClienteAgente(d.valor)) &&
+      !(k === "estabelecimento" && (perguntaDoClienteAgente(d.valor) ||
+        // A job never replaces a branch already known (the model may extract it from an earlier message).
+        (profissaoAgente(d.valor) && ramoInformadoAgente(dados.estabelecimento)))) &&
       !d.evidencia.startsWith("[Formulário de revenda verificado]") &&
       textos.some((t) => t.includes(d.evidencia)) &&
       normal(d.evidencia).includes(normal(d.valor))

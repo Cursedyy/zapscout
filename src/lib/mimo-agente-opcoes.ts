@@ -62,6 +62,10 @@ export const PERGUNTA_RAMO_AGENTE = "Qual é o seu ramo de atuação?";
 /** Distributors already said what they are; asking with resale niche buttons made leads
  * pick the wrong option. Free-text question, still recognized as the branch question. */
 export const PERGUNTA_RAMO_DISTRIBUICAO_AGENTE = "Qual é o ramo de atuação da sua distribuidora?";
+/** Asked once when the lead answers the branch question with a job ("Eu sou operadora de maquina", real case
+ * 14/12/2026): the job says nothing about where the products will be sold. */
+export const PERGUNTA_NEGOCIO_AGENTE = "Você já tem um negócio ou vai revender por conta própria?";
+export const REVENDE_POR_CONTA_PROPRIA_AGENTE = "Revendo por conta própria";
 export const PERGUNTA_MARKETING_AGENTE =
   "Claro! Seu contato com o marketing é sobre parceria como influenciador(a) ou sobre outro assunto?";
 export const PERGUNTA_PARCERIA_AGENTE =
@@ -111,9 +115,13 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_padaria", rotulo: "Padaria" },
     { id: "mimo_farmacia", rotulo: "Farmácia" },
     // Individuals who resell on their own (owner 10/12/2026); the reply is their branch, in plain words.
-    { id: "mimo_ramo_pessoa_fisica", rotulo: "Pessoa física", resposta: "Revendo por conta própria" },
+    { id: "mimo_ramo_pessoa_fisica", rotulo: "Pessoa física", resposta: REVENDE_POR_CONTA_PROPRIA_AGENTE },
     // Leads outside the four branches; the agent then asks what they sell (escolheuOutroRamoAgente).
     { id: "mimo_ramo_outro", rotulo: "Outro", resposta: "Outro ramo" },
+  ] },
+  { pergunta: PERGUNTA_NEGOCIO_AGENTE, opcoes: [
+    { id: "mimo_negocio_proprio", rotulo: "Já tenho um negócio" },
+    { id: "mimo_conta_propria", rotulo: "Por conta própria", resposta: REVENDE_POR_CONTA_PROPRIA_AGENTE },
   ] },
   { pergunta: PERGUNTA_MARKETING_AGENTE, opcoes: [influencia, outro] },
   { pergunta: PERGUNTA_MARKETING_LEMBRETE_AGENTE, opcoes: [influencia, outro] },

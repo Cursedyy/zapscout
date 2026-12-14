@@ -118,7 +118,9 @@ export function textoAlertaQuente(
   const nomeCadastro = trechoDoAviso(nome, 80);
   const local = trechoDoAviso(dados?.cidade_uf?.valor, 100);
   const perfilInformado = trechoDoAviso(dados?.estabelecimento?.valor, 100);
-  const perfil = atuacaoInterrogativa.test(normal(perfilInformado)) ? "" : perfilInformado;
+  const perfil = atuacaoInterrogativa.test(normal(perfilInformado)) ? ""
+    : /^revendo por conta propria[.! ]*$/.test(normal(perfilInformado)) ? "Pessoa física, revende por conta própria"
+    : perfilInformado;
   // The team always sees which of name, state and branch the agent did not confirm (#81): a missing
   // item is never left out silently, and a WhatsApp profile name is not a confirmed name.
   const faltantes = faltantesEncaminhamentoAgente(dados ?? {})
