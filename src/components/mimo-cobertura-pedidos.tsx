@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,8 +13,7 @@ import {
 } from "@/components/ui/table";
 import { coberturaPedidosMimo } from "@/lib/mimo-cobertura-pedidos.functions";
 import { dinheiro } from "@/lib/mimo-pedido";
-import { cn } from "@/lib/utils";
-import { MimoAviso, MimoIndicador, mimoCartao } from "./mimo-ui";
+import { MimoAviso, MimoIndicador } from "./mimo-ui";
 
 const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const dia = (iso: string) =>
@@ -38,18 +36,12 @@ export function MimoCoberturaPedidos() {
   });
   const d = q.data;
   return (
-    <section aria-label="Cobertura de pedidos" className={cn(mimoCartao, "mt-6 space-y-4")}>
+    <section aria-label="Cobertura de pedidos" className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 max-w-2xl">
-          <h2 className="flex items-center gap-2 text-lg">
-            <Gauge aria-hidden="true" className="size-5 text-primary" />
-            Cobertura de pedidos
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Pedidos criados no período. Capturado: confirmados, faturados, enviados e entregues.
-            Atendido: faturados, enviados e entregues. Pendência: confirmados ainda não faturados.
-          </p>
-        </div>
+        <p className="min-w-0 max-w-2xl text-xs text-muted-foreground">
+          Pedidos criados no período. Capturado: confirmados, faturados, enviados e entregues.
+          Atendido: faturados, enviados e entregues. Pendência: confirmados ainda não faturados.
+        </p>
         <div className="flex flex-wrap gap-2">
           <label className="grid gap-1 text-xs">
             De

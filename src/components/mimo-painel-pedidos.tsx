@@ -56,13 +56,14 @@ import {
   MimoAviso,
   MimoCabecalho,
   MimoSelo,
+  MimoSobDemanda,
   mimoCampo,
   mimoCartao,
   type MimoTom,
 } from "@/components/mimo-ui";
 
 const DESCRICAO =
-  "Pedidos registrados no Tira-pedido MiMo, conforme seu acesso. O período considera a data de criação. Esta lista não sincroniza pedidos externos do OMIE. Pagamento mostra só os recebimentos confirmados no painel.";
+  "Pedidos do Tira-pedido, pela data de criação. Pagamento mostra só os recebimentos confirmados no painel.";
 const TOM_STATUS: Record<StatusPedido, MimoTom> = {
   rascunho: "neutro",
   aguardando_pagamento: "atencao",
@@ -201,10 +202,19 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
         </MimoCabecalho>
       )}
       {!!tira && (PAPEIS_VENDAS_VENDEDOR as readonly string[]).includes(tira.papel) && (
-        <>
-          <MimoCoberturaPedidos />
-          <MimoVendasVendedor />
-        </>
+        <div className="mt-6 space-y-3">
+          <MimoSobDemanda titulo="Cobertura: o que falta faturar">
+            <MimoCoberturaPedidos />
+          </MimoSobDemanda>
+          <MimoSobDemanda titulo="Vendas por vendedor e comissão">
+            <MimoVendasVendedor />
+          </MimoSobDemanda>
+          {podeFaturar && (
+            <MimoSobDemanda titulo="Faturar pelas NFs do Omie">
+              <MimoFaturarOmie />
+            </MimoSobDemanda>
+          )}
+        </div>
       )}
 
       <form
@@ -295,8 +305,6 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           </MimoAviso>
         )}
       </form>
-
-      {podeFaturar && <MimoFaturarOmie />}
 
       <section aria-labelledby="mimo-pedidos-recentes" className="mt-6">
         <TituloLista

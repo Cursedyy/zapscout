@@ -285,7 +285,7 @@ function CanalSemIntegracao({ canal }: { canal: "mercado_livre" | "tiktok" | "am
       <p className="text-muted-foreground">
         O comparativo entre todos os canais fica em{" "}
         <Link to="/mimo/vendas-por-canal" className="text-primary underline underline-offset-2">
-          Gestão › Vendas por canal
+          Dashboard › Vendas por canal
         </Link>
         .
       </p>

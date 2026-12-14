@@ -41,7 +41,6 @@ import { MimoConversaoPedidos } from "./mimo-conversao-pedidos";
 import { MimoEvolucaoClientes } from "./mimo-evolucao-clientes";
 import { MimoRetornoCodigos } from "./mimo-retorno-codigos";
 import { MimoSituacaoLeads } from "./mimo-situacao-leads";
-import { MimoMetaConexao } from "./mimo-meta-conexao";
 import { MimoMesesAnteriores } from "./mimo-meses-anteriores";
 import { MimoAviso, MimoCabecalho, MimoIndicador, MimoRecolhivel, mimoCartao } from "./mimo-ui";
 
@@ -120,6 +119,8 @@ export function MimoDashboardPage({
   const gestao = !pessoal && (papel === "administrador" || papel === "gestor");
   // Na página do Tele-venda da gestão, vendas e funil já estão acima: aqui fica só a análise por período.
   const analise = gestao && secao === "televenda";
+  // Dentro de um bloco recolhido da página, que já tem o título.
+  const embutido = analise || secao === "trafego";
   const campanhasRetorno =
     d?.permitido && d.retorno
       ? d.retorno.campanhas.filter((c) => !filtro.campanha || c.campanha === filtro.campanha)
@@ -194,8 +195,8 @@ export function MimoDashboardPage({
     : [];
 
   return (
-    <section className={analise ? "space-y-6" : pagina}>
-      {!analise && (
+    <section className={embutido ? "space-y-6" : pagina}>
+      {!embutido && (
         <MimoCabecalho
           faixa="Dashboard"
           titulo={pessoal ? "Meu histórico de estatísticas" : nomeSecao}
@@ -595,48 +596,6 @@ export function MimoDashboardPage({
                   )}
                 </div>
               )}
-              {trafego && !pessoal && campanhasRetorno.length > 0 && (
-                <section aria-label="Funil da jornada por campanha" className="space-y-3">
-                  <h2 className="text-lg">Funil da jornada por campanha</h2>
-                  <div className="grid gap-4 xl:grid-cols-2">
-                    {campanhasRetorno.map((c) => (
-                      <article key={c.identidade} className={mimoCartao}>
-                        <h3 className="text-base">{c.campanha}</h3>
-                        <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                          {[
-                            ["Alcance", c.alcance],
-                            ["Leads", c.leadsCrm],
-                            ["Qualificados", c.qualificados],
-                            ["Atendimento", c.atendidos],
-                            ["Pedidos", c.pedidosFechados],
-                          ].map(([rotulo, valor], indice) => (
-                            <li
-                              key={String(rotulo)}
-                              className="relative rounded-xl bg-muted/60 p-3 text-center"
-                            >
-                              <span className="block text-xs text-muted-foreground">{rotulo}</span>
-                              <strong className="mt-1 block font-display text-lg tabular-nums">
-                                {num(valor as number | null)}
-                              </strong>
-                              {indice < 4 && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute -right-2 top-1/2 z-10 hidden -translate-y-1/2 text-muted-foreground sm:block"
-                                >
-                                  ›
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ol>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Triagem: {num(c.emTriagem)} · Não qualificados: {num(c.naoQualificados)}
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              )}
               {trafego && !pessoal && d.retorno && (
                 <div className={cn(mimoCartao, "space-y-3")}>
                   <div>
@@ -658,7 +617,6 @@ export function MimoDashboardPage({
                   </dl>
                 </div>
               )}
-              {trafego && !pessoal && <MimoMetaConexao />}
               {trafego && !pessoal && d.retorno && (
                 <MimoRetornoCodigos dados={d.retorno.porCodigo} />
               )}

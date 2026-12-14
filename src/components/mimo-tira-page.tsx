@@ -20,7 +20,7 @@ import { Escolha } from "@/components/mimo-lead-editor";
 import { EditorPedido } from "@/components/mimo-pedido-editor";
 import { ConfigTira } from "@/components/mimo-tira-config";
 import { MimoCarregando } from "@/components/mimo-carregando";
-import { MimoAviso, MimoCabecalho } from "@/components/mimo-ui";
+import { MimoAviso, MimoCabecalho, MimoRecolhivel } from "@/components/mimo-ui";
 import { carregarTiraMimo, listarPedidosMimo } from "@/lib/mimo-pedido.functions";
 import { BotaoLinkPedidoLead } from "@/components/mimo-link-pedido-botao";
 import { dinheiro, indicadoresPedidos, STATUS, type PedidoSalvo } from "@/lib/mimo-pedido";
@@ -176,24 +176,6 @@ export function MimoTiraPage({ search = {} }: { search?: { lead?: string; busca?
                 <TabsTrigger value="logistica">Logística</TabsTrigger>
               </TabsList>
               <TabsContent value="pedidos" className="space-y-6 pt-4">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-6 border-y border-border py-5 lg:grid-cols-3 xl:grid-cols-6">
-                  {[
-                    { label: "Confirmados", valor: String(r.confirmados), icon: ClipboardList },
-                    { label: "Faturados", valor: String(r.faturados), icon: Package },
-                    { label: "Receita cobrada", valor: dinheiro(r.receitaCobrada), icon: Wallet },
-                    { label: "Recebimentos", valor: dinheiro(r.recebidos), icon: Wallet },
-                    { label: "Fretes", valor: dinheiro(r.fretes), icon: Package },
-                    { label: "Bonificações", valor: dinheiro(r.bonificacoes), icon: Gift },
-                  ].map(({ label, valor, icon: Icon }) => (
-                    <div key={label}>
-                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Icon className="h-4 w-4" />
-                        {label}
-                      </p>
-                      <strong className="mt-2 block text-xl">{valor}</strong>
-                    </div>
-                  ))}
-                </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="grid gap-1 text-xs">
                     Pesquisar pedido
@@ -340,8 +322,7 @@ export function MimoTiraPage({ search = {} }: { search?: { lead?: string; busca?
                   className="flex flex-wrap items-center justify-between gap-3"
                 >
                   <p className="text-xs text-muted-foreground">
-                    Página {pagina} de {paginas} · {q.data?.total ?? 0} pedidos · Indicadores dos
-                    pedidos nesta página
+                    Página {pagina} de {paginas} · {q.data?.total ?? 0} pedidos
                   </p>
                   <div className="flex gap-2">
                     <Button
@@ -360,6 +341,26 @@ export function MimoTiraPage({ search = {} }: { search?: { lead?: string; busca?
                     </Button>
                   </div>
                 </nav>
+                <MimoRecolhivel titulo="Totais dos pedidos desta página">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-3 xl:grid-cols-6">
+                    {[
+                      { label: "Confirmados", valor: String(r.confirmados), icon: ClipboardList },
+                      { label: "Faturados", valor: String(r.faturados), icon: Package },
+                      { label: "Receita cobrada", valor: dinheiro(r.receitaCobrada), icon: Wallet },
+                      { label: "Recebimentos", valor: dinheiro(r.recebidos), icon: Wallet },
+                      { label: "Fretes", valor: dinheiro(r.fretes), icon: Package },
+                      { label: "Bonificações", valor: dinheiro(r.bonificacoes), icon: Gift },
+                    ].map(({ label, valor, icon: Icon }) => (
+                      <div key={label}>
+                        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Icon className="h-4 w-4" />
+                          {label}
+                        </p>
+                        <strong className="mt-2 block text-xl">{valor}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </MimoRecolhivel>
               </TabsContent>
               {(["catalogo", "brindes", "modelos", "comercial", "logistica"] as const).map(
                 (area) => (

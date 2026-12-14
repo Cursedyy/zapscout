@@ -6,7 +6,7 @@ import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MimoCabecalho, MimoAviso, MimoSelo, mimoCartao } from "@/components/mimo-ui";
+import { MimoCabecalho, MimoAviso, MimoRecolhivel, MimoSelo, mimoCartao } from "@/components/mimo-ui";
 import { MimoCarregando } from "@/components/mimo-carregando";
 import {
   CANAIS_POR_API,
@@ -80,7 +80,7 @@ function VendasPorCanalPage() {
   };
 
   return <section className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
-    <MimoCabecalho faixa="Gestão" titulo="Vendas por canal" icon={BarChart3} descricao="Pedidos do painel contam como Tele vendas, por mês de criação (fora rascunhos, cancelados e amostras). Venda direta e indireta vêm das NFs emitidas no Omie, pelo canal do vendedor da NF e pelo valor líquido (total − frete − devoluções). Os demais canais entram por integração via API." />
+    <MimoCabecalho faixa="Dashboard" titulo="Vendas por canal" icon={BarChart3} descricao="Quanto cada canal vendeu por mês, sem frete e sem amostras." />
     <div className={`${mimoCartao} flex flex-wrap items-end gap-3`}><label className="grid gap-1 text-sm">Início<Input type="date" value={periodo.inicio} onChange={e => setPeriodo(p => ({ ...p, inicio: e.target.value }))} /></label><label className="grid gap-1 text-sm">Fim<Input type="date" value={periodo.fim} onChange={e => setPeriodo(p => ({ ...p, fim: e.target.value }))} /></label><Button onClick={() => { q.refetch(); qo.refetch(); qe.refetch(); }}>Consultar</Button></div>
     {q.isLoading && <MimoCarregando />}{q.isError && <MimoAviso tom="erro">{q.error instanceof Error ? q.error.message : "Não foi possível carregar."}</MimoAviso>}
     {qo.isLoading && <MimoAviso>Consultando as NFs do Omie (venda direta e indireta)…</MimoAviso>}
@@ -92,32 +92,34 @@ function VendasPorCanalPage() {
     {qo.data && !qo.data.disponivel && <MimoAviso tom="atencao">Omie: {qo.data.mensagem}</MimoAviso>}
     {omie?.migracaoPendente && <MimoAviso tom="atencao">Falta aplicar a migração 0082 no banco: sem ela não dá para salvar o canal dos vendedores, e todas as NFs do Omie aparecem em “Sem canal”.</MimoAviso>}
     {q.data && <><div className="overflow-x-auto rounded-2xl border border-border bg-card"><Table><TableHeader><TableRow><TableHead>Mês</TableHead><TableHead>Canal</TableHead><TableHead>Origem</TableHead><TableHead>Pedidos / NFs</TableHead><TableHead>Valor</TableHead><TableHead>Clientes</TableHead></TableRow></TableHeader><TableBody>{meses.map(r => <TableRow key={`${r.mes}-${r.canal}`}><TableCell>{r.mes.slice(5)}/{r.mes.slice(0, 4)}</TableCell><TableCell>{rotuloCanal[r.canal]}</TableCell><TableCell className="text-muted-foreground">{origem(r.canal)}</TableCell><TableCell>{r.pedidos}</TableCell><TableCell>{moeda(r.valor)}</TableCell><TableCell><Button variant="link" size="sm" onClick={() => setDrill({ mes: r.mes, canal: r.canal })}>Ver clientes</Button></TableCell></TableRow>)}</TableBody></Table>{!meses.length && <p className="p-4 text-sm text-muted-foreground">Nenhuma venda no período.</p>}</div>{drill && <div className={`${mimoCartao} space-y-3`}><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Clientes · {rotuloCanal[drill.canal]} · {drill.mes.slice(5)}/{drill.mes.slice(0, 4)}</h2><Button variant="outline" size="sm" onClick={() => setDrill(null)}>Fechar</Button></div><Table><TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>{drill.canal === CANAL_DO_PAINEL ? "Pedidos" : "NFs"}</TableHead><TableHead>Valor</TableHead></TableRow></TableHeader><TableBody>{clientes.map(([key, c]) => <TableRow key={key}><TableCell>{c.cliente}</TableCell><TableCell>{c.pedidos}</TableCell><TableCell>{moeda(c.valor)}</TableCell></TableRow>)}</TableBody></Table>{!clientes.length && <p className="text-sm text-muted-foreground">Nenhum cliente no período.</p>}</div>}</>}
-    {qe.data && <div className={`${mimoCartao} space-y-2 text-sm`}>
-      <h2 className="text-lg font-semibold">E-commerce · loja virtual</h2>
-      <ul className="space-y-1 text-muted-foreground">
-        {shopify?.conectada && shopify.erro === null && <li>Shopify: {shopify.pedidos} {shopify.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo subtotal (itens após descontos e devoluções, sem frete). Fora da soma: {shopify.ignorados.naoPagos} não pagos, {shopify.ignorados.cancelados} cancelados, {shopify.ignorados.teste} de teste{shopify.ignorados.outraMoeda + shopify.ignorados.invalidos > 0 ? `, ${shopify.ignorados.outraMoeda + shopify.ignorados.invalidos} em outra moeda ou ilegíveis` : ""}.</li>}
-        <li>Nuvem Shop (loja antiga, histórico já sincronizado): {qe.data.nuvem.pedidos} {qe.data.nuvem.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo total informado pela Nuvem Shop.</li>
-        <li>A Shopify só entrega pedidos com mais de 60 dias se o app tiver a permissão read_all_orders.</li>
-      </ul>
-    </div>}
-    {omie && <div className={`${mimoCartao} space-y-2 text-sm`}>
-      <h2 className="text-lg font-semibold">NFs do Omie fora de venda direta e indireta</h2>
-      <ul className="space-y-1 text-muted-foreground">
-        <li>Pessoa física (CPF) sem vendedor: {nfs(omie.fora.ecommercePessoaFisica.nfs)} · {moeda(omie.fora.ecommercePessoaFisica.valor)} (linha própria: mistura loja virtual, marketplaces ainda não conectados e venda avulsa, então pode repetir parte do E-commerce)</li>
-        <li>Vendedor de Tele vendas: {nfs(omie.fora.teleVendas.nfs)} · {moeda(omie.fora.teleVendas.valor)} (não somam de novo: já contam pelo painel)</li>
-        <li>Vendedor fora destes canais: {nfs(omie.fora.ignoradas.nfs)} · {moeda(omie.fora.ignoradas.valor)}</li>
-        <li>Empresa (CNPJ) sem vendedor no Omie: {nfs(omie.fora.semVendedor.nfs)} · {moeda(omie.fora.semVendedor.valor)} (em “Sem canal”; para mudar, informe o vendedor no pedido do Omie)</li>
-        <li>Vendedor ainda sem canal: {nfs(omie.fora.vendedorSemCanal.nfs)} · {moeda(omie.fora.vendedorSemCanal.valor)} (em “Sem canal”; escolha o canal abaixo)</li>
-        {omie.parciaisSemValor > 0 && <li>Devolução parcial sem valor no Omie: {nfs(omie.parciaisSemValor)} fora da soma</li>}
-      </ul>
-    </div>}
-    {omie && <div className={`${mimoCartao} space-y-3`}>
-      <h2 className="text-lg font-semibold">Canal de cada vendedor do Omie</h2>
+    {omie && omie.fora.vendedorSemCanal.nfs > 0 && <MimoAviso tom="atencao">{nfs(omie.fora.vendedorSemCanal.nfs)} ({moeda(omie.fora.vendedorSemCanal.valor)}) de vendedor ainda sem canal. Escolha o canal abaixo, em “Canal de cada vendedor do Omie”.</MimoAviso>}
+    {omie && <MimoRecolhivel titulo="Canal de cada vendedor do Omie">
       <p className="text-sm text-muted-foreground">O Omie não informa o canal da venda: cada NF entra no canal do vendedor do pedido. A mudança vale para todos os períodos.</p>
       {salvar.isError && <MimoAviso tom="erro">{salvar.error instanceof Error ? salvar.error.message : "Não foi possível salvar."}</MimoAviso>}
       <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Vendedor</TableHead><TableHead>NFs no período</TableHead><TableHead>Valor no período</TableHead><TableHead>Canal</TableHead></TableRow></TableHeader><TableBody>{omie.vendedores.map(v => <TableRow key={v.codigo}><TableCell>{v.nome}</TableCell><TableCell>{v.nfs}</TableCell><TableCell>{moeda(v.valor)}</TableCell><TableCell><select aria-label={`Canal de ${v.nome}`} className="rounded border bg-background p-2 text-sm" value={v.canal ?? ""} disabled={omie.migracaoPendente || (salvar.isPending && salvar.variables?.vendedor === v.codigo)} onChange={e => { const canal = e.target.value; salvar.mutate({ vendedor: v.codigo, nome: v.nome, canal: ehCanalVendedorOmie(canal) ? canal : null }); }}><option value="">Sem canal</option>{CANAIS_VENDEDOR_OMIE.map(([c, nome]) => <option key={c} value={c}>{nome}</option>)}</select></TableCell></TableRow>)}</TableBody></Table></div>
-    </div>}
-    <div className={`${mimoCartao} space-y-3`}><h2 className="text-lg font-semibold">Outros canais · integração via API</h2><p className="text-sm text-muted-foreground">Estes canais só recebem vendas pela integração do próprio canal; pedidos feitos no painel nunca entram aqui.</p><ul className="grid gap-2 sm:grid-cols-2">{CANAIS_POR_API.map(([canal, nome]) => <li key={canal} className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm"><span>{nome}</span>{seloCanal(canal)}</li>)}</ul></div>
-    <MimoAviso>Pedidos de amostra (modelo de PDV de amostra ou marcados no pedido) não somam nas vendas.</MimoAviso>
+    </MimoRecolhivel>}
+    <MimoRecolhivel titulo="De onde vem cada número">
+      <p className="text-muted-foreground">Tele vendas são os pedidos do painel, pelo mês de criação, fora rascunhos, cancelados e amostras, sem o frete cobrado do cliente. Venda direta e indireta vêm das NFs emitidas no Omie, pelo canal do vendedor da NF e pelo valor líquido (total − frete − devoluções). Os demais canais só entram pela integração do próprio canal.</p>
+      {qe.data && <div className="space-y-2">
+        <h3 className="font-semibold">E-commerce · loja virtual</h3>
+        <ul className="space-y-1 text-muted-foreground">
+          {shopify?.conectada && shopify.erro === null && <li>Shopify: {shopify.pedidos} {shopify.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo subtotal (itens após descontos e devoluções, sem frete). Fora da soma: {shopify.ignorados.naoPagos} não pagos, {shopify.ignorados.cancelados} cancelados, {shopify.ignorados.teste} de teste{shopify.ignorados.outraMoeda + shopify.ignorados.invalidos > 0 ? `, ${shopify.ignorados.outraMoeda + shopify.ignorados.invalidos} em outra moeda ou ilegíveis` : ""}.</li>}
+          <li>Nuvem Shop (loja antiga, histórico já sincronizado): {qe.data.nuvem.pedidos} {qe.data.nuvem.pedidos === 1 ? "pedido pago" : "pedidos pagos"} no período, pelo total informado pela Nuvem Shop.</li>
+          <li>A Shopify só entrega pedidos com mais de 60 dias se o app tiver a permissão read_all_orders.</li>
+        </ul>
+      </div>}
+      {omie && <div className="space-y-2">
+        <h3 className="font-semibold">NFs do Omie fora de venda direta e indireta</h3>
+        <ul className="space-y-1 text-muted-foreground">
+          <li>Pessoa física (CPF) sem vendedor: {nfs(omie.fora.ecommercePessoaFisica.nfs)} · {moeda(omie.fora.ecommercePessoaFisica.valor)} (linha própria: mistura loja virtual, marketplaces ainda não conectados e venda avulsa, então pode repetir parte do E-commerce)</li>
+          <li>Vendedor de Tele vendas: {nfs(omie.fora.teleVendas.nfs)} · {moeda(omie.fora.teleVendas.valor)} (não somam de novo: já contam pelo painel)</li>
+          <li>Vendedor fora destes canais: {nfs(omie.fora.ignoradas.nfs)} · {moeda(omie.fora.ignoradas.valor)}</li>
+          <li>Empresa (CNPJ) sem vendedor no Omie: {nfs(omie.fora.semVendedor.nfs)} · {moeda(omie.fora.semVendedor.valor)} (em “Sem canal”; para mudar, informe o vendedor no pedido do Omie)</li>
+          <li>Vendedor ainda sem canal: {nfs(omie.fora.vendedorSemCanal.nfs)} · {moeda(omie.fora.vendedorSemCanal.valor)} (em “Sem canal”; escolha o canal acima)</li>
+          {omie.parciaisSemValor > 0 && <li>Devolução parcial sem valor no Omie: {nfs(omie.parciaisSemValor)} fora da soma</li>}
+        </ul>
+      </div>}
+      <div className="space-y-2"><h3 className="font-semibold">Situação de cada canal</h3><p className="text-sm text-muted-foreground">Estes canais só recebem vendas pela integração do próprio canal; pedidos feitos no painel nunca entram aqui.</p><ul className="grid gap-2 sm:grid-cols-2">{CANAIS_POR_API.map(([canal, nome]) => <li key={canal} className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm"><span>{nome}</span>{seloCanal(canal)}</li>)}</ul></div>
+    </MimoRecolhivel>
   </section>;
 }

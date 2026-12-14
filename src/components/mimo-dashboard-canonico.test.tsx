@@ -100,10 +100,9 @@ it('mostra performance, qualidade e funil da campanha sem inferir dados ausentes
   const tabela = await screen.findByLabelText('Performance por campanha');
   expect(within(tabela).getByText('Campanha verão')).toBeTruthy();
   expect(within(tabela).getByText('WhatsApp: 1')).toBeTruthy();
-  const funil = screen.getByLabelText('Funil da jornada por campanha');
-  expect(within(funil).getByText('Alcance')).toBeTruthy();
-  expect(within(funil).getByText('Qualificados')).toBeTruthy();
-  expect(within(funil).getByText('Atendimento')).toBeTruthy();
+  // O funil por campanha repetia as colunas desta tabela e saiu da tela (14/12/2026).
+  for (const coluna of ['Alcance', 'Leads CRM', 'Qualificados', 'Triagem', 'Não qualificados', 'Atendidos', 'Pedidos'])
+    expect(within(tabela).getByRole('columnheader', { name: coluna })).toBeTruthy();
 });
 
 vi.mock("./mimo-meta-conexao", () => ({ MimoMetaConexao: () => null }));
@@ -111,7 +110,8 @@ it('separa Tráfego pago e Tele-venda sem repetir os blocos', async () => {
   const pagina = (secao: 'trafego' | 'televenda') => render(<QueryClientProvider client={qc}><MimoDashboardPage papel="gestor" secao={secao}/></QueryClientProvider>);
   pagina('trafego');
   await waitFor(() => expect(screen.getByText('Investimento')).toBeTruthy());
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tráfego pago');
+  // Vai dentro de um bloco recolhido da página Tráfego pago, que já tem o título.
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   expect(screen.queryByText(/Histórico legado/)).toBeNull();
   cleanup();
   pagina('televenda');

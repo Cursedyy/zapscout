@@ -12,9 +12,6 @@ import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
 import {
   BarChart3,
   ShoppingCart,
-  ShoppingBag,
-  Music2,
-  PackageSearch,
   Globe2,
   Calculator,
   ChevronDown,
@@ -27,7 +24,6 @@ import {
   Loader2,
   LogOut,
   Workflow,
-  TrendingDown,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -54,6 +50,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { obterAcessoMimo } from "@/lib/mimo.functions";
 import { PAGINAS_POR_PAPEL, podeAbrirPagina, type AcessoMimo } from "@/lib/mimo-acesso";
+import { CANAIS_DASHBOARD, CANAIS_SEM_INTEGRACAO } from "@/lib/mimo-dashboard-canais";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MimoFeedbackNavIndicator } from "@/components/mimo-feedback-nav-indicator";
@@ -71,7 +68,8 @@ export const Route = createFileRoute("/_authenticated/mimo")({
   component: MimoLayout,
 });
 
-type LinkMenu = { to: string; label: string; icon: LucideIcon };
+/** `tambem`: páginas sem item próprio no menu que marcam este como o atual. */
+type LinkMenu = { to: string; label: string; icon: LucideIcon; tambem?: readonly string[] };
 type GrupoMenu = { grupo: string; icon: LucideIcon; itens: LinkMenu[] };
 
 /** Pages grouped by sector so the sidebar stays short. Access is still decided per
@@ -82,12 +80,16 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     grupo: "Dashboard",
     icon: LayoutDashboard,
     itens: [
-      { to: "/mimo/trafego-pago", label: "Tráfego pago", icon: Megaphone },
       { to: "/mimo", label: "Tele-venda", icon: Headset },
+      { to: "/mimo/trafego-pago", label: "Tráfego pago", icon: Megaphone, tambem: ["/mimo/relatorios"] },
       { to: "/mimo/canal-site", label: "Site", icon: ShoppingCart },
-      { to: "/mimo/canal-mercado-livre", label: "Mercado Livre", icon: ShoppingBag },
-      { to: "/mimo/canal-tiktok", label: "TikTok", icon: Music2 },
-      { to: "/mimo/canal-amazon", label: "Amazon", icon: PackageSearch },
+      // Canal sem integração não tem número: fica só na barra de canais até ser conectado.
+      {
+        to: "/mimo/vendas-por-canal",
+        label: "Vendas por canal",
+        icon: BarChart3,
+        tambem: CANAIS_DASHBOARD.filter((c) => CANAIS_SEM_INTEGRACAO.includes(c.id)).map((c) => c.to),
+      },
       { to: "/mimo/dre", label: "DRE", icon: Calculator },
     ],
   },
@@ -95,17 +97,16 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     grupo: "Comercial",
     icon: Store,
     itens: [
-      { to: "/mimo/leads", label: "Leads", icon: KanbanSquare },
+      { to: "/mimo/leads", label: "Leads", icon: KanbanSquare, tambem: ["/mimo/perdas"] },
       { to: "/mimo/carteira", label: "Carteira", icon: BriefcaseBusiness },
       { to: "/mimo/arvore-comercial", label: "Árvore Comercial", icon: Network },
-      { to: "/mimo/representantes", label: "Representantes MiMo", icon: Handshake },
+      { to: "/mimo/condicoes-comerciais", label: "Condições comerciais", icon: ScrollText },
       {
         to: "/mimo/representantes-comerciais",
         label: "Representantes comerciais",
         icon: BadgePercent,
       },
-      { to: "/mimo/condicoes-comerciais", label: "Condições comerciais", icon: ScrollText },
-      { to: "/mimo/perdas", label: "Perdas", icon: TrendingDown },
+      { to: "/mimo/representantes", label: "Candidatos a representante", icon: Handshake },
     ],
   },
   {
@@ -144,8 +145,6 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     grupo: "Gestão",
     icon: Settings2,
     itens: [
-      { to: "/mimo/relatorios", label: "Relatórios", icon: BarChart3 },
-      { to: "/mimo/vendas-por-canal", label: "Vendas por canal", icon: BarChart3 },
       { to: "/mimo/mercado", label: "Inteligência de mercado", icon: Globe2 },
       { to: "/mimo/relatorios-omie", label: "Relatórios Omie", icon: Receipt },
       { to: "/mimo/inadimplencia", label: "Inadimplência", icon: Wallet },
@@ -240,6 +239,7 @@ function MimoLayout() {
   const veFeedbacks = papel === "administrador" || papel === "gestor";
   const ehAtivo = (to: string) =>
     caminho === to || (to !== "/mimo" && caminho.startsWith(`${to}/`));
+  const paginaAtual = ({ to, tambem }: LinkMenu) => ehAtivo(to) || !!tambem?.some(ehAtivo);
   const menu = nav.flatMap((item): (LinkMenu | GrupoMenu)[] => {
     if (!("grupo" in item)) return podeAbrirPagina(papel, item.to) ? [item] : [];
     const itens = item.itens.filter((i) => podeAbrirPagina(papel, i.to));
@@ -254,11 +254,12 @@ function MimoLayout() {
       ? grupoAbertoManual.grupo
       : (menu.find(
           (item): item is GrupoMenu =>
-            "grupo" in item && item.itens.some((pagina) => ehAtivo(pagina.to)),
+            "grupo" in item && item.itens.some(paginaAtual),
         )?.grupo ?? null);
 
-  function renderLink({ to, label, icon: Icon }: LinkMenu, filho = false) {
-    const ativo = ehAtivo(to);
+  function renderLink(item: LinkMenu, filho = false) {
+    const { to, label, icon: Icon } = item;
+    const ativo = paginaAtual(item);
     return (
       <Link
         key={to}
@@ -327,7 +328,7 @@ function MimoLayout() {
           {menu.map((item) => {
             if (!("grupo" in item)) return renderLink(item);
             const { grupo, icon: Icon, itens } = item;
-            const contemAtivo = itens.some((i) => ehAtivo(i.to));
+            const contemAtivo = itens.some(paginaAtual);
             const aberto = grupoAberto === grupo;
             const id = idGrupo(grupo);
             return (
