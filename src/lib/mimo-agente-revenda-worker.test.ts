@@ -348,7 +348,7 @@ it("não registra perda sugerida pelo modelo em vez de uma recusa literal", asyn
   expect(f.modelo).toHaveBeenCalledOnce();
 });
 
-it.each([false, true])("mantém visível um turno cujo ramo continua ambíguo (já esclarecido: %s)", async esclarecido => {
+it.each([false, true])("ramo ambíguo: pede um exemplo e depois encaminha marcado (já esclarecido: %s)", async esclarecido => {
   const exemplo = "Que tipo de produto ou serviço você vende ou pretende vender?";
   const pergunta = "Qual é o seu ramo de atuação?";
   const dados = {
@@ -371,16 +371,17 @@ it.each([false, true])("mantém visível um turno cujo ramo continua ambíguo (j
   f.enviarBotoes.mockResolvedValue({ id: "mensagem-de-teste" });
   await executarAgenteMimo();
   if (esclarecido) {
-    // Both clarifications were used: the sequence asks the branch again instead of a handoff (CEO, 28/11).
+    // Both clarifications were used. Until 14/12 the branch was asked again (28/11, #100), forever; the owner decided
+    // that a lead who accepted the minimum goes to the team with the branch marked as not informed.
     expect(f.fila).toHaveBeenCalledWith("autorizar", expect.objectContaining({
-      resultado: expect.objectContaining({ estado: "agente", encaminhar: false, motivo: "", resposta: pergunta }),
+      resultado: expect.objectContaining({ estado: "humano", encaminhar: true, motivo: "pre_qualificacao_pendente_revisao",
+        dados: expect.objectContaining({ estabelecimento: { valor: "Ainda não sei (ramo não informado)", evidencia: "Ainda não sei" } }) }),
     }));
     expect(f.fila).not.toHaveBeenCalledWith("autorizar", expect.objectContaining({
       resultado: expect.objectContaining({ motivo: "resposta_requer_revisao" }),
     }));
-    // The branch question goes with its option buttons.
-    expect(f.enviarBotoes).toHaveBeenCalledOnce();
-    expect(f.enviarTexto).not.toHaveBeenCalled();
+    expect(f.enviarBotoes).not.toHaveBeenCalled();
+    expect(f.enviarTexto).toHaveBeenCalledOnce();
     expect(f.fila).toHaveBeenCalledWith("enviada", expect.objectContaining({ messageId: "mensagem-de-teste" }));
   } else {
     expect(f.enviarTexto).toHaveBeenCalledWith("token-sintetico", tarefa.telefone, exemplo);
