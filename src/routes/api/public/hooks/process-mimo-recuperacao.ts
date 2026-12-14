@@ -11,16 +11,21 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
           const { executarEmailMimo } = await import("@/lib/mimo-email-worker.server");
           const { executarProspeccaoMimo } = await import("@/lib/mimo-prospeccao-worker.server");
           const { executarAquecimentoMimo } = await import("@/lib/mimo-aquecimento.server");
-          const [whatsapp, email, prospeccao, aquecimento] = await Promise.allSettled([
+          const { sincronizarMetaAdsAutomatico } = await import("@/lib/mimo-meta-ads-api.server");
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const [whatsapp, email, prospeccao, aquecimento, metaAds] = await Promise.allSettled([
             executarRecuperacaoMimo(),
             executarEmailMimo(),
             executarProspeccaoMimo(),
             executarAquecimentoMimo(),
+            sincronizarMetaAdsAutomatico(supabaseAdmin),
           ]);
           if (prospeccao.status === "rejected")
             console.error("[mimo-prospeccao] processamento_falhou");
           if (aquecimento.status === "rejected")
             console.error("[mimo-aquecimento] processamento_falhou");
+          if (metaAds.status === "rejected")
+            console.error("[mimo-meta-ads] atualizacao_falhou");
           return Response.json(
             {
               resultado: whatsapp.status === "fulfilled" ? whatsapp.value : "erro",
@@ -28,6 +33,7 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
               // A prospecção não altera o status do cron da recuperação.
               prospeccao: prospeccao.status === "fulfilled" ? prospeccao.value : "erro",
               aquecimento: aquecimento.status === "fulfilled" ? aquecimento.value : "erro",
+              metaAds: metaAds.status === "fulfilled" ? metaAds.value : "erro",
             },
             {
               status: whatsapp.status === "rejected" || email.status === "rejected" ? 503 : 200,

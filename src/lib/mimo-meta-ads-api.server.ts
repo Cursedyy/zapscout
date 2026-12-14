@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { exigirMimo } from "@/lib/mimo-leads.server";
 import { campanhasDesativadas, somenteCaptadas } from "@/lib/mimo-meta-captacao.server";
+import { lerPaginasComerciais } from "@/lib/mimo-comercial-paginacao";
 import { separarDoBanco } from "@/lib/mimo-meta-ads-sobreposicao.server";
 import {
   chaveMeta,
@@ -24,6 +25,10 @@ const INTERVALO_MINIMO_MS = 5 * 60_000;
 // ponytail: trava por instância do servidor; usar registro no banco se houver várias instâncias.
 let ultimaTentativa = 0;
 export const NOME_IMPORTACAO_API = "Meta Ads (conexão automática)";
+/** Autor das importações feitas pelo job agendado: nenhum usuário (a coluna não aceita nulo). */
+export const AUTOR_AUTOMATICO_META = "00000000-0000-0000-0000-000000000000";
+// Folga para o job das 6 h não cair alguns segundos antes do prazo e só rodar na hora seguinte.
+const FOLGA_AUTOMATICA_MS = 10 * 60_000;
 const PAPEIS = ["administrador", "gestor", "marketing", "lider_marketing"];
 
 export type LinhaApi = Partial<
@@ -173,6 +178,107 @@ export async function situacaoConexaoMeta(db: SupabaseClient<Database>, userId: 
   };
 }
 
+/** Busca no Meta só o que pode ser gravado: campanhas captadas e sem somar em dobro com planilhas. */
+async function linhasParaGravar(
+  db: SupabaseClient<Database>,
+  empresaId: string,
+  config: { token: string; conta: string },
+) {
+  const desativadas = await campanhasDesativadas(db, empresaId);
+  const recebidas = somenteCaptadas(await buscarInsightsMeta(config), desativadas).map(
+    ({ linha: _l, ...l }) => l,
+  );
+  const { livres: linhas, sobrepostas } = await separarDoBanco(db, empresaId, recebidas);
+  // O horário entra no resumo para permitir reler os mesmos números; a chave por linha evita soma em dobro.
+  const hash = await sha256Hex(JSON.stringify(linhas) + new Date().toISOString());
+  return { linhas, sobrepostas, hash };
+}
+
+/**
+ * Atualização sem ninguém com o painel aberto: roda no job de 5 minutos (process-mimo-recuperacao).
+ * Só consulta o Meta quando a última importação passou de 6 h, e apenas no começo de cada hora, para
+ * uma falha (chave vencida, limite do Meta) não virar uma consulta a cada 5 minutos.
+ * Grava direto com a service_role: a RPC mimo_importar_meta_ads exige um usuário logado.
+ */
+export async function sincronizarMetaAdsAutomatico(
+  db: SupabaseClient<Database>,
+  agora = Date.now(),
+  env: Record<string, string | undefined> = process.env,
+) {
+  const config = lerConfigMeta(env);
+  if (!config) return "nao_configurado" as const;
+  if (new Date(agora).getUTCMinutes() >= 5) return "aguardando" as const;
+  const empresa = await db.from("empresas").select("id,ativa").eq("slug", "mimo").maybeSingle();
+  if (empresa.error) throw new Error("meta_ads_empresa");
+  if (!empresa.data?.ativa) return "sem_empresa" as const;
+  const empresaId = empresa.data.id;
+  const ultima = await db
+    .from("mimo_meta_ads_importacoes")
+    .select("created_at")
+    .eq("empresa_id", empresaId)
+    .eq("arquivo_nome", NOME_IMPORTACAO_API)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (ultima.error) throw new Error("meta_ads_ultima");
+  if (
+    ultima.data &&
+    agora - Date.parse(ultima.data.created_at) < INTERVALO_AUTOMATICO_MS - FOLGA_AUTOMATICA_MS
+  )
+    return "em_dia" as const;
+
+  const { linhas, hash } = await linhasParaGravar(db, empresaId, config);
+  if (!linhas.length) return "sem_dados" as const;
+  const inicio = linhas.reduce((m, l) => (l.data_inicio < m ? l.data_inicio : m), linhas[0].data_inicio);
+  const fim = linhas.reduce((m, l) => (l.data_fim > m ? l.data_fim : m), linhas[0].data_fim);
+  const existentes = await lerPaginasComerciais<{ chave: string }>((de, ate) =>
+    db
+      .from("mimo_meta_ads_metricas")
+      .select("chave", { count: "exact" })
+      .eq("empresa_id", empresaId)
+      .gte("data_inicio", inicio)
+      .lte("data_fim", fim)
+      .order("id")
+      .range(de, ate),
+  );
+  const chaves = new Set(existentes.map((e) => e.chave));
+  const atualizadas = linhas.filter((l) => chaves.has(l.chave)).length;
+  const importacao = await db
+    .from("mimo_meta_ads_importacoes")
+    .insert({
+      empresa_id: empresaId,
+      importado_por: AUTOR_AUTOMATICO_META,
+      arquivo_nome: NOME_IMPORTACAO_API,
+      arquivo_sha256: hash,
+      linhas_total: linhas.length,
+      linhas_novas: linhas.length - atualizadas,
+      linhas_atualizadas: atualizadas,
+      periodo_inicio: inicio,
+      periodo_fim: fim,
+    })
+    .select("id")
+    .single();
+  if (importacao.error) throw new Error("meta_ads_importacao");
+  const atualizadoEm = new Date(agora).toISOString();
+  // Um único comando: ou todas as linhas entram, ou nenhuma.
+  const { error } = await db.from("mimo_meta_ads_metricas").upsert(
+    linhas.map((l) => ({
+      ...l,
+      empresa_id: empresaId,
+      importacao_id: importacao.data.id,
+      updated_at: atualizadoEm,
+    })),
+    { onConflict: "empresa_id,chave" },
+  );
+  if (error) {
+    console.error("mimo meta automatico", error.code);
+    // Sem apagar, o painel diria "atualizado agora" e o job só tentaria de novo em 6 h.
+    await db.from("mimo_meta_ads_importacoes").delete().eq("id", importacao.data.id);
+    throw new Error("meta_ads_gravacao");
+  }
+  return { novas: linhas.length - atualizadas, atualizadas };
+}
+
 export async function sincronizarMetaAds(db: SupabaseClient<Database>, userId: string) {
   const { acesso, podeAtualizar } = await situacaoConexaoMeta(db, userId);
   if (!podeAtualizar) throw new Error("Somente administração, gestão e marketing podem atualizar.");
@@ -181,14 +287,8 @@ export async function sincronizarMetaAds(db: SupabaseClient<Database>, userId: s
   if (Date.now() - ultimaTentativa < INTERVALO_MINIMO_MS)
     throw new Error("O Meta Ads foi consultado há pouco. Aguarde alguns minutos.");
   ultimaTentativa = Date.now();
-  const desativadas = await campanhasDesativadas(db, acesso.empresaId);
-  const recebidas = somenteCaptadas(await buscarInsightsMeta(config), desativadas).map(
-    ({ linha: _l, ...l }) => l,
-  );
-  const { livres: linhas, sobrepostas } = await separarDoBanco(db, acesso.empresaId, recebidas);
+  const { linhas, sobrepostas, hash } = await linhasParaGravar(db, acesso.empresaId, config);
   if (!linhas.length) return { novas: 0, atualizadas: 0, semCodigos: false, sobrepostas };
-  // O horário entra no resumo para permitir reler os mesmos números; a chave por linha evita soma em dobro.
-  const hash = await sha256Hex(JSON.stringify(linhas) + new Date().toISOString());
   const { data, error } = await db.rpc("mimo_importar_meta_ads", {
     _empresa: acesso.empresaId,
     _nome: NOME_IMPORTACAO_API,
