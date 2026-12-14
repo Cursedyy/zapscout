@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ consultar: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-sales-performance.functions", () => ({ salesPerformanceMimo: api.consultar }));
+vi.mock("@/lib/mimo-whatsapp-parado.functions", () => ({ whatsappsParadosMimo: async () => [] }));
 vi.mock("@/lib/mimo-metas-indicadores.functions", () => ({ salvarMetasIndicadores: vi.fn() }));
 import { MimoSalesPerformance } from "./mimo-sales-performance";
 
