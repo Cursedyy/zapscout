@@ -21,6 +21,9 @@ import {
 } from "@/lib/mimo-numeros-disparo";
 import { MimoAquecimentoChips } from "./mimo-aquecimento-chips";
 import { mesmoTelefoneBr } from "@/lib/mimo-aquecimento";
+import { statusChipsCentralMimo } from "@/lib/mimo-central-disparos.functions";
+import { CHAVE_STATUS_CHIPS, ROTULO_STATUS } from "./mimo-central-disparos";
+import { useReconectarChip } from "./mimo-reconectar-chip";
 
 type Conexao =
   /** esperado: reconexão de um chip que já existe (o mesmo número tem de ler o QR). */
@@ -44,12 +47,21 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
     parear = useServerFn(parearAuxiliarMimo),
     criar = useServerFn(criarAuxiliarMimo),
     confirmar = useServerFn(confirmarNumeroAuxiliarMimo),
-    renovar = useServerFn(renovarEspacoMimo);
+    renovar = useServerFn(renovarEspacoMimo),
+    statusFn = useServerFn(statusChipsCentralMimo);
+  const { pedido, atendido } = useReconectarChip();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["mimo-comercial-numeros"],
     queryFn: () => painel(),
     retry: false,
+  });
+  // Status ao vivo na UAZAPI: vínculo ativo não quer dizer WhatsApp conectado.
+  const status = useQuery({
+    queryKey: CHAVE_STATUS_CHIPS,
+    queryFn: () => statusFn(),
+    retry: false,
+    refetchInterval: 120_000,
   });
   const [conexao, setConexao] = useState<Conexao | null>(null),
     [ciente, setCiente] = useState(false),
@@ -88,6 +100,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
               setErro("");
               setConexao({ etapa: "pronto", numero: r.numero, reconexao: "reconectado" });
               void qc.invalidateQueries({ queryKey: ["mimo-comercial-numeros"] });
+              void qc.invalidateQueries({ queryKey: CHAVE_STATUS_CHIPS });
             } else setErro(outroNumero(r.numero, esperado));
           } else if (r.numero && r.desafio)
             setConexao({ etapa: "confirmar", id, numero: r.numero, desafio: r.desafio });
@@ -119,11 +132,28 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
         if (!mesmoTelefoneBr(vivo.numero, chip.numero_comercial))
           throw Error(outroNumero(vivo.numero, chip.numero_comercial));
         setConexao({ etapa: "pronto", numero: vivo.numero, reconexao: "ja_conectado" });
+        void qc.invalidateQueries({ queryKey: CHAVE_STATUS_CHIPS });
         return;
       }
       const r = await parear({ data: { id: alvo, finalidade: "entrada" } });
       setConexao({ etapa: "qr", id: alvo, qr: r.qrcode, esperado: chip.numero_comercial });
     });
+  }
+
+  // Pedido vindo do botão Reconectar da aba Chips: começa sozinho, uma vez só.
+  const chipPedido = pedido ? chips.find((v) => v.id === pedido) : undefined;
+  useEffect(() => {
+    if (!pedido || !dados) return;
+    atendido();
+    if (administrador && chipPedido) reconectar(chipPedido);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só o pedido e a chegada dos dados disparam
+  }, [pedido, !!dados]);
+
+  function selo(v: VinculoPainel) {
+    if (!v.ativo) return <MimoSelo tom="neutro">Pausado</MimoSelo>;
+    if (status.isPending) return <MimoSelo tom="neutro">Consultando…</MimoSelo>;
+    const r = ROTULO_STATUS[status.data?.[v.id]?.status ?? "desconhecido"];
+    return <MimoSelo tom={r.tom}>{r.texto}</MimoSelo>;
   }
 
   function iniciar() {
@@ -207,9 +237,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
                     Chip {i + 1} · +{v.numero_comercial}
                   </span>
                   <span className="flex items-center gap-2">
-                    <MimoSelo tom={v.ativo ? "ativo" : "neutro"}>
-                      {v.ativo ? "Pronto para disparar" : "Pausado"}
-                    </MimoSelo>
+                    {selo(v)}
                     {administrador && !conexao && (
                       <Button
                         size="sm"
@@ -317,6 +345,7 @@ export function MimoNumerosDisparo({ administrador }: { administrador: boolean }
                           },
                         });
                         setConexao({ etapa: "pronto", numero: conexao.numero });
+                        void qc.invalidateQueries({ queryKey: CHAVE_STATUS_CHIPS });
                         await q.refetch();
                       })
                     }

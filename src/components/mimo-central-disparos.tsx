@@ -23,11 +23,14 @@ import type { ChipCentral } from "@/lib/mimo-central-disparos.server";
 import { FormJanela } from "./mimo-central-janela";
 import { MimoCentralCampanhas } from "./mimo-central-campanhas";
 import { MimoCentralSair } from "./mimo-central-sair";
+import { useReconectarChip } from "./mimo-reconectar-chip";
 import { AquecimentoAte } from "./mimo-central-aquecimento";
 import { Link } from "@tanstack/react-router";
 
 type Edicao = { id: string; tipo: "apelido" | "janela" | "aposentar" } | null;
 
+/** Status ao vivo dos chips: a mesma consulta na central e no cartão Números de disparo. */
+export const CHAVE_STATUS_CHIPS = ["mimo-central-disparos-status"];
 const ROTULO_STATUS: Record<StatusChip, { texto: string; tom: MimoTom }> = {
   conectado: { texto: "Conectado", tom: "ativo" },
   desconectado: { texto: "Desconectado", tom: "erro" },
@@ -66,7 +69,7 @@ export function useCentralDisparos() {
     refetchInterval: 60_000,
   });
   const status = useQuery({
-    queryKey: ["mimo-central-disparos-status"],
+    queryKey: CHAVE_STATUS_CHIPS,
     queryFn: () => statusFn(),
     retry: false,
     refetchInterval: 120_000,
@@ -379,6 +382,7 @@ function CartaoChip({
   aposentar: (confirmacao: string) => void;
 }) {
   const risco = riscoDoChip(c, aoVivo);
+  const { pedir } = useReconectarChip();
   const titulo = `${nome} · final ${c.final}`;
   return (
     <li
@@ -511,8 +515,8 @@ function CartaoChip({
               </Button>
             </>
           )}
-          <Button size="sm" variant="outline" asChild>
-            <a href="#numeros-disparo">Reconectar</a>
+          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => pedir(c.id)}>
+            Reconectar
           </Button>
           <Button
             size="sm"

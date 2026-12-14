@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   criar: vi.fn(),
   confirmar: vi.fn(),
   renovar: vi.fn(),
+  status: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
 vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
@@ -21,8 +22,25 @@ vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
   confirmarNumeroAuxiliarMimo: api.confirmar,
   renovarEspacoMimo: api.renovar,
 }));
+vi.mock("@tanstack/react-router", () => ({ Link: () => null }));
+vi.mock("@/lib/mimo-central-disparos.functions", () => ({
+  statusChipsCentralMimo: api.status,
+  painelCentralDisparosMimo: vi.fn(),
+  configurarChipCentralMimo: vi.fn(),
+  aposentarChipCentralMimo: vi.fn(),
+  estadoCampanhaCentralMimo: vi.fn(),
+  editarCampanhaCentralMimo: vi.fn(),
+  trocarChipCampanhaCentralMimo: vi.fn(),
+  moverFilaCentralMimo: vi.fn(),
+  dividirFilaCentralMimo: vi.fn(),
+  encerrarCampanhaCentralMimo: vi.fn(),
+  listaSairCentralMimo: vi.fn(),
+  removerSairCentralMimo: vi.fn(),
+  aquecimentoAteCentralMimo: vi.fn(),
+}));
 vi.mock("./mimo-aquecimento-chips", () => ({ MimoAquecimentoChips: () => null }));
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
+import { ReconectarChipContexto } from "./mimo-reconectar-chip";
 
 const QR = "data:image/png;base64,c3ludGhldGlj";
 const painel = (extra: Partial<{ instancias: unknown[]; vinculos: unknown[] }> = {}) => ({
@@ -37,6 +55,7 @@ const painel = (extra: Partial<{ instancias: unknown[]; vinculos: unknown[] }> =
 let client: QueryClient;
 beforeEach(() => {
   vi.resetAllMocks();
+  api.status.mockResolvedValue({});
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => {
@@ -248,4 +267,30 @@ it("gestor não vê o botão de reconectar", async () => {
   abrir(false);
   await screen.findByText(/Chip 1/);
   expect(screen.queryByRole("button", { name: "Reconectar chip 1" })).toBeNull();
+});
+
+it("o selo mostra o status ao vivo, não só o vínculo ativo", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  api.status.mockResolvedValue({ v2: { status: "desconectado", detalhe: "" } });
+  abrir();
+  expect(await screen.findByText("Desconectado")).toBeTruthy();
+  expect(screen.queryByText("Pronto para disparar")).toBeNull();
+});
+
+it("pedido da aba Chips começa a reconexão sozinho, uma vez", async () => {
+  api.painel.mockResolvedValue(painel({ vinculos: [CHIP] }));
+  api.consultar.mockResolvedValue({ status: "disconnected", numero: null, qrcode: null });
+  api.parear.mockResolvedValue({ status: "connecting", qrcode: QR });
+  const atendido = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <ReconectarChipContexto.Provider value={{ pedido: "v2", pedir: vi.fn(), atendido }}>
+        <MimoNumerosDisparo administrador />
+      </ReconectarChipContexto.Provider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("img", { name: "QR Code do chip de disparo" })).toBeTruthy();
+  expect(atendido).toHaveBeenCalledTimes(1);
+  expect(api.parear).toHaveBeenCalledTimes(1);
+  expect(api.parear).toHaveBeenCalledWith({ data: { id: "c2", finalidade: "entrada" } });
 });
