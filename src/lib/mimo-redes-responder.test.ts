@@ -13,6 +13,7 @@ const estado = vi.hoisted(() => ({
   } as object | null,
   saiu: false,
   rpcs: [] as object[],
+  ultima: null as string | null,
 }));
 vi.mock("./mimo-leads.server", () => ({
   exigirMimo: async () => ({ papel: estado.papel, empresaId: "e1" }),
@@ -28,6 +29,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         estado.updates.push({ tabela, ...v });
         const q = {
           eq: () => q,
+          is: () => q,
           then: (r: (v: unknown) => unknown) => r({ error: null }),
           select: async () => ({ data: estado.linha ? [estado.linha] : [], error: null }),
         };
@@ -36,6 +38,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       select: () => {
         const q = {
           eq: () => q,
+          order: () => q,
+          limit: async () => ({
+            data: estado.ultima ? [{ direcao: estado.ultima }] : [],
+            error: null,
+          }),
           maybeSingle: async () =>
             tabela === "mimo_prospeccao_saidas"
               ? { data: estado.saiu ? { telefone: "x" } : null, error: null }
@@ -51,7 +58,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-const { chamarComprasRedes, responderConversaRedes } = await import("./mimo-redes-agente.server");
+const { assumirConversaRedes, chamarComprasRedes, responderConversaRedes } =
+  await import("./mimo-redes-agente.server");
 const ctx = { supabase: {} as never, userId: "u1" };
 
 beforeEach(() => {
@@ -61,11 +69,38 @@ beforeEach(() => {
   estado.inserts = [];
   estado.saiu = false;
   estado.rpcs = [];
+  estado.ultima = null;
   estado.conversa = {
     id: "c1",
     vinculo_id: "v1",
     contato_compras: { nome: "Mirian", telefone: "41 9-9912-6763" },
   };
+});
+
+// Caso real, Cia da Saúde 14/12/2026: a loja pediu o catálogo com a conversa na equipe.
+it("devolver ao agente agenda a resposta se a loja ficou esperando", async () => {
+  estado.ultima = "recebida";
+  await assumirConversaRedes(ctx, { id: "c1", para: "agente" });
+  expect(estado.updates).toHaveLength(2);
+  expect(estado.updates[0]).toMatchObject({ estado: "agente", proxima_em: null });
+  expect(estado.updates[1]).toEqual({
+    tabela: "mimo_redes_conversas",
+    proxima_em: expect.any(String),
+  });
+});
+
+it("não agenda se a equipe ou o agente falou por último, nem ao assumir", async () => {
+  for (const ultima of ["equipe", "enviada", null]) {
+    estado.ultima = ultima;
+    estado.updates = [];
+    await assumirConversaRedes(ctx, { id: "c1", para: "agente" });
+    expect(estado.updates).toHaveLength(1);
+  }
+  estado.ultima = "recebida";
+  estado.updates = [];
+  await assumirConversaRedes(ctx, { id: "c1", para: "equipe" });
+  expect(estado.updates).toHaveLength(1);
+  expect(estado.updates[0]).toMatchObject({ estado: "equipe", proxima_em: null });
 });
 
 it("passa a conversa para a equipe, envia pelo chip e registra a mensagem", async () => {
