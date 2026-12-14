@@ -118,6 +118,8 @@ export function MimoLeadsEspera() {
   );
   if (!emEspera.length && !pendentes.length) return null;
   const total = emEspera.length + pendentes.length;
+  // As duas consultas têm teto (20 em espera e 10 do vendedor): no teto, pode haver mais leads do que os listados.
+  const temMais = (data?.leads.length ?? 0) >= 20 || (pendentesData?.leads.length ?? 0) >= 10;
   return (
     <section
       aria-label="Leads pré-qualificados pela IA"
@@ -129,7 +131,7 @@ export function MimoLeadsEspera() {
             <span className="absolute inline-flex size-2 rounded-full bg-primary/60 motion-safe:animate-ping" />
             <span className="relative inline-flex size-2 rounded-full bg-primary" />
           </span>
-          {total === 1 ? "1 lead pré-qualificado" : `${total} leads pré-qualificados`}
+          {total === 1 ? "1 lead pré-qualificado" : `${total}${temMais ? "+" : ""} leads pré-qualificados`}
         </p>
         <div className="flex items-center gap-1">
           <Button

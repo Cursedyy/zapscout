@@ -12,6 +12,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  Hourglass,
   Inbox,
   KanbanSquare,
   Plus,
@@ -99,6 +100,7 @@ export function MimoLeadsPage() {
     filtros.perfil ||
     filtros.etapa ||
     filtros.responsavel ||
+    filtros.semProposta ||
     filtros.busca ||
     busca;
 
@@ -202,6 +204,20 @@ export function MimoLeadsPage() {
                     <Search aria-hidden="true" />
                   </Button>
                 </form>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={filtros.semProposta}
+                  title="Leads que o agente passou à equipe e ainda não têm pedido no Tira-pedido, do mais antigo para o mais novo."
+                  className={cn(
+                    "w-full justify-start",
+                    filtros.semProposta && "border-primary/60 bg-accent text-accent-foreground",
+                  )}
+                  onClick={() => filtrar("semProposta", !filtros.semProposta)}
+                >
+                  <Hourglass aria-hidden="true" /> Qualificados sem proposta
+                </Button>
                 <details className="rounded-xl border border-border bg-card text-sm">
                   <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                     <SlidersHorizontal aria-hidden="true" className="size-4" />

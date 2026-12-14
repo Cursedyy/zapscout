@@ -5,9 +5,10 @@ import { ArrowDown, ArrowUp, FileText, MessageCircle, RefreshCw, Send, Zap } fro
 import { enviarMensagemLeadMimo } from "@/lib/mimo-whatsapp.functions";
 import { conversaLeadOptions } from "@/lib/mimo-conversa.queries";
 import { CATALOGO_CHAT_MIMO } from "@/lib/mimo-whatsapp";
-import { respostaRapidaMimo } from "@/lib/mimo-resposta-rapida";
+import { modelosMensagemMimo, respostaRapidaMimo } from "@/lib/mimo-resposta-rapida";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { Skeleton } from "./ui/skeleton";
@@ -204,9 +205,13 @@ function ConversaWhatsAppMimo({
   function inserirRespostaRapida() {
     if (!ativo || !telefone || textoAtual.current.trim()) return;
     const resposta = respostaRapidaMimo({ nomeContato, nomeEmpresa });
-    textoAtual.current = resposta.texto;
-    setTexto(resposta.texto);
-    setAvisoResposta(resposta.aviso);
+    preencher(resposta.texto, resposta.aviso);
+  }
+
+  function preencher(mensagem: string, aviso: string) {
+    textoAtual.current = mensagem;
+    setTexto(mensagem);
+    setAvisoResposta(aviso);
     entrada.current?.focus();
   }
 
@@ -322,6 +327,22 @@ function ConversaWhatsAppMimo({
             disabled={!ativo || !telefone || !!texto.trim()} onClick={inserirRespostaRapida}>
             <Zap aria-hidden="true" /> Resposta rápida
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" variant="ghost" className="h-auto min-h-8 whitespace-normal"
+                disabled={!ativo || !telefone || !!texto.trim()}>
+                <MessageCircle aria-hidden="true" /> Modelos
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" onCloseAutoFocus={(e) => { e.preventDefault(); entrada.current?.focus(); }}>
+              {modelosMensagemMimo(nomeContato).map((modelo) => (
+                <DropdownMenuItem key={modelo.id}
+                  onSelect={() => preencher(modelo.texto, "Modelo na caixa. Revise antes de enviar.")}>
+                  {modelo.nome}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {avisoResposta && <p role="status" className="text-xs text-muted-foreground">{avisoResposta}</p>}
         <Label htmlFor={mensagemId} className="sr-only">Sua mensagem</Label>

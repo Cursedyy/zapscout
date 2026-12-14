@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { leadMimoSchema } from '@/lib/mimo-leads';
 
-const filtrosSchema = z.object({ busca: z.string().max(200).default(''), inicio: z.string().datetime().nullable(), fim: z.string().datetime().nullable(), origem: z.string().max(30), perfil: z.string().max(30), etapa: z.string().max(30), responsavel: z.union([z.string().uuid(),z.literal(''),z.literal('sem')]), pagina: z.number().int().min(0).max(100000) });
+const filtrosSchema = z.object({ busca: z.string().max(200).default(''), inicio: z.string().datetime().nullable(), fim: z.string().datetime().nullable(), origem: z.string().max(30), perfil: z.string().max(30), etapa: z.string().max(30), responsavel: z.union([z.string().uuid(),z.literal(''),z.literal('sem')]), pagina: z.number().int().min(0).max(100000), semProposta: z.boolean().default(false) });
 export type FiltrosMimo = z.infer<typeof filtrosSchema>;
 export const listarLeadsMimo = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v => filtrosSchema.parse(v)).handler(async ({data,context}) => {
   const { exigirMimo } = await import('@/lib/mimo-leads.server');
   const acesso = await exigirMimo(context.supabase,context.userId);
+  const consultar = () => {
   let q = context.supabase.from('mimo_leads').select('*',{count:'exact'}).eq('empresa_id',acesso.empresaId);
   const busca = data.busca.trim().replace(/[%_(),.\\]/g,' ').trim();
   if (busca) {
@@ -23,7 +24,19 @@ export const listarLeadsMimo = createServerFn({method:'POST'}).middleware([requi
   if (data.etapa) q=q.eq('etapa',data.etapa);
   if (data.responsavel==='sem') q=q.is('responsavel_id',null);
   else if (data.responsavel) q=q.eq('responsavel_id',data.responsavel);
-  const {data:leads,error,count} = await q.order('entrada_em',{ascending:false}).order('id').range(data.pagina*30,data.pagina*30+29);
+  return q;
+  };
+  if (data.semProposta) {
+    const { idsQualificadosSemProposta } = await import('@/lib/mimo-leads-qualificados.server');
+    const ids = await idsQualificadosSemProposta(context.supabase,acesso.empresaId);
+    const lotes = await Promise.all(Array.from({length:Math.ceil(ids.length/100)},(_,i) =>
+      consultar().in('id',ids.slice(i*100,i*100+100)).not('etapa','in','(perdido,pedido_fechado)').neq('qualificacao','nao_qualificado')));
+    if (lotes.some(l => l.error)) throw new Error('Não foi possível carregar os leads.');
+    const posicao = new Map(ids.map((id,i) => [id,i]));
+    const todos = lotes.flatMap(l => l.data ?? []).sort((a,b) => posicao.get(a.id)! - posicao.get(b.id)!);
+    return {leads:todos.slice(data.pagina*30,data.pagina*30+30),total:todos.length};
+  }
+  const {data:leads,error,count} = await consultar().order('entrada_em',{ascending:false}).order('id').range(data.pagina*30,data.pagina*30+29);
   if(error) throw new Error('Não foi possível carregar os leads.');
   return {leads:leads??[],total:count??0};
 });
