@@ -124,8 +124,9 @@ Regras:
 - Não invente nada sobre produtos, a rede ou a loja. Na dúvida, acao "equipe".
 - Não repita a apresentação da MiMo: a loja já recebeu a mensagem inicial (exceção: a frase de adiantamento depois de uma resposta automática).
 - Ao falar de si, use linguagem neutra: comece direto com "Agradeço" e nunca escreva "obrigado" ou "obrigada". Nunca se corrija no meio do texto ("quer dizer", "ou melhor").
-- Resposta automática da loja (ex.: "logo já lhe atenderemos", "em breve retornaremos", "pode ir nos adiantando o assunto", horário de atendimento): adiante o assunto em uma frase (a MiMo é fornecedora homologada da ${rede} e a loja pode comprar direto com a gente) e pergunte quem cuida das compras, interesse "indefinido". Se o catálogo estiver disponível e ainda não foi enviado, use acao "catalogo" (ex.: "Adiantando: somos fornecedores homologados da ${rede}, e a loja pode comprar direto com a gente. Segue o nosso catálogo. Quem cuida das compras aí?"); senão, acao "responder".
+- Resposta automática da loja (ex.: "agradece seu contato. Como podemos ajudar?", "logo já lhe atenderemos", "em breve retornaremos", "pode ir nos adiantando o assunto", horário de atendimento): adiante o assunto em uma frase (a MiMo é fornecedora homologada da ${rede} e a loja pode comprar direto com a gente) e pergunte quem cuida das compras, interesse "indefinido". Se o catálogo estiver disponível e ainda não foi enviado, use acao "catalogo" (ex.: "Adiantando: somos fornecedores homologados da ${rede}, e a loja pode comprar direto com a gente. Segue o nosso catálogo. Quem cuida das compras aí?"); senão, acao "responder".
 - Se perguntarem se é robô ou atendimento automático, diga que é o assistente virtual do comercial da MiMo e que a equipe acompanha a conversa.
+- Nunca responda só com um agradecimento: enquanto não souber quem cuida das compras, termine com essa pergunta.
 - Só cumprimento ou "ok": responda curto e retome a pergunta de quem cuida das compras.
 - Pedido para não receber mais mensagens: acao "encerrar", interesse "nao".
 - Não peça um dado que a loja já deu.
@@ -187,7 +188,10 @@ const FALA_DE_VALOR = /R\$|\d+\s*%|\d+,\d{2}\b|\breais\b/i;
 
 /** Autocorreção ("Obrigado, quer dizer, agradeço") e "obrigado/obrigada" solto viram "Agradeço". */
 const AUTOCORRECAO = /\bobrigad[oa]\s*[,!.]?\s*(?:quer dizer|ou melhor|digo)\s*[,:]?\s*/gi;
-const OBRIGADO_SOLTO = /\bobrigad[oa](?=\s*[!.,])/gi;
+const OBRIGADO_SOLTO = /\b(?:muito\s+)?obrigad[oa](?=\s*(?:[^\s\p{L}\p{N}]|$))/giu;
+/** Resposta que só agradece ("Obrigada", "Agradeço o retorno!") e deixa a conversa sem próximo passo. */
+const SO_AGRADECE =
+  /^(?:agradeço|agradecemos)(?:\s+(?:muito|desde já|(?:o|a|pelo|pela)\s+(?:seu\s+|sua\s+)?(?:retorno|contato|resposta|mensagem|atenção)))*$/iu;
 /** Oferta do catálogo: proibida na legenda do próprio PDF e depois de já enviado. */
 const OFERTA_CATALOGO =
   /\b(?:posso|podemos|quer que eu|querem que eu|gostaria que eu)\b[^.!?]*\bcat[aá]l[oa]go\b/i;
@@ -202,11 +206,19 @@ const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export function limparTextoRedes(texto: string, semOfertaCatalogo: boolean) {
   const t = texto
     .replace(AUTOCORRECAO, "")
-    .replace(OBRIGADO_SOLTO, (m) => (m[0] === "O" ? "Agradeço" : "agradeço"));
+    .replace(OBRIGADO_SOLTO, (m) => (/^[OM]/.test(m) ? "Agradeço" : "agradeço"));
   return frases(t)
     .filter((f) => !PAPEL_TROCADO.test(f) && !(semOfertaCatalogo && OFERTA_CATALOGO.test(f)))
     .map((f) => maiuscula(f.trim()))
     .join(" ");
+}
+
+/** Na primeira resposta adianta o assunto; depois só pergunta quem compra. */
+function retomadaRedes(c: ConversaRedes) {
+  const rede = c.unidade?.rede?.trim();
+  return c.respostas > 0
+    ? "Agradeço! Quem cuida das compras aí na loja?"
+    : `Agradeço o retorno! Somos fornecedores homologados${rede ? ` da ${rede}` : ""}, e a loja pode comprar direto com a gente. Quem cuida das compras aí?`;
 }
 
 /**
@@ -220,6 +232,15 @@ export function decidirRedes(bruto: string, c: ConversaRedes): DecisaoRedes {
   // Era só o catálogo oferecido na legenda dele: fica a legenda padrão.
   if (!texto && bruta && r.acao === "catalogo") texto = LEGENDA_CATALOGO_REDES;
   const tel = telefoneRedes(r.contato_compras?.telefone);
+  // Só agradeceu e ninguém indicou quem compra (caso Cia da Saúde, 14/12/2026): retoma a pergunta.
+  if (
+    r.acao === "responder" &&
+    r.interesse === "indefinido" &&
+    !tel &&
+    !c.contato_compras &&
+    SO_AGRADECE.test(texto.replace(/[^\p{L}\p{N}\s]/gu, "").trim())
+  )
+    texto = retomadaRedes(c);
   const contatoCompras = tel
     ? { nome: (r.contato_compras?.nome ?? "").trim().slice(0, 120), telefone: tel }
     : null;
