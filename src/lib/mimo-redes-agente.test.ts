@@ -157,6 +157,34 @@ describe("roteiro das redes", () => {
     expect(limparTextoRedes("Posso enviar o catálogo?", true)).toBe("");
   });
 
+  // Caso real, Cia da Saúde 14/12/2026: "Como podemos ajudar?" e o agente mandou só "Obrigada".
+  it.each(["Obrigada", "Obrigado!", "Muito obrigada 💚", "Agradeço o retorno!"])(
+    "só agradecer (%s) vira o assunto e a pergunta de quem compra",
+    (resposta) => {
+      const d = decidirRedes(modelo({ resposta, acao: "responder" }), conversa());
+      expect(d).toMatchObject({ estado: "agente", catalogo: false });
+      expect(d.texto).toBe(
+        "Agradeço o retorno! Somos fornecedores homologados da Mundo Verde, e a loja pode comprar direto com a gente. Quem cuida das compras aí?",
+      );
+      expect(
+        decidirRedes(modelo({ resposta, acao: "responder" }), conversa({ respostas: 1 })).texto,
+      ).toBe("Agradeço! Quem cuida das compras aí na loja?");
+    },
+  );
+
+  it("agradecimento continua valendo ao encerrar ou com o contato de compras já anotado", () => {
+    expect(
+      decidirRedes(modelo({ resposta: "Obrigada", acao: "encerrar", interesse: "nao" }), conversa())
+        .texto,
+    ).toBe("Agradeço");
+    expect(
+      decidirRedes(
+        modelo({ resposta: "Obrigada!", acao: "responder" }),
+        conversa({ contato_compras: { nome: "Ana", telefone: "5541999990002" } }),
+      ).texto,
+    ).toBe("Agradeço!");
+  });
+
   it("depois do limite de respostas a conversa vai para a equipe", () => {
     const d = decidirRedes(
       modelo({ resposta: "Claro!", acao: "responder" }),
