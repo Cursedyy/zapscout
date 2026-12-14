@@ -21,7 +21,9 @@ export const listarImportacoesMetaMimo = createServerFn({ method: 'GET' })
       .eq('empresa_id', acesso.empresaId).order('created_at', { ascending: false }).limit(50);
     if (error) throw new Error('Não foi possível carregar o histórico.');
     const { data: membros } = await context.supabase.from('empresa_membros').select('user_id,papel').eq('empresa_id', acesso.empresaId).order('created_at');
+    const { AUTOR_AUTOMATICO_META } = await import('@/lib/mimo-meta-ads-api.server');
     const nomes = Object.fromEntries((membros ?? []).map((m, i) => [m.user_id, m.user_id === context.userId ? 'Você' : `Membro ${i + 1} · ${m.papel}`]));
+    nomes[AUTOR_AUTOMATICO_META] = 'Automático';
     return {
       papel: acesso.papel,
       podeImportar: ['administrador', 'gestor', 'marketing', 'lider_marketing'].includes(acesso.papel),
