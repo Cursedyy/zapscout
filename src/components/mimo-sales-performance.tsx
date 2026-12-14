@@ -16,6 +16,7 @@ import {
 import { CAMPOS_METAS_TELEVENDAS } from "@/lib/mimo-metas-indicadores";
 import { cn } from "@/lib/utils";
 import { MimoMetasIndicadores } from "./mimo-metas-indicadores";
+import { MimoWhatsappParado } from "./mimo-whatsapp-parado";
 import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCartao, type MimoTom } from "./mimo-ui";
 
 const num = (v: number | null, casas = 0) =>
@@ -127,6 +128,8 @@ export function MimoSalesPerformance() {
           )}
         </div>
       </div>
+
+      {d && <MimoWhatsappParado />}
 
       {q.isError ? (
         <MimoAviso tom="erro" role="alert">
