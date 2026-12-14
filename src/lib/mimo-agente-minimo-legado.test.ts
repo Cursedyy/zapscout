@@ -22,7 +22,8 @@ it("conversas novas perguntam e registram o mínimo do estado (owner 10/12/2026)
   expect(pergunta).toContain("R$ 1.000,00");
   expect(reformulada).toContain("R$ 1.000,00");
   expect(perguntaSc).toContain("R$ 800,00");
-  expect(responder([u("Quero revender")], { ...nome, cidade_uf: { valor: "SP", evidencia: "SP" } }).resposta).toBe(pergunta);
+  expect(responder([u("Quero revender")], { ...nome, cidade_uf: { valor: "SP", evidencia: "SP" },
+    estabelecimento: { valor: "Mercado", evidencia: "Mercado" } }).resposta).toBe(pergunta);
   expect(memoriaClienteAgente([...inicio, a(pergunta), u("Sim")], nome).minimo_revenda?.valor).toBe(minimoAceitoAgente("R$ 1.000,00"));
 });
 

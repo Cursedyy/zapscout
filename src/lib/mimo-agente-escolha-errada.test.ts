@@ -7,7 +7,7 @@ import {
   type MensagemAgente,
 } from "./mimo-agente";
 import { escolhaErradaAgente } from "./mimo-agente-escolhas";
-import { opcoesPerguntaAgente, perguntaMinimoNoTextoAgente } from "./mimo-agente-opcoes";
+import { opcoesPerguntaAgente, PERGUNTA_RAMO_AGENTE } from "./mimo-agente-opcoes";
 
 const c = { ...configInicialAgente, tamanho: 350 };
 const a = (content: string): MensagemAgente => ({ role: "assistant", content });
@@ -68,7 +68,7 @@ describe("lead que apertou o botão errado no menu de perfil", () => {
       revenda: { valor: "Quero distribuir", evidencia: "Quero distribuir" },
     };
     const r = proxima([...antes, u("Quero revender")], salvos);
-    expect(perguntaMinimoNoTextoAgente(r.resposta)).not.toBeNull();
+    expect(r.resposta).toBe(PERGUNTA_RAMO_AGENTE);
     expect(r.dados).toMatchObject({
       nome: { valor: "Isabele" },
       revenda: { valor: "Quero revender" },

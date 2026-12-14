@@ -187,7 +187,7 @@ it("revenda completa fora do horário encaminha no fim, com o aviso de horário 
   gateway.mockRejectedValue(timeout());
   const conversa: MensagemAgente[] = [{ role: "user", content: "Quero revender" }];
   const respostas: ResultadoAgente[] = [];
-  for (const fala of ["Ana", "BA", "Sim", "Vendo doces"]) {
+  for (const fala of ["Ana", "BA", "Vendo doces", "Sim"]) {
     const r = await turnoWorker(conversa, {});
     respostas.push(r);
     conversa.push({ role: "assistant", content: r.resposta }, { role: "user", content: fala });

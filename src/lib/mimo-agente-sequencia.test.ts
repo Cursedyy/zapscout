@@ -40,19 +40,23 @@ it.each(["pare de mandar mensagem", "quero falar com um atendente", "Preciso de 
 it("conversa em andamento não volta ao começo", () => {
   expect(sequenciaInicialAgente([lead("Oi"), agente("Em qual estado você pretende revender?"), lead("SP")], {})).toBeNull();
 });
-// Owner 10/12/2026: the state comes before the minimum, which depends on it (SC R$ 800,00, others R$ 1.000,00).
-it.each(aberturas.filter((t) => t !== "[imagem]"))("revendedor segue por botões: estado, mínimo e ramo (%s)", (texto) => {
+// Owner 14/12/2026: state, then branch, then the minimum of that state (SC R$ 800,00, others R$ 1.000,00).
+it.each(aberturas.filter((t) => t !== "[imagem]"))("revendedor segue por botões: estado, ramo e mínimo (%s)", (texto) => {
   const m = [lead(texto), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender")];
   const passo = () => respostaDeterministicaAgente(configInicialAgente, m, {}, false, true)?.resposta ?? "";
   const uf = passo();
   expect(uf).toContain("estado");
   m.push(agente(uf), lead("SP"));
+  expect(passo()).toBe(RAMO);
+  m.push(agente(RAMO), lead("Mercado"));
   expect(passo()).toBe(MINIMO);
   m.push(agente(MINIMO), lead("Sim, concordo"));
-  expect(passo()).toBe(RAMO);
+  expect(respostaDeterministicaAgente(configInicialAgente, m, {}, false, true))
+    .toMatchObject({ estado: "humano", motivo: "pre_qualificacao_pendente_revisao" });
 });
 it("em SC o mínimo perguntado é de R$ 800,00", () => {
-  const m = [lead("Oi"), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender"), agente("Em qual estado você pretende revender?"), lead("SC")];
+  const m = [lead("Oi"), agente(NOME), lead("Ana"), agente(MENU), lead("Quero revender"), agente("Em qual estado você pretende revender?"), lead("SC"),
+    agente(RAMO), lead("Mercado")];
   expect(respostaDeterministicaAgente(configInicialAgente, m, {}, false, true)?.resposta)
     .toBe("Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?");
 });
