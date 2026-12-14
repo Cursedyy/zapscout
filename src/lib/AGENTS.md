@@ -70,3 +70,4 @@
 - A imagem da campanha (`imagem_path`, bucket privado `mimo-disparo-imagens`) vai na mesma mensagem, com o texto como legenda. Só muda com a campanha pausada, pelo administrador, na Central (menu ⋯ › Imagem da mensagem).
 - Se a imagem não abrir, a campanha pausa e o contato volta para a fila: nunca sai só o texto no lugar.
 - O eco de mensagem com imagem chega como `[imagem] legenda`; `mimo_redes_eco` precisa reconhecer isso, senão o agente das redes acha que a equipe assumiu.
+- Ritmo (pedido do dono em 14/12/2026, para evitar restrição): `intervaloEntreEnvios` espalha o limite do dia entre 9h e 18h, com variação de 20%. Não voltar ao intervalo fixo de 6 minutos: ele concentra tudo de manhã.
