@@ -134,7 +134,9 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
           let erroMimo = false;
           const event = payload.event ?? payload.type ?? payload.EventType;
           console.log("########## [WEBHOOK-TRACE] event/type detectado:", event);
-          if (event !== "messages" && event !== "message" && event !== "messages.upsert") {
+          // Mesma regra de eventoLigacaoMimo (mimo-ligacao-aviso.server.ts), sem importar código de servidor aqui.
+          const ehLigacao = typeof event === "string" && /call/i.test(event);
+          if (!ehLigacao && event !== "messages" && event !== "message" && event !== "messages.upsert") {
             console.warn(
               "########## [WEBHOOK-TRACE] SAÍDA: 200 ignored (event não reconhecido):",
               event,
@@ -167,6 +169,17 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
             return new Response("unknown instance", { status: 200 });
           }
           const { userId, instanciaId } = resolved;
+          if (ehLigacao) {
+            // Ligação de voz: só avisa o ligador (MiMo); não entra no fluxo de mensagens.
+            try {
+              const { avisarLigacaoMimo } = await import("@/lib/mimo-ligacao-aviso.server");
+              const r = await avisarLigacaoMimo(supabaseAdmin, userId, instanceToken, payload);
+              console.log("[mimo-ligacao] resultado:", r);
+            } catch {
+              console.error("[mimo-ligacao] aviso_falhou");
+            }
+            return new Response("call", { status: 200 });
+          }
           console.log(
             "########## [WEBHOOK-TRACE] instância resolvida — userId:",
             userId,
