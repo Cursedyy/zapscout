@@ -12,7 +12,11 @@ import {
   painelRedesMimo,
   responderConversaRedesMimo,
 } from "@/lib/mimo-redes-agente.functions";
-import { mensagemComprasRedes, type ConversaPainelRedes } from "@/lib/mimo-redes-agente";
+import {
+  ESPERA_PESSOA_REDES,
+  mensagemComprasRedes,
+  type ConversaPainelRedes,
+} from "@/lib/mimo-redes-agente";
 
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {
@@ -186,7 +190,7 @@ export function MimoRedesRespostas() {
                   {c.contatoCompras.nome || "sem nome"} ({telefone(c.contatoCompras.telefone)})
                 </p>
               )}
-              {c.estado !== "agente" && c.motivo && (
+              {c.motivo && (c.estado !== "agente" || c.motivo === ESPERA_PESSOA_REDES) && (
                 <p className="text-sm text-muted-foreground">{c.motivo}</p>
               )}
               {c.ultima && (

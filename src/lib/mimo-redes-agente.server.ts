@@ -7,7 +7,10 @@ import { exigirMimo } from "./mimo-leads.server";
 import { tokenRemetenteProspeccao } from "./mimo-prospeccao-remetente.server";
 import {
   aguardaRespostaRedes,
+  apresentacaoRedes,
+  automaticaRedes,
   decidirRedes,
+  ESPERA_PESSOA_REDES,
   historicoRedes,
   lerConversaRedes,
   promptRedes,
@@ -81,9 +84,15 @@ export async function processarRedes(
     return "falha" as const;
   };
   if (!aguardaRespostaRedes(c)) return cancelar("Nada novo da loja para responder.");
+  const automatica = automaticaRedes(c);
+  // Já nos apresentamos e só o robô da loja respondeu: a próxima mensagem dela reabre a vez.
+  if (automatica === "esperar") return cancelar(ESPERA_PESSOA_REDES);
   let decisao: DecisaoRedes;
   try {
-    decisao = decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c);
+    decisao =
+      automatica === "apresentar"
+        ? apresentacaoRedes(c)
+        : decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c);
   } catch (e) {
     return falhar("Modelo: " + curto(e));
   }
