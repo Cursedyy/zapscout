@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { hashTokenMimo, numeroConectadoMimo } from "./mimo-whatsapp";
 import { uazStatus } from "./uazapi.server";
+import { mesmoTelefoneBr } from "./mimo-aquecimento";
 
 type Table<T> = { Row: T; Insert: never; Update: never; Relationships: [] };
 type DB = Omit<Database, "public"> & {
@@ -111,9 +112,12 @@ export async function tokenVinculoComercial(
   )
     throw Error("A identidade da conexão comercial precisa ser confirmada.");
   const s = await uazStatus(token, AbortSignal.timeout(7000));
+  // O WhatsApp pode informar o mesmo número com ou sem o nono dígito: continua sendo o mesmo chip.
+  const aoVivo = numeroConectadoMimo(s.profileNumber);
   if (
     s.status !== "connected" ||
-    numeroConectadoMimo(s.profileNumber) !== numeroConectadoMimo(v.numero_comercial)
+    !aoVivo ||
+    !mesmoTelefoneBr(aoVivo, numeroConectadoMimo(v.numero_comercial) ?? "")
   )
     throw Error("O WhatsApp selecionado precisa estar conectado.");
   return token;

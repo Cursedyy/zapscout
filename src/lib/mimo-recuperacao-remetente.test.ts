@@ -91,7 +91,9 @@ it("não admite vínculo desconhecido ou de outra empresa", async () => {
   );
 });
 it("worker recusa continuar usando remetente antigo após troca da seleção", async () => {
-  await expect(validarRemetenteRecuperacao(banco().db, "empresa", "outra", true)).rejects.toThrow("mudou");
+  await expect(validarRemetenteRecuperacao(banco().db, "empresa", "outra", true)).rejects.toThrow(
+    "mudou",
+  );
 });
 it("não admite uma linha de fechamento sem captura de respostas de novos contatos", async () => {
   const linhas = [ia, { ...outra, finalidade: "fechamento" }];
@@ -116,6 +118,10 @@ it("recusa instância pertencente a outro dono", async () => {
     tokenRemetenteRecuperacao(banco({ owner: "outro" }).db, "empresa", "outra"),
   ).rejects.toThrow("identidade");
   expect(f.status).not.toHaveBeenCalled();
+});
+it("aceita o mesmo número informado sem o nono dígito", async () => {
+  f.status.mockResolvedValue({ status: "connected", profileNumber: "551199990002" });
+  expect(await tokenRemetenteRecuperacao(banco().db, "empresa", "outra")).toBe("segredo");
 });
 it("recusa troca de número e desconexão no provedor", async () => {
   f.status.mockResolvedValue({ status: "connected", profileNumber: ia.numero_comercial });

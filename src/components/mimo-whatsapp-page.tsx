@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MessageCircle, QrCode, RefreshCw } from "lucide-react";
@@ -16,6 +16,7 @@ import {
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoComercialNumeros } from "./mimo-comercial-numeros";
 import { MimoNumerosDisparo } from "./mimo-numeros-disparo";
+import { ReconectarChipContexto } from "./mimo-reconectar-chip";
 import {
   MimoCentralCampanhasAba,
   MimoCentralChips,
@@ -528,7 +529,7 @@ export function MimoWhatsAppPage() {
 }
 
 const ABAS: AbaWhatsApp[] = ["visao", "chips", "campanhas", "sair", "conexao", "historico"];
-/** Âncoras antigas que levam a uma aba (ex.: o botão Reconectar do chip). */
+/** Âncoras antigas que levam a uma aba (ex.: links salvos para Números de disparo). */
 const ANCORAS: Record<string, AbaWhatsApp> = { "numeros-disparo": "conexao" };
 const abaDoHash = (hash: string): AbaWhatsApp | null => {
   const h = hash.replace(/^#/, "");
@@ -570,51 +571,69 @@ function AbasWhatsApp({
     setAba(nova);
     window.history.replaceState(null, "", `#${nova}`);
   }
+  const [pedido, setPedido] = useState<string | null>(null);
+  const reconexao = useMemo(
+    () => ({
+      pedido,
+      pedir: (vinculoId: string) => {
+        setPedido(vinculoId);
+        setAba("conexao");
+        window.history.replaceState(null, "", "#conexao");
+        requestAnimationFrame(() =>
+          document.getElementById("numeros-disparo")?.scrollIntoView({ block: "start" }),
+        );
+      },
+      atendido: () => setPedido(null),
+    }),
+    [pedido],
+  );
   const d = central.d;
   const abertas = d?.campanhas.filter((k) => k.estado !== "concluida").length;
   return (
-    <Tabs value={aba} onValueChange={(v) => irPara(v as AbaWhatsApp)} className="space-y-6">
-      <TabsList
-        aria-label="Seções do WhatsApp"
-        className="h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-border bg-transparent p-0"
-      >
-        <TabsTrigger value="visao" className={gatilho}>
-          Visão geral
-        </TabsTrigger>
-        <TabsTrigger value="chips" className={gatilho}>
-          Chips{d ? ` (${central.ativos.length})` : ""}
-        </TabsTrigger>
-        <TabsTrigger value="campanhas" className={gatilho}>
-          Campanhas{abertas !== undefined ? ` (${abertas})` : ""}
-        </TabsTrigger>
-        <TabsTrigger value="sair" className={gatilho}>
-          Lista de SAIR
-        </TabsTrigger>
-        <TabsTrigger value="conexao" className={gatilho}>
-          Números e conexão
-        </TabsTrigger>
-        <TabsTrigger value="historico" className={gatilho}>
-          Histórico
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="visao" className="mt-0">
-        <MimoCentralVisao central={central} conexao={resumo} irPara={irPara} />
-      </TabsContent>
-      <TabsContent value="chips" className="mt-0">
-        <MimoCentralChips central={central} />
-      </TabsContent>
-      <TabsContent value="campanhas" className="mt-0">
-        <MimoCentralCampanhasAba central={central} />
-      </TabsContent>
-      <TabsContent value="sair" className="mt-0">
-        <MimoCentralSairAba central={central} />
-      </TabsContent>
-      <TabsContent value="conexao" className="mt-0 space-y-6">
-        {conexao}
-      </TabsContent>
-      <TabsContent value="historico" className="mt-0">
-        <MimoCentralHistorico central={central} />
-      </TabsContent>
-    </Tabs>
+    <ReconectarChipContexto.Provider value={reconexao}>
+      <Tabs value={aba} onValueChange={(v) => irPara(v as AbaWhatsApp)} className="space-y-6">
+        <TabsList
+          aria-label="Seções do WhatsApp"
+          className="h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b border-border bg-transparent p-0"
+        >
+          <TabsTrigger value="visao" className={gatilho}>
+            Visão geral
+          </TabsTrigger>
+          <TabsTrigger value="chips" className={gatilho}>
+            Chips{d ? ` (${central.ativos.length})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="campanhas" className={gatilho}>
+            Campanhas{abertas !== undefined ? ` (${abertas})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="sair" className={gatilho}>
+            Lista de SAIR
+          </TabsTrigger>
+          <TabsTrigger value="conexao" className={gatilho}>
+            Números e conexão
+          </TabsTrigger>
+          <TabsTrigger value="historico" className={gatilho}>
+            Histórico
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="visao" className="mt-0">
+          <MimoCentralVisao central={central} conexao={resumo} irPara={irPara} />
+        </TabsContent>
+        <TabsContent value="chips" className="mt-0">
+          <MimoCentralChips central={central} />
+        </TabsContent>
+        <TabsContent value="campanhas" className="mt-0">
+          <MimoCentralCampanhasAba central={central} />
+        </TabsContent>
+        <TabsContent value="sair" className="mt-0">
+          <MimoCentralSairAba central={central} />
+        </TabsContent>
+        <TabsContent value="conexao" className="mt-0 space-y-6">
+          {conexao}
+        </TabsContent>
+        <TabsContent value="historico" className="mt-0">
+          <MimoCentralHistorico central={central} />
+        </TabsContent>
+      </Tabs>
+    </ReconectarChipContexto.Provider>
   );
 }

@@ -27,6 +27,7 @@ vi.mock("@/lib/mimo-comercial-v2.functions", () => ({
   parearAuxiliarMimo: vi.fn(),
   criarAuxiliarMimo: vi.fn(),
   confirmarNumeroAuxiliarMimo: vi.fn(),
+  renovarEspacoMimo: vi.fn(),
   configurarAvisosMimo: vi.fn(),
   ativarAvisosMimo: vi.fn(),
 }));
@@ -231,4 +232,41 @@ it("administrador vê a central em abas: visão geral e campanhas em tabela", as
   const tabela = await screen.findByRole("table", { name: "Campanhas" });
   expect(tabela.textContent).toContain("Rede sintética");
   expect(screen.queryByRole("button", { name: /Mais ações/ })).toBeNull();
+});
+it("Reconectar na aba Chips leva para Números e conexão", async () => {
+  api.estado.mockResolvedValue({
+    ...base,
+    papel: "administrador",
+    status: "connected",
+    numero: "5511900000009",
+    qrcode: null,
+    conversaPessoalDisponivel: true,
+    desafio: "d",
+    vinculos: [
+      {
+        id: "v",
+        numero: "5511900000009",
+        ativo: true,
+        minhaConexao: true,
+        confirmadoEm: "2026-12-01T12:00:00Z",
+      },
+    ],
+  });
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    podeEditar: true,
+    porChip: true,
+    aquecimento: { ativo: false, ate: null },
+    chips: [chip],
+    campanhas: [campanha],
+    auditoria: [],
+  });
+  abrir();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("tab", { name: /Chips/ }));
+  await user.click(await screen.findByRole("button", { name: "Reconectar" }));
+  expect(
+    await screen.findByRole("tab", { name: "Números e conexão", selected: true }),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Números de disparo" })).toBeTruthy();
 });
