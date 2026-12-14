@@ -570,6 +570,126 @@ it("Clientes e comissões: lança entrega e devolução da NF com a versão atua
   );
 });
 
+const abrirParcelada = async (extra: Record<string, unknown> = {}) => {
+  const user = userEvent.setup();
+  montar();
+  api.comissoesOmie.mockImplementation(({ data }) => {
+    const d = dadosComissoes(data);
+    const parcela = (id: number, vencimento: string, situacao: string) => ({
+      ...d.titulos[0],
+      id,
+      vencimento,
+      situacao,
+    });
+    d.titulos = [
+      parcela(1, "2020-11-02", "recebido"),
+      parcela(2, "2020-12-02", "cancelado"),
+      parcela(3, "2020-12-15", "aberto"),
+      parcela(4, "2099-01-05", "aberto"),
+    ] as typeof d.titulos;
+    return Promise.resolve({ disponivel: true, dados: d });
+  });
+  api.lancamentos.mockResolvedValue({
+    ...lancamentosHabilitados,
+    parcelasHabilitadas: true,
+    ...extra,
+  });
+  await screen.findByRole("table", { name: "Desempenho por representante" });
+  await user.click(screen.getByRole("tab", { name: "Clientes e comissões" }));
+  const tabela = await screen.findByRole("table", { name: "Comissões por nota fiscal" });
+  await within(tabela).findByText("Mercado Alfa Ltda");
+  return { user, tabela };
+};
+
+it("Clientes e comissões: NF parcelada mostra uma data de pagamento por parcela", async () => {
+  const { tabela } = await abrirParcelada();
+  expect(screen.queryByText(/mimo-representantes-comissoes-parcelas.sql/)).toBeNull();
+  const primeira = within(tabela).getByText("Mercado Alfa Ltda").closest("tr")!;
+  const segunda = primeira.nextElementSibling!,
+    terceira = segunda.nextElementSibling!;
+  expect(primeira.textContent).toMatch(/1\/302\/11\/2020/);
+  expect(primeira.textContent).toMatch(/774,24/);
+  expect(primeira.textContent).toContain("10/12/2020");
+  expect(primeira.textContent).toContain("A pagar");
+  expect(segunda.textContent).toMatch(/2\/315\/12\/2020/);
+  expect(segunda.textContent).toContain("10/01/2021");
+  expect(segunda.textContent).toContain("Retida");
+  expect(segunda.textContent).toContain("Parcela não recebida");
+  expect(terceira.textContent).toContain("10/02/2099");
+  expect(terceira.textContent).toContain("Programada");
+});
+
+it("Clientes e comissões: lança por parcela, com todas as parcelas mesmo com a tabela filtrada", async () => {
+  const { user, tabela } = await abrirParcelada();
+  api.salvarNf.mockResolvedValue({});
+  await user.selectOptions(
+    screen.getByLabelText("Filtrar por data de pagamento da comissão"),
+    "2021-01-10",
+  );
+  const linha = within(tabela).getByText("Mercado Alfa Ltda").closest("tr")!;
+  expect(linha.textContent).toContain("2/3");
+  await user.click(within(linha).getByRole("button", { name: "Lançar" }));
+  const dialog = await screen.findByRole("dialog");
+  const omie = within(dialog).getByLabelText("Parcela de 02/11/2020 recebida");
+  expect((omie as HTMLInputElement).disabled).toBe(true);
+  await user.type(
+    within(dialog).getByLabelText("Comissão da parcela de 02/11/2020 paga em"),
+    "2020-12-10",
+  );
+  await user.click(within(dialog).getByLabelText("Parcela de 15/12/2020 recebida"));
+  expect(within(dialog).getByLabelText("Parcela de 05/01/2099 recebida")).toBeTruthy();
+  await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() =>
+    expect(api.salvarNf).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        omie_nf: 1,
+        versao: 3,
+        recebimento_confirmado: false,
+        comissao_paga_em: null,
+        parcelas: {
+          "2020-11-02": { recebida: false, paga_em: "2020-12-10" },
+          "2020-12-15": { recebida: true, paga_em: null },
+        },
+      }),
+    }),
+  );
+});
+
+it("Clientes e comissões: o que foi pago na NF inteira passa para as parcelas ao salvar", async () => {
+  const { user, tabela } = await abrirParcelada({
+    lancamentos: [
+      {
+        ...lancamentosHabilitados.lancamentos[0],
+        comissao_paga_em: "2020-12-10",
+        parcelas: { "2020-10-01": { recebida: true, paga_em: "2020-11-10" } },
+      },
+    ],
+  });
+  api.salvarNf.mockResolvedValue({});
+  const linha = within(tabela).getByText("Mercado Alfa Ltda").closest("tr")!;
+  await user.click(within(linha).getByRole("button", { name: "Lançar" }));
+  const dialog = await screen.findByRole("dialog");
+  // Pagamento de vencimento que saiu do Omie: fica à vista para corrigir.
+  await user.clear(within(dialog).getByLabelText(/Vencimento 01\/10\/2020, paga em/));
+  await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  const pago = { recebida: false, paga_em: "2020-12-10" };
+  await waitFor(() =>
+    expect(api.salvarNf).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        comissao_paga_em: null,
+        parcelas: { "2020-11-02": pago, "2020-12-15": pago, "2099-01-05": pago },
+      }),
+    }),
+  );
+});
+
+it("Clientes e comissões: sem a migração das parcelas avisa e lança para a NF inteira", async () => {
+  await abrirComissoes();
+  expect(
+    screen.getByText(/migração pendente: mimo-representantes-comissoes-parcelas.sql/),
+  ).toBeTruthy();
+});
+
 it("Clientes e comissões: vincula vendedor do Omie a representante", async () => {
   const { user } = await abrirComissoes();
   api.vincular.mockResolvedValue({});

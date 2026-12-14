@@ -217,3 +217,49 @@ it("histórico continua só de inserção e aceita as entidades antigas", async 
     `INSERT INTO mimo_rep_comerciais_historico(empresa_id,entidade,referencia,acao,ator_id) VALUES('${E}','cliente','r','a','${ADM}')`,
   );
 });
+
+it("parcelas: migração preserva lançamentos, grava por vencimento e mantém quando omitidas", async () => {
+  const sql = readFileSync(
+    "docs/migracoes-preparadas/mimo-representantes-comissoes-parcelas.sql",
+    "utf8",
+  );
+  expect([...sql].every((c) => c.charCodeAt(0) < 128)).toBe(true);
+  const antes = (
+    await db.query<Record<string, unknown>>("SELECT to_jsonb(c) r FROM mimo_rep_comissoes_nf c")
+  ).rows[0].r as Record<string, unknown>;
+  await db.exec(sql);
+  const depois = (
+    await db.query<Record<string, unknown>>("SELECT to_jsonb(c) r FROM mimo_rep_comissoes_nf c")
+  ).rows[0].r;
+  expect(depois).toEqual({ ...antes, parcelas: {} });
+
+  const NF = { ...LANC, omie_nf: 77, numero_nf: "77" };
+  const parcelas = {
+    "2026-10-01": { recebida: true, paga_em: "2026-11-10" },
+    "2026-11-01": { recebida: true, paga_em: null },
+  };
+  const r = await como(ADM, () => rpc("mimo_rep_comissao_nf_salvar", { ...NF, parcelas }));
+  expect(r.rows[0].r).toMatchObject({ versao: 1, parcelas });
+  // Tela antiga aberta (sem "parcelas"): não apaga o que foi pago.
+  const r2 = await como(GES, () => rpc("mimo_rep_comissao_nf_salvar", { ...NF, versao: 1 }));
+  expect(r2.rows[0].r).toMatchObject({ versao: 2, parcelas });
+  const r3 = await como(GES, () =>
+    rpc("mimo_rep_comissao_nf_salvar", { ...NF, versao: 2, parcelas: {} }),
+  );
+  expect(r3.rows[0].r).toMatchObject({ versao: 3, parcelas: {} });
+  for (const ruim of [
+    [],
+    null,
+    "x",
+    { "01/10/2026": { recebida: true } },
+    { "2026-10-01": true },
+    { "2026-13-01": { recebida: true } },
+    { "2026-10-01": { recebida: true, paga_em: "2026-02-31" } },
+  ])
+    await expect(
+      como(ADM, () => rpc("mimo_rep_comissao_nf_salvar", { ...NF, versao: 3, parcelas: ruim })),
+    ).rejects.toThrow();
+  await expect(
+    como(VEN, () => rpc("mimo_rep_comissao_nf_salvar", { ...NF, versao: 3, parcelas })),
+  ).rejects.toThrow(/Acesso negado/);
+});
