@@ -41,8 +41,8 @@ export function MimoEvolucaoClientes({ dias }: { dias: Dashboard["evolucaoClient
         <div>
           <h2 className="text-lg">Evolução de clientes</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Primeiro atendimento, primeira qualificação e fechamento (no CRM ou pedido confirmado no
-            Tira-pedido) dos leads que entraram no período.
+            Primeiro atendimento, primeira qualificação e primeiro pedido confirmado no Tira-pedido
+            (sem amostra) dos leads que entraram no período.
           </p>
         </div>
         <div

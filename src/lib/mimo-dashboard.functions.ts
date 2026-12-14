@@ -19,7 +19,10 @@ export async function acessoDashboard(context: Contexto) {
   if (!pessoal && !vePainelGeral(acesso.papel)) return null;
   // Marketing não lê leads pelo próprio acesso: o servidor lê só colunas de coorte após conferir o cargo.
   const db = (acesso.papel === 'marketing' || acesso.papel === 'lider_marketing') ? (await import('@/integrations/supabase/client.server')).supabaseAdmin : context.supabase;
-  return { acesso, pessoal, db };
+  // Gestão já vê todas as conversas da empresa: as contagens leem pelo servidor, sem o custo da RLS linha a linha.
+  const gestao = acesso.papel === 'administrador' || acesso.papel === 'gestor';
+  const eventosDb = gestao ? (await import('@/integrations/supabase/client.server')).supabaseAdmin : null;
+  return { acesso, pessoal, db, eventosDb };
 }
 export type AcessoDashboard = NonNullable<Awaited<ReturnType<typeof acessoDashboard>>>;
 
@@ -78,7 +81,7 @@ export const dashboardMimo = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const a = await acessoDashboard(context);
     if (!a) return { permitido: false as const };
-    const { acesso, pessoal, db } = a;
+    const { acesso, pessoal, db, eventosDb } = a;
     const [leads, metricas] = await carregarDados(context, a, data);
     const { de, ate } = limitesPeriodo(data);
     let retorno = null;
@@ -86,7 +89,7 @@ export const dashboardMimo = createServerFn({ method: 'POST' })
     if (!pessoal) {
       try {
         const { carregarRetornoCampanhas } = await import('./mimo-dashboard-retorno.server');
-        retorno = await carregarRetornoCampanhas(context.supabase, db, acesso, data, de, ate);
+        retorno = await carregarRetornoCampanhas(context.supabase, db, acesso, data, de, ate, eventosDb);
       } catch (erro) {
         avisoRetorno = erro instanceof ErroConsultaComercial
           ? erro.message

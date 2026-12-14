@@ -97,3 +97,25 @@ it("pagina o esquema antigo com o mesmo filtro e sem repetir a tentativa com IDs
   expect(projecoes.filter(p => !p.includes("anuncio_id"))).toHaveLength(2);
   expect(r.campanhas[0]).toMatchObject({ investimento: 1000 * total, leadsMeta: 2 * total, leadsCrm: null });
 });
+
+it("gestão lê as conversas uma vez só, sem contar no período o que veio depois dele", async () => {
+  let leituras = 0;
+  const cliente = (eventos: unknown[]) => createClient<Database>("https://banco.example.test", "chave-de-teste", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (input) => {
+      const tabela = new URL(String(input)).pathname.split("/").at(-1);
+      if (tabela === "mimo_whatsapp_eventos") leituras++;
+      const linhas = tabela === "mimo_whatsapp_eventos" ? eventos
+        : tabela === "mimo_meta_ads_metricas" ? [{ ...linha, ...ids }]
+        : tabela === "mimo_leads" ? [{ id: "lead", empresa_id: empresaId, entrada_em: dataHora }] : [];
+      return Response.json(linhas, { headers: { "content-range": "0-0/" + linhas.length } });
+    } },
+  });
+  const evento = (id: string, contato_em: string) => ({ id, empresa_id: empresaId, lead_id: "lead", direcao: "recebida",
+    contato_em, referencia_anuncio: { fonte: "metadado_whatsapp", id: ids.anuncio_id } });
+  const ler = (eventos: unknown[]) => carregarRetornoCampanhas(cliente([]), cliente([]), { empresaId, papel: "gestor" }, data,
+    data.inicio + "T00:00:00Z", data.fim + "T23:59:59Z", cliente(eventos));
+  expect((await ler([evento("1", dataHora)])).campanhas[0]).toMatchObject({ leadsCrm: 1 });
+  expect(leituras).toBe(1);
+  expect((await ler([evento("2", "2026-12-05T12:00:00Z")])).naoAtribuidos.leads).toBe(1);
+});

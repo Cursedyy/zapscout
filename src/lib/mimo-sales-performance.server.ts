@@ -1,35 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { lerPaginasParalelas } from "./mimo-comercial-paginacao";
 import { comercialClient } from "./mimo-comercial-db";
 import { contaNasVendas } from "./mimo-pedido";
 import { tiraClient } from "./mimo-pedido-db";
-import { pedidosConfirmados } from "./mimo-pedidos-confirmados.server";
+import { pedidosConfirmados, valorVendido } from "./mimo-pedidos-confirmados.server";
 import { PREFIXO_VISITA, type DadosFunil } from "./mimo-sales-performance";
-
-const PAGINA = 1000;
-const MAX = 40_000;
-type Resposta<T> = { data: T[] | null; count: number | null; error: unknown };
-
-/** Primeira página com a contagem e as outras em paralelo: a matinal não pode esperar página por página. */
-async function lerTudo<T>(
-  buscar: (de: number, ate: number) => PromiseLike<Resposta<T>>,
-): Promise<T[]> {
-  const primeira = await buscar(0, PAGINA - 1);
-  if (primeira.error || !primeira.data || primeira.count === null)
-    throw Error("Não foi possível carregar o funil. Tente novamente.");
-  if (primeira.count > MAX) throw Error("O período tem registros demais para o funil.");
-  const outras = await Promise.all(
-    Array.from({ length: Math.max(0, Math.ceil(primeira.count / PAGINA) - 1) }, (_, i) =>
-      buscar((i + 1) * PAGINA, (i + 2) * PAGINA - 1),
-    ),
-  );
-  const linhas = [...primeira.data];
-  for (const r of outras) {
-    if (r.error || !r.data) throw Error("Não foi possível carregar o funil. Tente novamente.");
-    linhas.push(...r.data);
-  }
-  return linhas;
-}
 
 /**
  * Lê o que o funil conta entre `inicio` e `fim` (datas de São Paulo). Chamar só depois de conferir a gestão:
@@ -48,7 +24,7 @@ export async function carregarFunil(
   const exato = { count: "exact" } as const;
 
   const [leads, qualificacoes, visitas, pedidos, confirmados, contatos] = await Promise.all([
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       admin
         .from("mimo_leads")
         .select("id,entrada_em", exato)
@@ -58,7 +34,7 @@ export async function carregarFunil(
         .order("id")
         .range(a, b),
     ),
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       admin
         .from("mimo_lead_historico")
         .select("lead_id,created_at", exato)
@@ -70,7 +46,7 @@ export async function carregarFunil(
         .order("id")
         .range(a, b),
     ),
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       comercialClient(admin)
         .from("mimo_lead_followups")
         .select("created_at,updated_at,estado", exato)
@@ -80,10 +56,13 @@ export async function carregarFunil(
         .order("id")
         .range(a, b),
     ),
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       tiraClient(supabase)
         .from("mimo_tira_pedidos_seguros")
-        .select("id,total,status,created_at,amostra:documento->>amostra", exato)
+        .select(
+          "id,total,frete,status,created_at,amostra:documento->>amostra,fretePagador:documento->>fretePagador",
+          exato,
+        )
         .eq("empresa_id", empresaId)
         .order("id")
         .range(a, b),
@@ -96,7 +75,7 @@ export async function carregarFunil(
   const contatados = [...new Set((contatos ?? []).map((c) => c.lead_id))];
   const [entradas, respostas] = await Promise.all([
     emLotes(compradores, (ids) =>
-      lerTudo((a, b) =>
+      lerPaginasParalelas((a, b) =>
         admin
           .from("mimo_leads")
           .select("id,entrada_em", exato)
@@ -107,7 +86,7 @@ export async function carregarFunil(
       ),
     ),
     emLotes(contatados, (ids) =>
-      lerTudo((a, b) =>
+      lerPaginasParalelas((a, b) =>
         admin
           .from("mimo_whatsapp_eventos")
           .select("lead_id,contato_em", exato)
@@ -125,6 +104,8 @@ export async function carregarFunil(
   const vendaveis = (
     pedidos as unknown as {
       total: number | null;
+      frete: number | null;
+      fretePagador: string | null;
       status: string;
       created_at: string;
       amostra: string | null;
@@ -148,7 +129,7 @@ export async function carregarFunil(
     /** Retrato de agora: pedidos em rascunho ou aguardando pagamento. */
     negociacao: {
       quantidade: abertos.length,
-      valor: abertos.reduce((s, p) => s + Number(p.total ?? 0), 0),
+      valor: abertos.reduce((s, p) => s + valorVendido(p), 0),
     },
   };
 }
@@ -168,7 +149,7 @@ async function contatosDaEquipe(
 ) {
   const exato = { count: "exact" } as const;
   const [enviadas, doAgente] = await Promise.all([
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       admin
         .from("mimo_whatsapp_eventos")
         .select("lead_id,contato_em,message_id", exato)
@@ -181,7 +162,7 @@ async function contatosDaEquipe(
         .range(a, b),
     ),
     // A linha da fila só é atualizada do envio em diante; um dia de folga cobre diferença de relógio.
-    lerTudo((a, b) =>
+    lerPaginasParalelas((a, b) =>
       (admin as unknown as SupabaseClient)
         .from("mimo_agente_fila")
         .select("message_id", exato)

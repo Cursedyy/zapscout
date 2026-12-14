@@ -105,12 +105,12 @@ it("gestao conta o pedido confirmado do Tira-pedido como conversao, sem amostras
       { id: "p1", lead_id: "lead-bia", status: "faturado", total: 15000, primeira_confirmacao: "2026-09-20T14:00:00Z" },
       { id: "p2", lead_id: "lead-bia", status: "confirmado", primeira_confirmacao: "2026-09-15T14:00:00Z" },
     ] });
-    if (tabela === "mimo_tira_pedidos_seguros") q.in = () => Promise.resolve({ error: null, data: [{ id: "p1", amostra: null }, { id: "p2", amostra: "true" }] });
+    if (tabela === "mimo_tira_pedidos_seguros") q.in = () => Promise.resolve({ error: null, data: [{ id: "p1", amostra: null, frete: 5000, fretePagador: "cliente" }, { id: "p2", amostra: "true" }] });
     return q;
   });
   const d = await executar();
   expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-20").convertidos).toBe(1);
   expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-15").convertidos).toBe(0);
   expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-10-10").convertidos).toBe(0);
-  expect(d.indicadores).toMatchObject({ novosClientes: 1, receita: 150 });
+  expect(d.indicadores).toMatchObject({ novosClientes: 1, receita: 100 });
 });
