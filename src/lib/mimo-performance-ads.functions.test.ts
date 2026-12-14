@@ -14,7 +14,7 @@ vi.mock("./mimo-metas-indicadores.functions", () => ({ lerMetasIndicadores: f.me
 import { ErroConsultaComercial } from "./mimo-comercial-paginacao";
 import { performanceMetaAdsMimo } from "./mimo-performance-ads.functions";
 
-const supabase = { nome: "rls" }, db = { nome: "coorte" };
+const supabase = { nome: "rls" }, db = { nome: "coorte" }, eventosDb = { nome: "servidor" };
 const acesso = { empresaId: "empresa", papel: "gestor" };
 const metas = { competencia: "2026-12-01", metas: { ads_capturados: 100 }, versao: 1, herdadaDe: null, migracaoPendente: false, podeEditar: true };
 const linha = {
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-08T15:00:00Z"));
-  f.acesso.mockResolvedValue({ acesso, pessoal: false, db });
+  f.acesso.mockResolvedValue({ acesso, pessoal: false, db, eventosDb });
   f.metas.mockResolvedValue(metas);
   f.retorno.mockResolvedValue({
     campanhas: [linha],
@@ -46,7 +46,7 @@ it("lê o retorno por campanha do dia 1 até ontem e leva só as colunas do pain
   expect(f.retorno).toHaveBeenCalledWith(
     supabase, db, acesso,
     { inicio: "2026-12-01", fim: "2026-12-07", campanha: "", origem: "" },
-    "2026-12-01T00:00:00-03:00", "2026-12-07T23:59:59.999-03:00",
+    "2026-12-01T00:00:00-03:00", "2026-12-07T23:59:59.999-03:00", eventosDb,
   );
   expect(f.metas).toHaveBeenCalledWith({ supabase, userId: "u1" }, "2026-12-01");
   expect(r).toEqual({

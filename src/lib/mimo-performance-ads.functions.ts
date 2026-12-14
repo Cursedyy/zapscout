@@ -33,7 +33,7 @@ export const performanceMetaAdsMimo = createServerFn({ method: "GET" })
         const filtro = { inicio: periodo.inicio, fim: periodo.fim, campanha: "", origem: "" as const };
         const { de, ate } = limitesPeriodo(filtro);
         const { carregarRetornoCampanhas } = await import("./mimo-dashboard-retorno.server");
-        const retorno = await carregarRetornoCampanhas(context.supabase, a.db, a.acesso, filtro, de, ate);
+        const retorno = await carregarRetornoCampanhas(context.supabase, a.db, a.acesso, filtro, de, ate, a.eventosDb);
         campanhas = retorno.campanhas.map((c) => ({
           identidade: c.identidade,
           campanha: c.campanha,

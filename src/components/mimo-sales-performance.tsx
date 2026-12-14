@@ -238,7 +238,7 @@ export function MimoSalesPerformance() {
               </li>
               <li>
                 <strong className="text-foreground">Ticket médio:</strong> total dos pedidos
-                confirmados, com frete, dividido pela quantidade.{" "}
+                confirmados, sem o frete cobrado do cliente, dividido pela quantidade.{" "}
                 <strong className="text-foreground">Ciclo:</strong> dias entre a entrada do lead e a
                 primeira compra.
               </li>
