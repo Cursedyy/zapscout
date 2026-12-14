@@ -5,7 +5,9 @@ import { exigirMimo } from "./mimo-leads.server";
 import { tokenVinculoComercial } from "./mimo-recuperacao-remetente.server";
 import { relogioSP, validarAte } from "./mimo-aquecimento";
 import {
+  BUCKET_IMAGEM_DISPARO,
   finalNumero,
+  imagemValida,
   riscoChip,
   type EstadoEnvioChip,
   type Janela,
@@ -71,9 +73,12 @@ type Campanha = {
   aviso: string;
   janela: Janela | null;
   created_at: string;
+  imagem_path?: string | null;
 };
 /** Campanha na central, com a contagem da fila (para editar, mover e dividir). */
 export type CampanhaCentral = Campanha & {
+  /** Link temporário da imagem; null = só texto. */
+  imagemUrl: string | null;
   fila: number;
   enviadas: number;
   falhas: number;
@@ -142,6 +147,8 @@ export type PainelCentral =
       podeEditar: boolean;
       /** Migração 0099 aplicada: agente e aquecimento por chip, lista de SAIR. */
       porChip: boolean;
+      /** Migração 0100 aplicada: imagem por campanha. */
+      comImagem: boolean;
       aquecimento: { ativo: boolean; ate: string | null };
       chips: ChipCentral[];
       campanhas: CampanhaCentral[];
@@ -171,12 +178,20 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
         porChip: false,
       };
     })(),
-    db
-      .from("mimo_prospeccao_campanhas")
-      .select("id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,janela,created_at")
-      .eq("empresa_id", empresa)
-      .order("created_at", { ascending: false })
-      .limit(500),
+    (async () => {
+      const base = "id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,janela,created_at";
+      const ler = (colunas: string) =>
+        db
+          .from("mimo_prospeccao_campanhas")
+          .select(colunas)
+          .eq("empresa_id", empresa)
+          .order("created_at", { ascending: false })
+          .limit(500);
+      const r = await ler(`${base},imagem_path`);
+      // Sem a 0100 ainda: lê o resto e esconde a imagem.
+      if (r.error?.code !== "42703") return { ...r, comImagem: !r.error };
+      return { ...(await ler(base)), comImagem: false };
+    })(),
     db.from("mimo_aquecimento_disparo").select("ativo,ate").eq("empresa_id", empresa).maybeSingle(),
     db
       .from("mimo_aquecimento_mensagens")
@@ -230,7 +245,15 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       );
     })(),
   ]);
-  const listaCampanhas = (campanhas.data ?? []) as Campanha[];
+  const listaCampanhas = (campanhas.data ?? []) as unknown as Campanha[];
+  const caminhos = listaCampanhas
+    .filter((k) => k.estado !== "concluida")
+    .flatMap((k) => (k.imagem_path ? [k.imagem_path] : []));
+  const links = new Map<string, string>();
+  if (caminhos.length) {
+    const s = await db.storage.from(BUCKET_IMAGEM_DISPARO).createSignedUrls(caminhos, 3600);
+    for (const x of s.data ?? []) if (x.path && x.signedUrl) links.set(x.path, x.signedUrl);
+  }
   const campanhaDoChip = new Map(listaCampanhas.map((k) => [k.id, k.vinculo_id]));
   const porChip = new Map<string, Envio[]>();
   for (const e of envios) {
@@ -313,6 +336,7 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
     disponivel: true,
     podeEditar: a.papel === "administrador",
     porChip: config.porChip,
+    comImagem: campanhas.comImagem,
     aquecimento: { ativo: !!cfgAq?.ativo, ate: cfgAq?.ate ?? null },
     chips,
     campanhas: listaCampanhas.map((k) => {
@@ -320,6 +344,7 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       const conta = (f: (e: Envio) => boolean) => meus.filter(f).length;
       return {
         ...k,
+        imagemUrl: (k.imagem_path && links.get(k.imagem_path)) || null,
         fila: conta((e) => e.estado === "pendente"),
         enviadas: conta((e) => e.estado === "enviada" || e.estado === "incerta"),
         falhas: conta((e) => e.estado === "falha"),
@@ -500,6 +525,54 @@ export async function editarCampanhaCentral(
   );
 }
 
+/** Abre o envio da imagem para a pasta da própria campanha (pausada). Nada muda até confirmar. */
+export async function prepararImagemCampanha(
+  c: Contexto,
+  d: { campanhaId: string; mime: "image/jpeg" | "image/png"; tamanho: number },
+) {
+  const a = await acesso(c, true);
+  const k = await banco()
+    .from("mimo_prospeccao_campanhas")
+    .select("estado")
+    .eq("empresa_id", a.empresaId)
+    .eq("id", d.campanhaId)
+    .maybeSingle();
+  if (k.error || !k.data) throw Error("Campanha não encontrada.");
+  if ((k.data as { estado: string }).estado !== "pausada")
+    throw Error("Pause a campanha antes de mudar a imagem.");
+  const arquivo = `${crypto.randomUUID()}.${d.mime === "image/png" ? "png" : "jpg"}`;
+  const r = await banco()
+    .storage.from(BUCKET_IMAGEM_DISPARO)
+    .createSignedUploadUrl(`${a.empresaId}/${d.campanhaId}/${arquivo}`);
+  if (r.error || !r.data?.token)
+    throw Error("Não foi possível preparar o envio da imagem (confira a migração 0100).");
+  return { arquivo, path: r.data.path, token: r.data.token };
+}
+
+/** Grava a imagem já enviada (conferida pelos bytes) ou tira a atual (arquivo null). */
+export async function imagemCampanha(
+  c: Contexto,
+  d: { campanhaId: string; arquivo: string | null },
+) {
+  const a = await acesso(c, true);
+  const path = d.arquivo ? `${a.empresaId}/${d.campanhaId}/${d.arquivo}` : null;
+  if (path) {
+    const bucket = banco().storage.from(BUCKET_IMAGEM_DISPARO);
+    const f = await bucket.download(path);
+    if (f.error || !f.data) throw Error("A imagem não chegou. Envie de novo.");
+    if (!imagemValida(new Uint8Array(await f.data.slice(0, 8).arrayBuffer()))) {
+      await bucket.remove([path]);
+      throw Error("O arquivo não é uma imagem JPG ou PNG.");
+    }
+  }
+  return rpcCampanha<{ alterado: boolean }>(
+    "mimo_disparo_campanha_imagem",
+    { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _path: path },
+    "Não foi possível salvar a imagem.",
+    "0100",
+  );
+}
+
 export async function trocarChipCampanhaCentral(
   c: Contexto,
   d: { campanhaId: string; vinculoId: string },
@@ -672,6 +745,7 @@ const CONHECIDOS = [
   "A mensagem não pode ter preço",
   "Limite diário de 1 a 40",
   "Pause a campanha antes",
+  "Imagem inválida",
   "A campanha já usa esse chip",
   "Escolha outra campanha",
   "Quantidade inválida",

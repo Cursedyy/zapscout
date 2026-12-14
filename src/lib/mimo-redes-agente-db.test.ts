@@ -404,6 +404,22 @@ it("0096: eco do catálogo (anexo sem legenda) não para o agente; texto da equi
   // Logo depois da resposta (eco atrasado, outro id): ainda do agente.
   expect((await eco("[documento]", "c3")).rows[0].r.equipe).toBe(false);
   expect(await estado()).toBe("agente");
+  // 0100: a própria campanha com imagem volta como "[imagem] legenda" e não é a equipe.
+  const m100 = readFileSync("drizzle/migrations/0100_mimo_campanha_imagem.sql", "utf8");
+  const inicio = m100.indexOf("CREATE OR REPLACE FUNCTION public.mimo_redes_eco");
+  expect(inicio).toBeGreaterThan(0);
+  await db.exec(m100.slice(inicio, m100.indexOf("NOTIFY pgrst")));
+  await db.query(
+    "UPDATE mimo_redes_mensagens SET created_at = now() - interval '1 hour' WHERE direcao = 'enviada'",
+  );
+  const legenda = (
+    await db.query<{ texto: string }>("SELECT texto FROM mimo_prospeccao_envios WHERE id = $1", [
+      envio,
+    ])
+  ).rows[0].texto;
+  expect(legenda).not.toBe("");
+  expect((await eco(`[imagem] ${legenda}`, "c5")).rows[0].r.equipe).toBe(false);
+  expect(await estado()).toBe("agente");
   // Texto digitado pela equipe para o agente na hora.
   expect((await eco("Oi, aqui é a Ana", "c4")).rows[0].r.equipe).toBe(true);
   expect(await estado()).toBe("equipe");

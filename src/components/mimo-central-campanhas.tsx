@@ -13,16 +13,21 @@ import {
 import { MimoAviso, MimoRecolhivel, MimoSelo, mimoCampo } from "./mimo-ui";
 import { FormJanela } from "./mimo-central-janela";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
 import {
   dividirFilaCentralMimo,
   editarCampanhaCentralMimo,
   encerrarCampanhaCentralMimo,
   estadoCampanhaCentralMimo,
+  imagemCampanhaMimo,
   moverFilaCentralMimo,
+  prepararImagemCampanhaMimo,
   trocarChipCampanhaCentralMimo,
 } from "@/lib/mimo-central-disparos.functions";
 import {
+  BUCKET_IMAGEM_DISPARO,
   descreverJanela,
+  IMAGEM_DISPARO_MAX,
   LIMITE,
   partesDivisao,
   problemaMensagem,
@@ -30,7 +35,7 @@ import {
 } from "@/lib/mimo-central-disparos";
 import type { CampanhaCentral } from "@/lib/mimo-central-disparos.server";
 
-type Painel = "editar" | "chip" | "mover" | "dividir" | "encerrar";
+type Painel = "editar" | "imagem" | "chip" | "mover" | "dividir" | "encerrar";
 type Chip = { id: string; nome: string };
 type Acao = (fn: () => Promise<string>) => void;
 
@@ -50,6 +55,7 @@ export function MimoCentralCampanhas({
   chips,
   nomeChip,
   podeEditar,
+  comImagem = false,
   recarregar,
   acoes,
 }: {
@@ -58,6 +64,8 @@ export function MimoCentralCampanhas({
   chips: Chip[];
   nomeChip: (id: string) => string;
   podeEditar: boolean;
+  /** Migração 0100 aplicada: mostra "Imagem da mensagem" no menu. */
+  comImagem?: boolean;
   recarregar: () => Promise<void>;
   /** Botões extras no cabeçalho (ex.: Atualizar). */
   acoes?: ReactNode;
@@ -170,6 +178,7 @@ export function MimoCentralCampanhas({
                   outras={abertas.filter((o) => o.id !== k.id)}
                   nomeChip={nomeChip}
                   podeEditar={podeEditar && k.estado !== "concluida"}
+                  comImagem={comImagem}
                   ocupado={ocupado}
                   painel={aberto?.id === k.id ? aberto.painel : null}
                   abrir={(p) => {
@@ -189,6 +198,7 @@ export function MimoCentralCampanhas({
 
 const MENU: [Painel, string][] = [
   ["editar", "Editar nome, texto, limite e janela"],
+  ["imagem", "Imagem da mensagem"],
   ["chip", "Trocar chip"],
   ["mover", "Mover fila"],
   ["dividir", "Dividir fila"],
@@ -201,6 +211,7 @@ function LinhaCampanha({
   outras,
   nomeChip,
   podeEditar,
+  comImagem,
   ocupado,
   painel,
   abrir,
@@ -212,6 +223,7 @@ function LinhaCampanha({
   outras: CampanhaCentral[];
   nomeChip: (id: string) => string;
   podeEditar: boolean;
+  comImagem: boolean;
   ocupado: boolean;
   painel: Painel | null;
   abrir: (p: Painel | null) => void;
@@ -226,6 +238,7 @@ function LinhaCampanha({
           {k.nome}
           <span className="block text-xs font-normal text-muted-foreground">
             {descreverJanela(k.janela)}
+            {k.imagem_path && " · com imagem"}
             {k.falhas + k.puladas > 0 && ` · ${k.falhas} recusa(s), ${k.puladas} pulada(s)`}
           </span>
           {k.aviso && (
@@ -272,7 +285,7 @@ function LinhaCampanha({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {MENU.map(([p, rotulo]) => (
+                  {MENU.filter(([p]) => p !== "imagem" || comImagem).map(([p, rotulo]) => (
                     <DropdownMenuItem key={p} onSelect={() => abrir(p)}>
                       {rotulo}
                     </DropdownMenuItem>
@@ -300,6 +313,7 @@ function LinhaCampanha({
               </Button>
             </div>
             {painel === "editar" && <FormEditar k={k} ocupado={ocupado} executar={executar} />}
+            {painel === "imagem" && <FormImagem k={k} ocupado={ocupado} executar={executar} />}
             {painel === "chip" && (
               <FormTrocarChip k={k} chips={chips} ocupado={ocupado} executar={executar} />
             )}
@@ -461,6 +475,89 @@ function FormEditar({
         Salvar alterações
       </Button>
     </form>
+  );
+}
+
+/** Imagem que vai junto do texto, na mesma mensagem. Só muda com a campanha pausada. */
+function FormImagem({
+  k,
+  ocupado,
+  executar,
+}: {
+  k: CampanhaCentral;
+  ocupado: boolean;
+  executar: Acao;
+}) {
+  const preparar = useServerFn(prepararImagemCampanhaMimo);
+  const gravar = useServerFn(imagemCampanhaMimo);
+  const pausada = k.estado === "pausada";
+
+  function enviar(arquivo: File) {
+    executar(async () => {
+      const mime = arquivo.type;
+      if (mime !== "image/jpeg" && mime !== "image/png") throw Error("Use uma imagem JPG ou PNG.");
+      if (arquivo.size > IMAGEM_DISPARO_MAX) throw Error("A imagem precisa ter até 5 MB.");
+      const p = await preparar({ data: { campanhaId: k.id, mime, tamanho: arquivo.size } });
+      const r = await supabase.storage
+        .from(BUCKET_IMAGEM_DISPARO)
+        .uploadToSignedUrl(p.path, p.token, arquivo, { contentType: mime });
+      if (r.error) throw Error("Não foi possível enviar a imagem. Tente de novo.");
+      await gravar({ data: { campanhaId: k.id, arquivo: p.arquivo } });
+      return `"${k.nome}": imagem salva.`;
+    });
+  }
+
+  return (
+    <div className={caixa}>
+      <p>A imagem vai na mesma mensagem, com o texto da campanha como legenda.</p>
+      {k.imagemUrl ? (
+        <img
+          src={k.imagemUrl}
+          alt={`Imagem da campanha ${k.nome}`}
+          className="max-h-80 rounded-lg border border-border"
+        />
+      ) : (
+        <p className="text-muted-foreground">
+          {k.imagem_path ? "Não foi possível abrir a imagem agora." : "Sem imagem: só texto."}
+        </p>
+      )}
+      {!pausada && (
+        <p className="text-[var(--warning)]">Pause a campanha para trocar ou tirar a imagem.</p>
+      )}
+      {pausada && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block space-y-1">
+            <span className="block">{k.imagem_path ? "Trocar imagem" : "Escolher imagem"}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png"
+              className="block text-sm"
+              disabled={ocupado}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) enviar(f);
+              }}
+            />
+          </label>
+          {k.imagem_path && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={ocupado}
+              onClick={() =>
+                executar(async () => {
+                  await gravar({ data: { campanhaId: k.id, arquivo: null } });
+                  return `"${k.nome}": imagem retirada.`;
+                })
+              }
+            >
+              Tirar imagem
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

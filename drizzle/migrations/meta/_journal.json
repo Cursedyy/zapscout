@@ -694,6 +694,13 @@
       "when": 1797000414414,
       "tag": "0099_mimo_central_chips_sair",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797000415414,
+      "tag": "0100_mimo_campanha_imagem",
+      "breakpoints": true
     }
   ]
 }

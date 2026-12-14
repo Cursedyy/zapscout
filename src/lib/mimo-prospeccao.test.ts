@@ -127,6 +127,7 @@ describe("prospecção em massa: envio", () => {
         indisponivel: false,
       })),
       token: vi.fn(async () => "token-sintetico"),
+      imagem: vi.fn(async () => null as string | null),
       enviar: vi.fn(async () => ({ id: "msg-1" }) as { id?: string }),
       concluir: vi.fn(async () => {}),
       sortear: () => 0.5,
@@ -142,10 +143,36 @@ describe("prospecção em massa: envio", () => {
       "token-sintetico",
       "5511990000001",
       "Oi, Ana! Unidade Alfa.",
+      null,
     );
     expect(d.concluir).toHaveBeenCalledWith(trabalho, "enviada", {
       messageId: "msg-1",
       texto: "Oi, Ana! Unidade Alfa.",
+    });
+  });
+
+  it("campanha com imagem: vai numa mensagem só, com o texto como legenda", async () => {
+    const d = deps({ imagem: vi.fn(async () => "https://exemplo.test/arte.jpg") });
+    expect(await processarProspeccao(d)).toBe("enviada");
+    expect(d.enviar).toHaveBeenCalledTimes(1);
+    expect(d.enviar).toHaveBeenCalledWith(
+      "token-sintetico",
+      "5511990000001",
+      "Oi, Ana! Unidade Alfa.",
+      "https://exemplo.test/arte.jpg",
+    );
+  });
+
+  it("imagem que não abre: pausa a campanha e não envia só o texto", async () => {
+    const d = deps({
+      imagem: vi.fn(async () => {
+        throw Error("não foi possível abrir a imagem da campanha.");
+      }),
+    });
+    expect(await processarProspeccao(d)).toBe("pausada");
+    expect(d.enviar).not.toHaveBeenCalled();
+    expect(d.concluir).toHaveBeenCalledWith(trabalho, "pendente", {
+      motivo: expect.stringContaining("imagem da campanha"),
     });
   });
 

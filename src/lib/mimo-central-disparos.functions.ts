@@ -9,7 +9,9 @@ import {
   editarCampanhaSchema,
   encerrarCampanhaSchema,
   estadoCampanhaSchema,
+  imagemCampanhaSchema,
   moverFilaSchema,
+  prepararImagemCampanhaSchema,
   trocarChipCampanhaSchema,
 } from "./mimo-central-disparos";
 import { comandoSchema } from "./mimo-central-comandos";
@@ -56,6 +58,16 @@ export const editarCampanhaCentralMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => editarCampanhaSchema.parse(v))
   .handler(async ({ context, data }) => (await servidor()).editarCampanhaCentral(context, data));
+
+export const prepararImagemCampanhaMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => prepararImagemCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).prepararImagemCampanha(context, data));
+
+export const imagemCampanhaMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => imagemCampanhaSchema.parse(v))
+  .handler(async ({ context, data }) => (await servidor()).imagemCampanha(context, data));
 
 export const trocarChipCampanhaCentralMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
