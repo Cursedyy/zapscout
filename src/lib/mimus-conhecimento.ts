@@ -83,12 +83,12 @@ export const TELAS_MIMUS: TelaMimus[] = [
   },
   {
     rota: "/mimo/representantes",
-    nome: "Representantes MiMo",
-    finalidade: "administrar representantes e suas informações de atuação",
-    comoUsar: "Pesquise, abra ou cadastre representantes conforme as permissões do seu cargo.",
+    nome: "Candidatos a representante",
+    finalidade: "avaliar quem se inscreveu para representar a MiMo",
+    comoUsar: "Pesquise e avalie as inscrições do formulário. Quem já representa a MiMo fica em Representantes comerciais.",
     sugestoes: [
       "Como encontro um representante?",
-      "Como cadastro um representante?",
+      "Como alguém se inscreve?",
       "Que informações ficam aqui?",
     ],
   },

@@ -22,7 +22,8 @@ const COLUNAS: Record<string, string> = {
   sem_codigo: "Sem motivo padrão (antigo)",
 };
 
-export function MimoPerdasPage() {
+/** `embutido`: dentro de Leads, que já tem o título. */
+export function MimoPerdasPage({ embutido = false }: { embutido?: boolean }) {
   const [inicio, setInicio] = useState("");
   const [fim, setFim] = useState("");
   const buscar = useServerFn(perdasMimo);
@@ -44,17 +45,23 @@ export function MimoPerdasPage() {
   const r = q.data ? resumirPerdas(q.data.linhas) : null;
   const motivos = r ? Object.keys(COLUNAS).filter((k) => r.geral[k]) : [];
   return (
-    <section className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
-      <MimoCabecalho
-        faixa="Comercial"
-        titulo="Motivos de perda"
-        icon={TrendingDown}
-        descricao={
-          q.data?.papel === "vendedor"
-            ? "Você vê apenas os leads atribuídos a você."
-            : "Por que os leads foram perdidos, no total e por vendedor."
-        }
-      />
+    <section
+      className={
+        embutido ? "mt-4 space-y-6" : "mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8"
+      }
+    >
+      {!embutido && (
+        <MimoCabecalho
+          faixa="Comercial"
+          titulo="Motivos de perda"
+          icon={TrendingDown}
+          descricao={
+            q.data?.papel === "vendedor"
+              ? "Você vê apenas os leads atribuídos a você."
+              : "Por que os leads foram perdidos, no total e por vendedor."
+          }
+        />
+      )}
       <div className={cn(mimoCartao, "space-y-3")}>
         <div className="flex flex-wrap gap-3">
           <label className="grid gap-1.5 text-sm">

@@ -23,10 +23,14 @@ vi.mock("@/lib/mimo-comprovante-pix.functions", () => ({
   conferirComprovantePixMimo: vi.fn(),
   removerComprovantePixMimo: vi.fn(),
 }));
-vi.mock("@/components/mimo-vendas-vendedor", () => ({ MimoVendasVendedor: () => null }));
+vi.mock("@/components/mimo-vendas-vendedor", () => ({
+  MimoVendasVendedor: () => <p>vendas por vendedor</p>,
+}));
 vi.mock("@/components/mimo-faturar-omie", () => ({ MimoFaturarOmie: () => null }));
 vi.mock("@/components/mimo-enviar-omie", () => ({ MimoEnviarOmie: () => null }));
-vi.mock("@/components/mimo-cobertura-pedidos", () => ({ MimoCoberturaPedidos: () => null }));
+vi.mock("@/components/mimo-cobertura-pedidos", () => ({
+  MimoCoberturaPedidos: () => <p>cobertura</p>,
+}));
 vi.mock("@/lib/mimo-vendas-vendedor.functions", () => ({
   PAPEIS_VENDAS_VENDEDOR: ["administrador", "gestor", "administrativo"],
 }));
@@ -112,6 +116,32 @@ it("apresenta os dados canônicos e mantém vendedor sem ação de faturar", asy
   expect(screen.queryByRole("button", { name: /Faturar pedido/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /ao Omie/ })).toBeNull();
   expect(screen.getByText(/Página 1 de 3/)).toBeTruthy();
+});
+it("a gestão abre cobertura e vendas por vendedor só quando quer; o vendedor não vê os blocos", async () => {
+  f.contexto.mockResolvedValue({
+    disponivel: true,
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "gestor",
+  });
+  montar();
+  const bloco = (await screen.findByText("Cobertura: o que falta faturar")).closest("details")!;
+  expect(screen.queryByText("cobertura")).toBeNull();
+  bloco.open = true;
+  fireEvent(bloco, new Event("toggle"));
+  expect(await screen.findByText("cobertura")).toBeTruthy();
+  expect(screen.queryByText("vendas por vendedor")).toBeNull();
+  expect(screen.getByText("Faturar pelas NFs do Omie")).toBeTruthy();
+  cleanup();
+  f.contexto.mockResolvedValue({
+    disponivel: true,
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "vendedor",
+  });
+  montar();
+  await screen.findByText("Cliente sintético");
+  expect(screen.queryByText("Cobertura: o que falta faturar")).toBeNull();
 });
 it("combina filtros no servidor, reinicia a paginação e permite limpar", async () => {
   const user = montar();

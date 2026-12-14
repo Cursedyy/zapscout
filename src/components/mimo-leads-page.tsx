@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  TrendingDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,7 @@ import {
 import { MimoCarregando } from "./mimo-carregando";
 import { Escolha, MimoLeadEditor } from "./mimo-lead-editor";
 import { FollowupsLeadMimo } from "./mimo-lead-followups";
+import { MimoPerdasPage } from "./mimo-perdas-page";
 import { MimoAviso, MimoCabecalho } from "./mimo-ui";
 
 export { filtrosIniciais, leadsMimoOptions } from "@/lib/mimo-leads.queries";
@@ -46,6 +48,7 @@ const visoes = [
   { id: "entrada", nome: "Caixa de entrada", Icone: Inbox },
   { id: "funil", nome: "Funil comercial", Icone: KanbanSquare },
   { id: "retornos", nome: "Fila de retornos", Icone: CalendarClock },
+  { id: "perdas", nome: "Motivos de perda", Icone: TrendingDown },
 ] as const;
 type Visao = (typeof visoes)[number]["id"];
 const itensPorPagina = 30;
@@ -74,7 +77,7 @@ export function MimoLeadsPage() {
     ...leadsMimoOptions(contexto.usuarioId, filtros),
     queryFn: ({ signal }) => listar({ data: filtros, signal }),
     placeholderData: keepPreviousData,
-    enabled: visao !== "retornos",
+    enabled: visao === "entrada" || visao === "funil",
   });
   const leadNaPagina = lista.data?.leads.find((lead) => lead.id === selecionado);
   const detalhe = useQuery({
@@ -153,9 +156,12 @@ export function MimoLeadsPage() {
         ))}
       </div>
 
+      {visao === "perdas" && <MimoPerdasPage embutido />}
       <div
+        hidden={visao === "perdas"}
         className={cn(
-          "mt-4 grid min-w-0 items-start overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]",
+          "mt-4 min-w-0 items-start overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]",
+          visao !== "perdas" && "grid",
           visao === "entrada" && "lg:grid-cols-[minmax(13rem,0.78fr)_minmax(0,2fr)]",
           visao === "retornos" && "lg:grid-cols-[minmax(15rem,0.92fr)_minmax(0,2fr)]",
         )}

@@ -58,7 +58,8 @@ function baixar(conteudo: string, nome: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export function MimoRelatoriosPage() {
+/** `embutido`: dentro do Tráfego pago, que já tem o título. */
+export function MimoRelatoriosPage({ embutido = false }: { embutido?: boolean }) {
   const fn = useServerFn(relatorioMimo);
   const [filtro, setFiltro] = useState<{
     inicio: string;
@@ -99,14 +100,22 @@ export function MimoRelatoriosPage() {
     ["Pedidos fechados", csvPedidos, `mimo-pedidos_${sufixo}.csv`],
   ];
 
+  const descricao =
+    "O período anterior tem a mesma duração e termina um dia antes do início escolhido (7 dias = semana anterior).";
   return (
-    <section className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
-      <MimoCabecalho
-        faixa="Gestão"
-        titulo="Relatórios"
-        icon={BarChart3}
-        descricao="Mesmas fórmulas do Dashboard. O período anterior tem a mesma duração e termina um dia antes do início escolhido (7 dias = semana anterior)."
-      />
+    <section
+      className={embutido ? "space-y-6" : "mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8"}
+    >
+      {embutido ? (
+        <p className="text-muted-foreground">{descricao}</p>
+      ) : (
+        <MimoCabecalho
+          faixa="Dashboard"
+          titulo="Relatórios"
+          icon={BarChart3}
+          descricao={descricao}
+        />
+      )}
 
       <div className={cn(mimoCartao, "grid gap-3 sm:grid-cols-2 lg:grid-cols-4")}>
         <div className="grid gap-1.5">

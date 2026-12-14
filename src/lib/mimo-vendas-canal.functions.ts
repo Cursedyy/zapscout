@@ -18,13 +18,15 @@ export const consultarVendasPorCanal = createServerFn({ method: "GET" })
     const acesso = await exigirMimo(context.supabase, context.userId);
     if (!(["administrador", "gestor"] as string[]).includes(acesso.papel)) throw Error("Acesso negado.");
     const { data: pedidos, error } = await context.supabase.from("mimo_tira_pedidos_seguros")
-      .select("id,lead_id,total,status,created_at,documento").eq("empresa_id", acesso.empresaId)
+      .select("id,lead_id,total,frete,status,created_at,documento").eq("empresa_id", acesso.empresaId)
       .gte("created_at", `${data.inicio}T00:00:00-03:00`).lte("created_at", `${data.fim}T23:59:59.999-03:00`)
       .order("created_at", { ascending: true }).range(0, 1000000);
     if (error) throw Error("Não foi possível carregar as vendas por canal.");
+    // Mesmo valor do Tele-venda: sem o frete cobrado do cliente (as NFs do Omie também já vêm sem frete).
+    const { valorVendido } = await import("./mimo-pedidos-confirmados.server");
     const vendas: VendaCanalEntrada[] = (pedidos ?? []).map((p) => {
       const d = documento(p.documento);
-      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: Number(p.total ?? 0), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra };
+      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: valorVendido({ total: Number(p.total ?? 0), frete: Number(p.frete ?? 0), fretePagador: typeof d.fretePagador === "string" ? d.fretePagador : null }), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra };
     });
     return agregarVendasPorCanal(vendas, data.inicio, data.fim);
   });

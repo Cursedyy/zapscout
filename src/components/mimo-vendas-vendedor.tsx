@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, Percent, Users } from "lucide-react";
+import { Download, Percent } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +39,7 @@ import {
   vendasPorVendedorMimo,
 } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
-import { MimoAviso, MimoRecolhivel, mimoCartao } from "./mimo-ui";
+import { MimoAviso, MimoRecolhivel } from "./mimo-ui";
 
 const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const num = "text-right tabular-nums";
@@ -64,6 +64,7 @@ export function MimoVendasVendedor() {
   const fn = useServerFn(vendasPorVendedorMimo);
   const [inicio, setInicio] = useState(() => `${hoje().slice(0, 8)}01`);
   const [fim, setFim] = useState(hoje);
+  const [porForma, setPorForma] = useState(false);
   const valido = !!inicio && !!fim && inicio <= fim;
   const q = useQuery({
     queryKey: ["mimo-vendas-vendedor", inicio, fim],
@@ -98,22 +99,16 @@ export function MimoVendasVendedor() {
       comissaoForma: { pix: 0, cartao: 0, boleto: 0 },
     },
   );
+  // No resumo, só os totais; as colunas por forma de pagamento aparecem no detalhe (e sempre no CSV).
+  const formas = porForma ? FORMAS_COMISSAO : [];
   const semForma = linhas.reduce((s, l) => s + l.faturadoSemForma, 0);
   return (
-    <section aria-label="Vendas por vendedor" className={cn(mimoCartao, "mt-6 space-y-4")}>
+    <section aria-label="Vendas por vendedor" className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 max-w-2xl">
-          <h2 className="flex items-center gap-2 text-lg">
-            <Users aria-hidden="true" className="size-5 text-primary" />
-            Vendas por vendedor e comissão
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Pedidos do Tira-pedido criados no período, por responsável, com o faturado separado por
-            forma de pagamento e a comissão do time comercial. Rascunhos e cancelados não contam
-            como venda; faturado inclui enviados e entregues. Valores só de produtos, sem frete nem
-            taxa do cartão.
-          </p>
-        </div>
+        <p className="min-w-0 max-w-2xl text-xs text-muted-foreground">
+          Pedidos criados no período, por responsável. Valores só de produtos, sem frete nem taxa do
+          cartão.
+        </p>
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs">
             De
@@ -123,6 +118,9 @@ export function MimoVendasVendedor() {
             Até
             <Input type="date" value={fim} onChange={(e) => setFim(e.target.value)} />
           </label>
+          <Button variant="outline" aria-pressed={porForma} onClick={() => setPorForma((v) => !v)}>
+            {porForma ? "Ver resumo" : "Detalhar por forma de pagamento"}
+          </Button>
           {d ? <ConfigComissao dados={d} /> : null}
           <Button
             variant="outline"
@@ -171,23 +169,31 @@ export function MimoVendasVendedor() {
                 <TableHead>Vendedor</TableHead>
                 <TableHead className="text-right">Pedidos</TableHead>
                 <TableHead className="text-right">Valor vendido</TableHead>
-                {FORMAS_COMISSAO.map((f) => (
+                {formas.map((f) => (
                   <TableHead key={f} className="text-right">
                     Faturado {ROTULO_FORMA[f]}
                   </TableHead>
                 ))}
-                <TableHead className="text-right">Faturado total</TableHead>
+                <TableHead className="text-right">
+                  {porForma ? "Faturado total" : "Faturado"}
+                </TableHead>
                 <TableHead className="text-right">Meta do mês</TableHead>
-                <TableHead className="text-right">Vendido no mês</TableHead>
-                <TableHead className="text-right">Falta para a meta</TableHead>
+                {porForma && (
+                  <>
+                    <TableHead className="text-right">Vendido no mês</TableHead>
+                    <TableHead className="text-right">Falta para a meta</TableHead>
+                  </>
+                )}
                 <TableHead className="text-right">Atingido</TableHead>
                 <TableHead>Bateu a meta</TableHead>
-                {FORMAS_COMISSAO.map((f) => (
+                {formas.map((f) => (
                   <TableHead key={f} className="text-right">
                     Comissão {ROTULO_FORMA[f]}
                   </TableHead>
                 ))}
-                <TableHead className="text-right">Comissão total</TableHead>
+                <TableHead className="text-right">
+                  {porForma ? "Comissão total" : "Comissão"}
+                </TableHead>
                 <TableHead className="text-right">Cancelados</TableHead>
               </TableRow>
             </TableHeader>
@@ -197,7 +203,7 @@ export function MimoVendasVendedor() {
                   <TableCell className="font-medium">{l.nome}</TableCell>
                   <TableCell className={num}>{l.pedidos}</TableCell>
                   <TableCell className={num}>{dinheiro(l.valor)}</TableCell>
-                  {FORMAS_COMISSAO.map((f) => (
+                  {formas.map((f) => (
                     <TableCell key={f} className={num}>
                       {dinheiro(l.faturadoForma[f])}
                     </TableCell>
@@ -206,10 +212,14 @@ export function MimoVendasVendedor() {
                   <TableCell className={num}>
                     {l.meta === null ? "sem meta" : dinheiro(l.meta)}
                   </TableCell>
-                  <TableCell className={num}>{dinheiro(l.realizadoMeta)}</TableCell>
-                  <TableCell className={num}>
-                    {l.meta === null ? "—" : dinheiro(Math.max(0, l.meta - l.realizadoMeta))}
-                  </TableCell>
+                  {porForma && (
+                    <>
+                      <TableCell className={num}>{dinheiro(l.realizadoMeta)}</TableCell>
+                      <TableCell className={num}>
+                        {l.meta === null ? "—" : dinheiro(Math.max(0, l.meta - l.realizadoMeta))}
+                      </TableCell>
+                    </>
+                  )}
                   <TableCell className={num}>
                     {l.atingidoBps === null ? "—" : formatarBps(l.atingidoBps)}
                   </TableCell>
@@ -223,7 +233,7 @@ export function MimoVendasVendedor() {
                   >
                     {ROTULO_SITUACAO[l.bateu]}
                   </TableCell>
-                  {FORMAS_COMISSAO.map((f) => (
+                  {formas.map((f) => (
                     <TableCell key={f} className={num}>
                       {l.comissaoForma ? dinheiro(l.comissaoForma[f]) : "—"}
                     </TableCell>
@@ -240,14 +250,14 @@ export function MimoVendasVendedor() {
                 <TableCell>Total</TableCell>
                 <TableCell className={num}>{soma.pedidos}</TableCell>
                 <TableCell className={num}>{dinheiro(soma.valor)}</TableCell>
-                {FORMAS_COMISSAO.map((f) => (
+                {formas.map((f) => (
                   <TableCell key={f} className={num}>
                     {dinheiro(soma.faturadoForma[f])}
                   </TableCell>
                 ))}
                 <TableCell className={num}>{dinheiro(soma.faturado)}</TableCell>
-                <TableCell colSpan={5} />
-                {FORMAS_COMISSAO.map((f) => (
+                <TableCell colSpan={porForma ? 5 : 3} />
+                {formas.map((f) => (
                   <TableCell key={f} className={num}>
                     {dinheiro(soma.comissaoForma[f])}
                   </TableCell>

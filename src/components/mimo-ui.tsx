@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -135,17 +135,35 @@ export function MimoRecolhivel({
 }) {
   return (
     <details
-      className={cn("group rounded-2xl border border-border bg-card text-sm", className)}
+      className={cn("rounded-2xl border border-border bg-card text-sm", className)}
       onToggle={aoAlternar && ((e) => aoAlternar(e.currentTarget.open))}
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-medium transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         {titulo}
         <ChevronDown
           aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="space-y-3 border-t border-border px-5 py-4">{children}</div>
     </details>
+  );
+}
+
+/** Recolhível que só monta (e só consulta) o conteúdo na primeira vez que é aberto. */
+export function MimoSobDemanda({
+  titulo,
+  className,
+  children,
+}: {
+  titulo: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <MimoRecolhivel titulo={titulo} className={className} aoAlternar={(a) => a && setAberto(true)}>
+      {aberto && children}
+    </MimoRecolhivel>
   );
 }

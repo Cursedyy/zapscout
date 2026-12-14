@@ -35,7 +35,7 @@ import {
 import { dinheiro } from "@/lib/mimo-pedido";
 import { alterarStatusPedidoMimo } from "@/lib/mimo-pedido.functions";
 import { cn } from "@/lib/utils";
-import { MimoAviso, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "@/components/mimo-ui";
+import { MimoAviso, MimoSelo, mimoCampo, type MimoTom } from "@/components/mimo-ui";
 
 const TOM: Record<SituacaoFaturar, MimoTom> = {
   pronto: "ativo",
@@ -138,20 +138,12 @@ export function MimoFaturarOmie() {
     dados?.linhas.filter((l) => l.situacao === s).length ?? 0;
 
   return (
-    <section
-      aria-labelledby="mimo-faturar-omie"
-      className={cn(mimoCartao, "mt-6 space-y-4 text-sm")}
-    >
-      <div>
-        <h3 id="mimo-faturar-omie" className="text-lg">
-          Faturar pelas NFs do Omie
-        </h3>
-        <p className="mt-1 max-w-3xl text-muted-foreground">
-          Procura no Omie as notas fiscais de saída do período e sugere a NF de cada pedido
-          confirmado, pelo CNPJ/CPF e pelo valor. Nada é faturado sem você confirmar. A data de
-          faturamento é a data de emissão da NF.
-        </p>
-      </div>
+    <section aria-label="Faturar pelas NFs do Omie" className="space-y-4 text-sm">
+      <p className="max-w-3xl text-muted-foreground">
+        Procura no Omie as notas fiscais de saída do período e sugere a NF de cada pedido
+        confirmado, pelo CNPJ/CPF e pelo valor. Nada é faturado sem você confirmar. A data de
+        faturamento é a data de emissão da NF.
+      </p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {

@@ -103,9 +103,9 @@ export function MimoRepresentantesPage() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       <MimoCabecalho
         faixa="Comercial"
-        titulo="Representantes MiMo"
+        titulo="Candidatos a representante"
         icon={Handshake}
-        descricao="Cadastros, regiões de atuação e seleção de representantes comerciais."
+        descricao="Quem se inscreveu pelo formulário. Quem já representa a MiMo fica em Representantes comerciais."
       >
         <Button
           variant="outline"

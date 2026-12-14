@@ -125,6 +125,30 @@ it("divide o Dashboard em Tráfego pago, Tele-venda e DRE conforme o cargo", () 
   expect(vendedor.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/mimo");
 });
 
+it("deixa no menu só uma entrada por assunto de vendas e marca a página que mora dentro de outra", () => {
+  const links = (caminho: string) => {
+    const menu = renderMenu("administrador", caminho);
+    const r = menu.getAllByRole("link").map((l) => l.textContent);
+    cleanup();
+    return r;
+  };
+  const dashboard = ["Tele-venda", "Tráfego pago", "Site", "Vendas por canal"];
+  expect(links("/mimo")).toEqual(dashboard);
+  // Canais sem integração e Relatórios continuam abrindo, sem item próprio.
+  expect(links("/mimo/canal-amazon")).toEqual(dashboard);
+  expect(links("/mimo/relatorios")).toEqual(dashboard);
+  const comercial = [
+    "Leads",
+    "Carteira",
+    "Árvore Comercial",
+    "Condições comerciais",
+    "Representantes comerciais",
+    "Candidatos a representante",
+  ];
+  expect(links("/mimo/leads")).toEqual(comercial);
+  expect(links("/mimo/perdas")).toEqual(comercial);
+});
+
 it("abre somente um grupo por vez", () => {
   const menu = renderMenu("administrador", "/mimo/leads");
   const comercial = grupo(menu, "Comercial");
