@@ -2,8 +2,9 @@ import { createServerFn } from '@tanstack/react-start';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { filtroDashboardSchema, calcularDashboard, limitesPeriodo, resumirMeses, type LeadDash, type MetricaDash } from '@/lib/mimo-dashboard';
+import { filtroDashboardSchema, calcularDashboard, comConversoes, limitesPeriodo, resumirMeses, type LeadDash, type MetricaDash } from '@/lib/mimo-dashboard';
 import { limitesMes, mesesAnterioresMimo } from '@/lib/mimo-periodo';
+import { ehMarketing } from '@/lib/mimo-acesso';
 
 import { ErroConsultaComercial, lerPaginasComerciais } from './mimo-comercial-paginacao';
 
@@ -22,10 +23,13 @@ export async function acessoDashboard(context: Contexto) {
 }
 export type AcessoDashboard = NonNullable<Awaited<ReturnType<typeof acessoDashboard>>>;
 
-/** Coorte de leads e linhas do Meta do período, com o mesmo escopo do dashboard. */
+/**
+ * Coorte de leads e linhas do Meta do período, com o mesmo escopo do dashboard. Convertido = pedido confirmado
+ * no Tira-pedido, sem amostra. Marketing não lê pedidos: para esse cargo segue o fechamento marcado no CRM.
+ */
 export async function carregarDados(context: Contexto, { acesso, pessoal, db }: AcessoDashboard, periodo: { inicio: string; fim: string }) {
   const { de, ate } = limitesPeriodo(periodo);
-  return Promise.all([
+  const [coorte, metricas, conversoes] = await Promise.all([
     (async () => {
       const leads: LeadDash[] = [];
       const rows = await lerPaginasComerciais((off, fim) => {
@@ -59,35 +63,13 @@ export async function carregarDados(context: Contexto, { acesso, pessoal, db }: 
       const metricas: MetricaDash[] = somenteCaptadas(rows, desativadas).map(({ chave: _c, ...r }) => ({ ...r, investimento: r.investimento === null ? null : Number(r.investimento), leads_meta: r.leads_meta === null ? null : Number(r.leads_meta) }));
       return metricas;
     })(),
+    (async () => {
+      if (ehMarketing(acesso.papel)) return null;
+      const { conversoesPorLead, pedidosConfirmados } = await import('./mimo-pedidos-confirmados.server');
+      return conversoesPorLead(await pedidosConfirmados(context.supabase, acesso.empresaId, de, ate));
+    })(),
   ]);
-}
-
-const STATUS_VENDIDOS = ['confirmado', 'faturado', 'enviado', 'entregue'];
-/** Primeira confirmação de pedido (sem amostras) de cada lead, no intervalo do período. */
-export async function primeirasConfirmacoes(supabase: SupabaseClient<Database>, empresaId: string, de: string, ate: string) {
-  const { comercialV2 } = await import('./mimo-comercial-v2-db');
-  const pedidos = (await lerPaginasComerciais((off, fim) => comercialV2(supabase).from('mimo_pedidos_conversao')
-    .select('id,lead_id,status,primeira_confirmacao', { count: 'exact' })
-    .eq('empresa_id', empresaId).gte('primeira_confirmacao', de).lte('primeira_confirmacao', ate)
-    .order('id').range(off, fim), MAX))
-    .filter(p => STATUS_VENDIDOS.includes(p.status) && !!p.primeira_confirmacao);
-  const porLead = new Map<string, string>();
-  if (!pedidos.length) return porLead;
-  const { tiraClient } = await import('./mimo-pedido-db');
-  const { contaNasVendas } = await import('./mimo-pedido');
-  const amostras = new Set<string>();
-  for (let i = 0; i < pedidos.length; i += 200) {
-    const r = await tiraClient(supabase).from('mimo_tira_pedidos_seguros').select('id,amostra:documento->>amostra')
-      .eq('empresa_id', empresaId).in('id', pedidos.slice(i, i + 200).map(p => p.id));
-    if (r.error) throw Error('Não foi possível ler os pedidos.');
-    for (const p of (r.data ?? []) as unknown as { id: string; amostra: string | null }[]) if (!contaNasVendas(p.amostra)) amostras.add(p.id);
-  }
-  for (const p of pedidos) {
-    if (amostras.has(p.id)) continue; // pedido de amostra não converte o lead
-    const atual = porLead.get(p.lead_id);
-    if (!atual || Date.parse(p.primeira_confirmacao!) < Date.parse(atual)) porLead.set(p.lead_id, p.primeira_confirmacao!);
-  }
-  return porLead;
+  return [conversoes ? comConversoes(coorte, conversoes) : coorte, metricas] as const;
 }
 
 export const dashboardMimo = createServerFn({ method: 'POST' })
@@ -111,13 +93,7 @@ export const dashboardMimo = createServerFn({ method: 'POST' })
           : 'Não foi possível carregar o retorno por campanha. Tente novamente.';
       }
     }
-    // Gestão: o pedido confirmado no Tira-pedido também converte o lead no gráfico Evolução de clientes,
-    // mesmo sem a etapa "Pedido fechado" no CRM. Se a leitura falhar, fica só o fechamento do CRM.
-    let pedidosConfirmados: Map<string, string> | undefined;
-    if (acesso.papel === 'administrador' || acesso.papel === 'gestor') {
-      try { pedidosConfirmados = await primeirasConfirmacoes(context.supabase, acesso.empresaId, de, ate); } catch { /* sem pedidos */ }
-    }
-    const painel = calcularDashboard(data, leads, metricas, pedidosConfirmados);
+    const painel = calcularDashboard(data, leads, metricas);
     // Linha "Pedidos fechados" do gráfico: pedidos reais do Tira-pedido por dia (gestão). Os indicadores
     // de coorte continuam como estão; vendedor e marketing seguem com a contagem antiga.
     let pedidosDoTira = false;

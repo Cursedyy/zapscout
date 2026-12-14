@@ -1,4 +1,4 @@
-﻿import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 const f = vi.hoisted(() => ({ exigir: vi.fn(), capacidade: vi.fn(), from: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ createServerFn: () => {
   const b = { middleware: () => b, inputValidator: () => b, handler: (h: unknown) => h }; return b;
@@ -19,11 +19,12 @@ beforeEach(() => {
     const q = { select: () => q, eq: (k: string, v: string) => { filtros.push([k, v]); return q; },
       gte: (k: string, v: string) => { filtros.push([k, v]); return q; },
       lte: (k: string, v: string) => { filtros.push([k, v]); return q; }, order: () => q,
+      in: async () => ({ error: null, data: [{ id: 'amostra', amostra: 'true' }] }),
       range: async () => {
         const lead = { id: 'certo', entrada_em: '2026-11-02T12:00:00Z', origem: 'meta_ads', campanha_origem: 'Campanha A' };
-        const pedido = { lead_id: 'certo', status: 'confirmado', total: 10000, primeira_confirmacao: '2026-11-03T12:00:00Z' };
+        const pedido = { id: 'venda', lead_id: 'certo', status: 'confirmado', total: 10000, primeira_confirmacao: '2026-11-03T12:00:00Z' };
         const data = tabela === 'mimo_leads' ? [lead, { ...lead, id: 'origem', origem: 'whatsapp' }, { ...lead, id: 'campanha', campanha_origem: 'Outra' }, { ...lead, id: 'antigo', entrada_em: '2026-10-30T12:00:00Z' }]
-          : [pedido, pedido, ...['origem', 'campanha', 'antigo'].map(lead_id => ({ ...pedido, lead_id })), { ...pedido, primeira_confirmacao: '2026-11-29T03:00:00Z' }, { ...pedido, status: 'cancelado' }];
+          : [pedido, pedido, { ...pedido, id: 'amostra', total: 99 }, ...['origem', 'campanha', 'antigo'].map(lead_id => ({ ...pedido, lead_id })), { ...pedido, primeira_confirmacao: '2026-11-29T03:00:00Z' }, { ...pedido, status: 'cancelado' }];
         return { data, count: data.length, error: null };
       } }; return q;
   });

@@ -30,14 +30,11 @@ afterEach(() => { cleanup(); qc.clear(); });
 const renderPage = (papel: 'administrador' | 'gestor' | 'marketing' | 'lider_marketing' = 'administrador') => render(<QueryClientProvider client={qc}><MimoDashboardPage papel={papel}/></QueryClientProvider>);
 const oficial = () => within(screen.getByLabelText('Indicadores oficiais do Tira-pedido'));
 it.each(['administrador', 'gestor'] as const)('usa 32 clientes, não 2 registros manuais, para % e CAC de %s', async papel => {
-  const { container } = renderPage(papel);
+  renderPage(papel);
   await waitFor(() => expect(oficial().getByText('4,3%')).toBeTruthy());
   expect(oficial().getByText(/100,00/)).toBeTruthy();
-  const historico = container.querySelector('details')!;
-  expect(historico.open).toBe(false);
-  expect(within(historico).getByText('0,3%')).toBeTruthy();
-  fireEvent.click(within(historico).getByText(/Histórico legado/));
-  expect(historico.open).toBe(true);
+  expect(screen.queryByText(/Histórico legado/)).toBeNull();
+  expect(screen.queryByText('0,3%')).toBeNull();
   const filtro = f.conversao.mock.calls.at(-1)![0].data;
   expect(f.dashboard).toHaveBeenLastCalledWith({ data: filtro });
   expect(screen.getByText(new RegExp(`Leads que entraram de ${filtro.inicio.split('-').reverse().join('/')}`))).toBeTruthy();
@@ -118,7 +115,9 @@ it('separa Tráfego pago e Tele-venda sem repetir os blocos', async () => {
   expect(screen.queryByText(/Histórico legado/)).toBeNull();
   cleanup();
   pagina('televenda');
-  await waitFor(() => expect(screen.getByText(/Histórico legado/)).toBeTruthy());
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tele-venda');
+  // Na gestão é só a análise dentro da página do Tele-venda: sem título próprio nem conversão repetida.
+  expect(await screen.findByText('Como ler estes números')).toBeTruthy();
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  expect(screen.queryByLabelText('Indicadores oficiais do Tira-pedido')).toBeNull();
   expect(screen.queryByText('Investimento')).toBeNull();
 });

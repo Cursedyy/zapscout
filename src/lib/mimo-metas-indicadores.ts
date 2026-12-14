@@ -23,13 +23,10 @@ export const salvarMetasIndicadoresSchema = z
 export type TipoCampoMeta = "moeda" | "inteiro";
 export type CampoMeta = { chave: string; rotulo: string; tipo: TipoCampoMeta; ajuda?: string };
 
-/** Metas de Tele Vendas, por dia, como na planilha modelo (o faturamento vem das Vendas diárias). */
+/** Metas de Tele Vendas fora do funil (o faturamento vem das Vendas diárias; o funil, de CAMPOS_DESAFIOS). */
 export const CAMPOS_METAS_TELEVENDAS: CampoMeta[] = [
   { chave: "tv_investimento_dia", rotulo: "Investimento por dia", tipo: "moeda", ajuda: "Todos os dias do mês." },
   { chave: "tv_clientes_dia", rotulo: "Clientes por dia útil", tipo: "inteiro", ajuda: "Só dias úteis." },
-  { chave: "tv_capturados_dia", rotulo: "Leads capturados por dia", tipo: "inteiro", ajuda: "Todos os dias do mês." },
-  { chave: "tv_qualificados_dia", rotulo: "Leads qualificados por dia", tipo: "inteiro", ajuda: "Todos os dias do mês." },
-  { chave: "tv_convertidos_dia", rotulo: "Leads convertidos por dia", tipo: "inteiro", ajuda: "Todos os dias do mês." },
 ];
 
 /** Linha do banco mais recente até a competência pedida: do próprio mês ou herdada de um mês anterior. */

@@ -118,6 +118,8 @@ export function MimoDashboardPage({
   const d = q.data;
   const pessoal = d?.permitido && d.escopo === "pessoal";
   const gestao = !pessoal && (papel === "administrador" || papel === "gestor");
+  // Na página do Tele-venda da gestão, vendas e funil já estão acima: aqui fica só a análise por período.
+  const analise = gestao && secao === "televenda";
   const campanhasRetorno =
     d?.permitido && d.retorno
       ? d.retorno.campanhas.filter((c) => !filtro.campanha || c.campanha === filtro.campanha)
@@ -138,9 +140,13 @@ export function MimoDashboardPage({
           ["Meus leads", num(i.leadsGerados), "Leads atribuídos a você que entraram no período"],
           ["Qualificados", num(i.qualificados), "Seus leads qualificados"],
           ["Taxa de qualificação", pct(i.taxaQualificacao), "Qualificados ÷ seus leads"],
-          ["Taxa de conversão", pct(i.taxaConversao), "Pedidos fechados ÷ seus leads"],
-          ["Pedidos fechados", num(i.novosClientes), "Seus pedidos fechados até o fim do período"],
-          ["Valor dos pedidos", brl(i.receita), "Valor registrado nos seus leads do CRM"],
+          ["Taxa de conversão", pct(i.taxaConversao), "Leads com pedido confirmado ÷ seus leads"],
+          [
+            "Pedidos fechados",
+            num(i.novosClientes),
+            "Leads com pedido confirmado no Tira-pedido até o fim do período",
+          ],
+          ["Valor dos pedidos", brl(i.receita), "Total dos pedidos confirmados, sem amostras"],
         ]
       : [
           ["Investimento", brl(i.investimento), "Soma do Meta Ads importado"],
@@ -188,20 +194,22 @@ export function MimoDashboardPage({
     : [];
 
   return (
-    <section className={pagina}>
-      <MimoCabecalho
-        faixa="Dashboard"
-        titulo={pessoal ? "Meu histórico de estatísticas" : nomeSecao}
-        icon={LayoutDashboard}
-        descricao={
-          <>
-            Período: {valido ? `${dia(filtro.inicio)} a ${dia(filtro.fim)}` : "inválido"} ·{" "}
-            {pessoal
-              ? "Seus leads, qualificações e pedidos do CRM MiMo. Escolha as datas para consultar seu histórico. Os indicadores consideram os leads atualmente atribuídos a você."
-              : "Fontes: leads, qualificação e pedidos do CRM MiMo; investimento do Meta Ads importado."}
-          </>
-        }
-      />
+    <section className={analise ? "space-y-6" : pagina}>
+      {!analise && (
+        <MimoCabecalho
+          faixa="Dashboard"
+          titulo={pessoal ? "Meu histórico de estatísticas" : nomeSecao}
+          icon={LayoutDashboard}
+          descricao={
+            <>
+              Período: {valido ? `${dia(filtro.inicio)} a ${dia(filtro.fim)}` : "inválido"} ·{" "}
+              {pessoal
+                ? "Seus leads, qualificações e pedidos do CRM MiMo. Escolha as datas para consultar seu histórico. Os indicadores consideram os leads atualmente atribuídos a você."
+                : "Fontes: leads, qualificação e pedidos do CRM MiMo; investimento do Meta Ads importado."}
+            </>
+          }
+        />
+      )}
 
       <div className={cn(mimoCartao, "grid gap-3 sm:grid-cols-2 lg:grid-cols-4")}>
         <div className="grid gap-1.5">
@@ -299,7 +307,7 @@ export function MimoDashboardPage({
       {d?.permitido && (
         <>
           {televenda && valido && <MimoEvolucaoClientes dias={d.evolucaoClientes} />}
-          {valido && (
+          {valido && !analise && (
             <MimoConversaoPedidos
               filtro={filtro}
               midia={
@@ -314,11 +322,6 @@ export function MimoDashboardPage({
           )}
           {(trafego || !gestao) && (
             <div className="space-y-3">
-              {!gestao && televenda && (
-                <h2 className="text-lg">
-                  Histórico legado do CRM · não somado aos pedidos canônicos
-                </h2>
-              )}
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {(gestao || !televenda ? cards.slice(0, 5) : !trafego ? cards.slice(5) : cards).map(
                   ([t, v, s]) => (
@@ -337,29 +340,6 @@ export function MimoDashboardPage({
               </dl>
             </div>
           )}
-          {gestao && televenda && (
-            <MimoRecolhivel titulo="Histórico legado do CRM · fechamentos manuais">
-              <p className="text-muted-foreground">
-                Somente histórico. Estes registros não compõem a conversão nem o CAC oficiais do
-                Tira-pedido.
-              </p>
-              <dl className="grid gap-3 sm:grid-cols-3">
-                {cards.slice(5).map(([t, v, s]) => (
-                  <MimoIndicador
-                    key={t}
-                    rotulo={`${t} (histórico)`}
-                    valor={
-                      <>
-                        {v}
-                        <span className={detalhe}>{s}</span>
-                      </>
-                    }
-                  />
-                ))}
-              </dl>
-            </MimoRecolhivel>
-          )}
-
           {trafego && alertas.length > 0 && (
             <ul className="space-y-1.5 rounded-xl border border-accent-foreground/20 bg-accent/60 px-4 py-3 text-sm">
               {alertas.map((a) => (
@@ -468,7 +448,7 @@ export function MimoDashboardPage({
                     </div>
                   </figure>
                 )}
-                {televenda && (
+                {televenda && !analise && (
                   <figure className={cn(mimoCartao, "min-w-0")}>
                     <figcaption className="mb-3 font-display text-lg">Leads por perfil</figcaption>
                     {d.leadsPorPerfil.length ? (

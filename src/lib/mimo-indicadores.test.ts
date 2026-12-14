@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diasDaCompetencia, levarParaLinhas, montarIndicadores, taxasDaMeta, type DiaIndicadores } from "./mimo-indicadores";
+import { diasDaCompetencia, levarDiasParaLinhas, levarParaLinhas, montarIndicadores, type DiaIndicadores } from "./mimo-indicadores";
 import { lerCampoMeta, resolverMetasDoMes, textoCampoMeta } from "./mimo-metas-indicadores";
 
 const semana = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
@@ -50,9 +50,12 @@ describe("indicadores de Tele Vendas", () => {
       .toEqual([["2026-12-07", 4]]);
   });
 
-  it("calcula as taxas pedidas pelas metas", () => {
-    expect(taxasDaMeta(METAS)).toEqual({ conversao: 0.05, qualificacao: 0.25, fechamento: 0.2 });
-    expect(taxasDaMeta({})).toEqual({ conversao: null, qualificacao: null, fechamento: null });
+  it("leva investimento e leads do fim de semana para a próxima linha, sem perder o total", () => {
+    const dias = [dia("2026-12-04", { capturados: 1 }), dia("2026-12-05", { capturados: 2, investimento: 50 }), dia("2026-12-07", { capturados: 3, convertidos: 1 }), dia("2026-12-12", { qualificados: 4 })];
+    expect([...levarDiasParaLinhas(["2026-12-07", "2026-12-04"], dias)]).toEqual([
+      ["2026-12-04", { investimento: 0, capturados: 1, qualificados: 0, convertidos: 0 }],
+      ["2026-12-07", { investimento: 50, capturados: 5, qualificados: 4, convertidos: 1 }],
+    ]);
   });
 });
 

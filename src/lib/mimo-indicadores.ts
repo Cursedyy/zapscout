@@ -114,16 +114,6 @@ export function montarIndicadores(dias: DiaIndicadores[], metas: MetasIndicadore
 }
 export type IndicadoresMes = ReturnType<typeof montarIndicadores>;
 
-/** Taxas que as metas pedem (meta de convertidos ÷ meta de capturados etc.), para comparar com o realizado. */
-export function taxasDaMeta(metas: MetasIndicadores) {
-  const c = metas.tv_capturados_dia, q = metas.tv_qualificados_dia, v = metas.tv_convertidos_dia;
-  return {
-    conversao: c && v !== undefined ? v / c : null,
-    qualificacao: c && q !== undefined ? q / c : null,
-    fechamento: q && v !== undefined ? v / q : null,
-  };
-}
-
 /** Competências (AAAA-MM-01) de um ano, de janeiro a dezembro. */
 export const competenciasDoAno = (ano: number) =>
   Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}-01`);
@@ -146,6 +136,31 @@ export function levarParaLinhas(datasComLinha: string[], contagem: Record<string
     if (!data.startsWith(prefixoMes) || !n) continue;
     const alvo = ordenadas.find((d) => d >= data) ?? ordenadas[ordenadas.length - 1] ?? data;
     destino.set(alvo, (destino.get(alvo) ?? 0) + n);
+  }
+  return destino;
+}
+
+/** Investimento (centavos) e leads de uma linha da tabela diária de vendas. */
+export type FunilDia = Pick<DiaIndicadores, "investimento" | "capturados" | "qualificados" | "convertidos">;
+export const SEM_FUNIL: FunilDia = { investimento: 0, capturados: 0, qualificados: 0, convertidos: 0 };
+export const somarFunil = (linhas: FunilDia[]): FunilDia =>
+  linhas.reduce(
+    (s, l) => ({
+      investimento: s.investimento + l.investimento,
+      capturados: s.capturados + l.capturados,
+      qualificados: s.qualificados + l.qualificados,
+      convertidos: s.convertidos + l.convertidos,
+    }),
+    SEM_FUNIL,
+  );
+
+/** Como `levarParaLinhas`, para o funil: o que caiu num dia sem linha vai para a próxima linha (ou a última). */
+export function levarDiasParaLinhas(datasComLinha: string[], dias: DiaIndicadores[]) {
+  const ordenadas = [...datasComLinha].sort();
+  const destino = new Map<string, FunilDia>();
+  for (const d of dias) {
+    const alvo = ordenadas.find((l) => l >= d.data) ?? ordenadas[ordenadas.length - 1];
+    if (alvo) destino.set(alvo, somarFunil([destino.get(alvo) ?? SEM_FUNIL, d]));
   }
   return destino;
 }

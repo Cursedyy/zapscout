@@ -1,0 +1,70 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ consultar: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/mimo-sales-performance.functions", () => ({ salesPerformanceMimo: api.consultar }));
+vi.mock("@/lib/mimo-metas-indicadores.functions", () => ({ salvarMetasIndicadores: vi.fn() }));
+import { MimoSalesPerformance } from "./mimo-sales-performance";
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+const contagem = {
+  leads: 50,
+  contatos: 10,
+  respostas: 5,
+  qualificados: 20,
+  visitasAgendadas: 1,
+  visitasRealizadas: 0,
+  propostas: 9,
+  convertidos: 4,
+  recompras: 0,
+  valorPedidos: 400000,
+  cicloDias: 3,
+};
+const resposta = {
+  permitido: true,
+  periodo: { inicio: "2026-12-10", fim: "2026-12-10" },
+  atual: contagem,
+  historico: { ...contagem, leads: 3000 },
+  negociacao: { quantidade: 2, valor: 150000 },
+  metas: {
+    competencia: "2026-12-01",
+    metas: { tv_capturados_dia: 100, tv_propostas_dia: 10, tv_convertidos_dia: 4 },
+    versao: 1,
+    herdadaDe: null,
+    migracaoPendente: false,
+    podeEditar: true,
+  },
+};
+const montar = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MimoSalesPerformance />
+    </QueryClientProvider>,
+  );
+
+it("mostra histórico, desafio, realizado, atingimento e status de cada etapa", async () => {
+  api.consultar.mockResolvedValue(resposta);
+  montar();
+  const linha = async (nome: RegExp) => within(await screen.findByRole("row", { name: nome }));
+  const leads = await linha(/Leads recebidos/);
+  for (const t of ["100/dia", "100", "50", "50%", "Crítico"])
+    expect(leads.getByText(t)).toBeTruthy();
+  expect((await linha(/Propostas montadas/)).getByText("Atenção")).toBeTruthy();
+  expect((await linha(/Leads convertidos/)).getByText("OK")).toBeTruthy();
+  expect((await linha(/Recompras/)).getByText("Sem desafio")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Mês até ontem" }));
+  await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { periodo: "mes" } }));
+});
+
+it("mostra o erro e não números vazios quando a leitura falha", async () => {
+  api.consultar.mockRejectedValue(new Error("Não foi possível carregar o funil. Tente novamente."));
+  montar();
+  expect((await screen.findByRole("alert")).textContent).toMatch(/carregar o funil/);
+  expect(screen.queryByRole("table")).toBeNull();
+});

@@ -12,11 +12,12 @@ import {
   type Follow,
   type FollowInput,
 } from "@/lib/mimo-comercial";
+import { ehVisita, notaVisita, observacaoVisita } from "@/lib/mimo-sales-performance";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { CalendarPlus, Check, MessageCircle, RefreshCw, X } from "lucide-react";
+import { CalendarPlus, Check, MessageCircle, RefreshCw, Video, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { MimoLead } from "@/lib/mimo-leads";
 import { MimoAviso, MimoIndicador, MimoRecolhivel, MimoSelo } from "./mimo-ui";
@@ -31,6 +32,18 @@ const rotulosFiltro = {
 };
 const categoriasFila = ["atrasados", "hoje", "proximos", "concluido", "cancelado"] as const;
 const tamanhoFila = 40;
+const TITULOS_FOLLOW: Record<FollowInput["acao"], string> = {
+  agendar: "Agendar follow-up",
+  reagendar: "Reagendar follow-up",
+  concluir: "Concluir follow-up",
+  cancelar: "Cancelar follow-up",
+};
+const TITULOS_VISITA: Record<FollowInput["acao"], string> = {
+  agendar: "Agendar visita online",
+  reagendar: "Reagendar visita online",
+  concluir: "Visita online realizada",
+  cancelar: "Visita online não realizada",
+};
 type Props = {
   usuarioId: string;
   leadId?: string;
@@ -74,6 +87,7 @@ export function FollowupsLeadMimo({
     acao: FollowInput["acao"];
     id: string;
     op: string;
+    visita: boolean;
   } | null>(null);
   const [local, setLocal] = useState("");
   const [obs, setObs] = useState("");
@@ -94,11 +108,15 @@ export function FollowupsLeadMimo({
       ocupado.current = false;
     },
   });
-  const abrir = (acao: FollowInput["acao"], item: Follow | null) => {
+  const abrir = (
+    acao: FollowInput["acao"],
+    item: Follow | null,
+    visita = !!item && ehVisita(item.observacao),
+  ) => {
     tentativa.current = null;
-    setEdicao({ acao, item, id: item?.id ?? crypto.randomUUID(), op: crypto.randomUUID() });
+    setEdicao({ acao, item, id: item?.id ?? crypto.randomUUID(), op: crypto.randomUUID(), visita });
     setLocal(item ? localComercial(item.prazo) : "");
-    setObs(item?.observacao ?? "");
+    setObs(!item ? "" : visita ? notaVisita(item.observacao) : item.observacao);
     setResp(item?.responsavel_id ?? usuarioId);
     setErro("");
   };
@@ -148,7 +166,7 @@ export function FollowupsLeadMimo({
         acao: edicao.acao,
         responsavel_id: resp,
         prazo: isoComercial(local),
-        observacao: obs,
+        observacao: edicao.visita ? observacaoVisita(obs) : obs,
       });
       // Keep the operation ID for identical retries, use a new one for edited input.
       if (
@@ -189,10 +207,23 @@ export function FollowupsLeadMimo({
             <RefreshCw aria-hidden="true" />
           </Button>
           {leadId && podeEditar && (
-            <Button disabled={!dados || mutation.isPending} onClick={() => abrir("agendar", null)}>
-              <CalendarPlus aria-hidden="true" />
-              Agendar
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                disabled={!dados || mutation.isPending}
+                onClick={() => abrir("agendar", null, true)}
+              >
+                <Video aria-hidden="true" />
+                Agendar visita online
+              </Button>
+              <Button
+                disabled={!dados || mutation.isPending}
+                onClick={() => abrir("agendar", null)}
+              >
+                <CalendarPlus aria-hidden="true" />
+                Agendar
+              </Button>
+            </>
           )}
         </div>
       </header>
@@ -290,12 +321,17 @@ export function FollowupsLeadMimo({
                 <ol className={fila ? "space-y-2" : "space-y-3"}>
                   {itens.map((f) => {
                     const responsavel = membros[f.responsavel_id] ?? "Responsável inativo";
+                    const visita = ehVisita(f.observacao);
                     const estado =
                       f.estado === "pendente"
                         ? "Pendente"
                         : f.estado === "concluido"
-                          ? "Concluído"
-                          : "Cancelado";
+                          ? visita
+                            ? "Realizada"
+                            : "Concluído"
+                          : visita
+                            ? "Não realizada"
+                            : "Cancelado";
                     if (fila && onOpen) {
                       const nome = nomes.get(f.lead_id);
                       const selecionado = fila.selecionado === f.lead_id;
@@ -380,7 +416,7 @@ export function FollowupsLeadMimo({
                               onClick={() => abrir("concluir", f)}
                             >
                               <Check aria-hidden="true" />
-                              Concluir
+                              {visita ? "Realizada" : "Concluir"}
                             </Button>
                             <Button
                               size="sm"
@@ -398,7 +434,7 @@ export function FollowupsLeadMimo({
                               onClick={() => abrir("cancelar", f)}
                             >
                               <X aria-hidden="true" />
-                              Cancelar
+                              {visita ? "Não realizada" : "Cancelar"}
                             </Button>
                           </div>
                         )}
@@ -430,13 +466,7 @@ export function FollowupsLeadMimo({
           }}
         >
           <h3 className="font-medium">
-            {edicao.acao === "agendar"
-              ? "Agendar follow-up"
-              : edicao.acao === "reagendar"
-                ? "Reagendar follow-up"
-                : edicao.acao === "concluir"
-                  ? "Concluir follow-up"
-                  : "Cancelar follow-up"}
+            {(edicao.visita ? TITULOS_VISITA : TITULOS_FOLLOW)[edicao.acao]}
           </h3>
           <fieldset disabled={mutation.isPending} className="space-y-3">
             <label className="grid gap-1 text-sm">
@@ -467,11 +497,11 @@ export function FollowupsLeadMimo({
               </SelectContent>
             </Select>
             <label className="grid gap-1 text-sm">
-              Observação
+              {edicao.visita ? "Observação (opcional)" : "Observação"}
               <Textarea
                 aria-label="Observação do follow-up"
-                required
-                maxLength={500}
+                required={!edicao.visita}
+                maxLength={edicao.visita ? 480 : 500}
                 value={obs}
                 onChange={(e) => setObs(e.target.value)}
               />
@@ -484,7 +514,11 @@ export function FollowupsLeadMimo({
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={mutation.isPending || !dados}>
-              {mutation.isPending ? "Salvando…" : "Salvar follow-up"}
+              {mutation.isPending
+                ? "Salvando…"
+                : edicao.visita
+                  ? "Salvar visita"
+                  : "Salvar follow-up"}
             </Button>
             <Button
               type="button"
