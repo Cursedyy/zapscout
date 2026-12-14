@@ -23,53 +23,59 @@ export async function carregarFunil(
   const ate = `${fim}T23:59:59.999-03:00`;
   const exato = { count: "exact" } as const;
 
-  const [leads, qualificacoes, visitas, pedidos, confirmados, contatos] = await Promise.all([
-    lerPaginasParalelas((a, b) =>
-      admin
-        .from("mimo_leads")
-        .select("id,entrada_em", exato)
-        .eq("empresa_id", empresaId)
-        .gte("entrada_em", de)
-        .lte("entrada_em", ate)
-        .order("id")
-        .range(a, b),
-    ),
-    lerPaginasParalelas((a, b) =>
-      admin
-        .from("mimo_lead_historico")
-        .select("lead_id,created_at", exato)
-        .eq("empresa_id", empresaId)
-        .eq("atual->>qualificacao", "qualificado")
-        .or("anterior->>qualificacao.is.null,anterior->>qualificacao.neq.qualificado")
-        .gte("created_at", de)
-        .lte("created_at", ate)
-        .order("id")
-        .range(a, b),
-    ),
-    lerPaginasParalelas((a, b) =>
-      comercialClient(admin)
-        .from("mimo_lead_followups")
-        .select("created_at,updated_at,estado", exato)
-        .eq("empresa_id", empresaId)
-        .like("observacao", `${PREFIXO_VISITA}%`)
-        .gte("updated_at", de)
-        .order("id")
-        .range(a, b),
-    ),
-    lerPaginasParalelas((a, b) =>
-      tiraClient(supabase)
-        .from("mimo_tira_pedidos_seguros")
-        .select(
-          "id,total,frete,status,created_at,amostra:documento->>amostra,fretePagador:documento->>fretePagador",
-          exato,
-        )
-        .eq("empresa_id", empresaId)
-        .order("id")
-        .range(a, b),
-    ),
-    pedidosConfirmados(supabase, empresaId, null, ate),
-    contatosDaEquipe(admin, empresaId, de, ate).catch(() => null),
-  ]);
+  const [leads, marcados, prequalificados, visitas, pedidos, confirmados, conversas] =
+    await Promise.all([
+      lerPaginasParalelas((a, b) =>
+        admin
+          .from("mimo_leads")
+          .select("id,entrada_em", exato)
+          .eq("empresa_id", empresaId)
+          .gte("entrada_em", de)
+          .lte("entrada_em", ate)
+          .order("id")
+          .range(a, b),
+      ),
+      lerPaginasParalelas((a, b) =>
+        admin
+          .from("mimo_lead_historico")
+          .select("lead_id,created_at", exato)
+          .eq("empresa_id", empresaId)
+          .eq("atual->>qualificacao", "qualificado")
+          .or("anterior->>qualificacao.is.null,anterior->>qualificacao.neq.qualificado")
+          .gte("created_at", de)
+          .lte("created_at", ate)
+          .order("id")
+          .range(a, b),
+      ),
+      prequalificadosPeloAgente(admin, empresaId, de, ate),
+      lerPaginasParalelas((a, b) =>
+        comercialClient(admin)
+          .from("mimo_lead_followups")
+          .select("created_at,updated_at,estado", exato)
+          .eq("empresa_id", empresaId)
+          .like("observacao", `${PREFIXO_VISITA}%`)
+          .gte("updated_at", de)
+          .order("id")
+          .range(a, b),
+      ),
+      lerPaginasParalelas((a, b) =>
+        tiraClient(supabase)
+          .from("mimo_tira_pedidos_seguros")
+          .select(
+            "id,total,frete,status,created_at,amostra:documento->>amostra,fretePagador:documento->>fretePagador",
+            exato,
+          )
+          .eq("empresa_id", empresaId)
+          .order("id")
+          .range(a, b),
+      ),
+      pedidosConfirmados(supabase, empresaId, null, ate),
+      Promise.all([
+        contatosDaEquipe(admin, empresaId, de, ate),
+        assumidosPelaEquipe(admin, empresaId, de, ate),
+      ]).catch(() => null),
+    ]);
+  const [contatos, assumidos] = conversas ?? [null, []];
 
   const compradores = [...new Set(confirmados.map((p) => p.lead_id))];
   const contatados = [...new Set((contatos ?? []).map((c) => c.lead_id))];
@@ -118,8 +124,9 @@ export async function carregarFunil(
   const dados: DadosFunil = {
     leads,
     contatos,
+    assumidos,
     respostas: respostas.filter((r): r is { lead_id: string; contato_em: string } => !!r.lead_id),
-    qualificacoes,
+    qualificacoes: [...marcados, ...prequalificados],
     visitas,
     propostas: vendaveis,
     confirmados: confirmados.map((p) => ({ ...p, entrada_em: entradaDe.get(p.lead_id) ?? null })),
@@ -138,6 +145,83 @@ async function emLotes<T>(ids: string[], ler: (ids: string[]) => Promise<T[]>) {
   const lotes: string[][] = [];
   for (let i = 0; i < ids.length; i += 100) lotes.push(ids.slice(i, i + 100));
   return (await Promise.all(lotes.map(ler))).flat();
+}
+
+/**
+ * Leads que o agente pré-qualificou e entregou à equipe, no momento do envio. Saem os que a equipe rejeitou na
+ * revisão e os que hoje estão como não qualificados.
+ */
+async function prequalificadosPeloAgente(
+  admin: SupabaseClient<Database>,
+  empresaId: string,
+  de: string,
+  ate: string,
+) {
+  const linhas = await lerPaginasParalelas((a, b) =>
+    admin
+      .from("mimo_agente_fila")
+      .select("updated_at,conversa:mimo_agente_conversas!inner(lead_id,piloto,revisao_humana)", {
+        count: "exact",
+      })
+      .eq("empresa_id", empresaId)
+      .eq("estado", "enviada")
+      .is("solicitado_por", null)
+      .eq("resultado->>estado", "humano")
+      .eq("resultado->>motivo", "pre_qualificacao_pendente_revisao")
+      .eq("conversa.piloto", false)
+      .neq("conversa.revisao_humana", "rejeitada")
+      .gte("updated_at", de)
+      .lte("updated_at", ate)
+      .order("id")
+      .range(a, b),
+  );
+  const entregues = (
+    linhas as unknown as { updated_at: string; conversa: { lead_id: string | null } }[]
+  ).flatMap((l) =>
+    l.conversa.lead_id ? [{ lead_id: l.conversa.lead_id, created_at: l.updated_at }] : [],
+  );
+  const descartados = new Set(
+    (
+      await emLotes([...new Set(entregues.map((l) => l.lead_id))], (ids) =>
+        lerPaginasParalelas((a, b) =>
+          admin
+            .from("mimo_leads")
+            .select("id", { count: "exact" })
+            .eq("empresa_id", empresaId)
+            .eq("qualificacao", "nao_qualificado")
+            .in("id", ids)
+            .order("id")
+            .range(a, b),
+        ),
+      )
+    ).map((l) => l.id),
+  );
+  return entregues.filter((l) => !descartados.has(l.lead_id));
+}
+
+/** Avisos de lead que alguém da equipe marcou como atendidos (reação no grupo do WhatsApp). */
+async function assumidosPelaEquipe(
+  admin: SupabaseClient<Database>,
+  empresaId: string,
+  de: string,
+  ate: string,
+) {
+  const linhas = await lerPaginasParalelas((a, b) =>
+    admin
+      .from("mimo_agente_alertas")
+      .select("lead_id,atendido_whatsapp_em", { count: "exact" })
+      .eq("empresa_id", empresaId)
+      .eq("tipo", "lead")
+      .gte("atendido_whatsapp_em", de)
+      .lte("atendido_whatsapp_em", ate)
+      .order("id")
+      .range(a, b),
+  );
+  return linhas.flatMap((l) =>
+    l.lead_id && l.atendido_whatsapp_em
+      ? [{ lead_id: l.lead_id, contato_em: l.atendido_whatsapp_em }]
+      : [],
+  );
 }
 
 /** Mensagens enviadas a leads que não saíram do agente: na fila dele, `solicitado_por` vazio é envio automático. */

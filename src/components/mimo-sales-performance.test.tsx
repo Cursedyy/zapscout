@@ -16,6 +16,7 @@ afterEach(() => {
 const contagem = {
   leads: 50,
   contatos: 10,
+  contatosNoPainel: 10,
   respostas: 5,
   qualificados: 20,
   visitasAgendadas: 1,
@@ -60,6 +61,20 @@ it("mostra histórico, desafio, realizado, atingimento e status de cada etapa", 
   expect((await linha(/Recompras/)).getByText("Sem desafio")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Mês até ontem" }));
   await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { periodo: "mes" } }));
+});
+
+it("com mais de um dia, mostra também a média por dia no realizado", async () => {
+  api.consultar.mockResolvedValue({
+    ...resposta,
+    periodo: { inicio: "2026-12-11", fim: "2026-12-13" },
+    atual: { ...contagem, leads: 120, contatos: 7 },
+  });
+  montar();
+  const leads = within(await screen.findByRole("row", { name: /Leads recebidos/ }));
+  expect(leads.getByText("120")).toBeTruthy();
+  expect(leads.getByText("40/dia")).toBeTruthy();
+  const contatos = within(screen.getByRole("row", { name: /Contatos da equipe/ }));
+  expect(contatos.queryByText("7/dia")).toBeNull();
 });
 
 it("mostra o erro e não números vazios quando a leitura falha", async () => {

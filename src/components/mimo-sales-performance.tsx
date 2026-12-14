@@ -49,7 +49,12 @@ function Linha({ l, etapa }: { l: LinhaFunil; etapa: boolean }) {
         {l.historicoDia === null ? "—" : `${num(l.historicoDia, 1)}/dia`}
       </td>
       <td className={td}>{num(l.desafio)}</td>
-      <td className={cn(td, "font-display text-lg")}>{num(l.realizado)}</td>
+      <td className={td}>
+        <span className="font-display text-lg">{num(l.realizado)}</span>
+        {l.realizadoDia !== null && (
+          <span className="block text-xs text-muted-foreground">{num(l.realizadoDia, 1)}/dia</span>
+        )}
+      </td>
       <td className={td}>{pct(l.atingimento)}</td>
       <td className="px-4 py-2.5 text-right">
         {l.status ? (
@@ -211,16 +216,19 @@ export function MimoSalesPerformance() {
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>
                 Cada evento conta no dia em que aconteceu. Histórico e “antes” são os 30 dias
-                anteriores ao período.
+                anteriores ao período. Quando o período tem mais de um dia, o Realizado mostra o
+                total e a média por dia, para comparar com o Histórico.
               </li>
               <li>
                 <strong className="text-foreground">Contatos da equipe:</strong> leads que receberam
-                mensagem de uma pessoa no WhatsApp. Mensagens do agente não contam. Taxa de
-                resposta: quantos deles responderam depois.
+                mensagem de uma pessoa pelos números ligados ao painel ou que a equipe marcou como
+                atendidos no aviso do WhatsApp. Cada lead conta uma vez; mensagens do agente não
+                contam. Taxa de resposta: só as conversas dos números ligados ao painel.
               </li>
               <li>
-                <strong className="text-foreground">Qualificados:</strong> leads marcados como
-                qualificados no período.
+                <strong className="text-foreground">Qualificados:</strong> leads que o agente
+                pré-qualificou e entregou à equipe, mais os marcados como qualificados na ficha.
+                Cada lead conta uma vez; os rejeitados pela equipe e os não qualificados saem.
               </li>
               <li>
                 <strong className="text-foreground">Visitas online:</strong> agendadas pelo botão

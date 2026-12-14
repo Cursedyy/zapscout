@@ -16,6 +16,7 @@ import {
 const vazio: DadosFunil = {
   leads: [],
   contatos: [],
+  assumidos: [],
   respostas: [],
   qualificacoes: [],
   visitas: [],
@@ -93,6 +94,36 @@ describe("contagem do funil", () => {
     expect(c).toMatchObject({ leads: 1, contatos: 2, respostas: 1 });
     expect(taxasDoFunil(c).resposta).toBe(0.5);
   });
+  it("soma os leads assumidos no aviso sem repetir e sem mexer na taxa de resposta", () => {
+    const c = contarFunil(
+      {
+        ...vazio,
+        contatos: [{ lead_id: "a", contato_em: "2026-12-11T13:00:00Z" }],
+        respostas: [{ lead_id: "a", contato_em: "2026-12-11T14:00:00Z" }],
+        assumidos: [
+          { lead_id: "a", contato_em: "2026-12-11T12:00:00Z" },
+          { lead_id: "b", contato_em: "2026-12-11T12:00:00Z" },
+          { lead_id: "b", contato_em: "2026-12-11T18:00:00Z" },
+          { lead_id: "c", contato_em: "2026-12-12T12:00:00Z" },
+        ],
+      },
+      dia,
+    );
+    expect(c).toMatchObject({ contatos: 2, contatosNoPainel: 1 });
+    expect(taxasDoFunil(c).resposta).toBe(1);
+  });
+  it("qualifica o lead uma vez, no primeiro momento", () => {
+    const d = {
+      ...vazio,
+      qualificacoes: [
+        { lead_id: "a", created_at: "2026-12-12T15:00:00Z" },
+        { lead_id: "a", created_at: "2026-12-11T15:00:00Z" },
+        { lead_id: "b", created_at: "2026-12-11T15:00:00Z" },
+      ],
+    };
+    expect(contarFunil(d, dia).qualificados).toBe(2);
+    expect(contarFunil(d, { inicio: "2026-12-12", fim: "2026-12-12" }).qualificados).toBe(0);
+  });
   it("separa a primeira compra da recompra, mesmo com a primeira fora do período", () => {
     const p = (lead_id: string, data: string, total: number) => ({
       lead_id,
@@ -162,6 +193,7 @@ it("desafio multiplica pelos dias certos e o status segue a régua", () => {
     historicoDia: 10,
     desafio: 300,
     realizado: 150,
+    realizadoDia: 50,
     atingimento: 0.5,
     status: "critico",
   });
