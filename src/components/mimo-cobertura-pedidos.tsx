@@ -93,6 +93,13 @@ export function MimoCoberturaPedidos() {
               valor={dinheiro(d.pendencia)}
             />
           </dl>
+          {d.amostras.qtd > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Inclui {d.amostras.qtd} {d.amostras.qtd === 1 ? "pedido" : "pedidos"} de amostra (
+              {dinheiro(d.amostras.valor)}), que não {d.amostras.qtd === 1 ? "conta" : "contam"}{" "}
+              como venda.
+            </p>
+          )}
           {d.qtd.pendentes === 0 ? (
             <p className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-6 text-center text-sm text-muted-foreground">
               Nenhum pedido pendente de faturamento no período.

@@ -1,8 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, Pencil } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { levarDiasParaLinhas, SEM_FUNIL, somarFunil, type FunilDia } from "@/lib/mimo-indicadores";
+import { indicadoresTelevendasMimo } from "@/lib/mimo-indicadores.functions";
 import { consultarVendasMensais, salvarValorVendas } from "@/lib/mimo-vendas-mensais.functions";
 import {
   valorEmCentavos,
@@ -41,7 +43,9 @@ function ResumoMeta({ dados }: { dados: VendasMensais }) {
     [
       "Já vendido",
       `R$ ${dinheiro(realizado)}`,
-      coberturaBps === null ? "Sem meta definida" : `${cobertura.format(coberturaBps / 10000)} da meta`,
+      coberturaBps === null
+        ? "Sem meta definida"
+        : `${cobertura.format(coberturaBps / 10000)} da meta`,
     ],
     [
       "Falta vender",
@@ -124,13 +128,29 @@ function Valores({
   );
 }
 
+function CelulasFunil({ v }: { v: FunilDia }) {
+  return (
+    <>
+      <td>{dinheiro(v.investimento)}</td>
+      <td>{v.capturados}</td>
+      <td>{v.qualificados}</td>
+      <td>{v.convertidos}</td>
+    </>
+  );
+}
+
 type EdicaoAberta = { dia: string | null; esperado: number; texto: string };
 export function TabelaVendasMensais({
   dados,
   salvar,
+  funil,
+  aoAbrirDetalhe,
 }: {
   dados: VendasMensais;
   salvar: (edicao: EdicaoVendas) => Promise<void>;
+  /** Investimento e leads por data da tabela; sem ele, só as colunas de vendas. */
+  funil?: Map<string, FunilDia>;
+  aoAbrirDetalhe?: () => void;
 }) {
   const [edicao, setEdicao] = useState<EdicaoAberta | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -249,29 +269,32 @@ export function TabelaVendasMensais({
   }
 
   return (
-    <details
-      open
-      className="group rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]"
-    >
-      <summary
-        className={
-          "flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-5 py-4 font-display text-lg transition-colors hover:bg-muted/50 motion-reduce:transition-none [&::-webkit-details-marker]:hidden " +
-          foco
-        }
-      >
-        Vendas diárias · {periodo}
-        <ChevronDown
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
-      <ResumoMeta dados={dados} />
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
+    <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+        <h2 className="font-display text-lg">Vendas · {periodo}</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">Meta mensal</span>
+          <span className="text-sm text-muted-foreground">Meta mensal</span>
           {controle(null, dados.total.orcado, "meta mensal")}
         </div>
-        <p className="text-sm text-muted-foreground">
+      </div>
+      <ResumoMeta dados={dados} />
+      <details
+        className="group border-t border-border"
+        onToggle={(e) => e.currentTarget.open && aoAbrirDetalhe?.()}
+      >
+        <summary
+          className={
+            "flex cursor-pointer list-none items-center justify-between gap-3 rounded-b-2xl px-5 py-3 text-sm font-medium transition-colors hover:bg-muted/50 motion-reduce:transition-none [&::-webkit-details-marker]:hidden " +
+            foco
+          }
+        >
+          Detalhe por dia
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <p className="px-5 pb-3 text-sm text-muted-foreground">
           {dados.diasUteis > 0
             ? `Meta distribuída entre ${dados.diasUteis} dias úteis.`
             : "Sem dias úteis cadastrados para distribuir a meta."}{" "}
@@ -280,72 +303,91 @@ export function TabelaVendasMensais({
             "O que falta é redividido a cada dia entre os dias úteis restantes; os dias passados mantêm a meta original. "}
           O realizado soma sozinho os pedidos do dia (menos rascunhos e cancelados); clique nele
           para lançar vendas fora do sistema.
+          {funil && " Investimento e leads do fim de semana entram no próximo dia útil."}
         </p>
-      </div>
-      <div
-        className={"max-h-[28rem] overflow-auto rounded-b-2xl " + foco}
-        role="region"
-        aria-label="Vendas diárias por semana"
-        tabIndex={0}
-      >
-        <table className="w-full min-w-[37rem] border-separate border-spacing-0 text-right text-sm tabular-nums [&_td]:px-3 [&_td]:py-1.5 [&_th]:px-3 [&_th]:py-1.5">
-          <caption className="sr-only">Vendas em {periodo}, valores em reais</caption>
-          <thead className="sticky top-0 z-10 bg-secondary text-secondary-foreground">
-            <tr>
-              {["Data", "Dia", "Orçado (R$)", "Realizado (R$)", "Cobertura", "Diferença (R$)"].map(
-                (col, i) => (
+        <div
+          className={"max-h-[28rem] overflow-auto rounded-b-2xl " + foco}
+          role="region"
+          aria-label="Vendas diárias por semana"
+          tabIndex={0}
+        >
+          <table className="w-full min-w-[37rem] border-separate border-spacing-0 text-right text-sm tabular-nums [&_td]:px-3 [&_td]:py-1.5 [&_th]:px-3 [&_th]:py-1.5">
+            <caption className="sr-only">Vendas em {periodo}, valores em reais</caption>
+            <thead className="sticky top-0 z-10 bg-secondary text-secondary-foreground">
+              <tr>
+                {[
+                  "Data",
+                  "Dia",
+                  "Orçado (R$)",
+                  "Realizado (R$)",
+                  "Cobertura",
+                  "Diferença (R$)",
+                ].map((col, i) => (
                   <th key={col} scope="col" className={i < 2 ? "text-left" : "whitespace-nowrap"}>
                     {col}
                   </th>
-                ),
-              )}
-            </tr>
-          </thead>
-          {dados.semanas.map((semana) => (
-            <tbody key={semana.numero}>
-              {semana.dias.map((linha) => {
-                const data = new Date(linha.data + "T00:00:00Z");
-                const rotulo = diaMes.format(data);
-                return (
-                  <tr key={linha.data} className="odd:bg-muted/20">
-                    <th scope="row" className="text-left font-normal">
-                      {rotulo}
+                ))}
+                {funil &&
+                  ["Investimento (R$)", "Leads", "Qualificados", "Convertidos"].map((col) => (
+                    <th key={col} scope="col" className="whitespace-nowrap">
+                      {col}
                     </th>
-                    <td className="text-left text-muted-foreground">
-                      {linha.feriado ? "Feriado" : diaSemana.format(data)}
-                    </td>
-                    <Valores
-                      linha={linha}
-                      original={linha.orcadoOriginal}
-                      realizado={controle(
-                        linha.data,
-                        linha.manual,
-                        "realizado de " + rotulo,
-                        linha.pedidos,
-                      )}
-                    />
-                  </tr>
-                );
-              })}
-              <tr className="bg-muted font-semibold">
-                <th scope="row" colSpan={2} className="text-left">
-                  Total · S{semana.numero}
-                </th>
-                <Valores linha={semana.total} />
+                  ))}
               </tr>
-            </tbody>
-          ))}
-          <tfoot className="sticky bottom-0 bg-secondary font-bold text-secondary-foreground">
-            <tr>
-              <th scope="row" colSpan={2} className="text-left">
-                Total do mês
-              </th>
-              <Valores linha={dados.total} />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </details>
+            </thead>
+            {dados.semanas.map((semana) => (
+              <tbody key={semana.numero}>
+                {semana.dias.map((linha) => {
+                  const data = new Date(linha.data + "T00:00:00Z");
+                  const rotulo = diaMes.format(data);
+                  return (
+                    <tr key={linha.data} className="odd:bg-muted/20">
+                      <th scope="row" className="text-left font-normal">
+                        {rotulo}
+                      </th>
+                      <td className="text-left text-muted-foreground">
+                        {linha.feriado ? "Feriado" : diaSemana.format(data)}
+                      </td>
+                      <Valores
+                        linha={linha}
+                        original={linha.orcadoOriginal}
+                        realizado={controle(
+                          linha.data,
+                          linha.manual,
+                          "realizado de " + rotulo,
+                          linha.pedidos,
+                        )}
+                      />
+                      {funil && <CelulasFunil v={funil.get(linha.data) ?? SEM_FUNIL} />}
+                    </tr>
+                  );
+                })}
+                <tr className="bg-muted font-semibold">
+                  <th scope="row" colSpan={2} className="text-left">
+                    Total · S{semana.numero}
+                  </th>
+                  <Valores linha={semana.total} />
+                  {funil && (
+                    <CelulasFunil
+                      v={somarFunil(semana.dias.map((d) => funil.get(d.data) ?? SEM_FUNIL))}
+                    />
+                  )}
+                </tr>
+              </tbody>
+            ))}
+            <tfoot className="sticky bottom-0 bg-secondary font-bold text-secondary-foreground">
+              <tr>
+                <th scope="row" colSpan={2} className="text-left">
+                  Total do mês
+                </th>
+                <Valores linha={dados.total} />
+                {funil && <CelulasFunil v={somarFunil([...funil.values()])} />}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -364,6 +406,27 @@ export function MimoVendasMensais() {
     staleTime: 60_000,
     refetchInterval: competencia ? false : 10 * 60_000,
   });
+  // Investimento e leads por dia só são lidos quando alguém abre o detalhe.
+  const [detalhe, setDetalhe] = useState(false);
+  const consultarFunil = useServerFn(indicadoresTelevendasMimo);
+  const aberta = q.data?.competencia;
+  const f = useQuery({
+    queryKey: ["mimo-indicadores-tv", aberta],
+    queryFn: () => consultarFunil({ data: { competencia: aberta! } }),
+    enabled: detalhe && !!aberta,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const funil = useMemo(
+    () =>
+      q.data && f.data?.permitido
+        ? levarDiasParaLinhas(
+            q.data.semanas.flatMap((s) => s.dias.map((d) => d.data)),
+            f.data.dias,
+          )
+        : undefined,
+    [q.data, f.data],
+  );
   async function salvar(edicao: EdicaoVendas) {
     await qc.cancelQueries({ queryKey });
     try {
@@ -406,7 +469,20 @@ export function MimoVendasMensais() {
         </div>
       )}
       {q.data ? (
-        <TabelaVendasMensais key={q.data.competencia} dados={q.data} salvar={salvar} />
+        <>
+          <TabelaVendasMensais
+            key={q.data.competencia}
+            dados={q.data}
+            salvar={salvar}
+            funil={funil}
+            aoAbrirDetalhe={() => setDetalhe(true)}
+          />
+          {detalhe && f.isError && (
+            <MimoAviso tom="erro" role="alert" className="mt-2">
+              Não foi possível carregar investimento e leads por dia.
+            </MimoAviso>
+          )}
+        </>
       ) : q.isError ? (
         <MimoAviso tom="erro" role="alert">
           Não foi possível carregar as vendas diárias.{" "}

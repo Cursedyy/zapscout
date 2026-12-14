@@ -45,15 +45,15 @@ beforeEach(() => {
 const executar = (usuario = "ana", data: unknown = filtro) => (dashboardMimo as unknown as (v: unknown) => Promise<any>)({ context: { supabase: { from: f.from }, userId: usuario }, data });
 it("cada vendedor consulta somente seu historico, mesmo forjando outro responsavel", async () => {
   const ana = await executar("ana", { ...filtro, responsavel_id: "bia", usuarioId: "bia", empresaId: "outra" });
-  expect(ana).toMatchObject({ permitido: true, escopo: "pessoal", indicadores: { leadsGerados: 1, qualificados: 1, novosClientes: 1, receita: 100, investimento: null, cpl: null, cacMidia: null } });
+  expect(ana).toMatchObject({ permitido: true, escopo: "pessoal", indicadores: { leadsGerados: 1, qualificados: 1, novosClientes: 0, receita: 0, investimento: null, cpl: null, cacMidia: null } });
   expect(ana.porCampanha.map((c: any) => c.campanha)).toEqual(["Pessoal"]);
   expect(ana.serie.find((p: any) => p.periodo === "2026-09-10").leads).toBe(1);
   expect(ana.evolucaoClientes.find((p: any) => p.periodo === "2026-09-10")).toMatchObject({ atendidos: 1, qualificados: 1, convertidos: 0 });
-  expect(ana.serie.find((p: any) => p.periodo === "2026-10-10").pedidos).toBe(1);
+  expect(ana.serie.find((p: any) => p.periodo === "2026-10-10").pedidos).toBe(0); // fechamento só no CRM não converte
   const bia = await executar("bia");
   expect(bia.indicadores).toMatchObject({ leadsGerados: 1, novosClientes: 0, receita: 0 });
   expect(bia.porCampanha.map((c: any) => c.campanha)).toEqual(["Colega"]);
-  expect(consultas.every(c => c.tabela === "mimo_leads")).toBe(true);
+  expect(new Set(consultas.map(c => c.tabela))).toEqual(new Set(["mimo_leads", "mimo_pedidos_conversao"]));
   expect(f.adminFrom).not.toHaveBeenCalled();
 });
 it("filtro de periodo permite consultar meses anteriores sem incluir outros periodos", async () => {
@@ -89,7 +89,7 @@ it("mantém os indicadores do administrador quando só a consulta de retorno fal
   expect(d.avisoRetorno).toMatch(/retorno por campanha/i);
   expect(d.avisoRetorno).not.toMatch(/banco|período/i);
 });
-it("gestao conta o pedido confirmado do Tira-pedido como conversao no grafico, sem amostras", async () => {
+it("gestao conta o pedido confirmado do Tira-pedido como conversao, sem amostras nem fechamento manual", async () => {
   f.exigir.mockResolvedValue({ empresaId: "empresa", papel: "gestor" });
   const base = f.from.getMockImplementation()!;
   f.from.mockImplementation((tabela: string) => {
@@ -102,7 +102,7 @@ it("gestao conta o pedido confirmado do Tira-pedido como conversao no grafico, s
       };
     }
     if (tabela === "mimo_pedidos_conversao") q.range = async () => ({ error: null, count: 2, data: [
-      { id: "p1", lead_id: "lead-bia", status: "faturado", primeira_confirmacao: "2026-09-20T14:00:00Z" },
+      { id: "p1", lead_id: "lead-bia", status: "faturado", total: 15000, primeira_confirmacao: "2026-09-20T14:00:00Z" },
       { id: "p2", lead_id: "lead-bia", status: "confirmado", primeira_confirmacao: "2026-09-15T14:00:00Z" },
     ] });
     if (tabela === "mimo_tira_pedidos_seguros") q.in = () => Promise.resolve({ error: null, data: [{ id: "p1", amostra: null }, { id: "p2", amostra: "true" }] });
@@ -111,6 +111,6 @@ it("gestao conta o pedido confirmado do Tira-pedido como conversao no grafico, s
   const d = await executar();
   expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-20").convertidos).toBe(1);
   expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-09-15").convertidos).toBe(0);
-  expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-10-10").convertidos).toBe(1);
-  expect(d.indicadores.novosClientes).toBe(1);
+  expect(d.evolucaoClientes.find((p: any) => p.periodo === "2026-10-10").convertidos).toBe(0);
+  expect(d.indicadores).toMatchObject({ novosClientes: 1, receita: 150 });
 });

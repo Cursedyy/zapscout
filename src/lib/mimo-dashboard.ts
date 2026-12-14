@@ -64,11 +64,18 @@ export const ehPedidoFechado = (f: FiltroDashboard, l: Pick<LeadDash, 'etapa' | 
   l.etapa === 'pedido_fechado' && l.valor_pedido !== null && !!l.conversao_em && Date.parse(l.conversao_em) <= Date.parse(limitesPeriodo(f).ate);
 
 /**
- * `pedidosConfirmados` (lead id → primeira confirmação de um pedido do Tira-pedido, sem amostras) entra só na
- * linha "Convertidos" do gráfico Evolução de clientes: o lead conta no dia do que vier primeiro, fechamento no
- * CRM ou pedido confirmado. Os indicadores de coorte continuam pela etapa do CRM.
+ * Definição única de convertido (decisão do usuário, 14/12/2026): pedido confirmado no Tira-pedido, sem amostra.
+ * Troca o fechamento manual do CRM pela primeira confirmação do lead (valor em reais); lead sem pedido
+ * confirmado deixa de contar como convertido, mesmo marcado "Pedido fechado" no CRM.
  */
-export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], metricasBrutas: MetricaDash[], pedidosConfirmados?: ReadonlyMap<string, string>) {
+export function comConversoes<T extends Pick<LeadDash, 'id' | 'etapa' | 'conversao_em' | 'valor_pedido'>>(leads: T[], conversoes: ReadonlyMap<string, { em: string; valor: number }>): T[] {
+  return leads.map(l => {
+    const c = l.id ? conversoes.get(l.id) : undefined;
+    return c ? { ...l, etapa: 'pedido_fechado', conversao_em: c.em, valor_pedido: c.valor } : { ...l, conversao_em: null, valor_pedido: null };
+  });
+}
+
+export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], metricasBrutas: MetricaDash[]) {
   const leads = filtrarLeadsPeriodo(f, leadsBrutos);
   const dentro = filtrarMetricasPeriodo(f, metricasBrutas);
   const parciais = metricasBrutas.filter(m => m.data_inicio <= f.fim && m.data_fim >= f.inicio && !(m.data_inicio >= f.inicio && m.data_fim <= f.fim)).length;
@@ -95,11 +102,7 @@ export function calcularDashboard(f: FiltroDashboard, leadsBrutos: LeadDash[], m
     contar(lead.atendimento_em, 'atendidos');
     contar(lead.qualificacao_em, 'qualificados');
   }
-  for (const lead of leads) {
-    const datas = [ehPedidoFechado(f, lead) ? lead.conversao_em : null, lead.id ? pedidosConfirmados?.get(lead.id) : null]
-      .filter((d): d is string => !!d).sort((a, b) => Date.parse(a) - Date.parse(b));
-    contar(datas[0], 'convertidos');
-  }
+  for (const lead of clientes) contar(lead.conversao_em, 'convertidos');
   const receita = arred(clientes.reduce((s, l) => s + (l.valor_pedido ?? 0), 0));
 
   const porPerfil: Record<string, number> = {};

@@ -17,6 +17,7 @@ export type PedidoCobertura = {
   total: number;
   cliente: string;
   itens: ItemCobertura[];
+  amostra?: boolean;
 };
 export type ClientePendente = {
   cliente: string;
@@ -38,6 +39,8 @@ export type CoberturaPedidos = {
   /** Atendido ÷ capturado, de 0 a 1; null sem pedido capturado. */
   cobertura: number | null;
   qtd: { capturados: number; atendidos: number; pendentes: number };
+  /** Parte do capturado que é amostra: entra aqui (precisa faturar e enviar), mas não conta como venda. */
+  amostras: { qtd: number; valor: number };
   porCliente: ClientePendente[];
   porProduto: ProdutoPendente[];
 };
@@ -52,12 +55,17 @@ export function coberturaPedidos(pedidos: PedidoCobertura[]): CoberturaPedidos {
   let capturado = 0;
   let atendido = 0;
   const qtd = { capturados: 0, atendidos: 0, pendentes: 0 };
+  const amostras = { qtd: 0, valor: 0 };
   const clientes = new Map<string, ClientePendente>();
   const produtos = new Map<string, ProdutoPendente & { quem: Set<string> }>();
   for (const p of pedidos) {
     if (!STATUS_CAPTURADOS.has(p.status)) continue;
     capturado += p.total;
     qtd.capturados++;
+    if (p.amostra) {
+      amostras.qtd++;
+      amostras.valor += p.total;
+    }
     if (STATUS_ATENDIDOS.has(p.status)) {
       atendido += p.total;
       qtd.atendidos++;
@@ -99,6 +107,7 @@ export function coberturaPedidos(pedidos: PedidoCobertura[]): CoberturaPedidos {
     pendencia: capturado - atendido,
     cobertura: capturado > 0 ? atendido / capturado : null,
     qtd,
+    amostras,
     // Mais antigo primeiro: é a ordem em que o comercial fatura.
     porCliente: [...clientes.values()].sort(
       (a, b) => a.desde.localeCompare(b.desde) || b.valor - a.valor,

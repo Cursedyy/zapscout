@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { limitesPeriodo } from '@/lib/mimo-dashboard';
+import { comConversoes, limitesPeriodo } from '@/lib/mimo-dashboard';
 import { filtroRelatorioSchema, periodoAnterior, calcularRelatorio, type LeadRel, type MetricaRel } from '@/lib/mimo-relatorio';
 
 const MAX = 20000;
@@ -24,7 +24,7 @@ export const relatorioMimo = createServerFn({ method: 'POST' })
     const leads: LeadRel[] = [];
     for (let off = 0; off < MAX; off += 1000) {
       const { data: rows, error } = await db.from('mimo_leads')
-        .select('nome_empresa,nome_contato,anuncio_origem,entrada_em,perfil,origem,campanha_origem,qualificacao,etapa,conversao_em,valor_pedido')
+        .select('id,nome_empresa,nome_contato,anuncio_origem,entrada_em,perfil,origem,campanha_origem,qualificacao,etapa,conversao_em,valor_pedido')
         .eq('empresa_id', acesso.empresaId).gte('entrada_em', de).lte('entrada_em', ate).order('entrada_em').order('id').range(off, off + 999);
       if (error) throw new Error('Não foi possível carregar os leads.');
       leads.push(...rows.map(r => ({ ...r, valor_pedido: n(r.valor_pedido), ...((acesso.papel === 'marketing' || acesso.papel === 'lider_marketing') ? { nome_empresa: 'Cliente', nome_contato: '' } : {}) })));
@@ -47,5 +47,11 @@ export const relatorioMimo = createServerFn({ method: 'POST' })
         return metricas;
       })(),
     ]);
-    return { permitido: true as const, ...calcularRelatorio(data, leads, metricas) };
+    // Convertido = pedido confirmado no Tira-pedido, sem amostra. Marketing não lê pedidos e segue pelo CRM.
+    let coorte = leads;
+    if (acesso.papel !== 'marketing' && acesso.papel !== 'lider_marketing') {
+      const { conversoesPorLead, pedidosConfirmados } = await import('./mimo-pedidos-confirmados.server');
+      coorte = comConversoes(leads, conversoesPorLead(await pedidosConfirmados(context.supabase, acesso.empresaId, de, ate)));
+    }
+    return { permitido: true as const, ...calcularRelatorio(data, coorte, metricas) };
   });

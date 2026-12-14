@@ -6,6 +6,7 @@ import {
   STATUS_CAPTURADOS,
   type PedidoCobertura,
 } from "./mimo-cobertura-pedidos";
+import { contaNasVendas } from "./mimo-pedido";
 import { PAPEIS_VENDAS_VENDEDOR } from "./mimo-vendas-vendedor.functions";
 
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -55,7 +56,7 @@ export const coberturaPedidosMimo = createServerFn({ method: "POST" })
       const r = await db
         .from("mimo_tira_pedidos_seguros")
         .select(
-          "id,numero,created_at,total,status,cliente:documento->>cliente,itens:documento->itens",
+          "id,numero,created_at,total,status,cliente:documento->>cliente,itens:documento->itens,amostra:documento->>amostra",
         )
         .eq("empresa_id", a.empresaId)
         .in("status", [...STATUS_CAPTURADOS])
@@ -72,6 +73,7 @@ export const coberturaPedidosMimo = createServerFn({ method: "POST" })
         status: string;
         cliente: string | null;
         itens: unknown;
+        amostra: string | null;
       }[];
       for (const p of linhas) {
         const itens = z.array(z.unknown()).catch([]).parse(p.itens);
@@ -82,6 +84,7 @@ export const coberturaPedidosMimo = createServerFn({ method: "POST" })
           status: p.status,
           total: Number(p.total ?? 0),
           cliente: p.cliente ?? "",
+          amostra: !contaNasVendas(p.amostra),
           itens: itens.flatMap((bruto) => {
             const i = itemLido.safeParse(bruto);
             if (!i.success || !i.data.quantidade) return [];

@@ -18,7 +18,7 @@ export const indicadoresTelevendasMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ competencia: competenciaMetaSchema }).strict())
   .handler(async ({ context, data: { competencia } }) => {
-    const { acessoDashboard, carregarDados, primeirasConfirmacoes } = await import("./mimo-dashboard.functions");
+    const { acessoDashboard, carregarDados } = await import("./mimo-dashboard.functions");
     const a = await acessoDashboard(context);
     if (!a || (a.acesso.papel !== "administrador" && a.acesso.papel !== "gestor"))
       return { permitido: false as const };
@@ -26,7 +26,6 @@ export const indicadoresTelevendasMimo = createServerFn({ method: "GET" })
     const hoje = hojeMimo();
     const { inicio, fim } = limitesMes(competencia);
     const futuro = inicio > hoje;
-    const avisos: string[] = [];
 
     const { lerMetasIndicadores } = await import("./mimo-metas-indicadores.functions");
     const metas = await lerMetasIndicadores(context, competencia);
@@ -60,15 +59,7 @@ export const indicadoresTelevendasMimo = createServerFn({ method: "GET" })
     if (!futuro) {
       const filtro = { inicio, fim, campanha: "", origem: "" as const };
       const [coorte, metricas] = await carregarDados(context, a, filtro);
-      let confirmados: Map<string, string> | undefined;
-      try {
-        confirmados = await primeirasConfirmacoes(
-          context.supabase, empresaId, `${inicio}T00:00:00-03:00`, `${fim}T23:59:59.999-03:00`,
-        );
-      } catch {
-        avisos.push("Não foi possível ler os pedidos confirmados; os convertidos contam só o fechamento no CRM.");
-      }
-      const painel = calcularDashboard(filtro, coorte, metricas, confirmados);
+      const painel = calcularDashboard(filtro, coorte, metricas);
       for (const p of painel.serie) {
         investimento.set(p.periodo, Math.round(p.investimento * 100));
         leads.set(p.periodo, { capturados: p.leads, qualificados: 0, convertidos: 0 });
@@ -86,7 +77,8 @@ export const indicadoresTelevendasMimo = createServerFn({ method: "GET" })
       return {
         data: dia,
         util: linha ? !linha.feriado : semana !== 0 && semana !== 6 && !feriados.has(dia),
-        faturamentoOrcado: linha?.orcado ?? 0,
+        // A meta original do dia: somar os dias redistribuídos passaria da meta do mês.
+        faturamentoOrcado: linha?.orcadoOriginal ?? 0,
         faturamentoRealizado: linha?.realizado ?? 0,
         investimento: investimento.get(dia) ?? 0,
         clientes: clientes.get(dia) ?? 0,
@@ -95,5 +87,5 @@ export const indicadoresTelevendasMimo = createServerFn({ method: "GET" })
         convertidos: leads.get(dia)?.convertidos ?? 0,
       };
     });
-    return { permitido: true as const, competencia, hoje, temVendas: !!vendas, dias, metas, avisos };
+    return { permitido: true as const, competencia, hoje, temVendas: !!vendas, dias, metas };
   });

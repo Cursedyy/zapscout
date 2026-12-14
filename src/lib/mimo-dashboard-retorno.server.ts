@@ -196,7 +196,7 @@ async function carregarPedidos(
   const { capacidadeComercial } = await import("./mimo-comercial-v2.server");
   if (!(await capacidadeComercial(db, acesso.empresaId))) return null;
   const { comercialV2 } = await import("./mimo-comercial-v2-db");
-  return lerPaginasComerciais((inicio, fim) =>
+  const pedidos = await lerPaginasComerciais((inicio, fim) =>
     comercialV2(db)
       .from("mimo_pedidos_conversao")
       .select("id,empresa_id,lead_id,status,total,primeira_confirmacao", { count: "exact" })
@@ -206,4 +206,7 @@ async function carregarPedidos(
       .order("id")
       .range(inicio, fim),
   );
+  // Amostra não converte o lead nem soma na receita da campanha.
+  const { semAmostras } = await import("./mimo-pedidos-confirmados.server");
+  return semAmostras(db, acesso.empresaId, pedidos);
 }
