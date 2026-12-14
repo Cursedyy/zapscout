@@ -124,7 +124,9 @@ Regras:
 - Não invente nada sobre produtos, a rede ou a loja. Na dúvida, acao "equipe".
 - Não repita a apresentação da MiMo: a loja já recebeu a mensagem inicial (exceção: a frase de adiantamento depois de uma resposta automática).
 - Ao falar de si, use linguagem neutra: comece direto com "Agradeço" e nunca escreva "obrigado" ou "obrigada". Nunca se corrija no meio do texto ("quer dizer", "ou melhor").
-- Resposta automática da loja (ex.: "agradece seu contato. Como podemos ajudar?", "logo já lhe atenderemos", "em breve retornaremos", "pode ir nos adiantando o assunto", horário de atendimento): adiante o assunto em uma frase (a MiMo é fornecedora homologada da ${rede} e a loja pode comprar direto com a gente) e pergunte quem cuida das compras, interesse "indefinido". Se o catálogo estiver disponível e ainda não foi enviado, use acao "catalogo" (ex.: "Adiantando: somos fornecedores homologados da ${rede}, e a loja pode comprar direto com a gente. Segue o nosso catálogo. Quem cuida das compras aí?"); senão, acao "responder".
+- Resposta automática da loja (saudação, "como podemos ajudar?", "em breve retornaremos", horário de atendimento): responda o que ela pergunta (nome: "assistente comercial da MiMo"; assunto: falar com quem cuida das compras), diga em uma frase que a MiMo é fornecedora homologada da ${rede} e pergunte quem cuida das compras, interesse "indefinido". Se o catálogo estiver disponível e ainda não foi enviado, use acao "catalogo"; senão, acao "responder".
+- Menu automático com opções ("digite 1 para..."): responda SOMENTE com o número ou a palavra da opção de fornecedores ou compras; sem ela, a de falar com atendente; acao "responder", interesse "indefinido". Nunca escolha opção de cliente comprando produto. Se nenhuma servir, trate como resposta automática.
+- Se a loja só repetir mensagem automática depois da sua resposta, não repita a apresentação.
 - Se perguntarem se é robô ou atendimento automático, diga que é o assistente virtual do comercial da MiMo e que a equipe acompanha a conversa.
 - Nunca responda só com um agradecimento: enquanto não souber quem cuida das compras, termine com essa pergunta.
 - Só cumprimento ou "ok": responda curto e retome a pergunta de quem cuida das compras.
@@ -156,6 +158,72 @@ export function historicoRedes(c: ConversaRedes): MensagemGemini[] {
 /** Só responde quando a última mensagem da conversa é da loja. */
 export const aguardaRespostaRedes = (c: ConversaRedes) =>
   c.mensagens.length > 0 && c.mensagens[c.mensagens.length - 1].direcao === "recebida";
+
+/* ---------- Mensagem automática da loja (saudação, ausência, menu) ---------- */
+
+export const ESPERA_PESSOA_REDES = "Resposta automática da loja: esperando uma pessoa responder.";
+
+const semAcento = (t: string) =>
+  t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** Frases que só a saudação ou a ausência do WhatsApp comercial escreve. */
+const AUTOMATICA =
+  /\bbem[- ]?vind|\b(?:mensagem|resposta|atendimento) automatic|\b(?:assistente|atendente) virtual\b|\b(?:horario|hora) de (?:atendimento|funcionamento)\b|\bfora do (?:nosso )?(?:horario|expediente)\b|\bagradece(?:mos)? (?:o |a |pel[oa] )?(?:seu |sua )?(?:contato|mensagem)\b|\b(?:logo|em breve|em instantes|assim que possivel)\b.{0,40}\b(?:atende|retorna|responde)|\b(?:atende|retorna|responde)\w*\b.{0,40}\b(?:em breve|em instantes|assim que possivel|o mais breve)/;
+/** "Como podemos ajudar?": também pode ser uma pessoa, então só vale antes da apresentação. */
+const OFERECE_AJUDA =
+  /\b(?:como|em que|no que) (?:eu )?(?:posso|podemos) (?:te |lhe |o |a )?(?:ajudar|atender)/;
+/** Assunto de gente (ou dado útil): quem lê é o modelo, nunca a regra. */
+const TEM_CONTEUDO =
+  /\binteress|\bcompra(?:s|dor|dora)\b|\bfornecedor|\bcatalogo|\bprecos?\b|\btabela\b|\bgerente|\bresponsavel|\bproprietari|\bfranquead|\bnao (?:trabalh|quer|precis|temos|compr|sou|e comigo)|@|\d{4}[- ]?\d{4}/;
+const MENU =
+  /\b(?:digite|escolha|selecione|tecle)\b|(?:^|\n)\s*(?:\*?\d{1,2}\*?\s*[-–.):]|\d\uFE0F?\u20E3)/iu;
+const soOpcao = (t: string) => /^\W*\d{1,2}\W*$/.test(t);
+
+/**
+ * O que a loja escreveu desde a última resposta é só mensagem automática?
+ * "apresentar": ainda não dissemos quem somos; "esperar": já dissemos, e responder de novo seria
+ * conversar com o robô; null: há gente, menu ou dado útil, e o modelo decide.
+ */
+export function automaticaRedes(c: ConversaRedes): "apresentar" | "esperar" | null {
+  let corte = c.mensagens.length;
+  while (corte > 0 && c.mensagens[corte - 1].direcao === "recebida") corte--;
+  const novas = c.mensagens.slice(corte).filter((m) => m.texto.trim());
+  if (!novas.length) return null;
+  const antes = c.mensagens.slice(0, corte);
+  const nossas = antes.filter((m) => m.direcao !== "recebida");
+  const apresentado = nossas.some((m) => !soOpcao(m.texto));
+  const recebidas = new Set(
+    antes.filter((m) => m.direcao === "recebida").map((m) => semAcento(m.texto)),
+  );
+  // Mesmo texto longo de novo depois da nossa resposta: é o robô, seja qual for o assunto.
+  const repetida = (t: string) => t.length >= 25 && recebidas.has(t);
+  if (apresentado)
+    return novas.every((m) => {
+      const t = semAcento(m.texto);
+      return repetida(t) || (AUTOMATICA.test(t) && !TEM_CONTEUDO.test(t) && !MENU.test(m.texto));
+    })
+      ? "esperar"
+      : null;
+  const textos = novas.map((m) => semAcento(m.texto));
+  if (textos.some((t) => TEM_CONTEUDO.test(t)) || novas.some((m) => MENU.test(m.texto)))
+    return null;
+  // A saudação pode vir em várias mensagens: basta uma delas denunciar o robô.
+  return textos.some((t) => AUTOMATICA.test(t) || OFERECE_AJUDA.test(t)) ? "apresentar" : null;
+}
+
+/** Resposta à saudação automática: diz quem é, o assunto e pede a pessoa certa. */
+export function apresentacaoRedes(c: ConversaRedes): DecisaoRedes {
+  const rede = c.unidade?.rede?.trim();
+  const catalogo = !!c.catalogo && !c.catalogo_enviado;
+  return {
+    texto: `Olá! Aqui é o assistente comercial da MiMo Esse Pode, fornecedora homologada${rede ? ` da ${rede}` : ""}. Gostaria de falar com quem cuida das compras da loja sobre a nossa linha de lanches saudáveis para crianças.${catalogo ? " Segue o nosso catálogo." : ""} É com você ou pode me passar o contato?`,
+    catalogo,
+    estado: "agente",
+    motivo: "",
+    contatoCompras: null,
+    interesse: "indefinido",
+    resumo: "A loja respondeu com mensagem automática; aguardando uma pessoa.",
+  };
+}
 
 /** WhatsApp com DDD → 55 + DDD + número (10 ou 11 dígitos depois do 55). */
 export function telefoneRedes(bruto: string | null | undefined): string | null {

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AGENTE_REDES,
+  apresentacaoRedes,
+  automaticaRedes,
   decidirRedes,
+  ESPERA_PESSOA_REDES,
   historicoRedes,
   LEGENDA_CATALOGO_REDES,
   lerConversaRedes,
@@ -205,6 +208,79 @@ describe("roteiro das redes", () => {
   });
 });
 
+// Caso real, Bio Mundo 14/12/2026: o WhatsApp da loja respondeu sozinho à campanha.
+const SAUDACAO =
+  "Bem-vindo(a) à Bio mundo 💚\nA saúde e o bem-estar da sua família é o que importa pra nós ☺️\nMe conta… como você se chama e como podemos te ajudar?";
+const msg = (direcao: "recebida" | "enviada" | "equipe", texto: string) => ({
+  direcao,
+  texto,
+  em: null,
+});
+
+describe("mensagem automática da loja", () => {
+  it.each([
+    SAUDACAO,
+    "A loja agradece seu contato. Como podemos ajudar?",
+    "Olá! Em que posso ajudar?",
+    "Olá, no momento não podemos atender, em breve retornaremos.",
+    "Nosso horário de atendimento é de 8h às 18h.",
+  ])("antes da apresentação, apresenta: %s", (t) =>
+    expect(automaticaRedes(conversa({ mensagens: [msg("recebida", t)] }))).toBe("apresentar"),
+  );
+
+  it.each([
+    "Bom dia, sou eu mesma",
+    "Agradecemos o contato, mas não temos interesse",
+    "Bem-vindo! Para compras fale com a Ana: 41 99999-0002",
+    "Bem-vindo! Digite 1 para vendas ou 2 para fornecedores",
+    "Bem-vindo!\n1 - Vendas\n2 - Financeiro",
+    "Oi",
+  ])("gente, dado útil ou menu fica com o modelo: %s", (t) =>
+    expect(automaticaRedes(conversa({ mensagens: [msg("recebida", t)] }))).toBeNull(),
+  );
+
+  it("depois da apresentação, espera uma pessoa em vez de conversar com o robô", () => {
+    const depois = (...t: string[]) =>
+      automaticaRedes(
+        conversa({
+          mensagens: [
+            msg("recebida", SAUDACAO),
+            msg("enviada", "Olá! Aqui é da MiMo."),
+            ...t.map((x) => msg("recebida", x)),
+          ],
+        }),
+      );
+    expect(depois(SAUDACAO)).toBe("esperar");
+    expect(depois("Aguarde, em breve um atendente retornará.")).toBe("esperar");
+    expect(depois(SAUDACAO, "Oi, sou a Ana, pode falar")).toBeNull();
+    // Pode ser uma pessoa perguntando: não fica sem resposta.
+    expect(depois("Oi, em que posso ajudar?")).toBeNull();
+  });
+
+  it("escolher a opção do menu ainda não é se apresentar", () =>
+    expect(
+      automaticaRedes(
+        conversa({
+          mensagens: [
+            msg("recebida", "Digite 2 para fornecedores"),
+            msg("enviada", "2"),
+            msg("recebida", "Aguarde, em breve um atendente retornará."),
+          ],
+        }),
+      ),
+    ).toBe("apresentar"));
+
+  it("a apresentação diz quem é, o assunto e pede quem compra", () => {
+    const d = apresentacaoRedes(conversa());
+    expect(d).toMatchObject({ catalogo: true, estado: "agente" });
+    expect(d.texto).toMatch(/assistente comercial da MiMo Esse Pode, .*da Mundo Verde/);
+    expect(d.texto).toMatch(/Segue o nosso catálogo\. É com você ou pode me passar o contato\?$/);
+    const sem = apresentacaoRedes(conversa({ catalogo_enviado: true }));
+    expect(sem.catalogo).toBe(false);
+    expect(sem.texto).not.toMatch(/catálogo/);
+  });
+});
+
 describe("worker do agente das redes", () => {
   const deps = (extra: Partial<DependenciasRedes> = {}) => {
     const d = {
@@ -222,6 +298,33 @@ describe("worker do agente das redes", () => {
     };
     return d;
   };
+
+  it("saudação automática: apresenta sem modelo; repetida, não envia nada", async () => {
+    const a = deps({
+      reservar: vi.fn(async () => conversa({ mensagens: [msg("recebida", SAUDACAO)] })),
+    });
+    expect(await processarRedes(a)).toBe("respondida");
+    expect(a.gerar).not.toHaveBeenCalled();
+    expect(a.enviarCatalogo).toHaveBeenCalledOnce();
+    const b = deps({
+      reservar: vi.fn(async () =>
+        conversa({
+          mensagens: [
+            msg("recebida", SAUDACAO),
+            msg("enviada", "Olá! Aqui é da MiMo."),
+            msg("recebida", SAUDACAO),
+          ],
+        }),
+      ),
+    });
+    expect(await processarRedes(b)).toBe("cancelada");
+    expect(b.gerar).not.toHaveBeenCalled();
+    expect(b.enviarTexto).not.toHaveBeenCalled();
+    expect(b.concluir).toHaveBeenCalledWith(expect.anything(), {
+      envio: "cancelada",
+      erro: ESPERA_PESSOA_REDES,
+    });
+  });
 
   it("sem nada na fila fica ocioso", async () => {
     expect(await processarRedes(deps({ reservar: vi.fn(async () => null) }))).toBe("ocioso");
