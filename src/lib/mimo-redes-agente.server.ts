@@ -296,7 +296,10 @@ export async function configurarRedes(c: Contexto, d: { ativo: boolean }) {
   return { ativo: d.ativo };
 }
 
-/** Equipe assume (o agente para) ou devolve ao agente (responde a próxima mensagem da loja). */
+/**
+ * Equipe assume (o agente para) ou devolve ao agente. Na devolução, se a última mensagem é da
+ * loja e ficou sem resposta (chegou com a equipe), o agente responde logo; senão, espera a próxima.
+ */
 export async function assumirConversaRedes(
   c: Contexto,
   d: { id: string; para: "equipe" | "agente" },
@@ -317,7 +320,29 @@ export async function assumirConversaRedes(
     .eq("empresa_id", acesso.empresaId)
     .select("id");
   if (r.error || !r.data?.length) throw Error("Não foi possível mudar a conversa.");
+  if (d.para === "agente") await agendarPendenteRedes(acesso.empresaId, d.id);
   return { id: d.id, estado: d.para };
+}
+
+/** Vem depois de mudar o estado: mensagem que chegar no meio já é agendada pelo webhook. */
+async function agendarPendenteRedes(empresaId: string, id: string) {
+  const falha = "A conversa voltou ao agente, mas ele só responde a próxima mensagem da loja.";
+  const ultima = await banco()
+    .from("mimo_redes_mensagens")
+    .select("direcao")
+    .eq("conversa_id", id)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (ultima.error) throw Error(falha);
+  if (ultima.data?.[0]?.direcao !== "recebida") return;
+  const r = await banco()
+    .from("mimo_redes_conversas")
+    .update({ proxima_em: new Date().toISOString() })
+    .eq("id", id)
+    .eq("empresa_id", empresaId)
+    .eq("estado", "agente")
+    .is("proxima_em", null);
+  if (r.error) throw Error(falha);
 }
 
 /**
