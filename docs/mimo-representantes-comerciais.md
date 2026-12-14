@@ -104,7 +104,7 @@ A UF da unidade da carteira **não** é usada para notas do Omie: vale o cadastr
 
 ## Clientes e comissões
 
-Aba no modelo da planilha **“Gestão Executiva | Representantes”** (feedback de dez/2026): **uma linha por NF-e de venda do Omie feita por representante**, com as colunas Representante, Data Faturamento, Data Carregamento, Nº NF, Cliente, Valor TT Produtos, Prazo, Data/Vencimento, Devolução, % Comissão, Comissão, Data Pgto Comissão, Status Comissão, Data Entrega e Status Entrega. Lógica pura em `src/lib/mimo-representantes-comissoes-nf.ts`; leitura do Omie em `mimo-representantes-comissoes-nf.server.ts`.
+Aba no modelo da planilha **“Gestão Executiva | Representantes”** (feedback de dez/2026): **uma linha por NF-e de venda do Omie feita por representante**, com as colunas Representante, Data Faturamento, Data Carregamento, Nº NF, Cliente, Valor TT Produtos, Prazo, Data/Vencimento, Devolução, % Comissão, Comissão, Data Pgto Comissão, Status Comissão, Data Entrega e Status Entrega. Dentro da linha, **uma sublinha por parcela** com vencimento, comissão, data de pagamento e status. Lógica pura em `src/lib/mimo-representantes-comissoes-nf.ts`; leitura do Omie em `mimo-representantes-comissoes-nf.server.ts`.
 
 ### Representante da NF
 
@@ -119,32 +119,36 @@ Vem do **vendedor do pedido no Omie** (`informacoes_adicionais.codVend`), não d
 | Prazo, Data/Vencimento | Contas a receber (`ListarContasReceber`) da NF, pela chave da NF-e (sem chave: pedido + número da NF). Prazo = dias da emissão até cada parcela (“30/45/60”). Títulos cancelados só contam se a NF não tiver nenhum outro título |
 | Devolução | Pedido do Omie marcado como devolvido (`devolvido`/`devolvido_parcial`) + **valor lançado no painel** (o Omie não liga a NF de devolução à NF original) |
 | % Comissão | Cadastro do representante |
-| Comissão | (Valor TT Produtos − devolução lançada) × %, em centavos, meio centavo para cima |
-| Data Pgto Comissão | **Dia 10 do mês seguinte ao último vencimento** (ou a data em que foi paga, se lançada) |
+| Comissão | (Valor TT Produtos − devolução lançada) × %, em centavos, meio centavo para cima, calculada uma vez na NF e **dividida pelas parcelas na proporção do valor de cada título** (a soma das partes é sempre a comissão da NF) |
+| Data Pgto Comissão | **Dia 10 do mês seguinte ao vencimento de cada parcela** (ou a data em que aquela parte foi paga, se lançada) |
 | Data Carregamento | Lançada no painel; sem lançamento, data de saída da NF (`dSaiEnt`) |
 | Data / Status Entrega | Lançada no painel (o Omie não registra entrega). Pedido na etapa 70 do Omie aparece como “Em entrega” |
 
 ### Status da comissão
 
-Regra: pagamento no dia 10 do mês subsequente ao vencimento, desde que a entrega tenha sido realizada integralmente, o valor total da NF tenha sido recebido e o processo esteja 100% concluído.
+Regra (feedback “Regra pagamento Representante Comercial”, 10/12/2026): com a venda parcelada ou em parcela única, a comissão é paga **sempre no dia 10 do mês subsequente ao vencimento de cada parcela**. Antes, a NF parcelada esperava o último vencimento. As condições anteriores continuam, agora por parcela: entrega realizada integralmente, **aquela parcela** recebida (não mais o valor total da NF) e devolução resolvida.
+
+Parcela = um vencimento da NF no Omie (títulos com o mesmo vencimento contam como uma). O status é de cada parcela:
 
 - **Paga**: data de pagamento da comissão lançada.
 - **Programada**: o dia 10 ainda não chegou (as pendências aparecem abaixo do status).
 - **A pagar**: chegou o dia 10 e não há pendência.
-- **Retida**: chegou o dia 10 e falta algo: entrega não confirmada; parcelas em aberto; título cancelado no Omie sem confirmação de recebimento; devolução marcada no Omie sem valor lançado; sem título.
+- **Retida**: chegou o dia 10 e falta algo: entrega não confirmada; aquela parcela em aberto; comissão já paga de um vencimento que não existe mais no Omie (título refeito; evita pagar duas vezes); título cancelado no Omie sem confirmação de recebimento; devolução marcada no Omie sem valor lançado; sem título.
 - **Sem vencimento**: a NF ainda não tem título a receber no Omie.
 
-“Recebido” = todas as parcelas `RECEBIDO`/`LIQUIDADO` no Omie, **ou** recebimento confirmado no painel. Atenção: na MiMo muitos títulos aparecem como **CANCELADO** no Omie antes do vencimento (dez/2026: 707 de 932), então o painel não trata cancelado como recebido; a gestão confirma no lançamento da NF.
+“Recebido” = título da parcela `RECEBIDO`/`LIQUIDADO` no Omie, **ou** recebimento confirmado no painel. Atenção: na MiMo muitos títulos aparecem como **CANCELADO** no Omie antes do vencimento (dez/2026: 707 de 932), então o painel não trata cancelado como recebido; a gestão confirma no lançamento da NF.
 
 ### Lançamentos por NF
 
-Botão **Lançar** em cada linha (administrador/gestor): data de carregamento, data de entrega, valor devolvido, recebimento confirmado, data em que a comissão foi paga e observação. Tabela `mimo_rep_comissoes_nf` (chave = `nIdNF` do Omie), escrita só pelo RPC `mimo_rep_comissao_nf_salvar` (versão otimista, histórico append-only em `mimo_rep_comerciais_historico`, entidade `comissao_nf`).
+Botão **Lançar** em cada linha (administrador/gestor): data de carregamento, data de entrega, valor devolvido, observação e, **por parcela**, recebimento confirmado e data em que a comissão foi paga. Tabela `mimo_rep_comissoes_nf` (chave = `nIdNF` do Omie), escrita só pelo RPC `mimo_rep_comissao_nf_salvar` (versão otimista, histórico append-only em `mimo_rep_comerciais_historico`, entidade `comissao_nf`).
+
+O que é por parcela fica na coluna `parcelas` (`{"AAAA-MM-DD do vencimento": {"recebida", "paga_em"}}`), da migração `docs/migracoes-preparadas/mimo-representantes-comissoes-parcelas.sql`. Enquanto ela não é aplicada, datas e valores já saem por parcela, mas recebimento e pagamento valem para a NF inteira (`recebimento_confirmado`, `comissao_paga_em`) e a aba avisa. Lançamentos antigos da NF inteira continuam valendo para todas as parcelas e passam para elas ao salvar.
 
 Migração: `docs/migracoes-preparadas/mimo-representantes-comissoes-nf.sql` (depois de `mimo-representantes-comerciais.sql`). Antes de aplicada, a aba avisa e não mostra NFs (não há vínculos).
 
 ### Consulta
 
-Período pela data de faturamento (padrão: do 1º dia de 5 meses atrás até hoje; máximo 1 ano). A aba consulta o Omie ao abrir e depois só em **Consultar** (resultado guardado 5 minutos). Chamadas, todas de leitura e da lista permitida: `ListarNF` (resumo), `ListarPedidos` (resumo, por data de faturamento), `ListarContasReceber` e `ListarVendedores`. Lançar ou vincular não reconsulta o Omie. Indicadores (valor, comissão total, a pagar, retida, programada, paga), agenda dos próximos dias 10, filtros (representante, status, busca por cliente/NF/CNPJ) e CSV com as colunas da planilha.
+Período pela data de faturamento (padrão: do 1º dia de 5 meses atrás até hoje; máximo 1 ano). A aba consulta o Omie ao abrir e depois só em **Consultar** (resultado guardado 5 minutos). Chamadas, todas de leitura e da lista permitida: `ListarNF` (resumo), `ListarPedidos` (resumo, por data de faturamento), `ListarContasReceber` e `ListarVendedores`. Lançar ou vincular não reconsulta o Omie. Indicadores (valor, comissão total, a pagar, retida, programada, paga), agenda dos próximos dias 10, filtros (representante, status, vencimento, data de pagamento, busca por cliente/NF/CNPJ) e CSV com as colunas da planilha. Status, vencimento e data de pagamento filtram **parcelas**: o total do filtro é o que se paga naquela data. O CSV tem uma linha por parcela (coluna “Parcela”); valor dos produtos e devolução saem só na primeira linha de cada NF, para não somar em dobro.
 
 ## Testes
 

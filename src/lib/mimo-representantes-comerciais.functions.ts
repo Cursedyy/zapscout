@@ -465,7 +465,9 @@ export const comissoesNfOmieRepresentantes = createServerFn({ method: "POST" })
 
 /**
  * Vínculos vendedor do Omie → representante e lançamentos por NF.
- * `habilitado: false` enquanto a migração mimo-representantes-comissoes-nf.sql não for aplicada.
+ * `habilitado: false` enquanto a migração mimo-representantes-comissoes-nf.sql não for aplicada;
+ * `parcelasHabilitadas: false` enquanto faltar a mimo-representantes-comissoes-parcelas.sql (os
+ * lançamentos de recebimento e pagamento valem então para a NF inteira).
  */
 export const lancamentosComissoesNf = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -479,15 +481,26 @@ export const lancamentosComissoesNf = createServerFn({ method: "GET" })
       .limit(1000);
     if (vinculos.error) {
       if (semTabela(vinculos.error))
-        return { habilitado: false as const, vinculos: [], lancamentos: [] };
+        return {
+          habilitado: false as const,
+          parcelasHabilitadas: false,
+          vinculos: [],
+          lancamentos: [],
+        };
       erroRpc(vinculos.error, "Não foi possível carregar os vendedores do Omie.");
     }
-    const lancamentos = await paginar(
+    const colunas =
+      "omie_nf,numero_nf,data_carregamento,data_entrega,devolucao_centavos,recebimento_confirmado,comissao_paga_em,observacao,versao,updated_at";
+    const sonda = await db.from("mimo_rep_comissoes_nf").select("parcelas").limit(1);
+    if (sonda.error && !["42703", "PGRST204"].includes(sonda.error.code))
+      erroRpc(sonda.error, "Não foi possível carregar os lançamentos das notas.");
+    const parcelasHabilitadas = !sonda.error;
+    const lancamentos = await paginar<LancamentoComissaoNf>(
       (de, ate) =>
         db
           .from("mimo_rep_comissoes_nf")
-          .select(
-            "omie_nf,numero_nf,data_carregamento,data_entrega,devolucao_centavos,recebimento_confirmado,comissao_paga_em,observacao,versao,updated_at",
+          .select<string, LancamentoComissaoNf>(
+            parcelasHabilitadas ? `${colunas},parcelas` : colunas,
           )
           .eq("empresa_id", a.empresaId)
           .order("omie_nf")
@@ -496,6 +509,7 @@ export const lancamentosComissoesNf = createServerFn({ method: "GET" })
     );
     return {
       habilitado: true as const,
+      parcelasHabilitadas,
       vinculos: (vinculos.data ?? []).map((v) => ({
         ...v,
         omie_vendedor: Number(v.omie_vendedor),
@@ -504,7 +518,7 @@ export const lancamentosComissoesNf = createServerFn({ method: "GET" })
         ...l,
         omie_nf: Number(l.omie_nf),
         devolucao_centavos: l.devolucao_centavos === null ? null : Number(l.devolucao_centavos),
-      })) as LancamentoComissaoNf[],
+      })),
     };
   });
 

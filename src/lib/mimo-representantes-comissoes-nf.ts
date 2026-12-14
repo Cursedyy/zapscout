@@ -21,10 +21,12 @@ import {
  * Do Omie: NF (emissão, saída, número, cliente, produtos − desconto), pedido (vendedor, etapa,
  * devolução) e contas a receber (parcelas, vencimentos, recebimento).
  * Do painel: vínculo vendedor do Omie → representante e os lançamentos por NF que o Omie não
- * tem (carregamento, entrega, valor devolvido, recebimento confirmado, comissão paga).
+ * tem (carregamento, entrega, valor devolvido e, por parcela, recebimento confirmado e
+ * comissão paga).
  *
- * Regra de pagamento: dia 10 do mês seguinte ao (último) vencimento, desde que a entrega
- * esteja concluída, a NF esteja recebida por inteiro e o processo esteja 100% concluído.
+ * Regra de pagamento (feedback de 10/12/2026): a comissão é dividida pelas parcelas da NF e
+ * cada parte é paga no dia 10 do mês seguinte ao vencimento da SUA parcela, à vista ou
+ * parcelado. Para liberar: entrega concluída, aquela parcela recebida e devolução resolvida.
  */
 
 // ---------------------------------------------------------------- dados do Omie
@@ -208,14 +210,21 @@ export type VinculoVendedorOmie = {
   nome_omie: string;
 };
 
+/** Lançamento de uma parcela; a chave no mapa é o vencimento (AAAA-MM-DD). */
+export type LancamentoParcela = { recebida: boolean; paga_em: string | null };
+
 export type LancamentoComissaoNf = {
   omie_nf: number;
   numero_nf: string;
   data_carregamento: string | null;
   data_entrega: string | null;
   devolucao_centavos: number | null;
+  /** Vale para a NF inteira (todas as parcelas). */
   recebimento_confirmado: boolean;
+  /** Vale para a NF inteira (todas as parcelas). */
   comissao_paga_em: string | null;
+  /** Por vencimento; ausente antes da migração mimo-representantes-comissoes-parcelas.sql. */
+  parcelas?: Record<string, LancamentoParcela>;
   observacao: string;
   versao: number;
   updated_at?: string;
@@ -229,6 +238,16 @@ const dataOpcional = z
     "Data inválida.",
   );
 
+const parcelasSchema = z
+  .record(
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine((v) => !Number.isNaN(new Date(`${v}T12:00:00Z`).getTime()), "Data inválida."),
+    z.object({ recebida: z.boolean(), paga_em: dataOpcional }).strict(),
+  )
+  .refine((p) => Object.keys(p).length <= 60, "Parcelas demais.");
+
 export const lancamentoComissaoNfSchema = z
   .object({
     omie_nf: z.number().int().positive().safe(),
@@ -239,6 +258,8 @@ export const lancamentoComissaoNfSchema = z
     devolucao_centavos: z.number().int().min(0).max(100_000_000_000).nullable(),
     recebimento_confirmado: z.boolean(),
     comissao_paga_em: dataOpcional,
+    /** Omitido = mantém o que está gravado. */
+    parcelas: parcelasSchema.optional(),
     observacao: z.string().trim().max(500),
   })
   .strict()
@@ -264,6 +285,25 @@ export function dataPagamentoComissao(vencimento: string) {
   const ano = m === 12 ? a + 1 : a;
   const mes = m === 12 ? 1 : m + 1;
   return `${ano}-${String(mes).padStart(2, "0")}-10`;
+}
+
+/**
+ * Divide o total pelos pesos, em centavos inteiros e sem sobra: a soma das partes é sempre o
+ * total. Pesos todos zerados = partes iguais.
+ */
+export function repartirCentavos(total: number, pesos: number[]): number[] {
+  const p = pesos.some((x) => x > 0) ? pesos : pesos.map(() => 1);
+  const soma = p.reduce((a, b) => a + BigInt(b), 0n);
+  let acumulado = 0n,
+    anterior = 0n;
+  return p.map((x) => {
+    acumulado += BigInt(x);
+    // Arredonda o acumulado (meio centavo para cima); cada parte é a diferença.
+    const ate = (BigInt(total) * acumulado * 2n + soma) / (soma * 2n);
+    const parte = ate - anterior;
+    anterior = ate;
+    return Number(parte);
+  });
 }
 
 const dias = (de: string, ate: string) =>
@@ -293,6 +333,25 @@ export const ROTULO_ENTREGA: Record<StatusEntrega, string> = {
   pendente: "Pendente",
 };
 
+/** Parte da comissão ligada a uma parcela (um vencimento) da NF. */
+export type ParcelaComissao = {
+  /** 1, 2, 3… na ordem de vencimento. */
+  numero: number;
+  /** Total de parcelas da NF. */
+  de: number;
+  /** null = a NF ainda não tem título a receber no Omie. */
+  vencimento: string | null;
+  comissao: number;
+  /** Dia 10 do mês seguinte ao vencimento da parcela. */
+  dataPagamento: string | null;
+  /** Data em que esta parte foi paga (lançada na parcela ou na NF inteira). */
+  pagaEm: string | null;
+  recebimento: SituacaoRecebimento;
+  status: StatusComissao;
+  /** O que ainda falta para liberar esta parte da comissão. */
+  pendencias: string[];
+};
+
 export type LinhaComissaoNf = {
   nf: number;
   numero: string;
@@ -308,7 +367,6 @@ export type LinhaComissaoNf = {
   produtos: number;
   /** Dias de cada parcela, como na planilha: "30/45/60". */
   prazo: string;
-  vencimentos: string[];
   devolucao: {
     /** Omie marcou o pedido como devolvido. */
     omie: boolean;
@@ -318,13 +376,13 @@ export type LinhaComissaoNf = {
   comissaoBps: number;
   /** Base da comissão = produtos − devolução informada. */
   base: number;
+  /** Comissão da NF inteira (todas as parcelas, mesmo com a linha filtrada). */
   comissao: number;
-  dataPagamento: string | null;
-  status: StatusComissao;
-  /** O que ainda falta para liberar a comissão. */
-  pendencias: string[];
+  /** Sempre ao menos uma; num filtro, só as parcelas que passaram. */
+  parcelas: ParcelaComissao[];
+  /** Vencimentos com comissão paga que não existem mais no Omie (título refeito). */
+  pagasSemParcela: string[];
   entrega: { data: string | null; status: StatusEntrega };
-  recebimento: { situacao: SituacaoRecebimento; recebidos: number; parcelas: number };
   lancamento: LancamentoComissaoNf | null;
 };
 
@@ -410,19 +468,10 @@ export function montarComissoesNf(input: {
       ...(porPedidoNf.get(`${n.pedido}:${n.numero}`) ?? []),
     ];
     const validos = todos.filter((t) => t.situacao !== "cancelado");
-    const parcelas = (validos.length ? validos : todos).sort((a, b) =>
-      a.vencimento.localeCompare(b.vencimento),
-    );
-    const vencimentos = parcelas.map((t) => t.vencimento);
-    const recebidos = validos.filter((t) => t.situacao === "recebido").length;
-    let receb: SituacaoRecebimento = !todos.length
-      ? "sem_titulo"
-      : !validos.length
-        ? "cancelado_omie"
-        : recebidos === validos.length
-          ? "recebido"
-          : "aberto";
-    if (receb !== "recebido" && lanc?.recebimento_confirmado) receb = "confirmado";
+    const porVencimento = new Map<string, TituloComissao[]>();
+    for (const t of validos.length ? validos : todos)
+      porVencimento.set(t.vencimento, [...(porVencimento.get(t.vencimento) ?? []), t]);
+    const vencimentos = [...porVencimento.keys()].sort();
 
     const entrega: LinhaComissaoNf["entrega"] = lanc?.data_entrega
       ? { data: lanc.data_entrega, status: "concluida" }
@@ -431,24 +480,68 @@ export function montarComissoesNf(input: {
     const devolCent = lanc?.devolucao_centavos ?? null;
     const base = Math.max(0, n.produtos - (devolCent ?? 0));
     const comissao = calcularComissaoCentavos(base, rep.comissao_bps);
-    const ultimo = vencimentos.at(-1) ?? null;
-    const dataPagamento = ultimo ? dataPagamentoComissao(ultimo) : null;
+    const lancParcelas = lanc?.parcelas ?? {};
+    const pagasSemParcela = Object.keys(lancParcelas)
+      .filter((v) => lancParcelas[v].paga_em && !porVencimento.has(v))
+      .sort();
 
-    const pendencias: string[] = [];
-    if (entrega.status !== "concluida") pendencias.push("Entrega não confirmada");
-    if (receb === "aberto")
-      pendencias.push(`Recebimento: ${recebidos} de ${validos.length} parcela(s)`);
-    if (receb === "cancelado_omie")
-      pendencias.push("Título cancelado no Omie: confirme o recebimento");
-    if (receb === "sem_titulo") pendencias.push("Sem título a receber no Omie");
+    // O que segura a NF inteira (todas as parcelas ainda não pagas).
+    const pendenciasNf: string[] = [];
+    if (entrega.status !== "concluida") pendenciasNf.push("Entrega não confirmada");
     if (pedido.devolvido && devolCent === null)
-      pendencias.push("Devolução no Omie: informe o valor devolvido");
+      pendenciasNf.push("Devolução no Omie: informe o valor devolvido");
+    for (const v of pagasSemParcela)
+      pendenciasNf.push(
+        `Comissão paga do vencimento ${br(v)}, que não existe mais no Omie: confira o lançamento`,
+      );
 
-    let status: StatusComissao;
-    if (lanc?.comissao_paga_em) status = "paga";
-    else if (!dataPagamento) status = "sem_vencimento";
-    else if (hoje < dataPagamento) status = "programada";
-    else status = pendencias.length ? "retida" : "a_pagar";
+    const partes = repartirCentavos(
+      comissao,
+      vencimentos.length
+        ? vencimentos.map((v) => porVencimento.get(v)!.reduce((a, t) => soma(a, t.valor), 0))
+        : [1],
+    );
+    const parcelas = (vencimentos.length ? vencimentos : [null]).map(
+      (vencimento, i): ParcelaComissao => {
+        const l = vencimento ? lancParcelas[vencimento] : undefined;
+        let recebimento: SituacaoRecebimento = !vencimento
+          ? "sem_titulo"
+          : !validos.length
+            ? "cancelado_omie"
+            : porVencimento.get(vencimento)!.every((t) => t.situacao === "recebido")
+              ? "recebido"
+              : "aberto";
+        if (recebimento !== "recebido" && (lanc?.recebimento_confirmado || l?.recebida))
+          recebimento = "confirmado";
+        const pendencias = [...pendenciasNf];
+        if (recebimento === "aberto") pendencias.push("Parcela não recebida");
+        if (recebimento === "cancelado_omie")
+          pendencias.push("Título cancelado no Omie: confirme o recebimento");
+        if (recebimento === "sem_titulo") pendencias.push("Sem título a receber no Omie");
+        const pagaEm = l?.paga_em ?? lanc?.comissao_paga_em ?? null;
+        const dataPagamento = vencimento ? dataPagamentoComissao(vencimento) : null;
+        const status: StatusComissao = pagaEm
+          ? "paga"
+          : !dataPagamento
+            ? "sem_vencimento"
+            : hoje < dataPagamento
+              ? "programada"
+              : pendencias.length
+                ? "retida"
+                : "a_pagar";
+        return {
+          numero: i + 1,
+          de: vencimentos.length || 1,
+          vencimento,
+          comissao: partes[i],
+          dataPagamento,
+          pagaEm,
+          recebimento,
+          status,
+          pendencias,
+        };
+      },
+    );
 
     linhas.push({
       nf: n.id,
@@ -463,16 +556,13 @@ export function montarComissoesNf(input: {
       documento: documentoNormalizado(n.documento),
       produtos: n.produtos,
       prazo: vencimentos.map((v) => dias(n.emissao, v)).join("/"),
-      vencimentos,
       devolucao: { omie: pedido.devolvido, centavos: devolCent },
       comissaoBps: rep.comissao_bps,
       base,
       comissao,
-      dataPagamento,
-      status,
-      pendencias,
+      parcelas,
+      pagasSemParcela,
       entrega,
-      recebimento: { situacao: receb, recebidos, parcelas: validos.length },
       lancamento: lanc,
     });
   }
@@ -490,47 +580,60 @@ export type FiltroComissoesNf = {
   representanteId?: string;
   status?: StatusComissao | "";
   busca?: string;
-  /** Alguma parcela vence a partir desta data (AAAA-MM-DD). */
+  /** Parcelas que vencem a partir desta data (AAAA-MM-DD). */
   vencimentoDe?: string;
-  /** Alguma parcela vence até esta data (AAAA-MM-DD). */
+  /** Parcelas que vencem até esta data (AAAA-MM-DD). */
   vencimentoAte?: string;
   /** Data de pagamento da comissão (dia 10) ou, se paga, a data em que foi paga. */
   pagamento?: string;
 };
 
-/** Data de pagamento mostrada na linha: a data em que foi paga ou o dia 10 previsto. */
-export const dataPagamentoLinha = (l: LinhaComissaoNf) =>
-  l.lancamento?.comissao_paga_em ?? l.dataPagamento;
+/** Data de pagamento mostrada na parcela: a data em que foi paga ou o dia 10 previsto. */
+export const dataPagamentoParcela = (p: ParcelaComissao) => p.pagaEm ?? p.dataPagamento;
 
-/** Datas de pagamento distintas das linhas, em ordem, para o filtro. */
+/** Datas de pagamento distintas das parcelas, em ordem, para o filtro. */
 export function datasPagamento(linhas: LinhaComissaoNf[]) {
-  return [...new Set(linhas.map(dataPagamentoLinha).filter((d): d is string => Boolean(d)))].sort();
+  return [
+    ...new Set(
+      linhas
+        .flatMap((l) => l.parcelas.map(dataPagamentoParcela))
+        .filter((d): d is string => Boolean(d)),
+    ),
+  ].sort();
 }
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/**
+ * Representante e busca escolhem NFs; status, vencimento e pagamento escolhem PARCELAS: a linha
+ * volta só com as parcelas que passaram, para o total do filtro ser o que se paga naquela data.
+ */
 export function filtrarComissoesNf(linhas: LinhaComissaoNf[], f: FiltroComissoesNf) {
   const q = semAcento(f.busca?.trim() ?? "");
   const dig = q.replace(/\D/g, "");
-  return linhas.filter(
-    (l) =>
-      (!f.representanteId || l.representanteId === f.representanteId) &&
-      (!f.status || l.status === f.status) &&
-      (!f.vencimentoDe && !f.vencimentoAte
-        ? true
-        : l.vencimentos.some(
-            (v) =>
-              (!f.vencimentoDe || v >= f.vencimentoDe) &&
-              (!f.vencimentoAte || v <= f.vencimentoAte),
-          )) &&
-      (!f.pagamento || dataPagamentoLinha(l) === f.pagamento) &&
-      (!q ||
-        semAcento(l.cliente).includes(q) ||
-        l.numero === q.replace(/^0+/, "") ||
-        (dig.length >= 4 && l.documento.includes(dig))),
-  );
+  const out: LinhaComissaoNf[] = [];
+  for (const l of linhas) {
+    if (f.representanteId && l.representanteId !== f.representanteId) continue;
+    if (
+      q &&
+      !semAcento(l.cliente).includes(q) &&
+      l.numero !== q.replace(/^0+/, "") &&
+      !(dig.length >= 4 && l.documento.includes(dig))
+    )
+      continue;
+    const parcelas = l.parcelas.filter(
+      (p) =>
+        (!f.status || p.status === f.status) &&
+        (!f.vencimentoDe || (p.vencimento !== null && p.vencimento >= f.vencimentoDe)) &&
+        (!f.vencimentoAte || (p.vencimento !== null && p.vencimento <= f.vencimentoAte)) &&
+        (!f.pagamento || dataPagamentoParcela(p) === f.pagamento),
+    );
+    if (parcelas.length) out.push(parcelas.length === l.parcelas.length ? l : { ...l, parcelas });
+  }
+  return out;
 }
 
+/** Totais das NFs e das parcelas presentes nas linhas (comissão = soma das parcelas). */
 export function totaisComissoesNf(linhas: LinhaComissaoNf[]) {
   const t = {
     notas: linhas.length,
@@ -543,27 +646,32 @@ export function totaisComissoesNf(linhas: LinhaComissaoNf[]) {
   };
   for (const l of linhas) {
     t.produtos = soma(t.produtos, l.produtos);
-    t.comissao = soma(t.comissao, l.comissao);
-    t.porStatus[l.status] = soma(t.porStatus[l.status], l.comissao);
+    for (const p of l.parcelas) {
+      t.comissao = soma(t.comissao, p.comissao);
+      t.porStatus[p.status] = soma(t.porStatus[p.status], p.comissao);
+    }
   }
   return t;
 }
 
 /** Comissão por data de pagamento ainda não paga (próximos dias 10). */
 export function agendaPagamentos(linhas: LinhaComissaoNf[]) {
-  const m = new Map<string, { data: string; comissao: number; notas: number; liberadas: number }>();
-  for (const l of linhas) {
-    if (l.status === "paga" || !l.dataPagamento) continue;
-    const a = m.get(l.dataPagamento) ?? {
-      data: l.dataPagamento,
+  const m = new Map<
+    string,
+    { data: string; comissao: number; parcelas: number; liberadas: number }
+  >();
+  for (const p of linhas.flatMap((l) => l.parcelas)) {
+    if (p.status === "paga" || !p.dataPagamento) continue;
+    const a = m.get(p.dataPagamento) ?? {
+      data: p.dataPagamento,
       comissao: 0,
-      notas: 0,
+      parcelas: 0,
       liberadas: 0,
     };
-    a.comissao = soma(a.comissao, l.comissao);
-    a.notas++;
-    if (!l.pendencias.length) a.liberadas = soma(a.liberadas, l.comissao);
-    m.set(l.dataPagamento, a);
+    a.comissao = soma(a.comissao, p.comissao);
+    a.parcelas++;
+    if (!p.pendencias.length) a.liberadas = soma(a.liberadas, p.comissao);
+    m.set(p.dataPagamento, a);
   }
   return [...m.values()].sort((a, b) => a.data.localeCompare(b.data));
 }
@@ -580,7 +688,11 @@ const decimal = (centavos: number) => {
 };
 const br = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
 
-/** Mesmas colunas da planilha "Gestão Executiva | Representantes" (";", BOM, sem fórmulas). */
+/**
+ * Colunas da planilha "Gestão Executiva | Representantes" (";", BOM, sem fórmulas), com uma linha
+ * por parcela. Valor dos produtos e devolução são da NF inteira: saem só na primeira linha de
+ * cada NF, para a soma da coluna no Excel não contar a mesma nota mais de uma vez.
+ */
 export function csvComissoesNf(linhas: LinhaComissaoNf[]) {
   const cab = [
     "Representante",
@@ -590,6 +702,7 @@ export function csvComissoesNf(linhas: LinhaComissaoNf[]) {
     "Cliente",
     "Valor TT Produtos (R$)",
     "Prazo",
+    "Parcela",
     "Data/Vencimento",
     "Devolução (R$)",
     "% Comissão",
@@ -601,29 +714,35 @@ export function csvComissoesNf(linhas: LinhaComissaoNf[]) {
     "Recebimento",
     "Pendências",
   ];
-  const corpo = linhas.map((l) => [
-    l.representante,
-    br(l.emissao),
-    br(l.carregamento),
-    l.numero,
-    l.cliente,
-    decimal(l.produtos),
-    l.prazo,
-    l.vencimentos.map(br).join(" - "),
-    l.devolucao.centavos !== null
-      ? decimal(l.devolucao.centavos)
-      : l.devolucao.omie
-        ? "Sim (valor não informado)"
-        : "Não",
-    formatarBps(l.comissaoBps),
-    decimal(l.comissao),
-    l.lancamento?.comissao_paga_em ? br(l.lancamento.comissao_paga_em) : br(l.dataPagamento),
-    ROTULO_STATUS_COMISSAO[l.status],
-    br(l.entrega.data),
-    ROTULO_ENTREGA[l.entrega.status],
-    ROTULO_RECEBIMENTO[l.recebimento.situacao],
-    l.pendencias.join("; "),
-  ]);
+  const corpo = linhas.flatMap((l) =>
+    l.parcelas.map((p, i) => [
+      l.representante,
+      br(l.emissao),
+      br(l.carregamento),
+      l.numero,
+      l.cliente,
+      i ? "" : decimal(l.produtos),
+      l.prazo,
+      // "1 de 3" e não "1/3": o Excel leria como data.
+      `${p.numero} de ${p.de}`,
+      br(p.vencimento),
+      i
+        ? ""
+        : l.devolucao.centavos !== null
+          ? decimal(l.devolucao.centavos)
+          : l.devolucao.omie
+            ? "Sim (valor não informado)"
+            : "Não",
+      formatarBps(l.comissaoBps),
+      decimal(p.comissao),
+      br(dataPagamentoParcela(p)),
+      ROTULO_STATUS_COMISSAO[p.status],
+      br(l.entrega.data),
+      ROTULO_ENTREGA[l.entrega.status],
+      ROTULO_RECEBIMENTO[p.recebimento],
+      p.pendencias.join("; "),
+    ]),
+  );
   const t = totaisComissoesNf(linhas);
   corpo.push([
     "Total",
@@ -632,6 +751,7 @@ export function csvComissoesNf(linhas: LinhaComissaoNf[]) {
     "",
     `${t.notas} nota(s)`,
     decimal(t.produtos),
+    "",
     "",
     "",
     "",

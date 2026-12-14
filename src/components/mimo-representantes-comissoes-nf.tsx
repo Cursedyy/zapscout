@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -34,6 +34,7 @@ import {
   ROTULO_STATUS_COMISSAO,
   agendaPagamentos,
   csvComissoesNf,
+  dataPagamentoParcela,
   datasPagamento,
   filtrarComissoesNf,
   hojeSaoPaulo,
@@ -41,6 +42,7 @@ import {
   periodoPadraoComissoes,
   totaisComissoesNf,
   type LancamentoComissaoNf,
+  type LancamentoParcela,
   type LinhaComissaoNf,
   type StatusComissao,
   type VinculoVendedorOmie,
@@ -83,7 +85,8 @@ type Lancamentos = Awaited<ReturnType<typeof lancamentosComissoesNf>>;
 
 /**
  * Aba "Clientes e comissões" no modelo da planilha Gestão Executiva | Representantes:
- * uma linha por NF de venda do Omie feita por representante (vendedor do pedido no Omie).
+ * uma linha por NF de venda do Omie feita por representante (vendedor do pedido no Omie), com a
+ * comissão aberta por parcela (cada uma paga no dia 10 do mês seguinte ao seu vencimento).
  */
 export function ClientesComissoesNf({
   representantes,
@@ -232,14 +235,19 @@ export function ClientesComissoesNf({
           </li>
           <li>
             Lançados no painel (o Omie não tem): data de carregamento (sem lançamento, vale a data
-            de saída da NF), data de entrega, valor devolvido, recebimento confirmado e data em que
-            a comissão foi paga.
+            de saída da NF), data de entrega, valor devolvido e, por parcela, recebimento confirmado
+            e data em que a comissão foi paga.
           </li>
           <li>Comissão = (valor dos produtos − devolução) × % do representante.</li>
           <li>
-            Pagamento no <strong>dia 10 do mês seguinte ao vencimento</strong> (último, se
-            parcelado), desde que a entrega tenha sido realizada integralmente, o valor total da NF
-            tenha sido recebido e o processo esteja 100% concluído. Chegado o dia 10: “A pagar” se
+            Pagamento sempre no{" "}
+            <strong>dia 10 do mês seguinte ao vencimento de cada parcela</strong>, com a venda
+            parcelada ou em parcela única. A comissão da NF é dividida pelas parcelas, na proporção
+            do valor de cada uma.
+          </li>
+          <li>
+            Para liberar a parte de uma parcela: entrega realizada integralmente, aquela parcela
+            recebida e devolução (se houver) com o valor informado. Chegado o dia 10: “A pagar” se
             tudo estiver concluído; senão “Retida”, com o que falta.
           </li>
         </ul>
@@ -250,6 +258,14 @@ export function ClientesComissoesNf({
           Os vínculos de vendedores e os lançamentos por NF ainda não estão habilitados no banco
           (migração pendente: mimo-representantes-comissoes-nf.sql). Sem eles, nenhuma NF aparece
           como de representante.
+        </MimoAviso>
+      )}
+      {lanc.data?.habilitado && !lanc.data.parcelasHabilitadas && (
+        <MimoAviso tom="atencao" role="status">
+          As datas e os valores já seguem cada parcela, mas lançar recebimento e pagamento por
+          parcela ainda não está habilitado no banco (migração pendente:
+          mimo-representantes-comissoes-parcelas.sql). Até lá, esses dois lançamentos valem para a
+          NF inteira.
         </MimoAviso>
       )}
       {lanc.isError && (
@@ -300,7 +316,8 @@ export function ClientesComissoesNf({
                   <li key={a.data} className="flex flex-wrap gap-x-3 tabular-nums">
                     <span className="font-medium">{br(a.data)}</span>
                     <span>
-                      {centavosParaReais(a.comissao)} em {a.notas} NF
+                      {centavosParaReais(a.comissao)} em {a.parcelas}{" "}
+                      {a.parcelas === 1 ? "parcela" : "parcelas"}
                     </span>
                     <span className="text-muted-foreground">
                       liberado até agora: {centavosParaReais(a.liberadas)}
@@ -441,79 +458,121 @@ export function ClientesComissoesNf({
             </tr>
           </thead>
           <tbody>
-            {filtradas.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA).map((l) => (
-              <tr key={l.nf} className="border-t border-border align-top">
-                <td className="whitespace-nowrap p-3">{l.representante}</td>
-                <td className="p-3 tabular-nums">{br(l.emissao)}</td>
-                <td className="p-3 tabular-nums">
-                  {br(l.carregamento)}
-                  {l.carregamentoFonte === "nf" && (
-                    <p className="text-xs text-muted-foreground">saída da NF</p>
-                  )}
-                </td>
-                <td className="p-3 tabular-nums">{l.numero}</td>
-                <td className="min-w-48 p-3">{l.cliente}</td>
-                <td className="whitespace-nowrap p-3 tabular-nums">
-                  {centavosParaReais(l.produtos)}
-                </td>
-                <td className="whitespace-nowrap p-3 tabular-nums">{l.prazo || "—"}</td>
-                <td className="whitespace-nowrap p-3 tabular-nums">
-                  {l.vencimentos.length ? l.vencimentos.map(br).join(" - ") : "—"}
-                  <p className="text-xs text-muted-foreground">
-                    {ROTULO_RECEBIMENTO[l.recebimento.situacao]}
-                    {l.recebimento.situacao === "aberto" &&
-                      ` (${l.recebimento.recebidos}/${l.recebimento.parcelas})`}
-                  </p>
-                </td>
-                <td className="whitespace-nowrap p-3 tabular-nums">
-                  {l.devolucao.centavos !== null ? (
-                    centavosParaReais(l.devolucao.centavos)
-                  ) : l.devolucao.omie ? (
-                    <MimoSelo tom="atencao">Sim (informar valor)</MimoSelo>
-                  ) : (
-                    "Não"
-                  )}
-                </td>
-                <td className="p-3 tabular-nums">{formatarBps(l.comissaoBps)}</td>
-                <td className="whitespace-nowrap p-3 tabular-nums">
-                  {centavosParaReais(l.comissao)}
-                </td>
-                <td className="whitespace-nowrap p-3 tabular-nums">
-                  {l.lancamento?.comissao_paga_em ? (
-                    <>
-                      {br(l.lancamento.comissao_paga_em)}
-                      <p className="text-xs text-muted-foreground">paga</p>
-                    </>
-                  ) : (
-                    br(l.dataPagamento)
-                  )}
-                </td>
-                <td className="p-3">
-                  <MimoSelo tom={TOM_STATUS[l.status]} className="whitespace-nowrap">
-                    {ROTULO_STATUS_COMISSAO[l.status]}
-                  </MimoSelo>
-                  {l.status !== "paga" && l.pendencias.length > 0 && (
-                    <ul className="mt-1 max-w-56 space-y-0.5 text-xs text-muted-foreground">
-                      {l.pendencias.map((p) => (
-                        <li key={p}>{p}</li>
-                      ))}
-                    </ul>
-                  )}
-                </td>
-                <td className="p-3 tabular-nums">{br(l.entrega.data)}</td>
-                <td className="whitespace-nowrap p-3">{ROTULO_ENTREGA[l.entrega.status]}</td>
-                <td className="p-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!lanc.data?.habilitado}
-                    onClick={() => setEditar(l)}
-                  >
-                    Lançar
-                  </Button>
-                </td>
-              </tr>
-            ))}
+            {filtradas.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA).map((l) => {
+              const n = l.parcelas.length;
+              const total = l.parcelas[0].de;
+              return (
+                <Fragment key={l.nf}>
+                  {l.parcelas.map((p, i) => (
+                    <tr
+                      key={p.numero}
+                      className={cn("align-top", i === 0 && "border-t border-border")}
+                    >
+                      {i === 0 && (
+                        <>
+                          <td rowSpan={n} className="whitespace-nowrap p-3">
+                            {l.representante}
+                          </td>
+                          <td rowSpan={n} className="p-3 tabular-nums">
+                            {br(l.emissao)}
+                          </td>
+                          <td rowSpan={n} className="p-3 tabular-nums">
+                            {br(l.carregamento)}
+                            {l.carregamentoFonte === "nf" && (
+                              <p className="text-xs text-muted-foreground">saída da NF</p>
+                            )}
+                          </td>
+                          <td rowSpan={n} className="p-3 tabular-nums">
+                            {l.numero}
+                          </td>
+                          <td rowSpan={n} className="min-w-48 p-3">
+                            {l.cliente}
+                          </td>
+                          <td rowSpan={n} className="whitespace-nowrap p-3 tabular-nums">
+                            {centavosParaReais(l.produtos)}
+                          </td>
+                          <td rowSpan={n} className="whitespace-nowrap p-3 tabular-nums">
+                            {l.prazo || "—"}
+                          </td>
+                        </>
+                      )}
+                      <td className="whitespace-nowrap p-3 tabular-nums">
+                        {total > 1 && (
+                          <span className="mr-2 text-muted-foreground">
+                            {p.numero}/{p.de}
+                          </span>
+                        )}
+                        {br(p.vencimento)}
+                        <p className="text-xs text-muted-foreground">
+                          {ROTULO_RECEBIMENTO[p.recebimento]}
+                        </p>
+                      </td>
+                      {i === 0 && (
+                        <>
+                          <td rowSpan={n} className="whitespace-nowrap p-3 tabular-nums">
+                            {l.devolucao.centavos !== null ? (
+                              centavosParaReais(l.devolucao.centavos)
+                            ) : l.devolucao.omie ? (
+                              <MimoSelo tom="atencao">Sim (informar valor)</MimoSelo>
+                            ) : (
+                              "Não"
+                            )}
+                          </td>
+                          <td rowSpan={n} className="p-3 tabular-nums">
+                            {formatarBps(l.comissaoBps)}
+                            {total > 1 && (
+                              <p className="whitespace-nowrap text-xs text-muted-foreground">
+                                {centavosParaReais(l.comissao)} na NF
+                              </p>
+                            )}
+                          </td>
+                        </>
+                      )}
+                      <td className="whitespace-nowrap p-3 tabular-nums">
+                        {centavosParaReais(p.comissao)}
+                      </td>
+                      <td className="whitespace-nowrap p-3 tabular-nums">
+                        {br(dataPagamentoParcela(p))}
+                        {p.pagaEm && <p className="text-xs text-muted-foreground">paga</p>}
+                      </td>
+                      <td className="p-3">
+                        <MimoSelo tom={TOM_STATUS[p.status]} className="whitespace-nowrap">
+                          {ROTULO_STATUS_COMISSAO[p.status]}
+                        </MimoSelo>
+                        {p.status !== "paga" && p.pendencias.length > 0 && (
+                          <ul className="mt-1 max-w-56 space-y-0.5 text-xs text-muted-foreground">
+                            {p.pendencias.map((x) => (
+                              <li key={x}>{x}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                      {i === 0 && (
+                        <>
+                          <td rowSpan={n} className="p-3 tabular-nums">
+                            {br(l.entrega.data)}
+                          </td>
+                          <td rowSpan={n} className="whitespace-nowrap p-3">
+                            {ROTULO_ENTREGA[l.entrega.status]}
+                          </td>
+                          <td rowSpan={n} className="p-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={!lanc.data?.habilitado}
+                              // A linha filtrada pode ter só parte das parcelas; o lançamento abre todas.
+                              onClick={() => setEditar(linhas.find((x) => x.nf === l.nf) ?? l)}
+                            >
+                              Lançar
+                            </Button>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </Fragment>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr className="border-t border-border bg-muted/30 font-medium">
@@ -571,7 +630,13 @@ export function ClientesComissoesNf({
         />
       )}
 
-      {editar && <LancarNf linha={editar} fechar={() => setEditar(null)} />}
+      {editar && (
+        <LancarNf
+          linha={editar}
+          porParcela={Boolean(lanc.data?.habilitado && lanc.data.parcelasHabilitadas)}
+          fechar={() => setEditar(null)}
+        />
+      )}
     </section>
   );
 }
@@ -683,7 +748,16 @@ const reaisParaCentavos = (s: string) => {
 const centavosParaCampo = (c: number | null | undefined) =>
   c === null || c === undefined ? "" : (c / 100).toFixed(2).replace(".", ",");
 
-function LancarNf({ linha, fechar }: { linha: LinhaComissaoNf; fechar: () => void }) {
+function LancarNf({
+  linha,
+  porParcela,
+  fechar,
+}: {
+  linha: LinhaComissaoNf;
+  /** O banco já guarda recebimento e pagamento por parcela. */
+  porParcela: boolean;
+  fechar: () => void;
+}) {
   const qc = useQueryClient();
   const l: Partial<LancamentoComissaoNf> = linha.lancamento ?? {};
   const [carregamento, setCarregamento] = useState(l.data_carregamento ?? "");
@@ -692,6 +766,25 @@ function LancarNf({ linha, fechar }: { linha: LinhaComissaoNf; fechar: () => voi
   const [recebido, setRecebido] = useState(l.recebimento_confirmado ?? false);
   const [paga, setPaga] = useState(l.comissao_paga_em ?? "");
   const [obs, setObs] = useState(l.observacao ?? "");
+  const vencimentos = linha.parcelas.flatMap((p) => (p.vencimento ? [p.vencimento] : []));
+  // Tudo o que já foi lançado, inclusive de vencimentos que saíram do Omie. O que estava lançado
+  // para a NF inteira vira o valor inicial de cada parcela.
+  const [parcelas, setParcelas] = useState<Record<string, LancamentoParcela>>(() => ({
+    ...l.parcelas,
+    ...Object.fromEntries(
+      vencimentos.map((v) => [
+        v,
+        {
+          recebida: Boolean(l.parcelas?.[v]?.recebida || l.recebimento_confirmado),
+          paga_em: l.parcelas?.[v]?.paga_em ?? l.comissao_paga_em ?? null,
+        },
+      ]),
+    ),
+  }));
+  const mudarParcela = (v: string, m: Partial<LancamentoParcela>) =>
+    setParcelas((p) => ({ ...p, [v]: { ...p[v], ...m } }));
+  // Sem título no Omie não há parcela para lançar: valem os campos da NF inteira.
+  const usaParcelas = porParcela && vencimentos.length > 0;
   const devolCent = reaisParaCentavos(devolucao);
   const erro = Number.isNaN(devolCent)
     ? "Valor devolvido inválido."
@@ -710,8 +803,13 @@ function LancarNf({ linha, fechar }: { linha: LinhaComissaoNf; fechar: () => voi
           data_carregamento: carregamento || null,
           data_entrega: entrega || null,
           devolucao_centavos: devolCent as number | null,
-          recebimento_confirmado: recebido,
-          comissao_paga_em: paga || null,
+          recebimento_confirmado: usaParcelas ? false : recebido,
+          comissao_paga_em: usaParcelas ? null : paga || null,
+          ...(porParcela && {
+            parcelas: Object.fromEntries(
+              Object.entries(parcelas).filter(([, p]) => p.recebida || p.paga_em),
+            ),
+          }),
           observacao: obs,
         },
       }),
@@ -722,10 +820,10 @@ function LancarNf({ linha, fechar }: { linha: LinhaComissaoNf; fechar: () => voi
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const recebidoOmie = linha.recebimento.situacao === "recebido";
+  const recebidoOmie = linha.parcelas.every((p) => p.recebimento === "recebido");
   return (
     <Dialog open onOpenChange={(o) => !o && fechar()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             NF {linha.numero} · {linha.cliente}
@@ -763,21 +861,86 @@ function LancarNf({ linha, fechar }: { linha: LinhaComissaoNf; fechar: () => voi
               onChange={(e) => setDevolucao(e.target.value)}
             />
           </label>
-          <label className="text-sm">
-            Comissão paga em
-            <Input type="date" value={paga} onChange={(e) => setPaga(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input
-              type="checkbox"
-              checked={recebido || recebidoOmie}
-              disabled={recebidoOmie}
-              onChange={(e) => setRecebido(e.target.checked)}
-            />
-            {recebidoOmie
-              ? "Valor total recebido (baixado no Omie)"
-              : "Confirmo que o valor total da NF foi recebido"}
-          </label>
+          {usaParcelas ? (
+            <fieldset className="space-y-2 sm:col-span-2">
+              <legend className="text-sm font-medium">Parcelas</legend>
+              {linha.parcelas.map((p) => {
+                const v = p.vencimento!;
+                const omie = p.recebimento === "recebido";
+                return (
+                  <div key={v} className="rounded-xl border border-border p-3 text-sm">
+                    <p className="tabular-nums">
+                      {p.numero}/{p.de} · vence {br(v)} · comissão {centavosParaReais(p.comissao)} ·
+                      pagar em {br(p.dataPagamento)}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Parcela de ${br(v)} recebida`}
+                          checked={omie || parcelas[v].recebida}
+                          disabled={omie}
+                          onChange={(e) => mudarParcela(v, { recebida: e.target.checked })}
+                        />
+                        {omie ? "Recebida (baixada no Omie)" : "Confirmo o recebimento"}
+                      </label>
+                      <label className="flex items-center gap-2">
+                        Comissão paga em
+                        <Input
+                          type="date"
+                          className="w-auto"
+                          aria-label={`Comissão da parcela de ${br(v)} paga em`}
+                          value={parcelas[v].paga_em ?? ""}
+                          onChange={(e) => mudarParcela(v, { paga_em: e.target.value || null })}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : (
+            <>
+              <label className="text-sm">
+                {vencimentos.length > 1
+                  ? "Comissão de todas as parcelas paga em"
+                  : "Comissão paga em"}
+                <Input type="date" value={paga} onChange={(e) => setPaga(e.target.value)} />
+              </label>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={recebido || recebidoOmie}
+                  disabled={recebidoOmie}
+                  onChange={(e) => setRecebido(e.target.checked)}
+                />
+                {recebidoOmie
+                  ? "Valor total recebido (baixado no Omie)"
+                  : "Confirmo que o valor total da NF foi recebido"}
+              </label>
+            </>
+          )}
+          {porParcela && linha.pagasSemParcela.length > 0 && (
+            <fieldset className="space-y-2 text-sm sm:col-span-2">
+              <legend className="font-medium">Pagas com vencimento que saiu do Omie</legend>
+              <p className="text-muted-foreground">
+                Passe o pagamento para a parcela certa, acima, e apague a data aqui.
+              </p>
+              {linha.pagasSemParcela.map((v) => (
+                <label key={v} className="flex flex-wrap items-center gap-2 tabular-nums">
+                  Vencimento {br(v)}, paga em
+                  <Input
+                    type="date"
+                    className="w-auto"
+                    value={parcelas[v].paga_em ?? ""}
+                    onChange={(e) =>
+                      mudarParcela(v, { paga_em: e.target.value || null, recebida: false })
+                    }
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
           <label className="text-sm sm:col-span-2">
             Observação
             <Textarea maxLength={500} value={obs} onChange={(e) => setObs(e.target.value)} />
