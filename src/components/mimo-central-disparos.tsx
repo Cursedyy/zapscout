@@ -296,6 +296,7 @@ export function MimoCentralCampanhasAba({ central }: { central: CentralDisparos 
           chips={ativos.map((c) => ({ id: c.id, nome: nomes.get(c.id) ?? "Chip" }))}
           nomeChip={(id) => nomes.get(id) ?? "Chip aposentado"}
           podeEditar={d.podeEditar}
+          comImagem={d.comImagem}
           recarregar={central.recarregar}
           acoes={<AtualizarCentral central={central} />}
         />

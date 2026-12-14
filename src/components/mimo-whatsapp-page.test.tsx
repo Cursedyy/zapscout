@@ -38,6 +38,8 @@ vi.mock("@/lib/mimo-central-disparos.functions", () => ({
   aposentarChipCentralMimo: vi.fn(),
   estadoCampanhaCentralMimo: vi.fn(),
   editarCampanhaCentralMimo: vi.fn(),
+  prepararImagemCampanhaMimo: vi.fn(),
+  imagemCampanhaMimo: vi.fn(),
   trocarChipCampanhaCentralMimo: vi.fn(),
   moverFilaCentralMimo: vi.fn(),
   dividirFilaCentralMimo: vi.fn(),

@@ -3,7 +3,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { renderMensagemProspeccao } from "./mimo-prospeccao";
 import { tokenRemetenteProspeccao } from "./mimo-prospeccao-remetente.server";
-import { UazApiError, uazSendText } from "./uazapi.server";
+import { BUCKET_IMAGEM_DISPARO } from "./mimo-central-disparos";
+import { UazApiError, uazSendMedia, uazSendText } from "./uazapi.server";
 
 /**
  * Prospecção em massa da Carteira: no máximo uma mensagem por execução do cron (a cada 5 min).
@@ -54,7 +55,14 @@ export type ResultadoProspeccao =
 export type DependenciasProspeccao = {
   reservar(): Promise<{ trabalho: TrabalhoProspeccao | null; indisponivel: boolean }>;
   token(trabalho: TrabalhoProspeccao): Promise<string>;
-  enviar(token: string, telefone: string, texto: string): Promise<{ id?: string }>;
+  /** Link da imagem da campanha; null = campanha só de texto. Falha aqui nunca vira envio sem arte. */
+  imagem(trabalho: TrabalhoProspeccao): Promise<string | null>;
+  enviar(
+    token: string,
+    telefone: string,
+    texto: string,
+    imagem: string | null,
+  ): Promise<{ id?: string }>;
   concluir(
     trabalho: TrabalhoProspeccao,
     estado: string,
@@ -72,8 +80,10 @@ export async function processarProspeccao(
   if (indisponivel) return "indisponivel";
   if (!trabalho) return "vazia";
   let token: string;
+  let imagem: string | null;
   try {
     token = await deps.token(trabalho);
+    imagem = await deps.imagem(trabalho);
   } catch (erro) {
     // Nada foi enviado: a mensagem volta para a fila e a campanha pausa até alguém reconectar o número.
     await deps.concluir(trabalho, "pendente", {
@@ -83,7 +93,7 @@ export async function processarProspeccao(
   }
   const texto = renderMensagemProspeccao(trabalho.mensagem, trabalho, sortear);
   try {
-    const r = await deps.enviar(token, trabalho.telefone, texto);
+    const r = await deps.enviar(token, trabalho.telefone, texto, imagem);
     if (!r.id) throw Error("aceite_sem_identificador");
     await deps.concluir(trabalho, "enviada", { messageId: r.id, texto });
     return "enviada";
@@ -131,7 +141,27 @@ export async function executarProspeccaoMimo(): Promise<ResultadoProspeccao> {
       return { trabalho: r.data?.[0] ?? null, indisponivel: false };
     },
     token: (t) => tokenRemetenteProspeccao(supabaseAdmin, t.empresa_id, t.vinculo_id),
-    enviar: (token, telefone, texto) => uazSendText(token, telefone, texto, { delay: 2500 }),
+    imagem: async (t) => {
+      const falha = "não foi possível abrir a imagem da campanha.";
+      const c = await (supabaseAdmin as unknown as SupabaseClient)
+        .from("mimo_prospeccao_campanhas")
+        .select("imagem_path")
+        .eq("empresa_id", t.empresa_id)
+        .eq("id", t.campanha_id)
+        .maybeSingle();
+      // Migração 0100 ainda não aplicada: toda campanha é só texto.
+      if (c.error?.code === "42703") return null;
+      if (c.error || !c.data) throw Error(falha);
+      const path = (c.data as { imagem_path: string | null }).imagem_path;
+      if (!path) return null;
+      const s = await supabaseAdmin.storage.from(BUCKET_IMAGEM_DISPARO).createSignedUrl(path, 600);
+      if (s.error || !s.data?.signedUrl) throw Error(falha);
+      return s.data.signedUrl;
+    },
+    enviar: (token, telefone, texto, imagem) =>
+      imagem
+        ? uazSendMedia(token, telefone, imagem, { type: "image", caption: texto })
+        : uazSendText(token, telefone, texto, { delay: 2500 }),
     concluir: async (t, estado, extra = {}) => {
       const r = await db.rpc("mimo_prospeccao_concluir", {
         _id: t.id,

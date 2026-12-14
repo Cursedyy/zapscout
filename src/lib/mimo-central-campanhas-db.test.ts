@@ -20,7 +20,8 @@ let n = 0;
 beforeAll(async () => {
   await db.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth;
+    CREATE SCHEMA auth; CREATE SCHEMA storage;
+    CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     CREATE TABLE auth.users(id uuid PRIMARY KEY);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('teste.uid',true),'')::uuid$$;
     CREATE TYPE empresa_papel AS ENUM('administrador','gestor','vendedor');
@@ -41,8 +42,14 @@ beforeAll(async () => {
     "0091_mimo_prospeccao_sair",
     "0097_mimo_central_disparos",
     "0098_mimo_central_campanhas",
+    "0100_mimo_campanha_imagem",
   ])
-    await db.exec(readFileSync(`drizzle/migrations/${m}.sql`, "utf8"));
+    await db.exec(
+      // O eco das redes (fim da 0100) é testado em mimo-redes-agente-db.test.ts.
+      readFileSync(`drizzle/migrations/${m}.sql`, "utf8").split(
+        "CREATE OR REPLACE FUNCTION public.mimo_redes_eco",
+      )[0]!,
+    );
   await db.query("INSERT INTO auth.users VALUES($1),($2)", [admin, gestor]);
   await db.query("INSERT INTO empresas VALUES($1)", [empresa]);
   await db.query("INSERT INTO empresa_membros VALUES($1,$2,'administrador'),($1,$3,'gestor')", [
@@ -286,6 +293,37 @@ describe("Central de disparos: campanhas (0098)", () => {
       },
     ]);
     expect((await ultimaAuditoria())!.acao).toBe("fila_dividir");
+  });
+
+  it("imagem (0100): só administrador, só pausada, só o arquivo da própria campanha; a divisão leva junto", async () => {
+    const c = await campanha(vChip1, 4, "Com arte");
+    const path = `${empresa}/${c}/${crypto.randomUUID()}.jpg`;
+    const imagem = (usuario: string, p: string | null) =>
+      chamar<{ alterado: boolean }>("mimo_disparo_campanha_imagem", empresa, usuario, c, p);
+    await expect(imagem(gestor, path)).rejects.toThrow("Só o administrador");
+    await expect(
+      imagem(admin, `${empresa}/${crypto.randomUUID()}/${crypto.randomUUID()}.jpg`),
+    ).rejects.toThrow("Imagem inválida");
+    expect(await imagem(admin, path)).toEqual({ alterado: true });
+    expect(await imagem(admin, path)).toEqual({ alterado: false });
+    expect(await campo(c, "imagem_path")).toBe(path);
+    expect((await ultimaAuditoria())!).toMatchObject({
+      acao: "campanha_imagem",
+      resumo: 'Campanha "Com arte": imagem incluída',
+    });
+    await chamar("mimo_disparo_campanha_estado", empresa, admin, c, "ativa");
+    await expect(imagem(admin, null)).rejects.toThrow("Pause a campanha");
+    const r = await chamar<{ partes: { campanha: string }[] }>(
+      "mimo_disparo_fila_dividir",
+      empresa,
+      admin,
+      c,
+      [vChip1, vChip2],
+    );
+    expect(await campo(r.partes[1]!.campanha, "imagem_path")).toBe(path);
+    await chamar("mimo_disparo_campanha_estado", empresa, admin, c, "pausada");
+    expect(await imagem(admin, null)).toEqual({ alterado: true });
+    expect(await campo(c, "imagem_path")).toBeNull();
   });
 
   it("encerrar conclui, tira quem estava na fila e mantém o histórico", async () => {

@@ -151,6 +151,29 @@ export const editarCampanhaSchema = campanhaId
       d.janela !== undefined,
     "Nada para alterar.",
   );
+/** Imagem da campanha (migração 0100): vai na mesma mensagem, com o texto como legenda. */
+export const BUCKET_IMAGEM_DISPARO = "mimo-disparo-imagens";
+export const IMAGEM_DISPARO_MAX = 5 * 1024 * 1024;
+const mimeImagem = z.enum(["image/jpeg", "image/png"]);
+export const prepararImagemCampanhaSchema = campanhaId
+  .extend({ mime: mimeImagem, tamanho: z.number().int().min(1).max(IMAGEM_DISPARO_MAX) })
+  .strict();
+export const imagemCampanhaSchema = campanhaId
+  .extend({
+    /** Nome do arquivo enviado; null tira a imagem. */
+    arquivo: z
+      .string()
+      .regex(/^[0-9a-f-]{36}\.(jpg|png)$/)
+      .nullable(),
+  })
+  .strict();
+/** Confere pelos primeiros bytes se o arquivo é mesmo JPG ou PNG. */
+export function imagemValida(b: Uint8Array) {
+  const jpg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  return jpg || png;
+}
+
 export const trocarChipCampanhaSchema = campanhaId.extend({ vinculoId: uuid }).strict();
 export const moverFilaSchema = z
   .object({ origemId: uuid, destinoId: uuid, quantidade: z.number().int().min(1).max(5000) })
