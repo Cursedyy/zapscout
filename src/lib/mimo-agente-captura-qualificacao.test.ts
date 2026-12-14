@@ -48,17 +48,17 @@ async function conversar(falas: string[]) {
 
 describe("lead de revenda completo chega à pré-qualificação", () => {
   it.each([
-    // Owner 10/12/2026: state, then the state's minimum, then the branch.
-    [["Oi", "Ana", "Quero revender", "SP Indaiatuba", "Sim", "Mercado"], "SP Indaiatuba", "Mercado"],
-    [["Oi", "Bruna", "Quero revender", "Anápolis goias", "Sim", "Perfumes maquiagem"], "Anápolis goias", "Perfumes maquiagem"],
-    [["Oi", "Carla", "Quero revender", "Jequiá da praia", "AL", "Sim", "Mercado"], "Jequiá da praia - AL", "Mercado"],
+    // Owner 14/12/2026: state, then the branch, then the state's minimum.
+    [["Oi", "Ana", "Quero revender", "SP Indaiatuba", "Mercado", "Sim"], "SP Indaiatuba", "Mercado"],
+    [["Oi", "Bruna", "Quero revender", "Anápolis goias", "Perfumes maquiagem", "Sim"], "Anápolis goias", "Perfumes maquiagem"],
+    [["Oi", "Carla", "Quero revender", "Jequiá da praia", "AL", "Mercado", "Sim"], "Jequiá da praia - AL", "Mercado"],
     // A city alone never answers the state question: asked once, then kept as written.
-    [["Oi", "Dora", "Quero revender", "Santa Rita", "Santa Rita", "Sim", "vendo roupas bolachas"],
+    [["Oi", "Dora", "Quero revender", "Santa Rita", "Santa Rita", "vendo roupas bolachas", "Sim"],
       "Santa Rita (estado não informado)", "vendo roupas bolachas"],
     // Owner 10/12/2026: the state is asked, never deduced from the city, even one with a single state.
-    [["Oi", "Dora", "Quero revender", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "Sim", "vendo roupas bolachas"],
+    [["Oi", "Dora", "Quero revender", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas", "Sim"],
       "Cachoeiras de Macacu (estado não informado)", "vendo roupas bolachas"],
-    [["Olá, quero revender", "Eva", "Goiás", "Sim", "Distribuição"], "Goiás", "Distribuição"],
+    [["Olá, quero revender", "Eva", "Goiás", "Distribuição", "Sim"], "Goiás", "Distribuição"],
   ])("%j", async (falas, local, ramo) => {
     const { ultimo } = await conversar(falas);
     expect(ultimo).toMatchObject({

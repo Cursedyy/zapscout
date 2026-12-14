@@ -67,20 +67,22 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   expect(responder(abertura)).toMatchObject({ resposta: PERGUNTA_ASSUNTO_AGENTE, dados:{nome:{valor:"Ana"}} });
   const escolha=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique(id)];
-  // Owner 10/12/2026: the state comes first; resale then asks the state's minimum (R$ 1.000,00 in SP).
+  // Owner 14/12/2026: state, then branch; resale then asks the state's minimum (R$ 1.000,00 in SP).
   const perguntaEstado=`Em qual estado você pretende ${atividade}?`;
   expect(responder(escolha)?.resposta).toBe(perguntaEstado);
   const estado=[...escolha,a(perguntaEstado),u("SP")];
-  if (id === "mimo_revenda") {
-    expect(responder(estado)?.resposta).toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
-    estado.push(a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"), clique("mimo_minimo_sim"));
-  }
   expect(responder(estado)?.resposta).toBe(ramo);
   // Distributors get a free-text question: resale niche buttons made them pick the wrong option.
   expect(opcoesPerguntaAgente(ramo)).toEqual(id === "mimo_revenda"
     ? ["Empório|mimo_emporio", "Mercado|mimo_mercado", "Padaria|mimo_padaria", "Farmácia|mimo_farmacia", "Pessoa física|mimo_ramo_pessoa_fisica", "Outro|mimo_ramo_outro"]
     : undefined);
-  expect(responder([...estado,a(ramo),resposta])).toMatchObject({
+  const fim=[...estado,a(ramo),resposta];
+  if (id === "mimo_revenda") {
+    const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+    expect(responder(fim)).toMatchObject({ resposta: minimo, encaminhar: false, dados: { estabelecimento: { valor } } });
+    fim.push(a(minimo), clique("mimo_minimo_sim"));
+  }
+  expect(responder(fim)).toMatchObject({
     encaminhar:true, motivo:"pre_qualificacao_pendente_revisao",
     dados:{nome:{valor:"Ana"},cidade_uf:{valor:"SP"},estabelecimento:{valor}},
   });

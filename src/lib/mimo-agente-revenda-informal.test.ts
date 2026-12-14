@@ -14,10 +14,13 @@ it("explica como começar, entende o nome e segue com o estado mesmo sem modelo"
   mensagens.push(a(orientacao.resposta), u("Ana"));
   const seguinte = await gerarRespostaAgente(configInicialAgente, mensagens, orientacao.dados);
   expect(seguinte.dados.nome?.valor).toBe("Ana");
-  // Owner 10/12/2026: the state comes before the state's minimum.
+  // Owner 14/12/2026: the state, then the branch, then the state's minimum.
   expect(seguinte.resposta).toMatch(/qual estado/i);
   mensagens.push(a(seguinte.resposta), u("SP"));
-  expect((await gerarRespostaAgente(configInicialAgente, mensagens, seguinte.dados)).resposta)
+  const ramo = await gerarRespostaAgente(configInicialAgente, mensagens, seguinte.dados);
+  expect(ramo.resposta).toBe("Qual é o seu ramo de atuação?");
+  mensagens.push(a(ramo.resposta), u("Mercado"));
+  expect((await gerarRespostaAgente(configInicialAgente, mensagens, ramo.dados)).resposta)
     .toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
 });
 
