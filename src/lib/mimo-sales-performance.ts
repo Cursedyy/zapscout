@@ -61,9 +61,11 @@ export type DadosFunil = {
   leads: { id: string; entrada_em: string }[];
   /** Mensagens da equipe (as do agente ficam de fora); null = não foi possível apurar. */
   contatos: { lead_id: string; contato_em: string }[] | null;
+  /** Avisos do agente que a equipe marcou como atendidos: o vendedor segue pelo próprio celular, fora do painel. */
+  assumidos: { lead_id: string; contato_em: string }[];
   /** Mensagens recebidas dos leads que a equipe contatou. */
   respostas: { lead_id: string; contato_em: string }[];
-  /** Momentos em que um lead passou a qualificado. */
+  /** Momentos em que um lead passou a qualificado: pela equipe na ficha ou pela pré-qualificação do agente. */
   qualificacoes: { lead_id: string; created_at: string }[];
   visitas: { created_at: string; updated_at: string; estado: string }[];
   /** Pedidos montados no Tira-pedido, sem amostra, em qualquer status. */
@@ -90,10 +92,20 @@ export function contarFunil(d: DadosFunil, { inicio, fim }: Intervalo) {
     const t = Date.parse(c.contato_em);
     primeiroContato.set(c.lead_id, Math.min(t, primeiroContato.get(c.lead_id) ?? Infinity));
   }
+  // Quem foi assumido no celular do vendedor responde lá: fica fora da taxa de resposta, que só vê o painel.
+  const assumidos = d.assumidos.filter((a) => dentro(a.contato_em)).map((a) => a.lead_id);
   const responderam = d.respostas.filter((r) => {
     const contato = primeiroContato.get(r.lead_id);
     return contato !== undefined && dentro(r.contato_em) && Date.parse(r.contato_em) > contato;
   });
+
+  // O lead qualifica uma vez: o agente pré-qualifica e a equipe pode confirmar depois.
+  const qualificadoEm = new Map<string, string>();
+  for (const q of d.qualificacoes) {
+    const antes = qualificadoEm.get(q.lead_id);
+    if (!antes || Date.parse(q.created_at) < Date.parse(antes))
+      qualificadoEm.set(q.lead_id, q.created_at);
+  }
 
   let convertidos = 0;
   let recompras = 0;
@@ -119,9 +131,10 @@ export function contarFunil(d: DadosFunil, { inicio, fim }: Intervalo) {
   }
   return {
     leads: d.leads.filter((l) => dentro(l.entrada_em)).length,
-    contatos: d.contatos ? primeiroContato.size : null,
+    contatos: d.contatos ? new Set([...primeiroContato.keys(), ...assumidos]).size : null,
+    contatosNoPainel: d.contatos ? primeiroContato.size : null,
     respostas: d.contatos ? unicos(responderam) : null,
-    qualificados: unicos(d.qualificacoes.filter((q) => dentro(q.created_at))),
+    qualificados: [...qualificadoEm.values()].filter(dentro).length,
     visitasAgendadas: d.visitas.filter((v) => dentro(v.created_at)).length,
     visitasRealizadas: d.visitas.filter((v) => v.estado === "concluido" && dentro(v.updated_at))
       .length,
@@ -232,13 +245,16 @@ export function linhasDoFunil(
     const base = historico[i.chave];
     const diasAntes = i.uteis ? antes.uteis : antes.corridos;
     const porDia = i.meta ? metas[i.meta] : undefined;
-    const desafio = porDia === undefined ? null : porDia * (i.uteis ? dias.uteis : dias.corridos);
+    const diasPeriodo = i.uteis ? dias.uteis : dias.corridos;
+    const desafio = porDia === undefined ? null : porDia * diasPeriodo;
     const atingimento = desafio && realizado !== null ? realizado / desafio : null;
     return {
       ...i,
       historicoDia: base === null || !diasAntes ? null : base / diasAntes,
       desafio,
       realizado,
+      /** Só quando o período soma mais de um dia: é o que se compara com o histórico. */
+      realizadoDia: realizado === null || diasPeriodo < 2 ? null : realizado / diasPeriodo,
       atingimento,
       status: statusDoAtingimento(atingimento),
     };
@@ -248,7 +264,7 @@ export type LinhaFunil = ReturnType<typeof linhasDoFunil>[number];
 
 const taxa = (n: number | null, d: number | null) => (n !== null && d ? n / d : null);
 export const taxasDoFunil = (c: ContagemFunil) => ({
-  resposta: taxa(c.respostas, c.contatos),
+  resposta: taxa(c.respostas, c.contatosNoPainel),
   qualificacao: taxa(c.qualificados, c.leads),
   fechamento: taxa(c.convertidos, c.qualificados),
   conversao: taxa(c.convertidos, c.leads),
