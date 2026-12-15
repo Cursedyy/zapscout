@@ -328,8 +328,45 @@ export async function produtosOmie(cfg: ConfigOmie, codigos: string[], fetcher?:
 const clienteSchema = z.object({
   codigo_cliente_omie: z.number(),
   razao_social: z.string(),
+  estado: z.string().optional().catch(undefined),
   inativo: z.string().optional(),
 });
+
+/**
+ * Categoria do Omie para remessa de amostra: a única ativa, não totalizadora, com "amostra" na
+ * descrição. Nenhuma ou mais de uma = null (o pedido vai na categoria de venda, com aviso).
+ */
+export async function categoriaAmostraOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {
+  return guardado(`categoria-amostra:${cfg.appKey}`, async () => {
+    const achadas: string[] = [];
+    for (let pagina = 1; pagina <= 5; pagina++) {
+      const r = await chamarOmie(
+        cfg,
+        "geral/categorias/",
+        "ListarCategorias",
+        { pagina, registros_por_pagina: 500 },
+        fetcher,
+      );
+      const lista = z
+        .array(
+          z.object({
+            codigo: z.string(),
+            descricao: z.string().catch(""),
+            conta_inativa: z.string().optional().catch(undefined),
+            totalizadora: z.string().optional().catch(undefined),
+          }),
+        )
+        .catch([])
+        .parse(r.categoria_cadastro);
+      for (const c of lista)
+        if (c.conta_inativa !== "S" && c.totalizadora !== "S" && /amostra/i.test(c.descricao))
+          achadas.push(c.codigo.trim());
+      const total = z.number().catch(1).parse(r.total_de_paginas);
+      if (pagina >= total) break;
+    }
+    return achadas.length === 1 ? achadas[0]! : null;
+  });
+}
 
 /** Clientes ativos do Omie com o CNPJ/CPF (só dígitos). */
 export async function clientesPorDocumento(

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import {
+  contaNasVendas,
   ehEnvioSeparado,
   pedidoSchema,
   responsavelDoPedido,
@@ -13,6 +14,7 @@ import { opcoesStatus } from "./mimo-tira-regras";
 import {
   apenasDigitos,
   bloqueiosDoPedido,
+  CATEGORIA_VENDA_OMIE,
   clienteOmieDaReceita,
   codigoOmieDoItem,
   enviarPedidoOmieSchema,
@@ -173,6 +175,7 @@ async function preparar(
       tipo: "existente",
       codigo: clientes[0]!.codigo_cliente_omie,
       razaoSocial: clientes[0]!.razao_social,
+      uf: clientes[0]!.estado?.trim() || null,
     };
   } else {
     if (documento.length !== 14)
@@ -222,6 +225,18 @@ async function preparar(
   const contaCorrente = await srv.contaCorrenteOmie(cfg);
   const condicoes = await srv.condicoesParcelaOmie(cfg);
   const vendedores = await srv.vendedoresOmie(cfg);
+  const amostra = !contaNasVendas(d.amostra);
+  const categoriaAmostra = amostra ? await srv.categoriaAmostraOmie(cfg) : null;
+  if (amostra) {
+    if (!categoriaAmostra)
+      avisos.push(
+        `Amostra: não achei no Omie uma categoria com "amostra" no nome; vai na categoria de venda (${CATEGORIA_VENDA_OMIE}). O financeiro ajusta antes de faturar.`,
+      );
+    if (pedido.produtos > 0)
+      avisos.push(
+        "Amostra com produtos cobrados do cliente: confira se é mesmo remessa de amostra grátis (CFOP x.911) e não venda.",
+      );
+  }
   const { nomesResponsaveis } = await import("./mimo-pedidos-contexto.server");
   const responsavel = responsavelDoPedido(d);
   const nomes = responsavel
@@ -252,6 +267,8 @@ async function preparar(
       etapa,
       contaCorrente,
       vendedor,
+      ufCliente: cliente.uf,
+      categoriaAmostra,
       hoje: hojeSp(),
     });
     return {

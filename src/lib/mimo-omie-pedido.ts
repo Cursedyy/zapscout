@@ -22,6 +22,21 @@ import {
  */
 
 export const CATEGORIA_VENDA_OMIE = "1.01.01";
+
+/**
+ * Pedido de amostra (documento.amostra, pedido do usuário em 15/12/2026): vai ao Omie como remessa
+ * de amostra grátis, com o CFOP de cada item trocado para 5.911 (cliente no RS, mesmo estado da
+ * MiMo) ou 6.911 (outro estado), pela UF do cadastro do cliente. Itens, valores e pagamento seguem
+ * o pedido do painel. A categoria é a do Omie com "amostra" no nome; sem ela, a de venda, com aviso.
+ * O pedido entra na etapa Faturar: o financeiro confere antes de emitir a nota.
+ */
+export const UF_ORIGEM_MIMO = "RS";
+export function cfopAmostra(uf: string | null | undefined) {
+  const u = (uf ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(u)) return null;
+  return u === UF_ORIGEM_MIMO ? "5.911" : "6.911";
+}
+export const textoAmostra = (cfop: string) => `REMESSA DE AMOSTRA GRÁTIS (CFOP ${cfop}).`;
 export const CONTA_CORRENTE_OMIE = "Omie.CASH";
 export const ETAPA_FATURAR_OMIE = "faturar";
 
@@ -170,8 +185,7 @@ export function bloqueiosDoPedido(pedido: PedidoSalvo) {
   const erros: string[] = [];
   if (!ESTADOS_ENVIO_OMIE.includes(pedido.status) || d.status !== pedido.status)
     erros.push("Só pedidos confirmados, faturados, enviados ou entregues vão para o Omie.");
-  if (!contaNasVendas(d.amostra))
-    erros.push("Pedido de amostra: a remessa de amostra tem outro CFOP e fica para lançar à mão.");
+  const amostra = !contaNasVendas(d.amostra);
   const documento = apenasDigitos(d.faturamento.cnpj);
   if (documento.length !== 14 && documento.length !== 11)
     erros.push(
@@ -189,7 +203,11 @@ export function bloqueiosDoPedido(pedido: PedidoSalvo) {
     erros.push(
       "Cartão com acréscimo da maquininha (acima de 3x): o acréscimo não tem campo próprio no Omie e fica para lançar à mão.",
     );
-  if (!d.itens.some((i) => !i.brinde)) erros.push("O pedido não tem produto vendido.");
+  // Amostra pode ser toda bonificada; precisa só de algum item na nota.
+  if (amostra ? !d.itens.some((i) => !ehEnvioSeparado(i)) : !d.itens.some((i) => !i.brinde))
+    erros.push(
+      amostra ? "A amostra não tem produto para a nota." : "O pedido não tem produto vendido.",
+    );
   for (const i of d.itens) {
     if (ehEnvioSeparado(i)) continue;
     if (!codigoOmieDoItem(i))
@@ -245,7 +263,7 @@ export function parcelasOmie(
 }
 
 export type ClienteOmieResolvido =
-  | { tipo: "existente"; codigo: number; razaoSocial: string }
+  | { tipo: "existente"; codigo: number; razaoSocial: string; uf: string | null }
   | { tipo: "novo"; razaoSocial: string; cidade: string; uf: string };
 
 export type ContextoOmie = {
@@ -255,6 +273,10 @@ export type ContextoOmie = {
   etapa: string;
   contaCorrente: number;
   vendedor: number | null;
+  /** UF do cadastro do cliente (Omie ou Receita): escolhe o CFOP da amostra. */
+  ufCliente?: string | null;
+  /** Categoria do Omie para amostras (com "amostra" no nome); null = a de venda. */
+  categoriaAmostra?: string | null;
   /** AAAA-MM-DD (fuso de São Paulo). */
   hoje: string;
 };
@@ -275,6 +297,13 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
   if (bloqueios.length) throw Error(bloqueios[0]);
   const d = pedido.documento;
   const t = calcularPedido(d);
+  const amostra = !contaNasVendas(d.amostra);
+  const cfop = amostra ? cfopAmostra(ctx.ufCliente) : null;
+  if (amostra && !cfop)
+    throw Error(
+      "Amostra: a UF do cliente não foi encontrada no Omie para escolher o CFOP (5.911 ou 6.911). Preencha o estado no cadastro do cliente.",
+    );
+  const categoria = amostra ? (ctx.categoriaAmostra ?? CATEGORIA_VENDA_OMIE) : CATEGORIA_VENDA_OMIE;
   const naNota = d.itens.filter((i) => !ehEnvioSeparado(i));
   const vendidos = naNota.filter((i) => !i.brinde);
   // Desconto geral (ex.: 5% do Pix) e SUFRAMA repartidos entre os itens vendidos, para a soma bater centavo a centavo.
@@ -308,6 +337,7 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
         valor_unitario: reais(unitario),
         tipo_desconto: "V",
         valor_desconto: reais(bruto - liquido),
+        ...(cfop ? { cfop } : {}),
       },
     };
   });
@@ -322,13 +352,15 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
   const ie = d.faturamento.inscricaoEstadual.trim();
   const contribuinte = !!ie && !/isent/i.test(ie);
   const email = d.faturamento.email.trim();
-  const obsNf = textoBonificacao(d.itens);
+  const obsNf = [cfop ? textoAmostra(cfop) : "", textoBonificacao(d.itens)]
+    .filter(Boolean)
+    .join(" ");
   // Quem fatura precisa saber que os 7% já estão nos itens, para o Omie não abater o ICMS de novo.
   const obsSuframa = d.suframa
     ? `Cliente SUFRAMA, inscrição ${d.suframa.inscricao}. Desconto de ${d.suframa.bps / 100}% (R$ ${reais(t.descontoSuframa).toFixed(2).replace(".", ",")}) já incluído no desconto dos itens.`
     : "";
   const obsVenda = [
-    `Pedido #${pedido.numero} do painel MiMo.`,
+    `Pedido #${pedido.numero} do painel MiMo.${cfop ? ` Remessa de amostra (CFOP ${cfop}).` : ""}`,
     obsSuframa,
     d.observacoes.trim(),
   ]
@@ -361,7 +393,7 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
       ...(pesoBruto ? { peso_bruto: pesoBruto / 1000 } : {}),
     },
     informacoes_adicionais: {
-      codigo_categoria: CATEGORIA_VENDA_OMIE,
+      codigo_categoria: categoria,
       codigo_conta_corrente: ctx.contaCorrente,
       consumidor_final: contribuinte ? "N" : "S",
       enviar_email: "N",
@@ -395,6 +427,7 @@ export function montarPedidoOmie(pedido: PedidoSalvo, ctx: ContextoOmie) {
       observacaoNf: obsNf,
       consumidorFinal: !contribuinte,
       volumes: volumes.length,
+      amostra: cfop ? { cfop, categoria } : null,
     },
   };
 }
