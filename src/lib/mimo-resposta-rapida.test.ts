@@ -28,11 +28,20 @@ it("não usa empresa como nome de pessoa e normaliza controles sem inserir conte
 });
 it("modelos saudam pelo primeiro nome e ficam neutros sem nome válido", () => {
   const dia = new Date("2026-12-15T12:00:00Z");
-  expect(modelosMensagemMimo("Érica Lima", dia).every((m) => m.texto.startsWith("Oi, Érica!"))).toBe(true);
-  expect(modelosMensagemMimo("123", dia).every((m) => m.texto.startsWith("Oi! "))).toBe(true);
+  expect(modelosMensagemMimo("Érica Lima", dia).filter((m) => !m.id.startsWith("piloto")).every((m) => m.texto.startsWith("Oi, Érica!"))).toBe(true);
+  expect(modelosMensagemMimo("123", dia).filter((m) => !m.id.startsWith("piloto")).every((m) => m.texto.startsWith("Oi! "))).toBe(true);
 });
 it("a condição por volume some depois de 29/12 no horário de São Paulo", () => {
   const ids = (data: string) => modelosMensagemMimo("Ana", new Date(data)).map((m) => m.id);
   expect(ids("2026-12-30T02:59:00Z")).toContain("loja");
   expect(ids("2026-12-30T03:00:00Z")).not.toContain("loja");
+});
+it("roteiro do piloto A×B: 6 passos com o nome, sem as alegações pendentes de validação, até 31/12", () => {
+  const modelos = modelosMensagemMimo("Ricardo Souza", new Date("2026-12-16T12:00:00Z")).filter((m) => m.id.startsWith("piloto"));
+  expect(modelos.map((m) => m.id)).toEqual(["piloto1", "piloto2", "piloto3", "piloto4", "piloto5", "piloto6"]);
+  expect(modelos[0].texto).toContain("boa tarde, Ricardo!");
+  const tudo = modelos.map((m) => m.texto).join(" ");
+  expect(tudo).not.toMatch(/maior portf|50%|Top 100|vegano/i);
+  expect(modelosMensagemMimo("123", new Date("2026-12-16T12:00:00Z"))[0].texto).toMatch(/^Bom dia\/boa tarde! /);
+  expect(modelosMensagemMimo("Ana", new Date("2027-01-01T03:00:00Z")).some((m) => m.id.startsWith("piloto"))).toBe(false);
 });

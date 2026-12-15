@@ -179,6 +179,8 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
           .min(1)
           .max(30),
         dados: dadosAgenteSchema,
+        /** A×B pilot (16 to 18/12/2026): simulate the B flow. */
+        grupoPiloto: z.enum(["A", "B"]).optional(),
       })
       .parse(v),
   )
@@ -203,7 +205,9 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
     const { sequenciaInicialAgente } = await import("./mimo-agente-sequencia");
     const { canonizarHistoricoAgente } = await import("./mimo-agente-historico");
     const mensagens = canonizarHistoricoAgente(data.mensagens);
-    const r = sequenciaInicialAgente(mensagens, data.dados) ?? await gerarRespostaAgente(
+    const { pilotoBAgente } = await import("./mimo-agente-piloto-ab");
+    const r = (data.grupoPiloto === "B" ? pilotoBAgente(mensagens, data.dados, "", Date.now(), "B") : null) ??
+      sequenciaInicialAgente(mensagens, data.dados) ?? await gerarRespostaAgente(
       configAgenteSchema.parse(painel.config.rascunho),
       mensagens,
       data.dados,
