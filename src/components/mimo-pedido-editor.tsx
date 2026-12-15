@@ -80,6 +80,7 @@ import {
 } from "@/lib/mimo-tira-regras";
 import { gerarPdfProposta, mensagemWhatsApp, linkWhatsApp } from "@/lib/mimo-proposta";
 import { useMimoRascunho } from "@/lib/use-mimo-rascunho";
+import { mensagemPedirDadosPedido } from "@/lib/mimo-pedidos-dados-lead";
 export type ContextoTira = Awaited<ReturnType<typeof carregarTiraMimo>>;
 
 const AVISO_MS = 3000;
@@ -1017,7 +1018,23 @@ export function EditorPedido({
                       aria-label="Dados para faturamento"
                       className="space-y-3 border-t border-border pt-5"
                     >
-                      <h2 className="text-lg">Dados para faturamento</h2>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-lg">Dados para faturamento</h2>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            void executar(async () => {
+                              await navigator.clipboard.writeText(mensagemPedirDadosPedido(p));
+                              setAviso("Mensagem pedindo os dados copiada.");
+                            })
+                          }
+                        >
+                          <Copy />
+                          Copiar mensagem pedindo os dados
+                        </Button>
+                      </div>
                       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {CAMPOS_FATURAMENTO.map(({ campo, rotulo }) => (
                           <label key={campo} className="grid gap-1 text-xs">
