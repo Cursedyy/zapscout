@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { configAgenteSchema, configInicialAgente, respostaDeterministicaAgente } from "./mimo-agente";
-import { PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_RAMO_DISTRIBUICAO_AGENTE } from "./mimo-agente-opcoes";
+import { PERGUNTA_ASSUNTO_AGENTE, PERGUNTA_RAMO_AGENTE, PERGUNTA_RAMO_DISTRIBUICAO_AGENTE } from "./mimo-agente-opcoes";
 
 const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
@@ -58,5 +58,19 @@ describe("mesma pergunta duas vezes seguidas", () => {
     expect(repeticaoImediataAgente([...inicio, u("como assim?")], r(PERGUNTA_RAMO_DISTRIBUICAO_AGENTE))).toBe(false);
     expect(repeticaoImediataAgente(conversa, r("Que tipo de produto você vende?"))).toBe(false);
     expect(repeticaoImediataAgente(conversa, r(PERGUNTA_RAMO_DISTRIBUICAO_AGENTE, { encaminhar: true }))).toBe(false);
+  });
+});
+
+describe("pergunta genérica do ramo", () => {
+  const generica = [u("Oi"), a("Olá! Aqui é o atendimento da MiMo. Como você se chama?"), u("Bruno"),
+    a(PERGUNTA_ASSUNTO_AGENTE), u("Distribuidor(a)"), a("Em qual estado você pretende revender?"), u("Paraná"), a(PERGUNTA_RAMO_AGENTE)];
+  it("'não tenho distribuidora' volta ao menu de perfil", () => {
+    const r = respostaDeterministicaAgente(config, [...generica, u("não tenho distribuidora")], {}, false, true)!;
+    expect(r.resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
+    expect(r.resposta).toContain("Não precisa ter distribuidora");
+  });
+  it("'não tenho loja ainda' segue o caminho de quem está começando", () => {
+    const r = respostaDeterministicaAgente(config, [...generica, u("não tenho loja ainda")], {}, false, true);
+    expect(r?.resposta ?? "").not.toContain("Não precisa ter distribuidora");
   });
 });
