@@ -89,6 +89,7 @@ function EditorAgente({
     [vinculo, setVinculo] = useState("");
   const [rascunhoRevisao, setRascunhoRevisao] = useState<number | null>(null);
   const [erroSim, setErroSim] = useState("");
+  const [grupoB, setGrupoB] = useState(false);
   const [sim, setSim] = useState<MensagemSimulada[]>([]),
     [dados, setDados] = useState<DadosAgente>({}),
     [entrada, setEntrada] = useState("");
@@ -170,6 +171,7 @@ function EditorAgente({
         revisao: p.config.revisao,
         mensagens: mensagens.map(({ role, content }) => ({ role, content })),
         dados,
+        ...(grupoB ? { grupoPiloto: "B" as const } : {}),
       },
     });
   };
@@ -603,6 +605,15 @@ function EditorAgente({
                       Nova conversa
                     </Button>
                   </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={grupoB}
+                      disabled={sim.length > 0}
+                      onChange={(e) => setGrupoB(e.target.checked)}
+                    />
+                    Simular o grupo B do piloto A×B (catálogo e consultor)
+                  </label>
                   <p className="text-sm">{resumo}</p>
                   {Object.entries(dados).map(
                     ([k, d]) =>

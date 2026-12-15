@@ -34,13 +34,34 @@ export function respostaRapidaMimo(contexto: {
 /** Último dia da condição por volume aprovada em 14/12/2026; depois dele o modelo da loja some da lista. */
 const FIM_CONDICAO_VOLUME = "2026-12-29";
 
+/** Roteiro da fase humana do piloto A×B (16 a 18/12/2026); fica na lista até o fim do mês para as conversas em curso. */
+const FIM_MODELOS_PILOTO = "2026-12-31";
+
+/**
+ * Os 6 passos do consultor no piloto A×B (material da diretoria comercial). Ficam de fora, até a validação interna,
+ * "maior portfólio", "até 50% de economia" e os benefícios do Top 100. Passos 3 e 4: mandar as fotos dos lançamentos à parte.
+ */
+function modelosPilotoMimo(nome: string) {
+  const vocativo = nome ? `, ${nome}` : "";
+  return [
+    { id: "piloto1", nome: "Piloto 1 · Apresentação", texto: `Bom dia/boa tarde${vocativo}! Sou o Matheus, consultor de vendas da MiMo. Vou acompanhar pessoalmente o teu atendimento. Vocês já trabalham com alimentação infantil nutritiva e saudável?` },
+    { id: "piloto2", nome: "Piloto 2 · Diferenciais", texto: "Bacana! Este é um mercado em forte crescimento. Além disso, vou te atender direto de fábrica, uma forma de rentabilizar a nossa parceria, contando também com suporte em degustações e treinamentos." },
+    { id: "piloto3", nome: "Piloto 3 · Inovação (mandar fotos)", texto: "A inovação é uma das principais características da nossa empresa. Lançamos a linha de geleias premium, sem adição de açúcares e adoçantes, feita especialmente para crianças, com prebióticos e mais fibras na sua composição! Temperos Mágicos sem lupas! Zero adição de sal e muito sabor. Nossos produtos já consolidados também fazem muito sucesso: barras de frutas e misturas para bolos e panquecas." },
+    { id: "piloto4", nome: "Piloto 4 · Oportunidades (mandar fotos)", texto: "Estamos recebendo também a nossa linha exclusiva de macarrões instantâneos, sem glutamato monossódico e com vitaminas, além da linha de snacks assados, com muito sabor. Qual dessas categorias acreditas ter maior potencial no teu negócio?" },
+    { id: "piloto5", nome: "Piloto 5 · Proposta", texto: "Montei uma sugestão para iniciarmos a nossa parceria. Vocês passam a fazer parte de um grupo de clientes que acompanho pessoalmente. Vou te apresentar a proposta que preparei para o teu negócio." },
+    { id: "piloto6", nome: "Piloto 6 · Pagamento", texto: "Para viabilizarmos essa proposta de parceria, temos condições especiais de pagamento: Pix com 5% de desconto ou cartão de crédito em até 3x sem juros. Qual dessas condições fica melhor para iniciarmos a nossa parceria?" },
+  ];
+}
+
 /** Textos aprovados em 14/12/2026 para retomar leads e clientes. Entram na caixa para revisar; nada é enviado sozinho. */
 export function modelosMensagemMimo(nomeContato?: string | null, agora = new Date()) {
   const primeiroNome = nomeContato?.trim().split(/\s+/)[0] ?? "";
-  const oi = /^[\p{L}][\p{L}\p{M}'’.-]{0,39}$/u.test(primeiroNome) ? `Oi, ${primeiroNome}!` : "Oi!";
+  const nomeValido = /^[\p{L}][\p{L}\p{M}'’.-]{0,39}$/u.test(primeiroNome);
+  const oi = nomeValido ? `Oi, ${primeiroNome}!` : "Oi!";
   const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(agora);
   const condicaoVale = hoje <= FIM_CONDICAO_VOLUME;
   return [
+    ...(hoje <= FIM_MODELOS_PILOTO ? modelosPilotoMimo(nomeValido ? primeiroNome : "") : []),
     ...(condicaoVale
       ? [
           {

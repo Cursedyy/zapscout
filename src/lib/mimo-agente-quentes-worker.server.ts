@@ -11,6 +11,7 @@ import { dadosAgenteSchema, memoriaClienteAgente, recusaMinimoParaConsumoAgente 
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
 import { resumoFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarAvisoInterno } from "./mimo-follow-aviso-processador";
+import { avisoPilotoB, transicaoPilotoBNoTexto } from "./mimo-agente-piloto-ab";
 import {
   uazSendText,
   uazLocalizarGrupoQuentes,
@@ -59,6 +60,16 @@ async function conversaAgenteDoLead(db: SupabaseClient<Db>, empresa: string, lea
  * the recorded messages. The service role may lack SELECT on the agent tables (migration 0088), so the
  * messages alone must be enough (case 07/12/2026: "Hércules", "Uberaba MG" reported as not collected).
  */
+/** Send time of the B-pilot handoff when it is the lead's latest sent message (A×B pilot, 16 to 18/12/2026). */
+async function transicaoPilotoBDoLead(db: SupabaseClient<Db>, empresa: string, lead: string) {
+  try {
+    const e = await db.from("mimo_whatsapp_eventos").select("texto,contato_em").eq("empresa_id", empresa)
+      .eq("lead_id", lead).eq("direcao", "enviada").order("contato_em", { ascending: false }).limit(1).maybeSingle();
+    return !e.error && transicaoPilotoBNoTexto(e.data?.texto) ? Date.parse(e.data!.contato_em) : null;
+  } catch {
+    return null;
+  }
+}
 async function dadosDoLead(db: SupabaseClient<Db>, empresa: string, lead: string) {
   const salvos = (await conversaAgenteDoLead(db, empresa, lead))?.dados;
   try {
@@ -180,13 +191,15 @@ export async function executarObservacaoMimo() {
       // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
       const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
         (q.tipo === "lead" && q.lead_id ? await dadosDoLead(db, q.empresa_id, q.lead_id) : undefined);
+      const pilotoB = q.tipo === "lead" && q.lead_id ? await transicaoPilotoBDoLead(db, q.empresa_id, q.lead_id) : null;
       return {
         token,
         numero: q.destino,
         texto:
           q.tipo === "teste"
             ? "MiMo · avisos de leads quentes\nEste destino receberá nome, contato e sinal de interesse dos novos leads qualificados. Nenhum lead antigo foi encaminhado neste teste."
-            : textoAlertaQuente(q.nome, q.telefone, q.sinal, { dados, lead: q.lead_id }) +
+            : (pilotoB !== null && Number.isFinite(pilotoB) ? avisoPilotoB(pilotoB) + "\n\n" : "") +
+              textoAlertaQuente(q.nome, q.telefone, q.sinal, { dados, lead: q.lead_id }) +
               (ficha ? `\n\n${resumoFichaRevendaAgente(ficha)}` : ""),
       };
     },

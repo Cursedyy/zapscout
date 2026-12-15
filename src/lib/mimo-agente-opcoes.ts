@@ -13,6 +13,9 @@ export const SAUDACAO_ABERTURA_AGENTE = "Olá! Aqui é o atendimento da MiMo.";
  * so every reader of the name question keeps working. Asked directly, it still says it is a virtual
  * assistant (prompt rule). */
 export const ABERTURA_AGENTE = `${SAUDACAO_ABERTURA_AGENTE} ${PERGUNTA_NOME_AGENTE}`;
+/** Pilot B (16 to 18/12/2026, mimo-agente-piloto-ab.ts): the bot offers the catalog right after the name. */
+export const PERGUNTA_CATALOGO_PILOTO_B = "Posso te apresentar nosso catálogo de produtos e lançamentos?";
+export const RECUSA_CATALOGO_PILOTO_B = "Agora não";
 export const PERGUNTA_UF_REVENDA_AGENTE = "Em qual estado você pretende revender?";
 /** Resale minimum by state (owner 10/12/2026): R$ 800,00 in SC, R$ 1.000,00 elsewhere, unless the
  * reviewed commercial policy says otherwise. The amount is part of the text, so any amount asked
@@ -101,6 +104,10 @@ const opcoesMinimo = [
 const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?: string }[] }[] = [
   // The minimum questions carry their amount, so menuFinal reads them by pattern (perguntaMinimoNoTextoAgente).
   { pergunta: PERGUNTA_MINIMO_REDUZIDO_AGENTE, opcoes: opcoesMinimo },
+  { pergunta: PERGUNTA_CATALOGO_PILOTO_B, opcoes: [
+    { id: "mimo_piloto_catalogo_sim", rotulo: "Sim, pode enviar" },
+    { id: "mimo_piloto_catalogo_nao", rotulo: RECUSA_CATALOGO_PILOTO_B },
+  ] },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,
     distribuir,

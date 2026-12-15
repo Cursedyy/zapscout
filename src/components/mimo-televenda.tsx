@@ -4,6 +4,7 @@ import type { PapelMimo } from "@/lib/mimo-acesso";
 import { MimoCanaisDashboard } from "./mimo-dashboard-canal-page";
 import { MimoDashboardPage } from "./mimo-dashboard-page";
 import { MimoIndicadoresTelevendas } from "./mimo-indicadores-televendas";
+import { MimoPilotoAB } from "./mimo-piloto-ab";
 import { MimoSalesPerformance } from "./mimo-sales-performance";
 import { MimoCabecalho, MimoSobDemanda } from "./mimo-ui";
 import { MimoVendasMensais } from "./mimo-vendas-mensais";
@@ -19,6 +20,11 @@ export function MimoTelevenda({ papel }: { papel: PapelMimo }) {
       <MimoVendasMensais />
       <MimoSalesPerformance />
       <div className="mx-auto max-w-7xl space-y-3 px-4 pt-6 md:px-8">
+        {Date.now() < Date.parse("2027-01-01T03:00:00Z") && (
+          <MimoSobDemanda titulo="Piloto A×B da jornada comercial (16 a 18/12)">
+            <MimoPilotoAB />
+          </MimoSobDemanda>
+        )}
         <MimoSobDemanda titulo="Analisar por período, campanha e origem">
           <MimoDashboardPage papel={papel} secao="televenda" />
         </MimoSobDemanda>

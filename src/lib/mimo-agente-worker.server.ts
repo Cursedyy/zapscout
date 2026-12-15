@@ -1,4 +1,5 @@
 import { sequenciaInicialAgente } from "./mimo-agente-sequencia";
+import { pilotoBAgente, transicaoSemCatalogoPilotoB } from "./mimo-agente-piloto-ab";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
@@ -229,11 +230,25 @@ export async function executarAgenteMimo() {
       const duplas = escolhasDuplasAgente(t.mensagens, t.dados);
       if (duplas) return duplas;
       // Every new lead: name, then the profile buttons, before any subject is followed.
+      // A×B pilot (16 to 18/12/2026): the B flow sends the catalog and hands the lead to the consultant.
+      const catalogoPilotoB = (r: ResultadoAgente): ResultadoAgente => {
+        if (r.materialSolicitado !== "catalogo") return r;
+        const catalogo = buscarMaterial("catalogo");
+        if (!catalogo) return { ...r, materialSolicitado: undefined, resposta: transicaoSemCatalogoPilotoB(r.dados.nome?.valor) };
+        material = catalogo;
+        return { ...r, materialId: catalogo.id } as ResultadoAgente;
+      };
       const sequencia = async (m: typeof t.mensagens) => {
-        if (!sequenciaInicialAgente(m, memoria)) return null;
+        const b = pilotoBAgente(m, memoria, t.telefone) !== null;
+        if (!b && !sequenciaInicialAgente(m, memoria)) return null;
         // The name may already be known from the resale form.
         const ficha = await lerFichaRevendaAgente(t.empresa, t.telefone);
-        return sequenciaInicialAgente(m, dadosFichaRevendaAgente(ficha, memoriaClienteAgente(m, memoria)));
+        const dados = dadosFichaRevendaAgente(ficha, memoriaClienteAgente(m, memoria));
+        if (b) {
+          const r = pilotoBAgente(m, dados, t.telefone);
+          if (r) return catalogoPilotoB(r);
+        }
+        return sequenciaInicialAgente(m, dados);
       };
       if (!/[[aá]udio]/i.test(ultimoBlocoAgente(t.mensagens))) {
         const inicio = await sequencia(t.mensagens);
