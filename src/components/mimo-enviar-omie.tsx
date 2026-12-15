@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,31 @@ import {
 import { dinheiro } from "@/lib/mimo-pedido";
 import {
   enviarPedidoOmieMimo,
+  pedidosNoOmieMimo,
   previaPedidoOmieMimo,
   type ResultadoEnvioOmie,
 } from "@/lib/mimo-omie-pedido.functions";
 import { MimoAviso, MimoSelo, mimoCampo } from "@/components/mimo-ui";
 
 export type PedidoParaOmie = { id: string; versao: number; numero: number };
+
+export const CHAVE_PEDIDOS_NO_OMIE = ["mimo-pedidos-no-omie"] as const;
+
+/**
+ * Etapa "No Omie": pedidos do painel que já estão no Omie (número do painel -> situação no Omie).
+ * Só para quem fatura; null enquanto carrega, se falhar ou para os outros cargos.
+ */
+export function usePedidosNoOmie(habilitado: boolean) {
+  const buscar = useServerFn(pedidosNoOmieMimo);
+  const q = useQuery({
+    queryKey: CHAVE_PEDIDOS_NO_OMIE,
+    queryFn: () => buscar(),
+    enabled: habilitado,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return q.data?.disponivel ? q.data.porNumero : null;
+}
 
 /**
  * Prévia e envio de um pedido confirmado para os Pedidos de Venda do Omie, etapa "Faturar".
@@ -58,6 +77,7 @@ export function MimoEnviarOmie({
     setConferido(false);
   }, [dados]);
   const [resultado, setResultado] = useState<ResultadoEnvioOmie | null>(null);
+  const client = useQueryClient();
   const enviar = useMutation({
     mutationFn: () =>
       enviarFn({
@@ -69,7 +89,10 @@ export function MimoEnviarOmie({
           confirmar: true,
         },
       }),
-    onSuccess: setResultado,
+    onSuccess: (r) => {
+      setResultado(r);
+      void client.invalidateQueries({ queryKey: CHAVE_PEDIDOS_NO_OMIE });
+    },
   });
   const fechar = () => {
     if (enviar.isPending) return;

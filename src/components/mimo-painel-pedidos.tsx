@@ -41,7 +41,11 @@ import { ORIGENS } from "@/lib/mimo-leads";
 import { MimoVendasVendedor } from "@/components/mimo-vendas-vendedor";
 import { MimoCoberturaPedidos } from "@/components/mimo-cobertura-pedidos";
 import { MimoFaturarOmie } from "@/components/mimo-faturar-omie";
-import { MimoEnviarOmie, type PedidoParaOmie } from "@/components/mimo-enviar-omie";
+import {
+  MimoEnviarOmie,
+  usePedidosNoOmie,
+  type PedidoParaOmie,
+} from "@/components/mimo-enviar-omie";
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
 import { ESTADOS_ENVIO_OMIE } from "@/lib/mimo-omie-pedido";
@@ -96,6 +100,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
     !contexto.isError &&
     !!tira?.disponivel &&
     opcoesStatus(tira.papel, "confirmado").includes("faturado");
+  const noOmie = usePedidosNoOmie(podeFaturar);
   const pedidos = useQuery({
     queryKey: ["mimo-painel-pedidos", tira?.empresaId, tira?.usuarioId, tira?.papel, filtro],
     queryFn: () => listar({ data: filtro }),
@@ -411,9 +416,17 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                         {pedido.documento.cliente}
                       </TableCell>
                       <TableCell>
-                        <MimoSelo tom={TOM_STATUS[pedido.status]} className="whitespace-nowrap">
-                          {STATUS[pedido.status]}
-                        </MimoSelo>
+                        {pedido.status === "confirmado" &&
+                        noOmie?.[pedido.numero] &&
+                        !noOmie[pedido.numero]!.cancelado ? (
+                          <MimoSelo tom="ativo" className="whitespace-nowrap">
+                            No Omie · nº {noOmie[pedido.numero]!.numeroOmie}
+                          </MimoSelo>
+                        ) : (
+                          <MimoSelo tom={TOM_STATUS[pedido.status]} className="whitespace-nowrap">
+                            {STATUS[pedido.status]}
+                          </MimoSelo>
+                        )}
                         <div className="mt-1 min-w-40">
                           <SeloFrete
                             pedido={pedido}
