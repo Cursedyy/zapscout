@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prometeEncaminhar } from "./ia-escalonamento";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
-import { escolhasDuplasAgente } from "./mimo-agente-escolhas";
+import { escolhasDuplasAgente, semDistribuidoraAgente } from "./mimo-agente-escolhas";
 import { PREFIXO_DADOS_ENCAMINHAMENTO, lembreteAgente } from "./mimo-agente-lembretes";
 import {
   OUTRO_ASSUNTO_AGENTE,
@@ -1407,6 +1407,11 @@ export function respostaDeterministicaAgente(
   // Two profile buttons tapped: ask for one before any terminal outcome is decided.
   const duplas = escolhasDuplasAgente(mensagens, dados);
   if (duplas) return duplas;
+  // "Não tenho distribuidora" answers no branch: show the profile menu again (own use keeps its own path).
+  if (!objetivoConsumoAgente(mensagens)) {
+    const semDistribuidora = semDistribuidoraAgente(mensagens, dados);
+    if (semDistribuidora) return semDistribuidora;
+  }
   const encerramento = encerramentoRevendaAgente(mensagens, dados) ?? parceriaInfluenciaAgente(mensagens, dados) ??
     representacaoAgente(mensagens, dados);
   if (encerramento) return encerramento;
@@ -1772,8 +1777,9 @@ export function finalizarResultadoAgente(
   catalogoApresentado = false,
   rascunhoModelo = false,
 ): ResultadoAgente {
-  const encerramento = escolhasDuplasAgente(mensagens, anterior) ?? encerramentoRevendaAgente(mensagens, anterior) ??
-    parceriaInfluenciaAgente(mensagens, anterior);
+  const encerramento = escolhasDuplasAgente(mensagens, anterior) ??
+    (objetivoConsumoAgente(mensagens) ? null : semDistribuidoraAgente(mensagens, anterior)) ??
+    encerramentoRevendaAgente(mensagens, anterior) ?? parceriaInfluenciaAgente(mensagens, anterior);
   if (encerramento) return encerramento;
   const { situacao, ...r } = resultadoAgenteSchema.parse(bruto);
   const textos = mensagens.filter((m) => m.role === "user").map((m) => m.content);
@@ -2000,4 +2006,18 @@ export function followupNoPrazoAgente(etapa: unknown, silencioEm: unknown, agora
   const ancora = Date.parse(silencioEm);
   if (!Number.isFinite(ancora) || ancora > agora.getTime()) return false;
   return agora.getTime() - ancora >= PRAZOS_FOLLOWUP_AGENTE_MS[etapa];
+}
+
+/**
+ * The reply is the very question the agent just sent and the lead's new turn asks nothing (case 07/12/2026:
+ * "Rio Grande do Sul" and, seconds later, "Três palmeiras RS" got "Qual é o ramo de atuação da sua
+ * distribuidora?" twice in a row). The question is still on the lead's screen: nothing is sent and the
+ * silence reminders repeat it if needed. A handoff, a material or a lead question always gets its reply.
+ */
+export function repeticaoImediataAgente(mensagens: MensagemAgente[], r: ResultadoAgente | null) {
+  if (!r || r.estado !== "agente" || r.encaminhar || r.materialSolicitado) return false;
+  const ultima = mensagens.map((m) => m.role === "assistant").lastIndexOf(true);
+  if (ultima < 0 || normal(mensagens[ultima].content).trim() !== normal(r.resposta).trim()) return false;
+  const turno = mensagens.slice(ultima + 1).filter((m) => m.role === "user").map((m) => m.content).join("\n");
+  return !!turno.trim() && !turno.includes("?");
 }

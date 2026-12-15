@@ -2,6 +2,7 @@ import type { DadosAgente, MensagemAgente, ResultadoAgente } from "./mimo-agente
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import {
   PERGUNTA_ASSUNTO_AGENTE,
+  PERGUNTA_RAMO_DISTRIBUICAO_AGENTE,
   REINICIO_PERFIL_AGENTE,
   escolhaPerfilAgente,
   respondeOutroMenuAgente,
@@ -149,5 +150,31 @@ export function escolhaErradaAgente(
     encaminhar: false,
     motivo: "",
     resumo: "Lead disse que escolheu a opção errada no menu de perfil; menu enviado de novo.",
+  };
+}
+
+/** "Não tenho distribuidora", "tem que ter distribuidora? não tenho", "não sou distribuidor", "ainda não tenho". */
+const semDistribuidora = /\bnao (?:tenho|possuo|sou|tem)\b|\bnao\b[^\n]{0,20}\bdistribuid|\bdistribuid[^\n]{0,25}\bnao\b|^(?:ainda )?nao$/;
+/**
+ * Answer to the distributor branch question saying the lead has no distributor (case 07/12/2026, Adri:
+ * "Tem ter distribuidora nao tenho", then "Era pra mim mesmo"). It is not a branch: marking it
+ * "(ramo não informado)" handed a would-be consumer to the team. The profile menu goes out again
+ * (same restart as "apertei errado"), so the lead picks reseller, own use, etc.
+ */
+export function semDistribuidoraAgente(
+  mensagens: MensagemAgente[],
+  dados: DadosAgente,
+): ResultadoAgente | null {
+  const ultimaDoAgente = mensagens.map((m) => m.role === "assistant").lastIndexOf(true);
+  if (ultimaDoAgente < 0 || !mensagens[ultimaDoAgente].content.trim().endsWith(PERGUNTA_RAMO_DISTRIBUICAO_AGENTE)) return null;
+  const turno = mensagens.slice(ultimaDoAgente + 1).filter((m) => m.role === "user");
+  if (!turno.length || !turno.some((m) => semDistribuidora.test(normalizarTurno(m.content)))) return null;
+  return {
+    resposta: `${REINICIO_PERFIL_AGENTE} Não precisa ter distribuidora.\n\n${PERGUNTA_ASSUNTO_AGENTE}`,
+    dados,
+    estado: "agente",
+    encaminhar: false,
+    motivo: "",
+    resumo: "Lead disse que não tem distribuidora; menu de perfil enviado de novo.",
   };
 }
