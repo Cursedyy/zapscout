@@ -13,6 +13,7 @@ const f = vi.hoisted(() => ({
   comprovantes: vi.fn(),
   listarAnexos: vi.fn(),
   abrirAnexo: vi.fn(),
+  noOmie: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/mimo-comprovante-pix.functions", () => ({
@@ -27,7 +28,10 @@ vi.mock("@/components/mimo-vendas-vendedor", () => ({
   MimoVendasVendedor: () => <p>vendas por vendedor</p>,
 }));
 vi.mock("@/components/mimo-faturar-omie", () => ({ MimoFaturarOmie: () => null }));
-vi.mock("@/components/mimo-enviar-omie", () => ({ MimoEnviarOmie: () => null }));
+vi.mock("@/components/mimo-enviar-omie", () => ({
+  MimoEnviarOmie: () => null,
+  usePedidosNoOmie: (habilitado: boolean) => (habilitado ? f.noOmie() : null),
+}));
 vi.mock("@/components/mimo-cobertura-pedidos", () => ({
   MimoCoberturaPedidos: () => <p>cobertura</p>,
 }));
@@ -86,6 +90,7 @@ beforeEach(() => {
   f.listar.mockResolvedValue(resposta);
   f.comprovantes.mockResolvedValue({ disponivel: true, porPedido: {} });
   f.listarAnexos.mockResolvedValue([]);
+  f.noOmie.mockReturnValue(null);
 });
 afterEach(() => {
   cleanup();
@@ -230,6 +235,37 @@ it("exibe o faturamento sem oferecer teste do Omie nos pedidos confirmados", asy
   expect(screen.queryByRole("button", { name: "Testar no Omie" })).toBeNull();
 });
 
+it("mostra a etapa No Omie no pedido confirmado que já foi criado no Omie", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrador",
+    disponivel: true,
+  });
+  f.noOmie.mockReturnValue({
+    42: { numeroOmie: "1234", etapa: "Faturar", faturado: false, cancelado: false },
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
+  montar();
+  expect(await screen.findByText("No Omie · nº 1234")).toBeTruthy();
+  expect(screen.queryByText("Confirmado", { selector: "span" })).toBeNull();
+});
+
+it("pedido cancelado no Omie continua como Confirmado", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrador",
+    disponivel: true,
+  });
+  f.noOmie.mockReturnValue({
+    42: { numeroOmie: "1234", etapa: "Faturar", faturado: false, cancelado: true },
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
+  montar();
+  expect(await screen.findByRole("button", { name: "Faturar pedido 42" })).toBeTruthy();
+  expect(screen.queryByText("No Omie · nº 1234")).toBeNull();
+});
 const arquivo = "30000000-0000-4000-8000-000000000001__comprovante-sintetico.pdf";
 const boletoFreteAntecipado = {
   ...pedido,

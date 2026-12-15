@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Escolha } from '@/components/mimo-lead-editor';
 import { alterarStatusPedidoMimo, historicoPedidoMimo, restaurarVersaoMimo, emitirPropostaMimo, listarPropostasMimo, arquivoPropostaMimo } from '@/lib/mimo-pedido.functions';
-import { compararVersoes, erroTransicao, motivoCancelamentoSchema, podeEditarPedido, bloqueioAcao, TRANSICOES } from '@/lib/mimo-tira-regras';
+import { compararVersoes, erroTransicao, motivoCancelamentoSchema, podeEditarPedido, bloqueioAcao, opcoesStatus, TRANSICOES } from '@/lib/mimo-tira-regras';
+import { usePedidosNoOmie } from '@/components/mimo-enviar-omie';
 import { dinheiro, calcularPedido, STATUS, type Pedido, type PedidoSalvo, type StatusPedido } from '@/lib/mimo-pedido';
 import { gerarPdfProposta, mensagemWhatsApp } from '@/lib/mimo-proposta';
 import type { ContextoTira } from '@/components/mimo-pedido-editor';
@@ -29,6 +30,10 @@ const ACAO: Record<StatusPedido, { rotulo: string; voltar?: string; titulo: stri
   entregue: { rotulo: 'Entregar', titulo: 'Marcar o pedido como entregue?', efeito: 'Registra que o cliente recebeu o pedido. É a última etapa.' },
   cancelado: { rotulo: 'Cancelar pedido', titulo: 'Cancelar o pedido?', efeito: 'O pedido é encerrado e não pode ser reaberto.' },
 };
+// Etapa só de exibição (pedido do usuário, 15/12/2026): o pedido confirmado que já foi criado no Omie.
+// Não é um status do pedido; vem da leitura dos pedidos do painel no Omie (código MIMO-<número>).
+type EtapaVisivel = StatusPedido | 'omie';
+const ETAPAS_VISIVEIS: readonly EtapaVisivel[] = ['rascunho', 'aguardando_pagamento', 'confirmado', 'omie', 'faturado', 'enviado', 'entregue'];
 function rotuloAcao(s: StatusPedido, posicao: number) {
   const a = ACAO[s];
   return a.voltar && ETAPAS.indexOf(s) < posicao ? a.voltar : a.rotulo;
@@ -42,6 +47,12 @@ export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSave
   const [erro, setErro] = useState('');
   const estado: StatusPedido = atual?.status ?? 'rascunho';
   const posicao = ETAPAS.indexOf(estado);
+  const veOmie = contexto.disponivel && opcoesStatus(contexto.papel, 'confirmado').includes('faturado');
+  const noOmie = usePedidosNoOmie(veOmie && estado === 'confirmado');
+  const pedidoNoOmie = atual && noOmie?.[atual.numero] && !noOmie[atual.numero]!.cancelado ? noOmie[atual.numero]! : null;
+  const etapaVisivel: EtapaVisivel = estado === 'confirmado' && pedidoNoOmie ? 'omie' : estado;
+  const posicaoVisivel = ETAPAS_VISIVEIS.indexOf(etapaVisivel);
+  const rotuloEtapa = (s: EtapaVisivel) => s === 'omie' ? (pedidoNoOmie ? `No Omie · nº ${pedidoNoOmie.numeroOmie}` : 'No Omie') : STATUS[s];
   const doc = { ...pedido, pagamento: { ...pedido.pagamento, faturadoEm: destino === 'faturado' ? data : pedido.pagamento.faturadoEm } };
   const validacao = destino ? erroTransicao(contexto.papel, estado, destino, doc, atual?.pix ?? null) : null;
   const avisoCredito = destino && credito ? avisoPoliticaCredito(destino, doc, credito) : null;
@@ -68,10 +79,10 @@ export function AcoesPedido({atual,pedido,contexto,igual,ocupado,executar,onSave
   return <section aria-label="Andamento do pedido" className="space-y-3 border-y border-border py-4">
     {estado === 'cancelado'
       ? <p className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1 text-sm font-medium text-destructive"><X aria-hidden="true" className="size-4" />Pedido cancelado</p>
-      : <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-xs">{ETAPAS.map((s, i) => <li key={s} className="flex items-center gap-1.5" aria-current={i === posicao ? 'step' : undefined}>
-          {i > 0 && <span aria-hidden="true" className={`h-px w-3 sm:w-5 ${i <= posicao ? 'bg-primary' : 'bg-border'}`} />}
-          <span className={i === posicao ? 'rounded-full bg-primary px-2.5 py-1 font-medium text-primary-foreground' : i < posicao ? 'inline-flex items-center gap-1 text-foreground' : 'text-muted-foreground'}>
-            {i < posicao && <Check aria-hidden="true" className="size-3 text-primary" />}{STATUS[s]}
+      : <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-xs">{ETAPAS_VISIVEIS.map((s, i) => <li key={s} className="flex items-center gap-1.5" aria-current={i === posicaoVisivel ? 'step' : undefined}>
+          {i > 0 && <span aria-hidden="true" className={`h-px w-3 sm:w-5 ${i <= posicaoVisivel ? 'bg-primary' : 'bg-border'}`} />}
+          <span className={i === posicaoVisivel ? 'rounded-full bg-primary px-2.5 py-1 font-medium text-primary-foreground' : i < posicaoVisivel ? 'inline-flex items-center gap-1 text-foreground' : 'text-muted-foreground'}>
+            {i < posicaoVisivel && <Check aria-hidden="true" className="size-3 text-primary" />}{rotuloEtapa(s)}
           </span>
         </li>)}</ol>}
     {acoes.length > 0 && <div className="flex flex-wrap items-center gap-2">{acoes.map(({ s, bloqueio }) =>

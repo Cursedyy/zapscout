@@ -303,6 +303,42 @@ async function preparar(
   }
 }
 
+/** Dias para trás em que se procuram os pedidos do painel no Omie (etapa "No Omie"). */
+export const DIAS_PEDIDOS_NO_OMIE = 120;
+
+export type PedidosNoOmie =
+  | { disponivel: false }
+  | {
+      disponivel: true;
+      porNumero: Record<number, import("./mimo-omie-pedido.server").PedidoPainelNoOmie>;
+    };
+
+/**
+ * Etapa "No Omie" (pedido do usuário, 15/12/2026): quais pedidos do painel já estão no Omie.
+ * Só leitura, para os mesmos cargos que faturam; os demais recebem disponivel: false.
+ */
+export const pedidosNoOmieMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<PedidosNoOmie> => {
+    let cfg: Awaited<ReturnType<typeof acessoOmie>>["cfg"];
+    try {
+      cfg = (await acessoOmie(context)).cfg;
+    } catch {
+      return { disponivel: false };
+    }
+    if (!cfg) return { disponivel: false };
+    const desde = new Date(`${hojeSp()}T12:00:00Z`);
+    desde.setUTCDate(desde.getUTCDate() - DIAS_PEDIDOS_NO_OMIE);
+    try {
+      const srv = await import("./mimo-omie-pedido.server");
+      const porNumero = await srv.pedidosDoPainelNoOmie(cfg, desde.toISOString().slice(0, 10));
+      return { disponivel: true, porNumero };
+    } catch (e) {
+      console.error("[mimo-omie-pedido] pedidos no Omie", { erro: mensagem(e) });
+      return { disponivel: false };
+    }
+  });
+
 /** Prévia do pedido como vai ficar no Omie (somente leitura). */
 export const previaPedidoOmieMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -364,6 +400,7 @@ export const enviarPedidoOmieMimo = createServerFn({ method: "POST" })
         payload = { ...payload, cabecalho: { ...payload.cabecalho, codigo_cliente: codigo } };
       }
       const criado = await srv.incluirPedidoOmie(p.cfg, payload);
+      srv.esquecerPedidosDoPainelNoOmie(p.cfg);
       console.info("[mimo-omie-pedido] criado", {
         pedido: p.pedido.numero,
         omie: criado.numero_pedido,

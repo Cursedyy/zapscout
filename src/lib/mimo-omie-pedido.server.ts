@@ -216,6 +216,91 @@ export async function pedidosDoClienteOmie(
   }
 }
 
+export type PedidoPainelNoOmie = {
+  numeroOmie: string;
+  etapa: string;
+  faturado: boolean;
+  cancelado: boolean;
+};
+
+const CHAVE_PEDIDOS_API = (cfg: ConfigOmie) => `pedidos-api:${cfg.appKey}`;
+
+/**
+ * Pedidos que o painel criou no Omie (código de integração MIMO-<número>) desde `desde`
+ * (AAAA-MM-DD): número do painel -> situação no Omie. Uma leitura paginada (só os importados pela
+ * API), guardada 10 min; o envio limpa a guarda para a etapa aparecer na hora.
+ */
+export async function pedidosDoPainelNoOmie(
+  cfg: ConfigOmie,
+  desde: string,
+  fetcher?: typeof fetch,
+) {
+  return guardado(`${CHAVE_PEDIDOS_API(cfg)}:${desde}`, async () => {
+    const etapas = new Map(
+      (await etapasVendaOmie(cfg, fetcher)).map((e) => [e.cCodigo, e.cDescricao.trim()]),
+    );
+    const mapa: Record<number, PedidoPainelNoOmie> = {};
+    for (let pagina = 1; pagina <= 10; pagina++) {
+      let r: Record<string, unknown>;
+      try {
+        r = await chamarOmie(
+          cfg,
+          "produtos/pedido/",
+          "ListarPedidos",
+          {
+            pagina,
+            registros_por_pagina: 100,
+            apenas_importado_api: "S",
+            filtrar_por_data_de: desde.split("-").reverse().join("/"),
+          },
+          fetcher,
+        );
+      } catch (e) {
+        if (naoEncontrado(e)) break;
+        throw e;
+      }
+      const lista = z
+        .array(
+          z.object({
+            cabecalho: z.object({
+              numero_pedido: z.union([z.string(), z.number()]).transform(String),
+              etapa: z.string().catch(""),
+              codigo_pedido_integracao: z.string().catch(""),
+            }),
+            infoCadastro: z
+              .object({ cancelado: z.string(), faturado: z.string() })
+              .partial()
+              .catch({}),
+          }),
+        )
+        .catch([])
+        .parse(r.pedido_venda_produto);
+      for (const p of lista) {
+        const m = /^MIMO-(\d+)$/.exec(p.cabecalho.codigo_pedido_integracao.trim());
+        if (!m) continue;
+        const atual: PedidoPainelNoOmie = {
+          numeroOmie: p.cabecalho.numero_pedido,
+          etapa: etapas.get(p.cabecalho.etapa) ?? p.cabecalho.etapa,
+          faturado: p.infoCadastro.faturado === "S",
+          cancelado: p.infoCadastro.cancelado === "S",
+        };
+        const numero = Number(m[1]);
+        // Um cancelado nunca esconde outro ativo do mesmo número.
+        if (!mapa[numero] || mapa[numero].cancelado) mapa[numero] = atual;
+      }
+      const total = z.number().catch(1).parse(r.total_de_paginas);
+      if (pagina >= total) break;
+    }
+    return mapa;
+  });
+}
+
+/** Depois de criar um pedido, a próxima leitura busca o Omie de novo. */
+export function esquecerPedidosDoPainelNoOmie(cfg: ConfigOmie) {
+  for (const chave of cache.keys())
+    if (chave.startsWith(CHAVE_PEDIDOS_API(cfg))) cache.delete(chave);
+}
+
 export async function contaCorrenteOmie(cfg: ConfigOmie, fetcher?: typeof fetch) {
   return guardado(`conta:${cfg.appKey}`, async () => {
     const r = await chamarOmie(
