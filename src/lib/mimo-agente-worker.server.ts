@@ -23,6 +23,7 @@ import {
   respostaContingenciaAgente,
   respostaEncaminhamento,
   respostaAutomaticaAgente,
+  repeticaoImediataAgente,
   respostaSeguraAgente,
   encaminharNoLimiteAgente,
   ultimaRespostaPermitidaAgente,
@@ -160,6 +161,7 @@ export async function executarAgenteMimo() {
   await processarRespostaAgente({
     config: t.config,
     gerar: async () => {
+      const resposta = await (async (): Promise<ResultadoAgente | null> => {
       if (t.posEncaminhamento) return respostaPosEncaminhamentoAgente(t.config, t.mensagens, t.resumo);
       // A generic reminder never replaces an unanswered commercial question or a pending handoff.
       if (t.followup && pendenciaComercialAgente(t.config, t.mensagens)) return null;
@@ -283,6 +285,9 @@ export async function executarAgenteMimo() {
         return { ...r, materialId: material.id } as ResultadoAgente;
       }
       return r;
+      })();
+      // Never the same question twice in a row (reminders and post-handoff replies have their own rules).
+      return !t.followup && !t.posEncaminhamento && repeticaoImediataAgente(t.mensagens, resposta) ? null : resposta;
     },
     validar,
     presenca: async (ativa) => {
