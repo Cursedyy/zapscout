@@ -165,6 +165,13 @@ export function MimoEnviarOmie({
               )}
               {dados.resumo && (
                 <>
+                  {dados.resumo.amostra && (
+                    <MimoAviso tom="ativo">
+                      Remessa de amostra grátis: itens com CFOP {dados.resumo.amostra.cfop},
+                      categoria {dados.resumo.amostra.categoria}. Entra na etapa Faturar para o
+                      financeiro conferir antes da nota.
+                    </MimoAviso>
+                  )}
                   <div className="overflow-x-auto rounded-xl border border-border">
                     <Table>
                       <TableHeader>

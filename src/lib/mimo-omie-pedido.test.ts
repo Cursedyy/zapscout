@@ -12,6 +12,7 @@ import {
 } from "@/lib/mimo-pedido";
 import {
   bloqueiosDoPedido,
+  cfopAmostra,
   clienteOmieDaReceita,
   codigoOmieDoItem,
   diasDaCondicao,
@@ -317,7 +318,8 @@ describe("pedido no Omie", () => {
     expect(bloqueiosDoPedido(salvo({ ...doc, status: "cancelado" })).join()).toContain(
       "vão para o Omie",
     );
-    expect(bloqueiosDoPedido(salvo({ ...doc, amostra: true })).join()).toContain("amostra");
+    // Amostra vai ao Omie com CFOP de amostra (pedido do usuário, 15/12/2026).
+    expect(bloqueiosDoPedido(salvo({ ...doc, amostra: true }))).toEqual([]);
     expect(
       bloqueiosDoPedido(salvo({ ...doc, faturamento: { ...doc.faturamento, cnpj: "" } })).join(),
     ).toContain("CNPJ");
@@ -338,6 +340,39 @@ describe("pedido no Omie", () => {
     expect(() => montarPedidoOmie(salvo(doc), ctx({ produtos: mapaProdutos(["DP001"]) }))).toThrow(
       "UN004",
     );
+  });
+});
+
+describe("amostra no Omie", () => {
+  const itens = () => [itemDeProduto(produto("M001"), 2), itemDeProduto(produto("M004"), 3)];
+  it("CFOP 5.911 no RS e 6.911 fora, em todos os itens, com a categoria de amostra", () => {
+    expect(cfopAmostra("rs")).toBe("5.911");
+    expect(cfopAmostra("SP")).toBe("6.911");
+    expect(cfopAmostra("")).toBeNull();
+    const p = salvo(pronto(itens(), { amostra: true }));
+    const fora = montarPedidoOmie(p, ctx({ ufCliente: "SC", categoriaAmostra: "1.01.09" }));
+    expect(fora.payload.det.map((d) => d.produto.cfop)).toEqual(["6.911", "6.911"]);
+    expect(fora.payload.informacoes_adicionais.codigo_categoria).toBe("1.01.09");
+    expect(fora.payload.informacoes_adicionais.dados_adicionais_nf).toContain(
+      "REMESSA DE AMOSTRA GRÁTIS (CFOP 6.911)",
+    );
+    expect(fora.resumo.amostra).toEqual({ cfop: "6.911", categoria: "1.01.09" });
+    const dentro = montarPedidoOmie(p, ctx({ ufCliente: "RS" }));
+    expect(dentro.payload.det.every((d) => d.produto.cfop === "5.911")).toBe(true);
+    // Sem categoria de amostra no Omie, vai na de venda.
+    expect(dentro.payload.informacoes_adicionais.codigo_categoria).toBe("1.01.01");
+  });
+  it("sem UF do cliente não monta; venda normal não leva CFOP", () => {
+    const p = salvo(pronto(itens(), { amostra: true }));
+    expect(() => montarPedidoOmie(p, ctx({ ufCliente: null }))).toThrow("UF do cliente");
+    const venda = montarPedidoOmie(salvo(pronto(itens())), ctx({ ufCliente: "SP" }));
+    expect(venda.payload.det.some((d) => "cfop" in d.produto)).toBe(false);
+    expect(venda.resumo.amostra).toBeNull();
+  });
+  it("amostra toda bonificada pode ir; venda toda bonificada não", () => {
+    const brindes = [itemDeProduto(produto("M001"), 1, true)];
+    expect(bloqueiosDoPedido(salvo(pronto(brindes, { amostra: true })))).toEqual([]);
+    expect(bloqueiosDoPedido(salvo(pronto(brindes))).join()).toContain("produto vendido");
   });
 });
 
