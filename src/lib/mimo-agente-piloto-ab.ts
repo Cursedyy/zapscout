@@ -15,9 +15,12 @@ import {
   PERGUNTA_CATALOGO_PILOTO_B,
   PERGUNTA_NOME_AGENTE,
   RECUSA_CATALOGO_PILOTO_B,
+  TRANSICAO_PILOTO_B,
 } from "./mimo-agente-opcoes";
 import { respostaProdutoAgente } from "./mimo-agente-produtos";
 import { respostaAprovadaAgente } from "./mimo-agente-respostas-aprovadas";
+
+export { TRANSICAO_PILOTO_B, transicaoPilotoBNoTexto } from "./mimo-agente-opcoes";
 
 /**
  * A×B pilot of the commercial journey (sales management, 16 to 18/12/2026).
@@ -39,8 +42,6 @@ export type GrupoPiloto = "A" | "B";
 export const MOTIVO_PILOTO_B = "piloto_b_catalogo";
 /** Part of every B opening: identifies a B conversation from its history alone. */
 export const MARCA_ABERTURA_PILOTO_B = "Que bom ter você aqui na MiMo!";
-/** Last sentence of the catalog caption: identifies the B handoff in the sent messages. */
-export const TRANSICAO_PILOTO_B = "Nosso consultor comercial, Matheus, dará continuidade ao seu atendimento.";
 
 /** Stable split by the lead's phone (FNV-1a over the digits): half of the leads in each group. */
 export function grupoTelefonePilotoAB(telefone: string): GrupoPiloto {
@@ -143,11 +144,6 @@ export function pilotoBAgente(
   });
 }
 
-/** The sent message that hands a B lead to the consultant (team notice, indicators). */
-export function transicaoPilotoBNoTexto(texto: string | null | undefined) {
-  return !!texto && texto.includes(TRANSICAO_PILOTO_B);
-}
-
 const FUSO = "America/Sao_Paulo";
 const partesBrasilia = (t: number) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
@@ -160,10 +156,12 @@ export function horarioComercialPilotoAB(t: number) {
   const { dia, hora } = partesBrasilia(t);
   return !["Sat", "Sun"].includes(dia) && hora >= 8 && hora < 18;
 }
+/** Where the consultant finds the script: the step strip above the message box (see passosFeitosPilotoB). */
+const ONDE_COMECAR = "Abra a Ficha e clique em Passo 1 · Apresentação.";
 /** First line of the team notice of a B handoff sent at `enviadoEm`. */
 export function avisoPilotoB(enviadoEm: number) {
   if (!horarioComercialPilotoAB(enviadoEm))
-    return "*⏱️ PILOTO B · catálogo enviado fora do horário comercial: abordar no início do próximo expediente, sem esperar resposta do cliente.*";
+    return `*⏱️ PILOTO B · catálogo enviado fora do horário comercial: abordar no início do próximo expediente, sem esperar resposta do cliente. ${ONDE_COMECAR}*`;
   const { hora, minuto } = partesBrasilia(enviadoEm + 5 * 60_000);
-  return `*⏱️ PILOTO B · abordar até ${String(hora).padStart(2, "0")}:${String(minuto).padStart(2, "0")} (5 min após o catálogo), sem esperar resposta do cliente. Roteiro: Modelos > Piloto 1 a 6.*`;
+  return `*⏱️ PILOTO B · abordar até ${String(hora).padStart(2, "0")}:${String(minuto).padStart(2, "0")} (5 min após o catálogo), sem esperar resposta do cliente. ${ONDE_COMECAR}*`;
 }

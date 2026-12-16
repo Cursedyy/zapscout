@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { TRANSICAO_PILOTO_B } from "@/lib/mimo-agente-opcoes";
 import { WhatsAppLeadMimo } from "./mimo-whatsapp-lead";
 
 const api = vi.hoisted(() => ({ listar: vi.fn(), enviar: vi.fn() }));
@@ -145,4 +146,39 @@ it("usa saudação neutra quando só houver nome da empresa", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Resposta rápida" }));
   expect(screen.getByLabelText<HTMLTextAreaElement>("Sua mensagem").value).toMatch(/^Olá! /);
   client.clear();
+});
+
+it("piloto B: a faixa preenche o passo, avança depois do envio e não aparece em outros leads", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-16T14:10:00Z") });
+  try {
+    const comum = montar(new QueryClient(), "Ana Lima");
+    await screen.findByText("Nenhuma mensagem registrada nesta conversa.");
+    expect(screen.queryByRole("group", { name: "Roteiro do Piloto B" })).toBeNull();
+    cleanup(); comum.clear();
+
+    const client = new QueryClient();
+    client.setQueryData(["mimo-whatsapp-mensagens", "vendedor", "lead", 0], { mais: false, mensagens: [{
+      id: "p", texto: `Perfeito, Ana! Segue nosso catálogo. ${TRANSICAO_PILOTO_B}`, direcao: "enviada",
+      contato_em: "2026-12-16T14:09:00Z", message_id: "p", vinculo_id: "linha" }] });
+    montar(client, "Ana Lima");
+    const campo = screen.getByLabelText<HTMLTextAreaElement>("Sua mensagem");
+    expect(screen.getByText(/passo 1 de 6/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Passo 1 · Apresentação" }));
+    expect(campo.value).toContain("Ana! Sou o Matheus");
+    expect(api.enviar).not.toHaveBeenCalled();
+    // Falha no envio não avança o roteiro.
+    api.enviar.mockResolvedValueOnce({ estado: "falha" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await screen.findByText("Não foi possível enviar. Tente novamente.");
+    expect(screen.getByText(/passo 1 de 6/)).toBeTruthy();
+    // Mesmo com o texto reescrito, o passo enviado conta.
+    fireEvent.click(screen.getByRole("button", { name: "Passo 1 · Apresentação" }));
+    fireEvent.change(campo, { target: { value: "Oi Ana, aqui é o Matheus!" } });
+    api.enviar.mockResolvedValueOnce({ estado: "enviada" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByRole("button", { name: "Passo 2 · Diferenciais" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Próximo passo" }));
+    expect(screen.getByRole("button", { name: "Passo 3 · Inovação" })).toBeTruthy();
+    client.clear();
+  } finally { vi.useRealTimers(); }
 });

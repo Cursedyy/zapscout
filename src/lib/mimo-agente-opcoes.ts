@@ -16,6 +16,12 @@ export const ABERTURA_AGENTE = `${SAUDACAO_ABERTURA_AGENTE} ${PERGUNTA_NOME_AGEN
 /** Pilot B (16 to 18/12/2026, mimo-agente-piloto-ab.ts): the bot offers the catalog right after the name. */
 export const PERGUNTA_CATALOGO_PILOTO_B = "Posso te apresentar nosso catálogo de produtos e lançamentos?";
 export const RECUSA_CATALOGO_PILOTO_B = "Agora não";
+/** Last sentence of the catalog caption: identifies the B handoff in the sent messages. */
+export const TRANSICAO_PILOTO_B = "Nosso consultor comercial, Matheus, dará continuidade ao seu atendimento.";
+/** True for the sent message that hands a B lead to the consultant (team notice, indicators, chat steps). */
+export function transicaoPilotoBNoTexto(texto: string | null | undefined) {
+  return !!texto && texto.includes(TRANSICAO_PILOTO_B);
+}
 export const PERGUNTA_UF_REVENDA_AGENTE = "Em qual estado você pretende revender?";
 /** Resale minimum by state (owner 10/12/2026): R$ 800,00 in SC, R$ 1.000,00 elsewhere, unless the
  * reviewed commercial policy says otherwise. The amount is part of the text, so any amount asked

@@ -90,6 +90,7 @@ describe("fluxo B", () => {
 describe("aviso de 5 minutos", () => {
   it("dá o horário limite no horário comercial e avisa fora dele", () => {
     expect(avisoPilotoB(Date.parse("2026-12-16T14:02:00Z"))).toContain("abordar até 11:07");
+    expect(avisoPilotoB(Date.parse("2026-12-16T14:02:00Z"))).toContain("Abra a Ficha e clique em Passo 1 · Apresentação");
     expect(horarioComercialPilotoAB(Date.parse("2026-12-16T22:30:00Z"))).toBe(false);
     expect(avisoPilotoB(Date.parse("2026-12-16T22:30:00Z"))).toContain("próximo expediente");
   });

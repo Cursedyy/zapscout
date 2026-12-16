@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowDown, ArrowUp, FileText, MessageCircle, RefreshCw, Send, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileText, MessageCircle, RefreshCw, Send, Zap } from "lucide-react";
 import { enviarMensagemLeadMimo } from "@/lib/mimo-whatsapp.functions";
 import { conversaLeadOptions } from "@/lib/mimo-conversa.queries";
 import { CATALOGO_CHAT_MIMO } from "@/lib/mimo-whatsapp";
-import { modelosMensagemMimo, respostaRapidaMimo } from "@/lib/mimo-resposta-rapida";
+import { modelosMensagemMimo, passosFeitosPilotoB, passosPilotoB, respostaRapidaMimo } from "@/lib/mimo-resposta-rapida";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -38,6 +38,8 @@ type Saida = {
   estado: EstadoEnvio | "enviando";
   identidade?: IdentidadeMensagem;
   numeroSaida?: string;
+  /** Passo do roteiro do piloto B (1 a 6) que preencheu a caixa. */
+  passo?: number;
 };
 const verificarMesmoEnvio = (estado: Saida["estado"]) =>
   estado === "incerta" || estado === "em_andamento" || estado === "erro";
@@ -104,6 +106,9 @@ function ConversaWhatsAppMimo({
   const [saidas, setSaidas] = useState<Saida[]>([]);
   const [estado, setEstado] = useState<EstadoEnvio>();
   const [avisoResposta, setAvisoResposta] = useState("");
+  const [passosFeitos, setPassosFeitos] = useState<number | null>(null);
+  const [passoEscolhido, setPassoEscolhido] = useState<number | null>(null);
+  const passoNaCaixa = useRef<number>(undefined);
   const mensagemId = useId();
   const entrada = useRef<HTMLTextAreaElement>(null);
   const textoAtual = useRef("");
@@ -128,6 +133,11 @@ function ConversaWhatsAppMimo({
       : { leadId, texto: m.texto, solicitacao: m.id } }),
     onSuccess: ({ estado, identidade, numeroSaida }, m) => {
       setEstado(estado);
+      if (estado === "enviada" && m.passo) {
+        const passo = m.passo;
+        setPassosFeitos(atual => Math.max(atual ?? 0, passo));
+        setPassoEscolhido(null);
+      }
       setSaidas(atual => atual.map(s => s.id === m.id ? { ...s, estado, identidade, numeroSaida } : s));
       void atualizar().then(() => {
         if (estado === "enviada" && !identidade) {
@@ -161,6 +171,16 @@ function ConversaWhatsAppMimo({
     })),
     ...recentes.map(m => ({ id: m.id, texto: m.texto, data: m.contato_em, enviada: true, saida: m })),
   ];
+  // Piloto B: o histórico diz até onde o roteiro foi; o que já foi visto nesta tela não volta atrás.
+  const passosNoHistorico = mensagens ? passosFeitosPilotoB(mensagens) : null;
+  useEffect(() => {
+    if (passosNoHistorico !== null) setPassosFeitos(atual => Math.max(atual ?? 0, passosNoHistorico));
+  }, [passosNoHistorico]);
+  const passos = passosPilotoB(nomeContato);
+  const feitos = passosFeitos ?? passosNoHistorico;
+  const roteiroPiloto = feitos !== null;
+  const passoAtual = passoEscolhido ?? Math.min((feitos ?? 0) + 1, passos.length);
+  const passo = passos[passoAtual - 1];
   const maisRecente = q.data?.mensagens[0]?.id;
   const ultimaSaida = recentes.at(-1)?.id;
   useEffect(() => {
@@ -179,11 +199,11 @@ function ConversaWhatsAppMimo({
     }
   }, [ativo, pagina, maisRecente, ultimaSaida, q.data, q.isPlaceholderData]);
 
-  function enfileirar(tipo: Saida["tipo"], texto: string, anterior?: Saida) {
+  function enfileirar(tipo: Saida["tipo"], texto: string, anterior?: Saida, passo = anterior?.passo) {
     if (!podeEnviar || (tipo === "catalogo" && envioCatalogo.current)) return;
     if (tipo === "catalogo") envioCatalogo.current = true;
     const id = anterior && verificarMesmoEnvio(anterior.estado) ? anterior.id : crypto.randomUUID();
-    const nova: Saida = { id, tipo, texto, contato_em: new Date().toISOString(), estado: "enviando" };
+    const nova: Saida = { id, tipo, texto, contato_em: new Date().toISOString(), estado: "enviando", passo };
     seguirConversa.current = true;
     setPagina(0);
     setEstado(undefined);
@@ -198,7 +218,8 @@ function ConversaWhatsAppMimo({
     textoAtual.current = "";
     setTexto("");
     setAvisoResposta("");
-    enfileirar("texto", mensagem);
+    enfileirar("texto", mensagem, undefined, passoNaCaixa.current);
+    passoNaCaixa.current = undefined;
     entrada.current?.focus();
   }
 
@@ -208,7 +229,8 @@ function ConversaWhatsAppMimo({
     preencher(resposta.texto, resposta.aviso);
   }
 
-  function preencher(mensagem: string, aviso: string) {
+  function preencher(mensagem: string, aviso: string, passo?: number) {
+    passoNaCaixa.current = passo;
     textoAtual.current = mensagem;
     setTexto(mensagem);
     setAvisoResposta(aviso);
@@ -318,6 +340,32 @@ function ConversaWhatsAppMimo({
         </div>
       </div>
       <form onSubmit={enviarTexto} className="space-y-2 border-t border-border bg-card p-3 sm:p-4">
+        {roteiroPiloto && (
+          <div role="group" aria-label="Roteiro do Piloto B"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+            <div className="min-w-0 flex-1 basis-52">
+              <p className="text-xs font-medium text-primary">
+                Piloto B · passo {passoAtual} de {passos.length}{passoAtual <= (feitos ?? 0) && " · já enviado"}
+              </p>
+              <p className="text-sm">{passo.quando}</p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Passo anterior"
+                disabled={passoAtual <= 1} onClick={() => setPassoEscolhido(passoAtual - 1)}>
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
+                disabled={!ativo || !telefone || !!texto.trim()}
+                onClick={() => preencher(passo.texto, "Texto do passo na caixa. Revise antes de enviar.", passoAtual)}>
+                Passo {passoAtual} · {passo.titulo}
+              </Button>
+              <Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Próximo passo"
+                disabled={passoAtual >= passos.length} onClick={() => setPassoEscolhido(passoAtual + 1)}>
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal"
             disabled={!podeEnviar || catalogoPendente} onClick={() => enfileirar("catalogo", CATALOGO_CHAT_MIMO)}>
@@ -335,7 +383,7 @@ function ConversaWhatsAppMimo({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" onCloseAutoFocus={(e) => { e.preventDefault(); entrada.current?.focus(); }}>
-              {modelosMensagemMimo(nomeContato).map((modelo) => (
+              {modelosMensagemMimo(nomeContato).filter((m) => !roteiroPiloto || !m.id.startsWith("piloto")).map((modelo) => (
                 <DropdownMenuItem key={modelo.id}
                   onSelect={() => preencher(modelo.texto, "Modelo na caixa. Revise antes de enviar.")}>
                   {modelo.nome}
@@ -349,7 +397,7 @@ function ConversaWhatsAppMimo({
         <div className="overflow-hidden rounded-xl border border-input bg-background focus-within:ring-1 focus-within:ring-ring">
           <Textarea id={mensagemId} ref={entrada} value={texto} rows={2} maxLength={2000} enterKeyHint="send"
             className="min-h-16 resize-y rounded-none border-0 bg-transparent px-3 py-2.5 shadow-none focus-visible:ring-0"
-            disabled={!telefone} onChange={(e) => { textoAtual.current = e.target.value; setTexto(e.target.value); }}
+            disabled={!telefone} onChange={(e) => { textoAtual.current = e.target.value; if (!e.target.value.trim()) passoNaCaixa.current = undefined; setTexto(e.target.value); }}
             onKeyDown={e => {
               if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey ||
                 e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
