@@ -161,8 +161,12 @@ describe("qualificação do B", () => {
       expect(transicaoPilotoBNoTexto(fim.resposta)).toBe(false);
     }
   });
-  it("pedido de pessoa no meio das perguntas leva o catálogo junto; pedido para parar, não", () => {
+  it("pedido de pessoa ou dúvida comercial no meio das perguntas leva o catálogo junto; pedido para parar, não", () => {
     expect(conversar([...sim, "Quero falar com um atendente"]).fim).toMatchObject(passou);
+    for (const duvida of ["Qual o valor das barrinhas?", "Me passa a tabela de preços", "Qual o pedido mínimo?"]) {
+      const { saidas, fim } = conversar([...sim, "Quero revender", duvida]);
+      expect([duvida, saidas.length, fim.motivo]).toEqual([duvida, 5, MOTIVO_PILOTO_B]);
+    }
     const parar = conversar([...sim, "Pare de me mandar mensagem"]).fim;
     expect(parar.motivo).toBe("parar");
     expect(parar.materialSolicitado).toBeUndefined();
