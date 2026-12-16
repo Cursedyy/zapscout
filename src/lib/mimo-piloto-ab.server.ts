@@ -49,8 +49,9 @@ export async function carregarPilotoAB(supabase: SupabaseClient<Database>, empre
         .select("conversa_id,message_id,material:resultado->>materialId", exato)
         .eq("empresa_id", empresaId).in("conversa_id", lote).is("solicitado_por", null)
         .not("message_id", "is", null).order("id").range(a, b))),
+    // service_role não lê mimo_agente_materiais (REVOKE na 0031): a gestão lê com a própria sessão.
     lerPaginasParalelas((a, b) =>
-      (admin as unknown as SupabaseClient).from("mimo_agente_materiais").select("id", exato)
+      (supabase as unknown as SupabaseClient).from("mimo_agente_materiais").select("id", exato)
         .eq("empresa_id", empresaId).eq("tipo", "catalogo").order("id").range(a, b)),
     emLotes(ids, (lote) => lerPaginasParalelas((a, b) =>
       tiraClient(supabase).from("mimo_tira_pedidos_seguros")
