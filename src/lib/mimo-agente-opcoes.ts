@@ -18,6 +18,13 @@ export const PERGUNTA_CATALOGO_PILOTO_B = "Posso te apresentar nosso catálogo d
 export const RECUSA_CATALOGO_PILOTO_B = "Agora não";
 /** Last sentence of the catalog caption: identifies the B handoff in the sent messages. */
 export const TRANSICAO_PILOTO_B = "Nosso consultor comercial, Matheus, dará continuidade ao seu atendimento.";
+/** Opens the B qualification (after "Sim" to the catalog): identifies, from the history alone, a B conversation
+ * still owed its catalog. No "catálogo" in it: the A rules would read that word as an offer. */
+export const MARCA_QUALIFICACAO_PILOTO_B = "Antes de enviar, ";
+/** True for the sent message that opened the B qualification. */
+export function qualificacaoPilotoBNoTexto(texto: string | null | undefined) {
+  return !!texto && texto.includes(MARCA_QUALIFICACAO_PILOTO_B);
+}
 /** True for the sent message that hands a B lead to the consultant (team notice, indicators, chat steps). */
 export function transicaoPilotoBNoTexto(texto: string | null | undefined) {
   return !!texto && texto.includes(TRANSICAO_PILOTO_B);

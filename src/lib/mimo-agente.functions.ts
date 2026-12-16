@@ -205,8 +205,8 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
     const { sequenciaInicialAgente } = await import("./mimo-agente-sequencia");
     const { canonizarHistoricoAgente } = await import("./mimo-agente-historico");
     const mensagens = canonizarHistoricoAgente(data.mensagens);
-    const { pilotoBAgente } = await import("./mimo-agente-piloto-ab");
-    const r = (data.grupoPiloto === "B" ? pilotoBAgente(mensagens, data.dados, "", Date.now(), "B") : null) ??
+    const { entregaPilotoB, pilotoBAgente } = await import("./mimo-agente-piloto-ab");
+    const resultado = (data.grupoPiloto === "B" ? pilotoBAgente(mensagens, data.dados, "", Date.now(), "B") : null) ??
       sequenciaInicialAgente(mensagens, data.dados) ?? await gerarRespostaAgente(
       configAgenteSchema.parse(painel.config.rascunho),
       mensagens,
@@ -216,6 +216,7 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
       null,
       diagnostico,
     );
+    const r = entregaPilotoB(mensagens, resultado);
     await operarAgente(a.empresaId, context.userId, "simulacao", { revisao: data.revisao });
     return { ...r, diagnostico };
   });

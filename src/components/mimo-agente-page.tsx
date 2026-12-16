@@ -612,7 +612,7 @@ function EditorAgente({
                       disabled={sim.length > 0}
                       onChange={(e) => setGrupoB(e.target.checked)}
                     />
-                    Simular o grupo B do piloto A×B (catálogo e consultor)
+                    Simular o grupo B do piloto A×B (perguntas, catálogo e consultor)
                   </label>
                   <p className="text-sm">{resumo}</p>
                   {Object.entries(dados).map(
