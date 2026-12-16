@@ -187,8 +187,9 @@ const PASSAGENS_COMERCIAIS = new Set([
 export function entregaPilotoB(mensagens: MensagemAgente[], r: ResultadoAgente): ResultadoAgente {
   if (!qualificandoPilotoB(mensagens) || objetivoConsumoAgente(mensagens)) return r;
   const legenda = legendaCatalogoPilotoB(r.dados.nome?.valor);
-  if (r.estado === "humano")
-    return PASSAGENS_COMERCIAIS.has(r.motivo) ? passagemPilotoB(legenda, r.dados, "", r.resumo) : r;
+  // Also when the A flow holds the handoff to collect data ("Para encaminhar seu atendimento, preciso de...": estado
+  // "agente", reason kept): in B the consultant answers right away and the team notice lists what is missing.
+  if (PASSAGENS_COMERCIAIS.has(r.motivo)) return passagemPilotoB(legenda, r.dados, "", r.resumo);
   if (r.estado !== "agente" || !qualificadoPilotoB(r.dados)) return r;
   if (r.materialSolicitado) return passagemPilotoB(legenda, r.dados, "", r.resumo);
   // An answer given before the minimum question is kept; the question itself is dropped.
