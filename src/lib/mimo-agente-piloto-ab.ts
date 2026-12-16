@@ -1,8 +1,10 @@
 import {
   assuntoAtendimentoAgente,
   encerramentoRevendaAgente,
+  faltantesEncaminhamentoAgente,
   memoriaClienteAgente,
   motivoObrigatorioAgente,
+  objetivoConsumoAgente,
   ofertaDeTerceirosAgente,
   ultimoBlocoAgente,
   type DadosAgente,
@@ -11,11 +13,15 @@ import {
 } from "./mimo-agente";
 import { lembreteAgente } from "./mimo-agente-lembretes";
 import {
+  MARCA_QUALIFICACAO_PILOTO_B,
   PERGUNTA_ASSUNTO_AGENTE,
   PERGUNTA_CATALOGO_PILOTO_B,
   PERGUNTA_NOME_AGENTE,
+  perguntaMinimoNoTextoAgente,
+  qualificacaoPilotoBNoTexto,
   RECUSA_CATALOGO_PILOTO_B,
   TRANSICAO_PILOTO_B,
+  transicaoPilotoBNoTexto,
 } from "./mimo-agente-opcoes";
 import { respostaProdutoAgente } from "./mimo-agente-produtos";
 import { respostaAprovadaAgente } from "./mimo-agente-respostas-aprovadas";
@@ -25,8 +31,9 @@ export { TRANSICAO_PILOTO_B, transicaoPilotoBNoTexto } from "./mimo-agente-opcoe
 /**
  * A×B pilot of the commercial journey (sales management, 16 to 18/12/2026).
  * A = the current flow (name → state → branch → minimum → team).
- * B = humanized opening → catalog offer → catalog sent → handed to the sales consultant right away,
- *     who approaches the lead within 5 minutes without waiting for a new reply.
+ * B = humanized opening → catalog offer → profile, state and branch (the A questions, without the minimum)
+ *     → catalog sent → handed to the sales consultant right away, who approaches the lead within 5 minutes
+ *     without waiting for a new reply. The three questions came in on 16/12/2026 (owner), during the pilot.
  * Only conversations that START inside the window are split; after it everybody is in A again.
  * Claims the material asks to validate (portfolio leadership, "up to 50%", Top 100 benefits) are left out.
  */
@@ -84,6 +91,12 @@ export const ofertaCatalogoPilotoB = (nome?: string) =>
   `${comNome("Prazer", nome)} A MiMo nasceu para transformar a alimentação infantil, e temos excelentes oportunidades comerciais para o seu negócio. ${PERGUNTA_CATALOGO_PILOTO_B}`;
 export const legendaCatalogoPilotoB = (nome?: string) =>
   `${comNome("Perfeito", nome)} Segue nosso catálogo. Temos muitas novidades e condições comerciais especiais. ${TRANSICAO_PILOTO_B}`;
+/** After "Sim": the profile question, which then follows the A flow (see entregaPilotoB for the way back). */
+export const qualificacaoPilotoB = (nome?: string) =>
+  `${comNome("Perfeito", nome)} ${MARCA_QUALIFICACAO_PILOTO_B}são três perguntas rápidas. ${PERGUNTA_ASSUNTO_AGENTE}`;
+/** The lead went silent during the questions: the promised catalog goes out anyway. */
+export const legendaSilencioPilotoB = (nome?: string) =>
+  `${comNome("Olá", nome)} Para não te deixar esperando, segue nosso catálogo. Temos muitas novidades e condições comerciais especiais. ${TRANSICAO_PILOTO_B}`;
 /** Without an active catalog the lead still goes to the consultant (no other handoff questions). */
 export const transicaoSemCatalogoPilotoB = (nome?: string) => `${comNome("Perfeito", nome)} ${TRANSICAO_PILOTO_B}`;
 export const RECUSA_PILOTO_B = `Sem problemas! ${PERGUNTA_ASSUNTO_AGENTE}`;
@@ -137,11 +150,59 @@ export function pilotoBAgente(
   }
   if (!respostas[1].content.trim().endsWith(PERGUNTA_CATALOGO_PILOTO_B)) return null;
   if (recusaCatalogoPilotoB(bloco)) return resposta(RECUSA_PILOTO_B, dados);
-  // Any other reply (yes, a question, a comment) gets the catalog and the consultant.
-  const legenda = legendaCatalogoPilotoB(dados.nome?.valor);
-  return resposta(duvida ? `${duvida}\n\n${legenda}` : legenda, dados, {
-    estado: "humano", encaminhar: true, motivo: MOTIVO_PILOTO_B, materialSolicitado: "catalogo",
+  // Any other reply (yes, a question, a comment) goes on: the qualification, or the catalog when the resale
+  // form already brought everything.
+  if (qualificadoPilotoB(dados)) return passagemPilotoB(legendaCatalogoPilotoB(dados.nome?.valor), dados, duvida ?? "");
+  const pergunta = qualificacaoPilotoB(dados.nome?.valor);
+  return resposta(duvida ? `${duvida}\n\n${pergunta}` : pergunta, dados);
+}
+
+/** Reseller or distributor with state and branch: what the consultant needs before approaching. */
+const qualificadoPilotoB = (dados: DadosAgente) =>
+  !!dados.revenda && !faltantesEncaminhamentoAgente(dados).some((campo) => campo !== "nome");
+const passagemPilotoB = (legenda: string, dados: DadosAgente, antes = "", resumo = "") =>
+  resposta(antes ? `${antes}\n\n${legenda}` : legenda, dados, {
+    estado: "humano", encaminhar: true, motivo: MOTIVO_PILOTO_B, materialSolicitado: "catalogo", resumo,
   });
+
+/** The B lead accepted the catalog, is answering the questions and has not received it yet. */
+export function qualificandoPilotoB(mensagens: MensagemAgente[]) {
+  const enviadas = mensagens.filter((m) => m.role === "assistant").map((m) => m.content);
+  return enviadas.some((t) => t.includes(MARCA_ABERTURA_PILOTO_B)) && enviadas.some(qualificacaoPilotoBNoTexto) &&
+    !enviadas.some(transicaoPilotoBNoTexto);
+}
+
+/** A handoffs that, in B, mean the consultant takes over: the promised catalog goes with them. */
+const PASSAGENS_COMERCIAIS = new Set([
+  "pre_qualificacao_pendente_revisao", "condicao_comercial", "preco_produto_pendente", "boleto_comercial",
+  "catalogo_comercial", "duvida_produto", "atendimento_humano", "promessa_encaminhamento", "limite_de_uso",
+]);
+
+/**
+ * During the B qualification the A flow asks and reads every answer. This turns its reply into the B ending
+ * as soon as profile, state and branch are known (in place of the minimum question, never asked in B) or when
+ * it would hand the lead to the team for a commercial reason. Any other reply goes out unchanged: next
+ * question, own use, representative, influencer, support, opt-out.
+ */
+export function entregaPilotoB(mensagens: MensagemAgente[], r: ResultadoAgente): ResultadoAgente {
+  if (!qualificandoPilotoB(mensagens) || objetivoConsumoAgente(mensagens)) return r;
+  const legenda = legendaCatalogoPilotoB(r.dados.nome?.valor);
+  if (r.estado === "humano")
+    return PASSAGENS_COMERCIAIS.has(r.motivo) ? passagemPilotoB(legenda, r.dados, "", r.resumo) : r;
+  if (r.estado !== "agente" || !qualificadoPilotoB(r.dados)) return r;
+  if (r.materialSolicitado) return passagemPilotoB(legenda, r.dados, "", r.resumo);
+  // An answer given before the minimum question is kept; the question itself is dropped.
+  const texto = r.resposta.trim();
+  const minimo = perguntaMinimoNoTextoAgente(texto);
+  if (!minimo && texto.endsWith("?")) return r;
+  const antes = minimo ? texto.slice(0, -minimo.pergunta.length).trim() : texto;
+  return passagemPilotoB(legenda, r.dados, antes.length + legenda.length + 2 <= 800 ? antes : "", r.resumo);
+}
+
+/** First silence reminder during the B qualification: the catalog and the consultant instead of the question. */
+export function silencioPilotoB(mensagens: MensagemAgente[], dados: DadosAgente, resumo = ""): ResultadoAgente | null {
+  if (!qualificandoPilotoB(mensagens) || objetivoConsumoAgente(mensagens)) return null;
+  return passagemPilotoB(legendaSilencioPilotoB(dados.nome?.valor), dados, "", resumo);
 }
 
 const FUSO = "America/Sao_Paulo";

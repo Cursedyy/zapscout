@@ -1,5 +1,5 @@
 import { sequenciaInicialAgente } from "./mimo-agente-sequencia";
-import { pilotoBAgente, transicaoSemCatalogoPilotoB } from "./mimo-agente-piloto-ab";
+import { entregaPilotoB, MOTIVO_PILOTO_B, pilotoBAgente, silencioPilotoB, transicaoSemCatalogoPilotoB } from "./mimo-agente-piloto-ab";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
@@ -163,6 +163,14 @@ export async function executarAgenteMimo() {
     config: t.config,
     gerar: async () => {
       const resposta = await (async (): Promise<ResultadoAgente | null> => {
+      // A×B pilot (16 to 18/12/2026): the B flow sends the catalog and hands the lead to the consultant.
+      const catalogoPilotoB = (r: ResultadoAgente): ResultadoAgente => {
+        if (r.materialSolicitado !== "catalogo") return r;
+        const catalogo = buscarMaterial("catalogo");
+        if (!catalogo) return { ...r, materialSolicitado: undefined, resposta: transicaoSemCatalogoPilotoB(r.dados.nome?.valor) };
+        material = catalogo;
+        return { ...r, materialId: catalogo.id } as ResultadoAgente;
+      };
       if (t.posEncaminhamento) return respostaPosEncaminhamentoAgente(t.config, t.mensagens, t.resumo);
       // A generic reminder never replaces an unanswered commercial question or a pending handoff.
       if (t.followup && pendenciaComercialAgente(t.config, t.mensagens)) return null;
@@ -186,6 +194,9 @@ export async function executarAgenteMimo() {
         if (envio.error || !followupNoPrazoAgente(envio.data?.etapa, envio.data?.silencio_em)) return null;
       }
       if (t.followup) {
+        // Silent during the B questions: the accepted catalog and the consultant, instead of a reminder.
+        const silencio = silencioPilotoB(t.mensagens, memoria, t.resumo);
+        if (silencio) return catalogoPilotoB(silencio);
         // Stages 1-5 (1h, 3h, 2, 4 and 7 days); the 5th announces the end. After 10 days the database
         // disqualifies the lead (migration 0081). The pending question, if any, goes out again.
         return {
@@ -230,14 +241,6 @@ export async function executarAgenteMimo() {
       const duplas = escolhasDuplasAgente(t.mensagens, t.dados);
       if (duplas) return duplas;
       // Every new lead: name, then the profile buttons, before any subject is followed.
-      // A×B pilot (16 to 18/12/2026): the B flow sends the catalog and hands the lead to the consultant.
-      const catalogoPilotoB = (r: ResultadoAgente): ResultadoAgente => {
-        if (r.materialSolicitado !== "catalogo") return r;
-        const catalogo = buscarMaterial("catalogo");
-        if (!catalogo) return { ...r, materialSolicitado: undefined, resposta: transicaoSemCatalogoPilotoB(r.dados.nome?.valor) };
-        material = catalogo;
-        return { ...r, materialId: catalogo.id } as ResultadoAgente;
-      };
       const sequencia = async (m: typeof t.mensagens) => {
         const b = pilotoBAgente(m, memoria, t.telefone) !== null;
         if (!b && !sequenciaInicialAgente(m, memoria)) return null;
@@ -284,6 +287,8 @@ export async function executarAgenteMimo() {
       r = respostaSeguraAgente(t.config, mensagens, dados, r, t.catalogoApresentado, mensagens.some((m) => m.imagem));
       // Last reply before the database's message limit: announce the handoff instead of going silent.
       r = encaminharNoLimiteAgente(t.config, mensagens, r);
+      r = entregaPilotoB(mensagens, r);
+      if (r.motivo === MOTIVO_PILOTO_B) return catalogoPilotoB(r);
       if (r.materialSolicitado && r.estado === "agente") {
         const tipo = r.materialSolicitado;
         // The catalog is swapped by marketing on its own page: the newest active one is sent

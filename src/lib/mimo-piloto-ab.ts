@@ -1,4 +1,4 @@
-import { PERGUNTA_CATALOGO_PILOTO_B } from "./mimo-agente-opcoes";
+import { PERGUNTA_CATALOGO_PILOTO_B, qualificacaoPilotoBNoTexto } from "./mimo-agente-opcoes";
 import {
   horarioComercialPilotoAB,
   recusaCatalogoPilotoB,
@@ -124,19 +124,37 @@ export function contarPilotoAB(
   };
 }
 
+/**
+ * Em 16/12/2026 o B passou a perguntar perfil, estado e ramo antes do catálogo. A troca é a primeira mensagem
+ * que abre essas perguntas; o B conta só os leads que entraram depois dela ou que já passaram pelas perguntas.
+ * Antes da primeira, o B fica vazio. O A não muda.
+ */
+function aposTrocaDoB(leads: LeadPilotoAB[], eventos: EventoPilotoAB[]) {
+  const perguntas = eventos.filter((e) => e.direcao === "enviada" && e.agente && qualificacaoPilotoBNoTexto(e.texto));
+  const troca = perguntas.length ? Math.min(...perguntas.map((e) => Date.parse(e.contato_em))) : null;
+  const novos = new Set(perguntas.map((e) => e.lead_id));
+  return {
+    bDesde: troca === null ? null : new Date(troca).toISOString(),
+    leads: leads.filter((l) => l.grupo === "A" || novos.has(l.lead_id) ||
+      (troca !== null && Date.parse(l.entrada_em) >= troca)),
+  };
+}
+
 /** Total e um recorte por dia de entrada, para A e para B. */
 export function montarPilotoAB(
-  leads: LeadPilotoAB[],
+  todos: LeadPilotoAB[],
   eventos: EventoPilotoAB[],
   catalogosEnviados: Set<string>,
   pedidos: PedidoPilotoAB[],
 ) {
+  const { leads, bDesde } = aposTrocaDoB(todos, eventos);
   const dias = [...new Set(leads.map((l) => diaSaoPaulo(l.entrada_em)))].sort();
   const lado = (filtro: (l: LeadPilotoAB) => boolean) => ({
     A: contarPilotoAB(leads.filter((l) => l.grupo === "A" && filtro(l)), eventos, catalogosEnviados, pedidos),
     B: contarPilotoAB(leads.filter((l) => l.grupo === "B" && filtro(l)), eventos, catalogosEnviados, pedidos),
   });
   return {
+    bDesde,
     total: lado(() => true),
     dias: dias.map((dia) => ({ dia, ...lado((l) => diaSaoPaulo(l.entrada_em) === dia) })),
   };

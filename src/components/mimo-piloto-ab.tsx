@@ -54,7 +54,12 @@ export function MimoPilotoAB() {
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
         Conversas novas de 16 a 18/12, divididas pelo telefone (metade em cada grupo). A = fluxo atual. B = abertura humanizada,
-        catálogo e o Matheus assume em até 5 min. Cada cliente conta uma vez por etapa, no dia em que entrou.
+        perfil, estado e ramo, catálogo e o Matheus assume em até 5 min. Cada cliente conta uma vez por etapa, no dia em que entrou.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {r.bDesde
+          ? `O B conta a partir de ${new Date(r.bDesde).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}, quando passou a fazer as três perguntas. O A conta desde 16/12.`
+          : "O B passou a fazer três perguntas antes do catálogo e começa a contar no primeiro lead que chegar a elas. O A conta desde 16/12."}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {["total", ...r.dias.map((d) => d.dia)].map((d) => (
