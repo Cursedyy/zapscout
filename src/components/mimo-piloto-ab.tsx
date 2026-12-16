@@ -37,9 +37,13 @@ const diaBr = (d: string) => d.slice(5).split("-").reverse().join("/");
 /** Piloto A×B da jornada comercial (16 a 18/12/2026): A = fluxo atual, B = catálogo e consultor na hora. */
 export function MimoPilotoAB() {
   const consultar = useServerFn(pilotoABMimo);
-  const q = useQuery({ queryKey: ["mimo-piloto-ab"], queryFn: () => consultar(), staleTime: 60_000, retry: false });
+  const q = useQuery({ queryKey: ["mimo-piloto-ab"], queryFn: () => consultar(), staleTime: 60_000,
+    // Uma leitura que falha de passagem não deve virar erro na tela: tenta mais 2 vezes antes de avisar.
+    retry: 2, retryDelay: (n) => 1500 * (n + 1) });
   const [dia, setDia] = useState<string>("total");
-  if (q.isPending) return <p className="text-sm text-muted-foreground">Carregando o piloto…</p>;
+  if (q.isPending) return q.failureCount > 0
+    ? <p className="text-sm text-muted-foreground">A leitura falhou; tentando de novo…</p>
+    : <p className="text-sm text-muted-foreground">Carregando o piloto…</p>;
   if (q.isError) return <MimoAviso tom="erro" role="alert">Não foi possível ler o piloto: {q.error.message}</MimoAviso>;
   const r = q.data;
   if (!r.permitido) return <MimoAviso>Só a gestão vê o piloto.</MimoAviso>;
