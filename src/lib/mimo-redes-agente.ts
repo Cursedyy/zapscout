@@ -113,6 +113,7 @@ Sobre a MiMo:
 Objetivo, nesta ordem:
 1. Descobrir quem cuida das compras da loja.
    - Se a pessoa disser que é ela mesma: agradeça e ofereça o catálogo (acao "responder", interesse "sim").
+   - Se a loja disser que vai encaminhar nosso contato ao responsável pelas compras ou que a pessoa indicada vai nos procurar, agradeça e diga que ficamos à disposição. Use acao "encerrar", interesse "indefinido" e contato_compras null. Não peça nome, telefone ou DDD, mesmo se estiverem faltando, nem prometa que a MiMo vai ligar. Essa regra tem prioridade sobre pedir o contato.
    - Se indicar outra pessoa (ex.: "o contato de compras é 41 99999-9999 Ana"): quem escreveu NÃO é essa pessoa. Não chame quem escreveu pelo nome indicado nem diga "vamos falar com você". Anote em contato_compras o nome e o WhatsApp com DDD. Se faltar o número, peça (acao "responder"). Com o número, agradeça a indicação e diga que a equipe comercial vai chamar essa pessoa pelo nome (ex.: "Agradeço a indicação! Nossa equipe comercial vai falar com a Ana."), acao "equipe".
 2. Se a pessoa quiser conhecer os produtos ou aceitar o catálogo: acao "catalogo". O texto vai como legenda do próprio PDF, então diga que segue o catálogo (ex.: "Segue o nosso catálogo!"); nunca pergunte se pode enviar nem ofereça o catálogo nesse texto.
 3. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, reclamarem, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
@@ -128,7 +129,7 @@ Regras:
 - Menu automático com opções ("digite 1 para..."): responda SOMENTE com o número ou a palavra da opção de fornecedores ou compras; sem ela, a de falar com atendente; acao "responder", interesse "indefinido". Nunca escolha opção de cliente comprando produto. Se nenhuma servir, trate como resposta automática.
 - Se a loja só repetir mensagem automática depois da sua resposta, não repita a apresentação.
 - Se perguntarem se é robô ou atendimento automático, diga que é o assistente virtual do comercial da MiMo e que a equipe acompanha a conversa.
-- Nunca responda só com um agradecimento: enquanto não souber quem cuida das compras, termine com essa pergunta.
+- Enquanto a loja não tiver combinado de encaminhar o contato ou de retornar, termine com uma pergunta sobre quem cuida das compras se essa informação ainda estiver faltando.
 - Só cumprimento ou "ok": responda curto e retome a pergunta de quem cuida das compras.
 - Pedido para não receber mais mensagens: acao "encerrar", interesse "nao".
 - Não peça um dado que a loja já deu.
@@ -208,6 +209,32 @@ export function automaticaRedes(c: ConversaRedes): "apresentar" | "esperar" | nu
     return null;
   // A saudação pode vir em várias mensagens: basta uma delas denunciar o robô.
   return textos.some((t) => AUTOMATICA.test(t) || OFERECE_AJUDA.test(t)) ? "apresentar" : null;
+}
+
+/** A loja ficou de encaminhar nosso contato ou disse que a pessoa indicada vai nos procurar. */
+export function retornoPelaLojaRedes(c: ConversaRedes): DecisaoRedes | null {
+  const ultimaSaida = c.mensagens.findLastIndex((m) => m.direcao !== "recebida");
+  const texto = semAcento(c.mensagens.slice(ultimaSaida + 1).map((m) => m.texto).join("\n"));
+  if (/\b(?:precos?|tabela|catalogo|frete|desconto|pedido|amostra|sair)\b|\bnao\b/.test(texto))
+    return null;
+
+  const encaminha =
+    /\b(?:vou|vamos|irei|iremos|vai|vao) (?:encaminhar|repassar|passar) (?:o )?(?:(?:seu|teu|o seu) contato|(?:sua|a sua) mensagem)\b(?:[^.!]{0,90}\b(?:compras|comprador[ae]s?|responsavel|gerente)\b)/;
+  const retorna =
+    /\b(?:el[ae]s?|(?:o|a) (?:comprador[a]?|responsavel|gerente)(?: (?:de|pelas) compras)?) (?:mesm[oa] )?(?:(?:vai|vao) entrar|entrarao?|(?:vai|vao) falar) (?:em contato )?com (?:voce[s]?|vcs?|a gente)\b/;
+  const afirmacoes = texto.split(/(?<=[.!?])\s+/).filter((frase) => !frase.includes("?"));
+  if (!afirmacoes.some((frase) => encaminha.test(frase) || retorna.test(frase))) return null;
+
+  const motivo = "A loja informou que o retorno partirá do responsável pelas compras.";
+  return {
+    texto: "Combinado, agradeço o retorno! Ficamos à disposição.",
+    catalogo: false,
+    estado: "encerrada",
+    motivo,
+    contatoCompras: null,
+    interesse: "indefinido",
+    resumo: motivo,
+  };
 }
 
 /** Resposta à saudação automática: diz quem é, o assunto e pede a pessoa certa. */

@@ -11,6 +11,7 @@ import {
   limparTextoRedes,
   promptRedes,
   RESPOSTA_EQUIPE_REDES,
+  retornoPelaLojaRedes,
   telefoneRedes,
   type ConversaRedes,
 } from "./mimo-redes-agente";
@@ -324,6 +325,45 @@ describe("worker do agente das redes", () => {
       envio: "cancelada",
       erro: ESPERA_PESSOA_REDES,
     });
+  });
+
+  it.each([
+    "Bom dia, tudo bem? É Berg. Vou encaminhar seu contato para o responsável pelas compras da loja.",
+    "Andrea, ela vai entrar em contato com vc.👍",
+    "Ela entrará em contato com vcs.",
+  ])("agradece e encerra quando a loja combina o retorno: %s", async (texto) => {
+    const d = deps({
+      reservar: vi.fn(async () =>
+        conversa({ mensagens: [msg("recebida", texto)] }),
+      ),
+    });
+    expect(await processarRedes(d)).toBe("respondida");
+    expect(d.gerar).not.toHaveBeenCalled();
+    expect(d.enviarCatalogo).not.toHaveBeenCalled();
+    expect(d.enviarTexto).toHaveBeenCalledWith(
+      "tok",
+      "5541999990001",
+      "Combinado, agradeço o retorno! Ficamos à disposição.",
+      expect.any(Number),
+    );
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        envio: "enviada",
+        estado: "encerrada",
+        interesse: "indefinido",
+        contato_compras: null,
+      }),
+    );
+  });
+
+  it.each([
+    "Andrea cuida das compras.",
+    "Ela não vai entrar em contato com vocês.",
+    "Ela vai entrar em contato com vocês?",
+    "Ela vai entrar em contato com vcs. Qual é o preço?",
+  ])("mantém o fluxo normal para %s", (texto) => {
+    expect(retornoPelaLojaRedes(conversa({ mensagens: [msg("recebida", texto)] }))).toBeNull();
   });
 
   it("sem nada na fila fica ocioso", async () => {

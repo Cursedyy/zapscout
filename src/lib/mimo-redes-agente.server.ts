@@ -15,6 +15,7 @@ import {
   lerConversaRedes,
   promptRedes,
   RESPOSTA_EQUIPE_REDES,
+  retornoPelaLojaRedes,
   SCHEMA_RESPOSTA_REDES,
   tempoDigitandoRedes,
   lerReservaComprasRedes,
@@ -84,15 +85,17 @@ export async function processarRedes(
     return "falha" as const;
   };
   if (!aguardaRespostaRedes(c)) return cancelar("Nada novo da loja para responder.");
-  const automatica = automaticaRedes(c);
+  const retorno = retornoPelaLojaRedes(c);
+  const automatica = retorno ? null : automaticaRedes(c);
   // Já nos apresentamos e só o robô da loja respondeu: a próxima mensagem dela reabre a vez.
   if (automatica === "esperar") return cancelar(ESPERA_PESSOA_REDES);
   let decisao: DecisaoRedes;
   try {
     decisao =
-      automatica === "apresentar"
+      retorno ??
+      (automatica === "apresentar"
         ? apresentacaoRedes(c)
-        : decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c);
+        : decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c));
   } catch (e) {
     return falhar("Modelo: " + curto(e));
   }
