@@ -169,6 +169,18 @@ it("falha no envio fica registrada, não repete e encerra a conversa", async () 
   expect(c.linhas[0]).toMatchObject({ estado: "falha", motivo: expect.stringContaining("500") });
 });
 
+it("erro ao registrar envio confirmado não vira falha do chip nem dispara nova tentativa", async () => {
+  const c = cenario({ sorteios: [0.01] });
+  const concluir = vi.fn().mockRejectedValueOnce(new Error("aquecimento_conclusao_falhou"));
+  c.deps.concluir = concluir;
+
+  await expect(processarAquecimento(c.deps)).rejects.toThrow("aquecimento_registro_falhou");
+  expect(concluir).toHaveBeenCalledExactlyOnceWith("m1", "enviada", { messageId: "msg-1" });
+  expect(c.linhas).toHaveLength(1);
+  expect(c.linhas[0].estado).toBe("enviando");
+  expect(c.enviar).toHaveBeenCalledTimes(1);
+});
+
 it("com muitos chips, várias conversas saem na mesma execução e nenhum chip entra em duas", async () => {
   const chips = Array.from({ length: 10 }, (_, i) => ({
     id: `c${i}`,
