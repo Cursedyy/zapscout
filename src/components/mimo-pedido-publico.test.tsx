@@ -20,9 +20,9 @@ import { PedidoPublicoMimo } from "./mimo-pedido-publico";
 // Valores fictícios.
 const dados = {
   leadNome: "Maria Souza",
-  minimo: 150000,
+  minimo: 50000,
   catalogo: [
-    { codigo: "A1", nome: "Produto A", unidade: "Display", preco: 50000, categoria: "Barrinhas" },
+    { codigo: "A1", nome: "Produto A", unidade: "Display", preco: 20000, categoria: "Barrinhas" },
     { codigo: "B1", nome: "Produto B", unidade: "Unidade", preco: 10000, categoria: "Bolos" },
   ],
 };
@@ -61,7 +61,7 @@ describe("PedidoPublicoMimo", () => {
     expect(await screen.findByText(/Olá, Maria!/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Adicionar Produto A" }));
     await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
-    expect(screen.getByText(/Faltam R\$\s?500,00 para o mínimo/)).toBeTruthy();
+    expect(screen.getByText(/Faltam R\$\s?100,00 para o mínimo/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /2 itens/ }) as HTMLButtonElement).disabled).toBe(
       false,
     );

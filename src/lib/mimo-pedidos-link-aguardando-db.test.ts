@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import { CATALOGO, novoPedido } from './mimo-pedido';
+import { PEDIDO_MINIMO_LINK } from './mimo-pedido-publico';
 
 // Banco isolado (PGlite): trava dos pedidos da 0014/0064 + SQL preparado do link público.
 const sql0014 = readFileSync('drizzle/migrations/0014_mimo_tira_pedido.sql', 'utf8');
@@ -56,15 +57,15 @@ describe('pedido pelo link público entra aguardando pagamento', () => {
       await link(db, 'token-1');
       const r = await db.query<{ status: string; documento: { status: string; origem: string; observacoes: string } }>(
         'SELECT status, documento FROM public.mimo_tira_link_enviar($1,$2::jsonb,$3)',
-        [hash('token-1'), JSON.stringify({ [produtos[0].codigo]: 1 }), 150000],
+        [hash('token-1'), JSON.stringify({ [produtos[0].codigo]: 1 }), PEDIDO_MINIMO_LINK],
       );
       expect(r.rows[0]?.status).toBe('aguardando_pagamento');
       expect(r.rows[0]?.documento.status).toBe('aguardando_pagamento');
       expect(r.rows[0]?.documento.origem).toBe('link_publico');
-      expect(r.rows[0]?.documento.observacoes).toMatch(/Abaixo do mínimo/);
+      expect(r.rows[0]?.documento.observacoes).toContain('Abaixo do mínimo de R$ 500,00');
       // Link de uso único.
       await expect(
-        db.query('SELECT * FROM public.mimo_tira_link_enviar($1,$2::jsonb,$3)', [hash('token-1'), '{}', 150000]),
+        db.query('SELECT * FROM public.mimo_tira_link_enviar($1,$2::jsonb,$3)', [hash('token-1'), '{}', PEDIDO_MINIMO_LINK]),
       ).rejects.toThrow(/link indisponível/);
     } finally {
       await db.close();

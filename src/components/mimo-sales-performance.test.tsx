@@ -32,7 +32,7 @@ const resposta = {
   permitido: true,
   periodo: { inicio: "2026-12-10", fim: "2026-12-10" },
   atual: contagem,
-  historico: { ...contagem, leads: 3000 },
+  historico: { ...contagem, leads: 6000 },
   negociacao: { quantidade: 2, valor: 150000 },
   metas: {
     competencia: "2026-12-01",
@@ -50,7 +50,7 @@ const montar = () =>
     </QueryClientProvider>,
   );
 
-it("mostra histórico, desafio, realizado, atingimento e status de cada etapa", async () => {
+it("mostra histórico, meta, realizado, atingimento e status de cada etapa", async () => {
   api.consultar.mockResolvedValue(resposta);
   montar();
   const linha = async (nome: RegExp) => within(await screen.findByRole("row", { name: nome }));
@@ -59,7 +59,11 @@ it("mostra histórico, desafio, realizado, atingimento e status de cada etapa", 
     expect(leads.getByText(t)).toBeTruthy();
   expect((await linha(/Propostas montadas/)).getByText("Atenção")).toBeTruthy();
   expect((await linha(/Leads convertidos/)).getByText("OK")).toBeTruthy();
-  expect((await linha(/Recompras/)).getByText("Sem desafio")).toBeTruthy();
+  expect((await linha(/Recompras/)).getByText("Sem meta")).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Meta" })).toBeTruthy();
+  expect(screen.queryByText(/Desafio/)).toBeNull();
+  expect(screen.getByText(/^meta: 30%/)).toBeTruthy();
+  expect(screen.getByText(/^meta: 10%/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Mês até ontem" }));
   await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { periodo: "mes" } }));
 });

@@ -1,5 +1,6 @@
 /** Regras e contas da página pública em que o próprio lead monta o pedido (sem acesso a custos). */
-export const PEDIDO_MINIMO_LINK = 150000; // centavos
+/** Pedido mínimo do link público, em centavos. Era R$ 1.500,00; baixado para R$ 500,00 no feedback de 17/12/2026. */
+export const PEDIDO_MINIMO_LINK = 50000;
 export const QTD_MAXIMA_LINK = 1000;
 
 export type ItemCatalogoLink = {
