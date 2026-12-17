@@ -209,8 +209,14 @@ export async function uazTranscreverAudio(token: string, messageId: string, chav
 }
 
 export async function uazConfirmarChaveAudio(token: string, chave: string): Promise<boolean> {
+  return (await uazChaveAudio(token)) === chave;
+}
+
+/** Transcription key the provider keeps on this instance (null when none); never log or store it. */
+export async function uazChaveAudio(token: string): Promise<string | null> {
   const r = await call<{ instance?: { openai_apikey?: unknown } }>("/instance/status", { method: "GET", token });
-  return typeof r?.instance?.openai_apikey === "string" && r.instance.openai_apikey === chave;
+  const chave = r?.instance?.openai_apikey;
+  return typeof chave === "string" && chave ? chave : null;
 }
 
 export type UazStatus = {

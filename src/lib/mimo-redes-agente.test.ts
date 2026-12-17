@@ -290,6 +290,9 @@ describe("worker do agente das redes", () => {
         modelo({ resposta: "Que bom! Posso te mandar o catálogo?", acao: "responder" }),
       ),
       token: vi.fn(async () => "tok"),
+      transcrever: vi.fn(
+        async (): Promise<string | null> => "[Transcrição de áudio]\nPode mandar o catálogo",
+      ),
       urlCatalogo: vi.fn(async (): Promise<string | null> => "https://arquivo/c.pdf"),
       preparar: vi.fn(async () => true),
       enviarTexto: vi.fn(async (): Promise<string | null> => "w1"),
@@ -333,9 +336,7 @@ describe("worker do agente das redes", () => {
     "Ela entrará em contato com vcs.",
   ])("agradece e encerra quando a loja combina o retorno: %s", async (texto) => {
     const d = deps({
-      reservar: vi.fn(async () =>
-        conversa({ mensagens: [msg("recebida", texto)] }),
-      ),
+      reservar: vi.fn(async () => conversa({ mensagens: [msg("recebida", texto)] })),
     });
     expect(await processarRedes(d)).toBe("respondida");
     expect(d.gerar).not.toHaveBeenCalled();
@@ -455,5 +456,47 @@ describe("worker do agente das redes", () => {
     });
     expect(await processarRedes(d)).toBe("cancelada");
     expect(d.gerar).not.toHaveBeenCalled();
+  });
+
+  it("transcreve o áudio antes de chamar o modelo; sem chave, o modelo vê o marcador", async () => {
+    const audio = { direcao: "recebida" as const, texto: "[audio]", em: null, message_id: "a1" };
+    const d = deps({ reservar: vi.fn(async () => conversa({ mensagens: [audio] })) });
+    expect(await processarRedes(d)).toBe("respondida");
+    expect(d.transcrever).toHaveBeenCalledWith(expect.anything(), "tok", "a1");
+    expect(JSON.stringify(d.gerar.mock.calls[0])).toMatch(/Pode mandar o catálogo/);
+    const sem = deps({
+      reservar: vi.fn(async () => conversa({ mensagens: [audio] })),
+      transcrever: vi.fn(async () => null),
+    });
+    expect(await processarRedes(sem)).toBe("respondida");
+    expect(JSON.stringify(sem.gerar.mock.calls[0])).toMatch(/\[audio\]/);
+  });
+
+  it("contato de compras: roteiro próprio, nunca anota outro contato e espera resposta automática", async () => {
+    const compras = (texto: string) =>
+      conversa({ compras: true, contato: "Ana", mensagens: [msg("recebida", texto)] });
+    const d = deps({
+      reservar: vi.fn(async () => compras("Pode sim")),
+      gerar: vi.fn(async () =>
+        modelo({
+          resposta: "Segue o nosso catálogo!",
+          acao: "catalogo",
+          contato_compras: { nome: "X", telefone: "41999998888" },
+        }),
+      ),
+    });
+    expect(await processarRedes(d)).toBe("respondida");
+    expect(d.gerar.mock.calls[0][0]).toMatch(
+      /responde, pelo WhatsApp, Ana, responsável pelas compras/,
+    );
+    expect(d.concluir).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ catalogo: true, contato_compras: null }),
+    );
+    const auto = deps({
+      reservar: vi.fn(async () => compras("Olá! Seja bem-vindo à Loja X. Em breve retornaremos.")),
+    });
+    expect(await processarRedes(auto)).toBe("cancelada");
+    expect(auto.gerar).not.toHaveBeenCalled();
   });
 });

@@ -425,3 +425,58 @@ it("0096: eco do catálogo (anexo sem legenda) não para o agente; texto da equi
   expect(await estado()).toBe("equipe");
   await db.exec(readFileSync("drizzle/migrations/0096_mimo_redes_eco_catalogo.sql", "utf8"));
 });
+
+it("0101: resposta do contato de compras vira conversa do agente, com a mensagem que o chamou", async () => {
+  await db.exec(
+    `CREATE OR REPLACE FUNCTION mimo_redes_ligado(_e uuid, _v uuid) RETURNS boolean LANGUAGE sql AS 'SELECT true';`,
+  );
+  await db.exec(readFileSync("drizzle/migrations/0101_mimo_redes_contato_compras.sql", "utf8"));
+  await db.query(
+    "UPDATE mimo_redes_conversas SET estado = 'equipe', proxima_em = NULL, reserva = NULL WHERE envio_id = $1",
+    [envio],
+  );
+  // O teste da 0096 apagou o registro da chamada; volta como mimo_redes_compras_registrar grava.
+  await db.query(
+    "INSERT INTO mimo_redes_mensagens(conversa_id, direcao, texto, message_id) SELECT id, 'equipe', 'Para Mirian: Olá, Mirian!', 'm-c2' FROM mimo_redes_conversas WHERE envio_id = $1",
+    [envio],
+  );
+  // Mirian (indicada e chamada no teste da 0095) responde com áudio, sem o nono dígito.
+  expect((await receber("554199126763", "audio-1", "[audio]")).rows[0].r).toMatchObject({
+    registrada: true,
+    nova: true,
+  });
+  const r = (await reservar()).rows[0].r!;
+  expect(r).toMatchObject({
+    compras: true,
+    telefone: "554199126763",
+    contato: "Mirian",
+    contato_compras: null,
+    mensagem_campanha: "Olá, Mirian!",
+    unidade: expect.objectContaining({ nome: "Mundo Verde Água Verde" }),
+    mensagens: [
+      expect.objectContaining({ direcao: "recebida", texto: "[audio]", message_id: "audio-1" }),
+    ],
+  });
+  // A loja continua na conversa dela; o eco da equipe para só a conversa de quem recebeu.
+  const loja = await db.query<{ n: number }>(
+    "SELECT count(*)::int n FROM mimo_redes_mensagens m JOIN mimo_redes_conversas c ON c.id = m.conversa_id WHERE c.origem_id IS NULL AND m.message_id = 'audio-1'",
+  );
+  expect(loja.rows[0].n).toBe(0);
+  expect(
+    (
+      await db.query<{ r: { equipe: boolean } }>(
+        "SELECT mimo_redes_eco($1,$2,'eq-1','Oi Mirian, aqui é a Ana') r",
+        [chip, "554199126763"],
+      )
+    ).rows[0].r.equipe,
+  ).toBe(true);
+  const c = await db.query<{ estado: string }>(
+    "SELECT estado FROM mimo_redes_conversas WHERE origem_id IS NOT NULL",
+  );
+  expect(c.rows).toEqual([{ estado: "equipe" }]);
+  // Quem não foi chamado por este chip continua fora.
+  expect((await receber("5541988887777", "x-1", "Oi")).rows[0].r).toMatchObject({
+    registrada: false,
+  });
+  await db.exec(readFileSync("drizzle/migrations/0101_mimo_redes_contato_compras.sql", "utf8"));
+});
