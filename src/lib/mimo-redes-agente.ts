@@ -213,7 +213,7 @@ export function automaticaRedes(c: ConversaRedes): "apresentar" | "esperar" | nu
 
 /** A loja ficou de encaminhar nosso contato ou disse que a pessoa indicada vai nos procurar. */
 export function retornoPelaLojaRedes(c: ConversaRedes): DecisaoRedes | null {
-  const ultimaSaida = c.mensagens.findLastIndex((m) => m.direcao !== "recebida");
+  const ultimaSaida = c.mensagens.map((m) => m.direcao !== "recebida").lastIndexOf(true);
   const texto = semAcento(c.mensagens.slice(ultimaSaida + 1).map((m) => m.texto).join("\n"));
   if (/\b(?:precos?|tabela|catalogo|frete|desconto|pedido|amostra|sair)\b|\bnao\b/.test(texto))
     return null;
