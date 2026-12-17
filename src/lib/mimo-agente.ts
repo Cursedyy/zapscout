@@ -6,6 +6,7 @@ import { PREFIXO_DADOS_ENCAMINHAMENTO, lembreteAgente } from "./mimo-agente-lemb
 import {
   OUTRO_ASSUNTO_AGENTE,
   PERGUNTA_ASSUNTO_AGENTE,
+  PERGUNTA_META_AGENTE,
   REINICIO_PERFIL_AGENTE,
   PERGUNTA_MARKETING_AGENTE,
   PERGUNTA_NOME_AGENTE,
@@ -1390,6 +1391,22 @@ export function ofertaDeTerceirosAgente(mensagens: MensagemAgente[]) {
   return !resto.includes("?") && !INTERESSE_MIMO_AGENTE.test(resto) && !motivoObrigatorioAgente(resto);
 }
 /** True while the reply to an advertising block is the last word: resale reminders make no sense. */
+export function propostaFornecedorAgente(mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
+  const texto = normal(ultimoBlocoAgente(mensagens));
+  if (motivoObrigatorioAgente(texto) === "parar" || INTERESSE_MIMO_AGENTE.test(texto)) return null;
+  if (!/\b(?:fornecimento|fornecemos|somos fornecedores|oferecemos|vendemos|fabricamos|distribuimos)\b/.test(texto) ||
+      !/\b(?:responsavel pelas compras|setor de compras|departamento de compras|setor de manutencao|equipe de manutencao)\b/.test(texto))
+    return null;
+  return {
+    resposta: "Obrigada pelo contato! Seu assunto é com a equipe de compras ou manutenção. Por aqui, atendemos clientes da MiMo.",
+    dados,
+    estado: "agente",
+    encaminhar: false,
+    motivo: "",
+    resumo: "Proposta de fornecedor para compras ou manutenção",
+  };
+}
+
 export function ofertaDeTerceirosOrientadaAgente(mensagens: MensagemAgente[]) {
   const indice = mensagens.map((m) => m.role === "assistant" &&
     [RESPOSTA_OFERTA_TERCEIROS_AGENTE, RESPOSTA_OFERTA_TERCEIROS_REPETIDA_AGENTE].includes(m.content.trim())).lastIndexOf(true);
@@ -1588,6 +1605,75 @@ export function respostaEncaminhamento(c: ConfigAgente, motivo: string, agora = 
  * send announces that handoff instead, so the lead is never left talking to silence. Counted from the
  * agent's own messages in the history the worker received.
  */
+const PERGUNTA_UF_RAMO_META = "Em qual estado você atua e qual é o seu ramo de atividade?";
+export const RESUMO_META_AGENTE = "Atendimento Meta Ads";
+const CONSULTOR_META_PENDENTE = "Atendimento Meta Ads | consultor solicitado";
+export const OFERTA_CONSULTOR_META = "Posso pedir a um consultor da MiMo para confirmar essa informação. Quer falar com um consultor?";
+const PERGUNTA_DUVIDA_META = "O que você gostaria de saber sobre a MiMo?";
+
+function pedeAjudaMetaAgente(textoNormalizado: string) {
+  return /\b(?:consultor(?:a)?|catalogo|condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(textoNormalizado);
+}
+
+export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[], memoria: DadosAgente, resumo: string, catalogo: boolean): ResultadoAgente | null {
+  const texto = ultimoBlocoAgente(mensagens);
+  const t = normal(texto).trim();
+  const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content;
+  const motivo = motivoObrigatorioAgente(texto, c);
+  if (motivo === "parar" || motivo === "recusa_dados" || objetivoConsumoAgente(mensagens) ||
+      assuntoAtendimentoAgente(texto) === "suporte" || representacaoAgente(mensagens, memoria) ||
+      parceriaInfluenciaAgente(mensagens, memoria) || esclarecimentoMarketingAgente(mensagens, memoria)) return null;
+
+  const dados = { ...memoriaClienteAgente(mensagens, memoria), ...dadosRespostaComposta(texto) };
+  if (anterior?.endsWith(PERGUNTA_UF_RAMO_META)) {
+    const partes = texto.trim().split(/[,;]|\s+e\s+|\n/iu).map((parte) => parte.trim()).filter(Boolean);
+    const locais = partes.map((parte) => estadoDeclaradoNaRespostaAgente(parte, true));
+    const estados = locais.filter((local) => local !== null);
+    if (estados.length === 1) dados.cidade_uf ??= estados[0];
+    const ramos = partes.filter((parte, i) => !locais[i] &&
+      !pedeAjudaMetaAgente(normal(parte)) && ramoLivreAgente(parte));
+    if (!dados.estabelecimento && ramos.length === 1)
+      dados.estabelecimento = { valor: ramos[0], evidencia: texto };
+  }
+  const querConsultor = resumo === CONSULTOR_META_PENDENTE || motivo === "atendimento_humano" ||
+    (anterior?.endsWith("Quer falar com um consultor?") && aceiteCurtoAgente(texto)) ||
+    /^(?:mimo_meta_consultor|consultor[.! ]*)$/.test(t) ||
+    (!/^nao\b/.test(t) && (pedidoTabelaPrecosAgente(texto) ||
+      /\b(condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(t)));
+  const pedeCatalogo = materialSolicitadoAgente(texto, anterior) === "catalogo" || /^(?:catalogo[?.! ]*|catalogo por favor[.! ]*)$/.test(t);
+  const nome = dados.nome?.valor;
+  const estado = localInformadoAgente(dados.cidade_uf);
+  const pergunta = !nome ? anterior ? PERGUNTA_NOME_AGENTE : ABERTURA_AGENTE
+    : !estado && !dados.estabelecimento ? PERGUNTA_UF_RAMO_META
+    : !estado ? PERGUNTA_UF_REVENDA_AGENTE
+    : !dados.estabelecimento ? PERGUNTA_RAMO_AGENTE : "";
+  const base = { dados, estado: "agente" as const, encaminhar: false, motivo: "", resumo: querConsultor ? CONSULTOR_META_PENDENTE : RESUMO_META_AGENTE };
+  const encaminhar = (motivo: string, resposta: string): ResultadoAgente => ({
+    ...base, estado: "humano", encaminhar: true, motivo, resposta,
+    resumo: `${RESUMO_META_AGENTE} | ${querConsultor ? "Condições comerciais" : "Catálogo indisponível"} | ${texto.slice(0, 300)}`,
+  });
+  const completo = !pergunta && querConsultor;
+  if (pedeCatalogo && !catalogo)
+    return encaminhar("material_indisponivel", "O catálogo está indisponível no momento. Vou pedir ajuda à equipe da MiMo.");
+  if (pedeCatalogo) {
+    const r = completo
+      ? encaminhar("atendimento_humano", `${CATALOGO_MATERIAL_AGENTE} Vou encaminhar seu contato ao comercial.`)
+      : { ...base, resposta: `${CATALOGO_MATERIAL_AGENTE} ${pergunta || PERGUNTA_META_AGENTE}` };
+    return { ...r, materialSolicitado: "catalogo" };
+  }
+  if (completo) return encaminhar("atendimento_humano", "Seu atendimento seguirá com um consultor da MiMo.");
+  if (querConsultor) return { ...base, resposta: `Vou pedir a um consultor para falar com você. ${pergunta}` };
+
+  const aprovada = respostaAprovadaAgente(texto) ?? respostaProdutoAgente(texto, c.tamanho);
+  if (aprovada) return { ...base, resposta: `${aprovada} ${pergunta || PERGUNTA_META_AGENTE}` };
+  if (pergunta) return { ...base, resposta: pergunta };
+  if (/^(?:mimo_meta_duvida|(?:quero )?tirar uma duvida|duvida)[.! ]*$/.test(t))
+    return { ...base, resposta: PERGUNTA_DUVIDA_META };
+  if (perguntaDoClienteAgente(texto) || anterior?.endsWith(PERGUNTA_DUVIDA_META))
+    return { ...base, resposta: OFERTA_CONSULTOR_META };
+  return { ...base, resposta: PERGUNTA_META_AGENTE };
+}
+
 export function ultimaRespostaPermitidaAgente(c: ConfigAgente, mensagens: MensagemAgente[]) {
   // Follow-up reminders do not count: the database limit ignores them too (migration 0081).
   return mensagens.filter((m) => m.role === "assistant" && !lembreteAgente(m.content)).length >= c.maxMensagens - 1;
