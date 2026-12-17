@@ -225,16 +225,17 @@ export const INDICADORES_FUNIL: {
  * (feedback de 17/12/2026): qualificação 30% (qualificados ÷ leads) e conversão 10% (convertidos ÷ leads).
  */
 export const METAS_TAXAS_PADRAO = { qualificacao: 30, conversao: 10 } as const;
-const CHAVES_TAXAS = { qualificacao: "tv_taxa_qualificacao_pct", conversao: "tv_taxa_conversao_pct" } as const;
+const CHAVES_TAXAS = {
+  qualificacao: "tv_taxa_qualificacao_pct",
+  conversao: "tv_taxa_conversao_pct",
+} as const;
 export const CAMPOS_METAS_FUNIL: CampoMeta[] = [
-  ...INDICADORES_FUNIL.filter((i) => i.meta).map(
-    (i): CampoMeta => ({
-      chave: i.meta!,
-      rotulo: `${i.rotulo} por dia`,
-      tipo: "inteiro",
-      ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
-    }),
-  ),
+  ...INDICADORES_FUNIL.filter((i) => i.meta).map((i): CampoMeta => ({
+    chave: i.meta!,
+    rotulo: `${i.rotulo} por dia`,
+    tipo: "inteiro",
+    ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
+  })),
   {
     chave: CHAVES_TAXAS.qualificacao,
     rotulo: "Taxa de qualificação (%)",

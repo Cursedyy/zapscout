@@ -240,8 +240,8 @@ export function MimoSalesPerformance() {
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>
                 Cada evento conta no dia em que aconteceu. Histórico e “antes” são os{" "}
-                {DIAS_HISTORICO} dias anteriores ao período. Quando o período tem mais de um dia, o Realizado mostra o
-                total e a média por dia, para comparar com o Histórico.
+                {DIAS_HISTORICO} dias anteriores ao período. Quando o período tem mais de um dia, o
+                Realizado mostra o total e a média por dia, para comparar com o Histórico.
               </li>
               <li>
                 <strong className="text-foreground">Contatos da equipe:</strong> leads que receberam
