@@ -9,6 +9,7 @@ import { PEDIDO_MINIMO_LINK } from './mimo-pedido-publico';
 const sql0014 = readFileSync('drizzle/migrations/0014_mimo_tira_pedido.sql', 'utf8');
 const sqlBrindes = readFileSync('docs/migracoes-preparadas/mimo-tira-brindes-envio-separado.sql', 'utf8');
 const sqlLink = readFileSync('docs/migracoes-preparadas/mimo-link-publico-pedido.sql', 'utf8');
+const sqlAvisoMinimo = readFileSync('docs/migracoes-preparadas/mimo-link-publico-aviso-minimo.sql', 'utf8');
 
 function trecho(fonte: string, inicio: string, fim: string) {
   const a = fonte.indexOf(inicio);
@@ -54,6 +55,14 @@ describe('pedido pelo link público entra aguardando pagamento', () => {
   it('pedido incompleto, abaixo do mínimo, vai para aguardando pagamento com avisos', async () => {
     const db = await banco();
     try {
+      const versaoAnterior = sqlLink.replace(
+        /jsonb_build_array\('Abaixo do mínimo de R\$ '[^\n]+(?=; END IF;)/,
+        "jsonb_build_array('Abaixo do mínimo de R$ 1.500,00')",
+      );
+      expect(versaoAnterior).not.toBe(sqlLink);
+      await db.exec(versaoAnterior.replace(/::public\.empresa_papel\[\]/g, '::text[]'));
+      await db.exec(sqlAvisoMinimo);
+      await db.exec(sqlAvisoMinimo);
       await link(db, 'token-1');
       const r = await db.query<{ status: string; documento: { status: string; origem: string; observacoes: string } }>(
         'SELECT status, documento FROM public.mimo_tira_link_enviar($1,$2::jsonb,$3)',
