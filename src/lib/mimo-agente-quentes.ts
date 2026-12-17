@@ -1,4 +1,4 @@
-import { contatoPorEnganoAgente, faltantesEncaminhamentoAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
+import { contatoPorEnganoAgente, faltantesEncaminhamentoAgente, recusouRevendaAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
 
 export type MensagemObservada={id:string;direcao:'recebida'|'enviada';texto:string};
@@ -23,7 +23,7 @@ export function detectarLeadQuente(mensagens:MensagemObservada[]):SinalQuente{
  const bloco=mensagens.slice(ultimaEnvio+1).filter(m=>m.direcao==='recebida');
  const atuais=bloco.length?bloco:[recebidas.at(-1)!];
  const textosAtuais=atuais.map(m=>m.texto);
- if(contatoPorEnganoAgente(textosAtuais.join('\n')))return {quente:false,motivos:[],evidencias:[]};
+ if(contatoPorEnganoAgente(textosAtuais.join('\n'))||recusouRevendaAgente(textosAtuais.join('\n')))return {quente:false,motivos:[],evidencias:[]};
  const atual=normal(textosAtuais.join(' '));
  // Representative or influencer, not a buyer (case 04/12/2026: "Na verdade eu queria ser representante"
  // after a distributor opening went to the sales group as a hot lead). Asking for the form now, or
@@ -41,7 +41,7 @@ export function detectarLeadQuente(mensagens:MensagemObservada[]):SinalQuente{
   if(m.direcao==='enviada'){perguntaRevenda=/\b(?:revend|revender|revenda|revendedor)/.test(normal(m.texto))&&m.texto.includes('?');continue;}
   const t=normal(m.texto);
   if(revenda.test(t)||(perguntaRevenda&&/^(?:sim\b|claro\b|tenho interesse\b|gostaria\b)/.test(t)))interesse=m;
-  if(/\b(?:nao tenho interesse|sem interesse|nao quero revender)\b/.test(t))interesse=undefined;
+  if(recusouRevendaAgente(m.texto)||/\b(?:nao tenho interesse|sem interesse|nao quero revender)\b/.test(t))interesse=undefined;
   perguntaRevenda=false;
  }
  const local=[...recebidas].reverse().find(m=>{
@@ -70,6 +70,8 @@ const outrosValores = /\b(?:frete|estorno|reembolso|devolucao|taxa de entrega)\b
 const trabalharEmCasa = /\b(?:vend\w*|revend\w*|trabalh\w*|fazer) (?:em|de|a partir de) casa\b/;
 const sinalDesconfianca = /\b(?:caloteir\w*|golpe|fraude|desconfi\w*|enganad\w*)\b/;
 const desinteresse = /\b(?:sem interesse|nao (?:tenho interesse|quero revender|vou revender)|consumo proprio)\b/;
+const interesseNoAviso = /^(?:revenda|revendedor(?:a|\(a\))?|distribuidor(?:a|\(a\))?)[.! ]*$|\b(?:quero|gostaria de|pretendo|tenho interesse em) (?:ser |trabalhar com )?(?:revend\w*|distribui\w*)\b/;
+const distribuicaoNoAviso = /^distribuidor(?:a|\(a\))?[.! ]*$|\b(?:quero|gostaria de|pretendo|tenho interesse em) (?:ser |trabalhar com )?distribui\w*\b/;
 
 function trechoDoAviso(texto: string | undefined, limite: number) {
   const limpo = limpar(retirarMarcadorDeAudioAgente(texto ?? ""))
@@ -125,7 +127,6 @@ export function textoAlertaQuente(
   // item is never left out silently, and a WhatsApp profile name is not a confirmed name.
   const faltantes = faltantesEncaminhamentoAgente(dados ?? {})
     .map(campo => campo === "nome" && nomeCadastro ? "nome (o acima é o do perfil do WhatsApp)" : campo);
-  const interesse = trechoDoAviso(dados?.revenda?.valor, 100);
   const necessidade = trechoDoAviso(dados?.necessidade?.evidencia, 160);
   const problema = trechoDoAviso(dados?.problema?.evidencia, 160);
   const pergunta = [relatos[0], necessidade, problema, ...relatos.slice(1)]
@@ -138,12 +139,12 @@ export function textoAlertaQuente(
   const sobrePrecos = precosDeProdutos.test(perguntaNormal) && !outrosValores.test(perguntaNormal);
   const duvidaProdutosEPrecos = sobreProdutos && sobrePrecos && !pedidoInicial.test(perguntaNormal);
 
-  const pediuPedido = sinal.motivos.includes("intencao_de_pedido");
-  const querRevender = sinal.motivos.includes("revenda_confirmada") ||
-    (!relatos.some(t => desinteresse.test(normal(t))) &&
-      [interesse, ...relatos].some(t => /^revenda[.! ]*$/.test(normal(t)) || revenda.test(normal(t))));
-  // A distributor is not announced as a reseller.
-  const querDistribuir = querRevender && [interesse, ...relatos].some(t => /^distribuidor(?:a|\(a\))?$|\b(?<!nao )quero (?:ser )?distribui\w*/.test(normal(t)));
+  const recusou = relatos.some(t => recusouRevendaAgente(t) || desinteresse.test(normal(t)));
+  const afirmacoes = relatos.map(normal).filter(t => !/\b(?:nao|talvez|quem sabe|se|voce|voces)\b|\?/.test(t));
+  const pediuPedido = !recusou && sinal.motivos.includes("intencao_de_pedido") &&
+    afirmacoes.some(t => intencao.test(t));
+  const querRevender = !recusou && afirmacoes.some(t => interesseNoAviso.test(t));
+  const querDistribuir = querRevender && afirmacoes.some(t => distribuicaoNoAviso.test(t));
   const deCasa = [perfil, ...relatos].some(t => trabalharEmCasa.test(normal(t)));
   const atencao = encaminhamento && sinalDesconfianca.test(normal(relatos[0] ?? ""));
   const contexto = pediuPedido ? "Quer fazer ou fechar um pedido."

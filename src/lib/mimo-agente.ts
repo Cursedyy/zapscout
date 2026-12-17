@@ -855,6 +855,19 @@ function normalizarTurnoEncerramento(texto: string) {
     .replace(/[^\S\r\n]+/g, " ");
 }
 
+const desistenciaCurtaAgente = /^(?:(?:d(?:ei)?x[ae]|deixar) (?:quiet[oa]|pra la|para la)|(?:eu )?nao quero|para)[.!\s]*$/;
+
+function desistiuDoAtendimentoAgente(texto: string) {
+  if (/\bpará(?!\p{L})/iu.test(texto.normalize("NFC"))) return false;
+  const linhas = normalizarTurnoEncerramento(texto).split(/\r?\n/).map(linha => linha.trim()).filter(Boolean);
+  return linhas.length > 0 && linhas.every(linha => desistenciaCurtaAgente.test(linha));
+}
+
+export function recusouRevendaAgente(texto: string) {
+  const turno = turnoRecusaAgente.exec(normalizarTurnoEncerramento(texto));
+  return desistiuDoAtendimentoAgente(texto) || (!!turno && !turno.groups?.fragmento);
+}
+
 export function contatoPorEnganoAgente(texto: string) {
   return turnoEnganoAgente.test(normalizarTurnoEncerramento(texto));
 }
@@ -863,21 +876,23 @@ export function encerramentoRevendaAgente(
   mensagens: MensagemAgente[],
   dados: DadosAgente,
 ): ResultadoAgente | null {
-  const texto = normalizarTurnoEncerramento(ultimoBlocoAgente(mensagens));
+  const bloco = ultimoBlocoAgente(mensagens);
+  const texto = normalizarTurnoEncerramento(bloco);
   const engano = turnoEnganoAgente.test(texto);
   const recusa = turnoRecusaAgente.exec(texto);
-  if (minimoNaConversaAgente(mensagens)?.aceitou === false &&
+  const desistiu = desistiuDoAtendimentoAgente(bloco);
+  if (!desistiu && minimoNaConversaAgente(mensagens)?.aceitou === false &&
       perguntaMinimoAgente(mensagens.filter(m => m.role === "assistant").at(-1)?.content)) return null;
-  if (!recusa && !engano) return null;
+  if (!recusa && !engano && !desistiu) return null;
   const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content;
-  if (anterior && assuntoAtendimentoAgente(anterior) === "suporte") return null;
+  if (!desistiu && anterior && assuntoAtendimentoAgente(anterior) === "suporte") return null;
   if (recusa?.groups?.fragmento) {
     // A previous sales pitch is not enough if the last question changed the subject.
     const ultimaPergunta = anterior?.match(/[^.!?\n]+\?/g)?.at(-1);
     if (!ultimaPergunta || !perguntaRevendaAgente(ultimaPergunta)) return null;
   }
   const revendaExplicita = /\b(?:revenda|revender)\b/.test(texto);
-  if (!engano && !revendaExplicita && anterior &&
+  if (!desistiu && !engano && !revendaExplicita && anterior &&
     !/\b(?:revenda|revender)\b/.test(normal(anterior)) &&
     /\b(?:representante|representacao|influenciador[a]?|influencer|consumo proprio|catalogo|apresentacao|material)\b/.test(normal(anterior))
   ) return null;
@@ -887,7 +902,8 @@ export function encerramentoRevendaAgente(
     encaminhar: false,
     estado: "pausada",
     motivo: "falta_interesse",
-    resumo: engano ? "Lead informou que o contato foi por engano." : "Lead informou que não tem interesse em revenda.",
+    resumo: engano ? "Lead informou que o contato foi por engano."
+      : desistiu ? "Lead pediu para encerrar o atendimento." : "Lead informou que não tem interesse em revenda.",
   };
 }
 // A generic request for the marketing team is only a hint: the agent asks the subject first.
