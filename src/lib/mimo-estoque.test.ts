@@ -7,7 +7,11 @@ import {
   rotuloEmbalagem,
   type ReferenciaVendaDireta,
 } from "./mimo-estoque";
-import { consultarEstoqueOmie } from "./mimo-estoque.server";
+import {
+  consultarEstoqueOmie,
+  localEstoqueOmie,
+  LOCAL_ESTOQUE_PELOTAS,
+} from "./mimo-estoque.server";
 import { CHAMADAS_PERMITIDAS } from "./mimo-inadimplencia.server";
 
 const TABELA: ReferenciaVendaDireta[] = [
@@ -276,14 +280,14 @@ describe("consulta ao Omie (somente leitura)", () => {
         nRegPorPagina: 500,
         dDataPosicao: "01/12/2026",
         cExibeTodos: "S",
-        codigo_local_estoque: 0,
+        codigo_local_estoque: 3997323602,
       },
       {
         nPagina: 2,
         nRegPorPagina: 500,
         dDataPosicao: "01/12/2026",
         cExibeTodos: "S",
-        codigo_local_estoque: 0,
+        codigo_local_estoque: 3997323602,
       },
     ]);
     expect(fetcher.mock.calls[0][0]).toBe("https://app.omie.com.br/api/v1/estoque/consulta/");
@@ -336,17 +340,15 @@ describe("consulta ao Omie (somente leitura)", () => {
   });
 
   it("preserva o motivo do Omie quando ele responde que não há registros", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(
-        resposta(
-          {
-            faultcode: "SOAP-ENV:Client-71",
-            faultstring: "Não existem registros para a data informada.",
-          },
-          500,
-        ),
-      );
+    const fetcher = vi.fn().mockResolvedValue(
+      resposta(
+        {
+          faultcode: "SOAP-ENV:Client-71",
+          faultstring: "Não existem registros para a data informada.",
+        },
+        500,
+      ),
+    );
     await expect(
       consultarEstoqueOmie(cfg, "2026-12-01", TABELA, { fetcher }),
     ).resolves.toMatchObject({
@@ -370,5 +372,15 @@ describe("consulta ao Omie (somente leitura)", () => {
       linhas: [],
       omie: { situacao: "lista_vazia", totalRegistros: 0, totalPaginas: 1 },
     });
+  });
+});
+
+describe("local de estoque consultado", () => {
+  it("usa a Expedição Pelotas por padrão e aceita outro código pelo segredo", () => {
+    expect(localEstoqueOmie(undefined)).toBe(LOCAL_ESTOQUE_PELOTAS);
+    expect(localEstoqueOmie("")).toBe(LOCAL_ESTOQUE_PELOTAS);
+    expect(localEstoqueOmie("abc")).toBe(LOCAL_ESTOQUE_PELOTAS);
+    expect(localEstoqueOmie("0")).toBe(LOCAL_ESTOQUE_PELOTAS);
+    expect(localEstoqueOmie(" 4154945603 ")).toBe(4154945603);
   });
 });
