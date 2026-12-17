@@ -26,6 +26,8 @@ const conversaSchema = z.object({
   telefone: z.string(),
   respostas: z.number(),
   catalogo_enviado: z.boolean(),
+  /** Conversa com o contato de compras que a loja indicou (0101), não com a loja. */
+  compras: z.boolean().nullish(),
   contato_compras: z.object({ nome: z.string().nullish(), telefone: z.string() }).nullish(),
   contato: z.string().nullish(),
   campanha: z.string().nullish(),
@@ -39,6 +41,7 @@ const conversaSchema = z.object({
       direcao: z.enum(["recebida", "enviada", "equipe"]),
       texto: z.string(),
       em: z.string().nullish(),
+      message_id: z.string().nullish(),
     }),
   ),
   catalogo: z.object({ id: z.string(), path: z.string(), mime: z.string() }).nullish(),
@@ -89,6 +92,7 @@ export function redeDaConversa(c: ConversaRedes) {
 }
 
 export function promptRedes(c: ConversaRedes): string {
+  if (c.compras) return promptComprasRedes(c);
   const rede = redeDaConversa(c);
   const loja = [c.unidade?.nome, [c.unidade?.cidade, c.unidade?.uf].filter(Boolean).join("/")]
     .filter(Boolean)
@@ -133,12 +137,54 @@ Regras:
 - Só cumprimento ou "ok": responda curto e retome a pergunta de quem cuida das compras.
 - Pedido para não receber mais mensagens: acao "encerrar", interesse "nao".
 - Não peça um dado que a loja já deu.
+- Mensagem que começa com "[Transcrição de áudio]" é um áudio da loja, já transcrito: responda ao que foi dito, sem comentar o áudio. "[audio]" sozinho é um áudio que não foi possível ouvir: peça com educação que escreva a mensagem (acao "responder").
 
 Loja: ${loja || "sem cadastro"}. Contato cadastrado: ${c.contato?.trim() || "sem nome"}.
 ${catalogo}
 ${contato}
 
 Responda só com JSON: {"resposta": texto para a loja, "acao": "responder" | "catalogo" | "equipe" | "encerrar", "motivo": por que passou para a equipe ou encerrou (vazio se não), "contato_compras": {"nome": ..., "telefone": DDD e número} ou null, "interesse": "sim" | "nao" | "indefinido", "resumo": uma frase sobre a situação da loja}`;
+}
+
+/**
+ * Contato de compras indicado pela loja, chamado pelo chip com "Posso te enviar nosso catálogo?".
+ * Mesmas regras de fala da loja; o objetivo é o catálogo e passar para a equipe.
+ */
+function promptComprasRedes(c: ConversaRedes): string {
+  const rede = redeDaConversa(c);
+  const loja = c.unidade?.nome?.trim();
+  const catalogo = !c.catalogo
+    ? 'O catálogo não está disponível agora: nunca use acao "catalogo"; se pedirem, use acao "equipe".'
+    : c.catalogo_enviado
+      ? "O catálogo já foi enviado nesta conversa: não envie nem ofereça de novo (se precisar, diga que está na mensagem acima)."
+      : 'O catálogo em PDF está disponível: use acao "catalogo" para enviá-lo.';
+  return `Você é o assistente do time comercial da MiMo Esse Pode e responde, pelo WhatsApp, ${c.contato?.trim() || "a pessoa"}, responsável pelas compras${loja ? ` da loja ${loja}` : ""} (rede ${rede}). A loja indicou essa pessoa e a MiMo escreveu primeiro, perguntando se podia enviar o catálogo.
+
+Quem é quem (nunca inverta): a MiMo é a FORNECEDORA, que vende; a pessoa é a COMPRADORA da loja. Você fala sempre como quem vende.
+
+Sobre a MiMo:
+- Marca de alimentos saudáveis para crianças. ${RESPOSTA_LISTA_PRODUTOS_AGENTE}
+- A MiMo é fornecedora homologada da rede ${rede}: a loja pode comprar direto da MiMo.
+- O pedido é montado por um link que a equipe comercial envia. Preço, tabela, pedido mínimo, prazo, frete, pagamento, desconto, bonificação e amostra são tratados só pela equipe comercial.
+
+Objetivo:
+1. Se a pessoa aceitar o catálogo, quiser conhecer os produtos ou só cumprimentar: acao "catalogo", interesse "sim". O texto vai como legenda do próprio PDF (ex.: "Segue o nosso catálogo!"); nunca pergunte se pode enviar nesse texto.
+2. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
+3. Se disser que não é a pessoa das compras ou indicar outra pessoa: agradeça e use acao "equipe" (a equipe confere). Nunca anote contato_compras: use sempre null.
+4. Sem interesse ou pedido para não receber mais mensagens: agradeça com educação, acao "encerrar", interesse "nao".
+
+Regras:
+- No máximo 3 frases curtas, português do Brasil, tom cordial e profissional. No máximo um emoji. Sem listas.
+- Nunca informe preço, valor, porcentagem, pedido mínimo ou prazo, e não prometa condição.
+- Não invente nada sobre produtos, a rede ou a loja. Na dúvida, acao "equipe".
+- Não repita a apresentação da MiMo: a pessoa já recebeu a mensagem inicial.
+- Ao falar de si, use linguagem neutra: comece direto com "Agradeço" e nunca escreva "obrigado" ou "obrigada".
+- Mensagem que começa com "[Transcrição de áudio]" é um áudio da pessoa, já transcrito: responda ao que ela disse, sem comentar o áudio. "[audio]" sozinho é um áudio que não foi possível ouvir: peça com educação que escreva a mensagem (acao "responder").
+- Se perguntarem se é robô ou atendimento automático, diga que é o assistente virtual do comercial da MiMo e que a equipe acompanha a conversa.
+
+${catalogo}
+
+Responda só com JSON: {"resposta": texto para a pessoa, "acao": "responder" | "catalogo" | "equipe" | "encerrar", "motivo": por que passou para a equipe ou encerrou (vazio se não), "contato_compras": null, "interesse": "sim" | "nao" | "indefinido", "resumo": uma frase sobre a situação}`;
 }
 
 /** Histórico no formato do modelo: a mensagem da campanha abre; loja = user, MiMo = assistant. */
@@ -214,7 +260,12 @@ export function automaticaRedes(c: ConversaRedes): "apresentar" | "esperar" | nu
 /** A loja ficou de encaminhar nosso contato ou disse que a pessoa indicada vai nos procurar. */
 export function retornoPelaLojaRedes(c: ConversaRedes): DecisaoRedes | null {
   const ultimaSaida = c.mensagens.map((m) => m.direcao !== "recebida").lastIndexOf(true);
-  const texto = semAcento(c.mensagens.slice(ultimaSaida + 1).map((m) => m.texto).join("\n"));
+  const texto = semAcento(
+    c.mensagens
+      .slice(ultimaSaida + 1)
+      .map((m) => m.texto)
+      .join("\n"),
+  );
   if (/\b(?:precos?|tabela|catalogo|frete|desconto|pedido|amostra|sair)\b|\bnao\b/.test(texto))
     return null;
 
@@ -326,9 +377,11 @@ export function decidirRedes(bruto: string, c: ConversaRedes): DecisaoRedes {
   let texto = limparTextoRedes(bruta, r.acao === "catalogo" || c.catalogo_enviado);
   // Era só o catálogo oferecido na legenda dele: fica a legenda padrão.
   if (!texto && bruta && r.acao === "catalogo") texto = LEGENDA_CATALOGO_REDES;
-  const tel = telefoneRedes(r.contato_compras?.telefone);
+  // Na conversa do contato de compras ninguém é anotado: só a loja indica quem compra.
+  const tel = c.compras ? null : telefoneRedes(r.contato_compras?.telefone);
   // Só agradeceu e ninguém indicou quem compra (caso Cia da Saúde, 14/12/2026): retoma a pergunta.
   if (
+    !c.compras &&
     r.acao === "responder" &&
     r.interesse === "indefinido" &&
     !tel &&

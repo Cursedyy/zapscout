@@ -26,7 +26,8 @@ import {
   type PainelRedes,
   type DecisaoRedes,
 } from "./mimo-redes-agente";
-import { uazSendMedia, uazSendText } from "./uazapi.server";
+import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
+import { uazChaveAudio, uazSendMedia, uazSendText, uazTranscreverAudio } from "./uazapi.server";
 
 const banco = () => supabaseAdmin as unknown as SupabaseClient;
 const TABELA_AUSENTE = ["42P01", "PGRST205", "PGRST202"];
@@ -49,6 +50,8 @@ export type DependenciasRedes = {
   reservar(): Promise<unknown>;
   gerar(sistema: string, mensagens: MensagemGemini[]): Promise<string>;
   token(c: ConversaRedes): Promise<string>;
+  /** Texto do áudio (null se não houver chave de transcrição); grava antes de devolver. */
+  transcrever(c: ConversaRedes, token: string, messageId: string): Promise<string | null>;
   urlCatalogo(path: string): Promise<string | null>;
   preparar(c: ConversaRedes, texto: string): Promise<boolean>;
   enviarTexto(
@@ -85,10 +88,18 @@ export async function processarRedes(
     return "falha" as const;
   };
   if (!aguardaRespostaRedes(c)) return cancelar("Nada novo da loja para responder.");
-  const retorno = retornoPelaLojaRedes(c);
+  let token: string;
+  try {
+    token = await d.token(c);
+  } catch (e) {
+    return falhar("Chip: " + curto(e));
+  }
+  await transcreverAudiosRedes(d, c, token);
+  // O contato de compras não recebe as respostas prontas feitas para a loja.
+  const retorno = c.compras ? null : retornoPelaLojaRedes(c);
   const automatica = retorno ? null : automaticaRedes(c);
   // Já nos apresentamos e só o robô da loja respondeu: a próxima mensagem dela reabre a vez.
-  if (automatica === "esperar") return cancelar(ESPERA_PESSOA_REDES);
+  if (automatica === "esperar" || (c.compras && automatica)) return cancelar(ESPERA_PESSOA_REDES);
   let decisao: DecisaoRedes;
   try {
     decisao =
@@ -98,12 +109,6 @@ export async function processarRedes(
         : decidirRedes(await d.gerar(promptRedes(c), historicoRedes(c)), c));
   } catch (e) {
     return falhar("Modelo: " + curto(e));
-  }
-  let token: string;
-  try {
-    token = await d.token(c);
-  } catch (e) {
-    return falhar("Chip: " + curto(e));
   }
   let url: string | null = null;
   if (decisao.catalogo && c.catalogo) url = await d.urlCatalogo(c.catalogo.path).catch(() => null);
@@ -140,6 +145,23 @@ export async function processarRedes(
   return "respondida";
 }
 
+/** Áudios ("[audio]") desde a nossa última mensagem, no máximo 3; falha deixa o marcador. */
+async function transcreverAudiosRedes(d: DependenciasRedes, c: ConversaRedes, token: string) {
+  const ultimaSaida = c.mensagens.map((m) => m.direcao !== "recebida").lastIndexOf(true);
+  const audios = c.mensagens
+    .slice(ultimaSaida + 1)
+    .filter((m) => m.texto.trim() === "[audio]" && m.message_id)
+    .slice(-3);
+  for (const m of audios) {
+    const texto = await d.transcrever(c, token, m.message_id!).catch(() => null);
+    if (texto === null) return;
+    m.texto = texto;
+  }
+}
+
+export const textoTranscricaoRedes = (t: string) =>
+  `[Transcrição de áudio]\n${t.trim()}`.slice(0, 4000);
+
 const TEMPO_MODELO_MS = 20_000;
 
 export async function executarRedesMimo() {
@@ -149,8 +171,18 @@ export async function executarRedesMimo() {
   return c === "ocioso" ? r : `compras_${c}`;
 }
 
+async function chaveAudioRedes(empresa: string) {
+  const v = await (banco() as SupabaseClient).rpc("mimo_recuperacao_vinculo_ia", {
+    _empresa: empresa,
+  });
+  if (v.error || typeof v.data !== "string") return "";
+  const token = await obterRemetenteAgente(empresa, v.data).catch(() => null);
+  return (token && (await uazChaveAudio(token).catch(() => null))) || "";
+}
+
 async function responderLojasMimo() {
   const db = banco();
+  let chave: string | undefined;
   return processarRedes({
     reservar: async () => {
       const r = await db.rpc("mimo_redes_reservar", {});
@@ -177,6 +209,20 @@ async function responderLojasMimo() {
           })
         : chamarGemini(sistema, mensagens, undefined, { timeoutMs: TEMPO_MODELO_MS }),
     token: (c) => tokenRemetenteProspeccao(supabaseAdmin, c.empresa_id, c.vinculo_id),
+    transcrever: async (c, token, messageId) => {
+      // A chave fica só na UAZAPI, no número do agente de atendimento: o chip usa a mesma.
+      chave ??= await chaveAudioRedes(c.empresa_id);
+      if (!chave) return null;
+      const texto = textoTranscricaoRedes(await uazTranscreverAudio(token, messageId, chave));
+      const r = await db
+        .from("mimo_redes_mensagens")
+        .update({ texto })
+        .eq("conversa_id", c.id)
+        .eq("message_id", messageId)
+        .eq("texto", "[audio]");
+      if (r.error) console.error("[mimo-redes] transcrição não gravada", r.error.code);
+      return texto;
+    },
     urlCatalogo: async (path) => {
       const s = await db.storage.from("mimo-agente-materiais").createSignedUrl(path, 600);
       return s.error ? null : (s.data?.signedUrl ?? null);
@@ -218,7 +264,9 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     db.from("mimo_redes_agente").select("ativo").eq("empresa_id", acesso.empresaId).maybeSingle(),
     db
       .from("mimo_redes_conversas")
-      .select("id,unidade_id,telefone,estado,motivo,respostas,contato_compras,resumo,updated_at")
+      .select(
+        "id,unidade_id,telefone,estado,motivo,respostas,contato_compras,resumo,updated_at,origem_id",
+      )
       .eq("empresa_id", acesso.empresaId)
       .order("updated_at", { ascending: false })
       .limit(60),
@@ -240,6 +288,7 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     contato_compras: { nome?: string; telefone: string } | null;
     resumo: string;
     updated_at: string;
+    origem_id?: string | null;
   }[];
   const ids = linhas.map((l) => l.id),
     unidades = [...new Set(linhas.map((l) => l.unidade_id))];
@@ -275,7 +324,8 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     podeConfigurar: acesso.papel === "administrador",
     conversas: linhas.map((l) => ({
       id: l.id,
-      loja: lojas.get(l.unidade_id)?.nome ?? "Loja",
+      loja:
+        (lojas.get(l.unidade_id)?.nome ?? "Loja") + (l.origem_id ? " · contato de compras" : ""),
       rede: lojas.get(l.unidade_id)?.rede ?? "",
       telefone: l.telefone,
       estado: l.estado,
