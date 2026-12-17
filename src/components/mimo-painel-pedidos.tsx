@@ -618,6 +618,19 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
             {(erro || validacao) && (
               <MimoAviso tom="erro" role="alert">
                 {erro || validacao}
+                {selecionado && podeFaturar && tira?.empresaId === selecionado.empresa_id && (
+                  <>
+                    {" "}
+                    <Link
+                      className="font-medium underline"
+                      to="/mimo/tira-pedido"
+                      search={{ busca: String(selecionado.numero) }}
+                      onClick={() => setSelecionado(null)}
+                    >
+                      Abrir pedido
+                    </Link>
+                  </>
+                )}
               </MimoAviso>
             )}
             <DialogFooter>

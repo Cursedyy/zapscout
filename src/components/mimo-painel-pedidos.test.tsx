@@ -384,3 +384,77 @@ it("avisa quando o anexo de comprovantes ainda não foi ativado no banco", async
     screen.getByRole("button", { name: "Comprovantes de pagamento do pedido 42: Comprovantes" }),
   ).toBeTruthy();
 });
+
+it("abre o pedido para corrigir uma pendência que impede o faturamento", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrador",
+    disponivel: true,
+  });
+  f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
+  const user = montar();
+
+  await user.click(await screen.findByRole("button", { name: "Faturar pedido 42" }));
+
+  const dialogo = within(await screen.findByRole("dialog"));
+  expect(dialogo.getByRole("alert").textContent).toContain("Confirme o recebimento PIX");
+  expect(
+    (dialogo.getByRole("button", { name: "Confirmar faturamento" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  expect(dialogo.getByRole("link", { name: "Abrir pedido" }).getAttribute("href")).toBe(
+    "/mimo/tira-pedido",
+  );
+  expect(f.alterar).not.toHaveBeenCalled();
+});
+
+it("registra o faturamento manual quando a consulta ao Omie está indisponível", async () => {
+  f.contexto.mockResolvedValue({
+    empresaId: empresa,
+    usuarioId: usuario,
+    papel: "administrativo",
+    disponivel: true,
+  });
+  f.listar.mockResolvedValue({
+    ...resposta,
+    itens: [
+      {
+        ...boletoFreteAntecipado,
+        documento: {
+          ...boletoFreteAntecipado.documento,
+          status: "confirmado",
+          leadId: usuario,
+          destinoCep: "96085440",
+          endereco: "Endereço sintético",
+          itens: [
+            {
+              ...boletoFreteAntecipado.documento.itens[0],
+              codigo: "",
+              brinde: true,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  f.alterar.mockResolvedValue({ salvo: true });
+  const user = montar();
+
+  await user.click(await screen.findByRole("button", { name: "Faturar pedido 42" }));
+  const dialogo = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialogo.getByLabelText("Data de faturamento"), {
+    target: { value: "2026-12-15" },
+  });
+  await user.click(dialogo.getByRole("button", { name: "Confirmar faturamento" }));
+
+  expect(f.alterar).toHaveBeenCalledWith({
+    data: {
+      id: pedido.id,
+      versao: pedido.versao,
+      status: "faturado",
+      motivo: null,
+      faturadoEm: "2026-12-15",
+    },
+  });
+  expect(await screen.findByText("Pedido #42 faturado.")).toBeTruthy();
+});
