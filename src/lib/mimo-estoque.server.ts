@@ -15,6 +15,18 @@ export const LIMITES_ESTOQUE_OMIE = {
   orcamentoMs: 45_000,
 };
 
+/**
+ * Local de estoque lido no Omie: EXPEDIÇÃO PELOTAS. O local padrão do Omie (código 0) é a
+ * EXPEDIÇÃO TRIADLOG CURITIBA, inativa desde 18/10/2026 e sem uso pela MiMo.
+ * Pode ser trocado pelo segredo MIMO_OMIE_LOCAL_ESTOQUE (código numérico do local).
+ */
+export const LOCAL_ESTOQUE_PELOTAS = 3997323602;
+
+export function localEstoqueOmie(valor = process.env.MIMO_OMIE_LOCAL_ESTOQUE) {
+  const n = Number(valor?.trim());
+  return Number.isSafeInteger(n) && n > 0 ? n : LOCAL_ESTOQUE_PELOTAS;
+}
+
 const pagina = z.object({
   nPagina: z.number().int().positive(),
   nTotPaginas: z.number().int().nonnegative(),
@@ -43,8 +55,9 @@ export async function consultarEstoqueOmie(
   cfg: ConfigOmie,
   dataIso: string,
   referencia: ReferenciaVendaDireta[],
-  deps: Deps = {},
+  deps: Deps & { localEstoque?: number } = {},
 ) {
+  const localEstoque = deps.localEstoque ?? localEstoqueOmie();
   const fetcher = deps.fetcher ?? fetchOmie;
   const esperar = deps.esperar ?? pausar;
   const relogio = deps.relogio ?? Date.now;
@@ -71,7 +84,7 @@ export async function consultarEstoqueOmie(
           dDataPosicao: dataIso.split("-").reverse().join("/"),
           // A posição precisa incluir produtos sem movimento na data: eles ainda podem ter saldo.
           cExibeTodos: "S",
-          codigo_local_estoque: 0,
+          codigo_local_estoque: localEstoque,
         },
         fetcher,
       );
@@ -111,6 +124,7 @@ export async function consultarEstoqueOmie(
   return {
     ...estoque,
     data: dataIso,
+    localEstoque,
     lidos: registros.length,
     tabela: referencia.length,
     omie: {
