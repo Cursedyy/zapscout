@@ -299,6 +299,10 @@ it.each([[1, `Olá, Raiane! Para seguir com o seu atendimento, só preciso desta
 });
 
 it.each([
+  "dxa quieto\nDeixe quieto",
+  "deixa quieto",
+  "não quero",
+  "para",
   "não tenho interesse",
   "Não tenho mais interesse em revender, obrigada!",
   "Não quero mais revender a marca.",

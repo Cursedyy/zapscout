@@ -2,9 +2,37 @@ import { expect, it } from "vitest";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { detectarLeadQuente, textoAlertaQuente, type MensagemObservada } from "./mimo-agente-quentes";
 
+it.each(["dxa quieto", "Deixe quieto", "não quero", "para", "não tenho interesse"])(
+  "não reaproveita interesse antigo após %s",
+  (trecho) => {
+    const mensagens: MensagemObservada[] = [
+      { id: "1", direcao: "recebida", texto: "Quero distribuir. Tenho uma loja em PE." },
+      { id: "2", direcao: "enviada", texto: "Qual é o seu nome?" },
+      { id: "3", direcao: "recebida", texto: trecho },
+    ];
+    expect(detectarLeadQuente(mensagens.slice(0, 1)).quente).toBe(true);
+    expect(detectarLeadQuente(mensagens).quente).toBe(false);
+    const aviso = textoAlertaQuente("Contato sintético", "5511999999999", {
+      quente: false, motivos: ["encaminhamento_equipe"],
+      evidencias: [{ evento: "3", trecho }, { evento: "1", trecho: mensagens[0].texto }],
+    }, { dados: { revenda: { valor: "Distribuidor(a)", evidencia: "Distribuidor(a)" } } });
+    expect(aviso).not.toMatch(/Quer (?:distribuir|revender)|condições de (?:distribuição|revenda)/);
+  },
+);
+
+it("encaminha o pedido de atendente sem atribuir interesse do perfil cadastrado", () => {
+  const aviso = textoAlertaQuente("Contato sintético", "5511999999999", {
+    quente: false, motivos: ["encaminhamento_equipe"],
+    evidencias: [{ evento: "1", trecho: "Quero falar com um atendente." }],
+  }, { dados: { revenda: { valor: "Distribuidor(a)", evidencia: "Distribuidor(a)" } } });
+  expect(aviso).toContain("Novo lead encaminhado");
+  expect(aviso).not.toContain("Quer distribuir");
+});
+
 it('formata o modelo B com nome e local juntos, atuação abaixo e links completos', () => {
   const texto = textoAlertaQuente('Cadastro', '5511999999999', {
-    quente: false, motivos: ['encaminhamento_equipe'], evidencias: [],
+    quente: false, motivos: ['encaminhamento_equipe'],
+    evidencias: [{ evento: '1', trecho: 'Quero revender' }],
   }, {
     lead: '12345678-1234-4321-8765-123456789abc',
     dados: {
@@ -86,6 +114,7 @@ it('mantém pergunta antes do detalhe complementar dentro de O que quer', () => 
     quente: true, motivos: ['revenda_confirmada'], evidencias: [
       { evento: '1', trecho: 'Qual o prazo de entrega?' },
       { evento: '2', trecho: 'Tenho uma loja em SP' },
+      { evento: '3', trecho: 'Quero revender' },
     ],
   });
   expect(texto).toContain('*🎯 O que quer*\nQuer revender produtos da MiMo.\nPergunta do cliente: “Qual o prazo de entrega?”\nDetalhe informado: “Tenho uma loja em SP”');
