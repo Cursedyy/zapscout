@@ -281,7 +281,7 @@ export function MimoEstoqueAba() {
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>
                 Quantidade, estoque mínimo e custo médio vêm da posição de estoque do Omie na data
-                escolhida, no local EXPEDIÇÃO PELOTAS (o antigo local da Triadlog não entra). O
+                escolhida, para o local de estoque configurado (código {q.data.localEstoque}). O
                 painel só consulta: entradas, saídas e ajustes continuam sendo feitos no Omie.
               </li>
               <li>
