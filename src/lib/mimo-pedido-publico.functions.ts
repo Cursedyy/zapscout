@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
 import { produtoSchema, produtoSemEstoque } from './mimo-pedido';
-import { PEDIDO_MINIMO_LINK, type ItemCatalogoLink } from './mimo-pedido-publico';
+import { PEDIDO_MINIMO_LINK, reais, type ItemCatalogoLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
   const bytes = new TextEncoder().encode(token);
@@ -56,7 +56,7 @@ export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
     await linhaDoLink(data.token);
     const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
     if (r.error) {
-      if (r.error.message.includes('mínimo')) throw new Error('O pedido mínimo é de R$ 1.500,00.');
+      if (r.error.message.includes('mínimo')) throw new Error(`O pedido mínimo é de ${reais(PEDIDO_MINIMO_LINK)}.`);
       if (r.error.message.includes('link')) throw new Error('Este link expirou ou já foi utilizado.');
       throw new Error('Não foi possível enviar o pedido. Tente novamente.');
     }

@@ -41,8 +41,8 @@ export function intervaloDoPeriodo(periodo: PeriodoFunil, hoje: string): Interva
   while (!ehDiaUtil(inicio)) inicio = somarDias(inicio, -1);
   return { inicio, fim };
 }
-export const DIAS_HISTORICO = 30;
-/** Os 30 dias antes do período, base da coluna Histórico. */
+export const DIAS_HISTORICO = 60;
+/** Os 60 dias antes do período, base da coluna Histórico (feedback de 17/12/2026: 30 → 60). */
 export const intervaloHistorico = (p: Intervalo): Intervalo => ({
   inicio: somarDias(p.inicio, -DIAS_HISTORICO),
   fim: somarDias(p.inicio, -1),
@@ -156,7 +156,7 @@ type ChaveIndicador =
   | "propostas"
   | "convertidos"
   | "recompras";
-/** Uma linha por indicador, na ordem do funil. `uteis`: o desafio e o histórico valem só para dias úteis. */
+/** Uma linha por indicador, na ordem do funil. `uteis`: a meta e o histórico valem só para dias úteis. */
 export const INDICADORES_FUNIL: {
   chave: ChaveIndicador;
   etapa: string;
@@ -220,17 +220,48 @@ export const INDICADORES_FUNIL: {
     uteis: true,
   },
 ];
-export const CAMPOS_DESAFIOS: CampoMeta[] = INDICADORES_FUNIL.filter((i) => i.meta).map((i) => ({
-  chave: i.meta!,
-  rotulo: `${i.rotulo} por dia`,
-  tipo: "inteiro",
-  ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
-}));
+/**
+ * Metas das taxas do funil, em % inteiro. Sem meta lançada no botão Metas valem as do líder
+ * (feedback de 17/12/2026): qualificação 30% (qualificados ÷ leads) e conversão 10% (convertidos ÷ leads).
+ */
+export const METAS_TAXAS_PADRAO = { qualificacao: 30, conversao: 10 } as const;
+const CHAVES_TAXAS = { qualificacao: "tv_taxa_qualificacao_pct", conversao: "tv_taxa_conversao_pct" } as const;
+export const CAMPOS_METAS_FUNIL: CampoMeta[] = [
+  ...INDICADORES_FUNIL.filter((i) => i.meta).map(
+    (i): CampoMeta => ({
+      chave: i.meta!,
+      rotulo: `${i.rotulo} por dia`,
+      tipo: "inteiro",
+      ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
+    }),
+  ),
+  {
+    chave: CHAVES_TAXAS.qualificacao,
+    rotulo: "Taxa de qualificação (%)",
+    tipo: "inteiro",
+    ajuda: `Qualificados ÷ leads. Em branco: ${METAS_TAXAS_PADRAO.qualificacao}%.`,
+  },
+  {
+    chave: CHAVES_TAXAS.conversao,
+    rotulo: "Taxa de conversão (%)",
+    tipo: "inteiro",
+    ajuda: `Convertidos ÷ leads. Em branco: ${METAS_TAXAS_PADRAO.conversao}%.`,
+  },
+];
+/** Meta da taxa como fração (0,3 = 30%): a lançada no mês ou a padrão. */
+export const metasDasTaxas = (metas: MetasIndicadores) => ({
+  qualificacao: (metas[CHAVES_TAXAS.qualificacao] ?? METAS_TAXAS_PADRAO.qualificacao) / 100,
+  conversao: (metas[CHAVES_TAXAS.conversao] ?? METAS_TAXAS_PADRAO.conversao) / 100,
+});
 
 export type StatusFunil = "ok" | "atencao" | "critico" | null;
 /** Régua do projeto: 100% cumprido; de 80% a 99%, atenção; abaixo disso, crítico. */
 export const statusDoAtingimento = (a: number | null): StatusFunil =>
   a === null ? null : a >= 1 ? "ok" : a >= 0.8 ? "atencao" : "critico";
+
+/** Taxa do funil contra a meta da taxa, na mesma régua dos indicadores. */
+export const statusDaTaxa = (taxa: number | null, meta: number): StatusFunil =>
+  taxa === null || !meta ? null : statusDoAtingimento(taxa / meta);
 
 export function linhasDoFunil(
   atual: ContagemFunil,
@@ -246,12 +277,12 @@ export function linhasDoFunil(
     const diasAntes = i.uteis ? antes.uteis : antes.corridos;
     const porDia = i.meta ? metas[i.meta] : undefined;
     const diasPeriodo = i.uteis ? dias.uteis : dias.corridos;
-    const desafio = porDia === undefined ? null : porDia * diasPeriodo;
-    const atingimento = desafio && realizado !== null ? realizado / desafio : null;
+    const metaPeriodo = porDia === undefined ? null : porDia * diasPeriodo;
+    const atingimento = metaPeriodo && realizado !== null ? realizado / metaPeriodo : null;
     return {
       ...i,
       historicoDia: base === null || !diasAntes ? null : base / diasAntes,
-      desafio,
+      metaPeriodo,
       realizado,
       /** Só quando o período soma mais de um dia: é o que se compara com o histórico. */
       realizadoDia: realizado === null || diasPeriodo < 2 ? null : realizado / diasPeriodo,

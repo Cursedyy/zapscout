@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { hojeMimo } from "./mimo-periodo";
 import { contarFunil, intervaloDoPeriodo, intervaloHistorico } from "./mimo-sales-performance";
 
-/** Funil do Tele-venda no período, o histórico dos 30 dias anteriores e os desafios do mês. Só a gestão. */
+/** Funil do Tele-venda no período, o histórico dos 60 dias anteriores e as metas do mês. Só a gestão. */
 export const salesPerformanceMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ periodo: z.enum(["hoje", "ontem", "semana", "mes"]) }).strict())

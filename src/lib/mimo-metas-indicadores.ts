@@ -23,7 +23,7 @@ export const salvarMetasIndicadoresSchema = z
 export type TipoCampoMeta = "moeda" | "inteiro";
 export type CampoMeta = { chave: string; rotulo: string; tipo: TipoCampoMeta; ajuda?: string };
 
-/** Metas de Tele Vendas fora do funil (o faturamento vem das Vendas diárias; o funil, de CAMPOS_DESAFIOS). */
+/** Metas de Tele Vendas fora do funil (o faturamento vem das Vendas diárias; o funil, de CAMPOS_METAS_FUNIL). */
 export const CAMPOS_METAS_TELEVENDAS: CampoMeta[] = [
   { chave: "tv_investimento_dia", rotulo: "Investimento por dia", tipo: "moeda", ajuda: "Todos os dias do mês." },
   { chave: "tv_clientes_dia", rotulo: "Clientes por dia útil", tipo: "inteiro", ajuda: "Só dias úteis." },

@@ -6,6 +6,8 @@ import {
   intervaloDoPeriodo,
   intervaloHistorico,
   linhasDoFunil,
+  metasDasTaxas,
+  statusDaTaxa,
   notaVisita,
   observacaoVisita,
   statusDoAtingimento,
@@ -58,9 +60,9 @@ describe("períodos do funil", () => {
       fim: "2026-12-25",
     });
   });
-  it("histórico são os 30 dias anteriores", () => {
+  it("histórico são os 60 dias anteriores", () => {
     expect(intervaloHistorico({ inicio: "2026-12-01", fim: "2026-12-13" })).toEqual({
-      inicio: "2026-11-01",
+      inicio: "2026-10-02",
       fim: "2026-11-30",
     });
     expect(contarDias({ inicio: "2026-12-11", fim: "2026-12-14" })).toEqual({
@@ -175,14 +177,14 @@ describe("contagem do funil", () => {
   });
 });
 
-it("desafio multiplica pelos dias certos e o status segue a régua", () => {
+it("meta multiplica pelos dias certos e o status segue a régua", () => {
   const sexta = { inicio: "2026-12-11", fim: "2026-12-13" };
   const leads = Array.from({ length: 150 }, (_, i) => ({
     id: String(i),
     entrada_em: "2026-12-11T15:00:00Z",
   }));
   const atual = contarFunil({ ...vazio, leads }, sexta);
-  const historico = { ...atual, leads: 300, propostas: 22 };
+  const historico = { ...atual, leads: 600, propostas: 22 };
   const linhas = linhasDoFunil(
     atual,
     historico,
@@ -191,18 +193,18 @@ it("desafio multiplica pelos dias certos e o status segue a régua", () => {
   );
   expect(linhas.find((l) => l.chave === "leads")).toMatchObject({
     historicoDia: 10,
-    desafio: 300,
+    metaPeriodo: 300,
     realizado: 150,
     realizadoDia: 50,
     atingimento: 0.5,
     status: "critico",
   });
   expect(linhas.find((l) => l.chave === "visitasAgendadas")).toMatchObject({
-    desafio: 2,
+    metaPeriodo: 2,
     status: "critico",
   });
   expect(linhas.find((l) => l.chave === "convertidos")).toMatchObject({
-    desafio: null,
+    metaPeriodo: null,
     atingimento: null,
     status: null,
   });
@@ -213,4 +215,16 @@ it("desafio multiplica pelos dias certos e o status segue a régua", () => {
     "critico",
     null,
   ]);
+});
+
+it("taxas de qualificação e conversão têm meta padrão de 30% e 10%, trocável no botão Metas", () => {
+  expect(metasDasTaxas({})).toEqual({ qualificacao: 0.3, conversao: 0.1 });
+  expect(metasDasTaxas({ tv_taxa_qualificacao_pct: 25, tv_taxa_conversao_pct: 12 })).toEqual({
+    qualificacao: 0.25,
+    conversao: 0.12,
+  });
+  expect(statusDaTaxa(0.3, 0.3)).toBe("ok");
+  expect(statusDaTaxa(0.25, 0.3)).toBe("atencao");
+  expect(statusDaTaxa(0.05, 0.1)).toBe("critico");
+  expect(statusDaTaxa(null, 0.1)).toBeNull();
 });

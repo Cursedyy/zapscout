@@ -4,9 +4,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { salesPerformanceMimo } from "@/lib/mimo-sales-performance.functions";
 import {
-  CAMPOS_DESAFIOS,
+  CAMPOS_METAS_FUNIL,
   contarDias,
+  DIAS_HISTORICO,
   linhasDoFunil,
+  metasDasTaxas,
+  statusDaTaxa,
   PERIODOS,
   taxasDoFunil,
   type LinhaFunil,
@@ -29,7 +32,7 @@ const brl = (centavos: number | null) =>
     : (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dia = (d: string) => d.slice(5).split("-").reverse().join("/");
 
-const CAMPOS = [...CAMPOS_DESAFIOS, ...CAMPOS_METAS_TELEVENDAS];
+const CAMPOS = [...CAMPOS_METAS_FUNIL, ...CAMPOS_METAS_TELEVENDAS];
 const STATUS: Record<Exclude<StatusFunil, null>, { rotulo: string; tom: MimoTom }> = {
   ok: { rotulo: "OK", tom: "ativo" },
   atencao: { rotulo: "Atenção", tom: "atencao" },
@@ -49,7 +52,7 @@ function Linha({ l, etapa }: { l: LinhaFunil; etapa: boolean }) {
       <td className={cn(td, "text-muted-foreground")}>
         {l.historicoDia === null ? "—" : `${num(l.historicoDia, 1)}/dia`}
       </td>
-      <td className={td}>{num(l.desafio)}</td>
+      <td className={td}>{num(l.metaPeriodo)}</td>
       <td className={td}>
         <span className="font-display text-lg">{num(l.realizado)}</span>
         {l.realizadoDia !== null && (
@@ -61,14 +64,14 @@ function Linha({ l, etapa }: { l: LinhaFunil; etapa: boolean }) {
         {l.status ? (
           <MimoSelo tom={STATUS[l.status].tom}>{STATUS[l.status].rotulo}</MimoSelo>
         ) : (
-          <span className="text-xs text-muted-foreground">{l.meta ? "Sem desafio" : "—"}</span>
+          <span className="text-xs text-muted-foreground">{l.meta ? "Sem meta" : "—"}</span>
         )}
       </td>
     </tr>
   );
 }
 
-/** O funil do Tele-venda para a matinal: histórico, desafio, realizado, atingimento e status por indicador. */
+/** O funil do Tele-venda para a matinal: histórico, meta, realizado, atingimento e status por indicador. */
 export function MimoSalesPerformance() {
   const consultar = useServerFn(salesPerformanceMimo);
   const qc = useQueryClient();
@@ -85,6 +88,7 @@ export function MimoSalesPerformance() {
   const linhas = d ? linhasDoFunil(d.atual, d.historico, d.metas.metas, d.periodo) : [];
   const taxas = d ? taxasDoFunil(d.atual) : null;
   const antes = d ? taxasDoFunil(d.historico) : null;
+  const metaTaxa = d ? metasDasTaxas(d.metas.metas) : null;
   const dias = d ? contarDias(d.periodo) : null;
 
   return (
@@ -119,7 +123,7 @@ export function MimoSalesPerformance() {
             <MimoMetasIndicadores
               dados={d.metas}
               campos={CAMPOS}
-              descricao="Desafio por dia de cada indicador; o painel multiplica pelos dias do período."
+              descricao="Meta por dia de cada indicador; o painel multiplica pelos dias do período. As taxas são em %."
               aoSalvar={() => {
                 void qc.invalidateQueries({ queryKey: ["mimo-sales-performance"] });
                 void qc.invalidateQueries({ queryKey: ["mimo-indicadores-tv"] });
@@ -140,7 +144,7 @@ export function MimoSalesPerformance() {
             Tentar novamente
           </Button>
         </MimoAviso>
-      ) : !d || !taxas || !antes ? (
+      ) : !d || !taxas || !antes || !metaTaxa ? (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando funil…
         </p>
@@ -161,7 +165,7 @@ export function MimoSalesPerformance() {
                     Histórico
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">
-                    Desafio
+                    Meta
                   </th>
                   <th scope="col" className="px-3 py-2 text-right font-medium">
                     Realizado
@@ -189,13 +193,23 @@ export function MimoSalesPerformance() {
           <dl className={cn(mimoCartao, "grid grid-cols-2 gap-4 sm:grid-cols-4")}>
             {[
               ["Taxa de resposta", pct(taxas.resposta), `antes: ${pct(antes.resposta)}`],
-              ["Qualificação", pct(taxas.qualificacao), `antes: ${pct(antes.qualificacao)}`],
+              [
+                "Taxa de qualificação",
+                pct(taxas.qualificacao),
+                `meta: ${pct(metaTaxa.qualificacao)} · antes: ${pct(antes.qualificacao)}`,
+                statusDaTaxa(taxas.qualificacao, metaTaxa.qualificacao),
+              ],
               [
                 "Conversão dos qualificados",
                 pct(taxas.fechamento),
                 `antes: ${pct(antes.fechamento)}`,
               ],
-              ["Conversão geral", pct(taxas.conversao), `antes: ${pct(antes.conversao)}`],
+              [
+                "Taxa de conversão",
+                pct(taxas.conversao),
+                `meta: ${pct(metaTaxa.conversao)} · antes: ${pct(antes.conversao)}`,
+                statusDaTaxa(taxas.conversao, metaTaxa.conversao),
+              ],
               ["Ticket médio", brl(taxas.ticket), `antes: ${brl(antes.ticket)}`],
               [
                 "Ciclo de venda",
@@ -207,10 +221,17 @@ export function MimoSalesPerformance() {
                 brl(d.negociacao.valor),
                 `${num(d.negociacao.quantidade)} ${d.negociacao.quantidade === 1 ? "pedido aberto" : "pedidos abertos"}`,
               ],
-            ].map(([rotulo, valor, nota]) => (
+            ].map(([rotulo, valor, nota, status]: (string | StatusFunil)[]) => (
               <div key={rotulo}>
                 <dt className="text-xs text-muted-foreground">{rotulo}</dt>
-                <dd className="font-display text-lg tabular-nums">{valor}</dd>
+                <dd className="flex items-center gap-2 font-display text-lg tabular-nums">
+                  {valor}
+                  {status && (
+                    <MimoSelo tom={STATUS[status as Exclude<StatusFunil, null>].tom}>
+                      {STATUS[status as Exclude<StatusFunil, null>].rotulo}
+                    </MimoSelo>
+                  )}
+                </dd>
                 <dd className="text-xs text-muted-foreground">{nota}</dd>
               </div>
             ))}
@@ -218,8 +239,8 @@ export function MimoSalesPerformance() {
           <MimoRecolhivel titulo="Como cada número é contado">
             <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
               <li>
-                Cada evento conta no dia em que aconteceu. Histórico e “antes” são os 30 dias
-                anteriores ao período. Quando o período tem mais de um dia, o Realizado mostra o
+                Cada evento conta no dia em que aconteceu. Histórico e “antes” são os{" "}
+                {DIAS_HISTORICO} dias anteriores ao período. Quando o período tem mais de um dia, o Realizado mostra o
                 total e a média por dia, para comparar com o Histórico.
               </li>
               <li>
@@ -254,7 +275,12 @@ export function MimoSalesPerformance() {
                 primeira compra.
               </li>
               <li>
-                <strong className="text-foreground">Status:</strong> OK a partir de 100% do desafio,
+                <strong className="text-foreground">Metas das taxas:</strong> qualificação
+                (qualificados ÷ leads) e conversão (convertidos ÷ leads) seguem a meta do botão
+                Metas; em branco, 30% e 10%.
+              </li>
+              <li>
+                <strong className="text-foreground">Status:</strong> OK a partir de 100% da meta,
                 atenção de 80% a 99%, crítico abaixo de 80%.
               </li>
             </ul>
