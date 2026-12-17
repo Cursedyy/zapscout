@@ -6,7 +6,7 @@ import {
   intervaloDoPeriodo,
   intervaloHistorico,
   linhasDoFunil,
-  metasDasTaxas,
+  METAS_TAXAS_FUNIL,
   statusDaTaxa,
   notaVisita,
   observacaoVisita,
@@ -217,12 +217,8 @@ it("meta multiplica pelos dias certos e o status segue a régua", () => {
   ]);
 });
 
-it("taxas de qualificação e conversão têm meta padrão de 30% e 10%, trocável no botão Metas", () => {
-  expect(metasDasTaxas({})).toEqual({ qualificacao: 0.3, conversao: 0.1 });
-  expect(metasDasTaxas({ tv_taxa_qualificacao_pct: 25, tv_taxa_conversao_pct: 12 })).toEqual({
-    qualificacao: 0.25,
-    conversao: 0.12,
-  });
+it("taxas de qualificação e conversão têm metas de 30% e 10%", () => {
+  expect(METAS_TAXAS_FUNIL).toEqual({ qualificacao: 0.3, conversao: 0.1 });
   expect(statusDaTaxa(0.3, 0.3)).toBe("ok");
   expect(statusDaTaxa(0.25, 0.3)).toBe("atencao");
   expect(statusDaTaxa(0.05, 0.1)).toBe("critico");

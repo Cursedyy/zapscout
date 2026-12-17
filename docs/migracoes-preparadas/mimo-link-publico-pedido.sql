@@ -45,7 +45,7 @@ BEGIN
      IF coalesce((p->>'semEstoque')::boolean,false) THEN avisos:=avisos||jsonb_build_array('Item sem estoque: '||(p->>'nome')); END IF;
    END IF;
  END LOOP;
- IF total<_minimo THEN avisos:=avisos||jsonb_build_array('Abaixo do mínimo de R$ 1.500,00'); END IF;
+ IF total<_minimo THEN avisos:=avisos||jsonb_build_array('Abaixo do mínimo de R$ '||translate(to_char(_minimo::numeric/100,'FM999,999,990.00'),',.','.,')); END IF;
  doc:=jsonb_build_object('leadId',l.lead_id,'cliente',(SELECT coalesce(nome_empresa,nome_contato,'') FROM mimo_leads WHERE id=l.lead_id),'responsavelId',(SELECT responsavel_id FROM mimo_leads WHERE id=l.lead_id),'itens',itens,'descontoGeral',jsonb_build_object('modo','percentual','valor',0),'volumes','[]'::jsonb,'origemCep','96085440','destinoCep','','endereco','','declarado',total,'declaradoProvisorio',true,'cotacoes','[]'::jsonb,'cotacaoId',null,'fretePagador',null,'pagamento',jsonb_build_object('forma','pix','parcelas',1,'taxaBps',0,'diasBoleto',jsonb_build_array('14'),'faturadoEm',null),'faturamento',jsonb_build_object('razaoSocial','','cnpj','','inscricaoEstadual','','email','','telefone',''),'origem','link_publico','observacoes','Pedido enviado pelo link público. Avisos: '||coalesce((SELECT string_agg(value #>> '{}','; ') FROM jsonb_array_elements(avisos)),'nenhum')||'.','status','rascunho');
  INSERT INTO mimo_tira_pedidos(id,empresa_id,lead_id,documento,total,produtos,frete,status) VALUES(gen_random_uuid(),l.empresa_id,l.lead_id,doc,total,total,0,'rascunho') RETURNING * INTO pedido;
  -- Todo pedido do link entra em aguardando pagamento, completo ou não (decisão do dono, 04/12/2026).

@@ -8,7 +8,7 @@ import {
   contarDias,
   DIAS_HISTORICO,
   linhasDoFunil,
-  metasDasTaxas,
+  METAS_TAXAS_FUNIL,
   statusDaTaxa,
   PERIODOS,
   taxasDoFunil,
@@ -88,7 +88,7 @@ export function MimoSalesPerformance() {
   const linhas = d ? linhasDoFunil(d.atual, d.historico, d.metas.metas, d.periodo) : [];
   const taxas = d ? taxasDoFunil(d.atual) : null;
   const antes = d ? taxasDoFunil(d.historico) : null;
-  const metaTaxa = d ? metasDasTaxas(d.metas.metas) : null;
+  const metaTaxa = d ? METAS_TAXAS_FUNIL : null;
   const dias = d ? contarDias(d.periodo) : null;
 
   return (
@@ -275,9 +275,8 @@ export function MimoSalesPerformance() {
                 primeira compra.
               </li>
               <li>
-                <strong className="text-foreground">Metas das taxas:</strong> qualificação
-                (qualificados ÷ leads) e conversão (convertidos ÷ leads) seguem a meta do botão
-                Metas; em branco, 30% e 10%.
+                <strong className="text-foreground">Metas das taxas:</strong> qualificação de 30%
+                (qualificados ÷ leads) e conversão de 10% (convertidos ÷ leads).
               </li>
               <li>
                 <strong className="text-foreground">Status:</strong> OK a partir de 100% da meta,

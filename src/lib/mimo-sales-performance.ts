@@ -224,36 +224,13 @@ export const INDICADORES_FUNIL: {
  * Metas das taxas do funil, em % inteiro. Sem meta lançada no botão Metas valem as do líder
  * (feedback de 17/12/2026): qualificação 30% (qualificados ÷ leads) e conversão 10% (convertidos ÷ leads).
  */
-export const METAS_TAXAS_PADRAO = { qualificacao: 30, conversao: 10 } as const;
-const CHAVES_TAXAS = {
-  qualificacao: "tv_taxa_qualificacao_pct",
-  conversao: "tv_taxa_conversao_pct",
-} as const;
-export const CAMPOS_METAS_FUNIL: CampoMeta[] = [
-  ...INDICADORES_FUNIL.filter((i) => i.meta).map((i): CampoMeta => ({
-    chave: i.meta!,
-    rotulo: `${i.rotulo} por dia`,
-    tipo: "inteiro",
-    ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
-  })),
-  {
-    chave: CHAVES_TAXAS.qualificacao,
-    rotulo: "Taxa de qualificação (%)",
-    tipo: "inteiro",
-    ajuda: `Qualificados ÷ leads. Em branco: ${METAS_TAXAS_PADRAO.qualificacao}%.`,
-  },
-  {
-    chave: CHAVES_TAXAS.conversao,
-    rotulo: "Taxa de conversão (%)",
-    tipo: "inteiro",
-    ajuda: `Convertidos ÷ leads. Em branco: ${METAS_TAXAS_PADRAO.conversao}%.`,
-  },
-];
-/** Meta da taxa como fração (0,3 = 30%): a lançada no mês ou a padrão. */
-export const metasDasTaxas = (metas: MetasIndicadores) => ({
-  qualificacao: (metas[CHAVES_TAXAS.qualificacao] ?? METAS_TAXAS_PADRAO.qualificacao) / 100,
-  conversao: (metas[CHAVES_TAXAS.conversao] ?? METAS_TAXAS_PADRAO.conversao) / 100,
-});
+export const METAS_TAXAS_FUNIL = { qualificacao: 0.3, conversao: 0.1 } as const;
+export const CAMPOS_METAS_FUNIL: CampoMeta[] = INDICADORES_FUNIL.filter((i) => i.meta).map((i) => ({
+  chave: i.meta!,
+  rotulo: `${i.rotulo} por dia`,
+  tipo: "inteiro",
+  ajuda: i.uteis ? "Só dias úteis." : "Todos os dias do mês.",
+}));
 
 export type StatusFunil = "ok" | "atencao" | "critico" | null;
 /** Régua do projeto: 100% cumprido; de 80% a 99%, atenção; abaixo disso, crítico. */
