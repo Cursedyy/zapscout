@@ -11,6 +11,7 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   BriefcaseBusiness,
   Download,
+  ReceiptText,
   Plus,
   Search,
   Users,
@@ -46,6 +47,9 @@ const Importar = lazy(() =>
 );
 const Prospeccao = lazy(() =>
   import("./mimo-prospeccao-aba").then((m) => ({ default: m.MimoProspeccaoAba })),
+);
+const FaturamentoRede = lazy(() =>
+  import("./mimo-faturamento-rede").then((m) => ({ default: m.MimoFaturamentoRede })),
 );
 const dataCurta = (s: string | null) =>
   s
@@ -147,11 +151,24 @@ export function MimoCarteiraPage() {
             <Send aria-hidden="true" />
             Prospecção em massa
           </Button>
+          <Button
+            role="tab"
+            aria-selected={aba === "faturamento"}
+            variant={aba === "faturamento" ? "default" : "outline"}
+            onClick={() => setAba("faturamento")}
+          >
+            <ReceiptText aria-hidden="true" />
+            Faturamento por rede
+          </Button>
         </div>
       )}
       {aba === "prospeccao" && gestao ? (
         <Suspense fallback={<MimoCarregando />}>
           <Prospeccao />
+        </Suspense>
+      ) : aba === "faturamento" && gestao ? (
+        <Suspense fallback={<MimoCarregando />}>
+          <FaturamentoRede />
         </Suspense>
       ) : aba === "importar" ? (
         <Suspense fallback={<MimoCarregando />}>

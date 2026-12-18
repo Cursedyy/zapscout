@@ -526,12 +526,28 @@ async function todasAsPaginas<T>(
   for (let pagina = 0; ; pagina++) {
     const de = pagina * TAMANHO_PAGINA_EXPORTACAO;
     const r = await consulta(de, de + TAMANHO_PAGINA_EXPORTACAO - 1);
-    if (r.error) throw Error("Não foi possível exportar a carteira.");
+    if (r.error) throw Error("Não foi possível ler a carteira.");
     const lote = r.data ?? [];
     linhas.push(...lote);
     if (lote.length < TAMANHO_PAGINA_EXPORTACAO) return linhas;
   }
 }
+
+/** Lojas com rede preenchida, para o Faturamento por rede. Só administração e gestão. */
+export const listarUnidadesRedeMimo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const a = await acesso(context.supabase, context.userId, true);
+    return todasAsPaginas((de, ate) =>
+      client(context.supabase)
+        .from("mimo_carteira_unidades")
+        .select("id,nome,rede,cnpj,cidade,uf")
+        .eq("empresa_id", a.empresaId)
+        .neq("rede", "")
+        .order("id")
+        .range(de, ate),
+    );
+  });
 
 export const exportarBaseCarteiraMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

@@ -70,7 +70,9 @@ export type NotaLiquida = { id: number; nf: string; data: string; clienteId: num
   /** Vendedor do pedido no Omie (pedido.nIdVendedor); null quando a NF não tem vendedor. */
   vendedorId?: number | null;
   /** Destinatário com CPF (11 dígitos). */
-  pessoaFisica?: boolean };
+  pessoaFisica?: boolean;
+  /** CNPJ do destinatário (14 dígitos); ausente para CPF. */
+  cnpj?: string };
 function valorDevolvidoCentavos(itens: z.infer<typeof notaSchema>["det"]) {
   const devolvidos = (itens ?? []).filter((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
   if (!devolvidos.length) return null;
@@ -103,7 +105,8 @@ export function normalizarNotasRelatorios(registros: unknown[], periodo: Periodo
     const parcial = n.pedido?.cDevParcial === "S" || (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
     if (n.pedido?.cDevolvido === "S" && !parcial) continue;
     const devolvido = parcial ? valorDevolvidoCentavos(n.det) : 0;
-    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, devolvidoCentavos:devolvido ?? 0, liquidoCentavos:total-frete-(devolvido ?? 0), devolucaoParcial:parcial, vendedorId:n.pedido?.nIdVendedor ?? null, pessoaFisica:(n.nfDestInt.cnpj_cpf ?? "").replace(/\D/g,"").length === 11 };
+    const documento = (n.nfDestInt.cnpj_cpf ?? "").replace(/\D/g,"");
+    const nota = { id:n.compl.nIdNF, nf:[n.ide.serie,n.ide.nNF].filter(Boolean).join("-"), data, clienteId:n.nfDestInt.nCodCli, cliente:n.nfDestInt.cRazao || `Cliente ${n.nfDestInt.nCodCli}`, totalCentavos:total, freteCentavos:frete, descontoCentavos:desconto, devolvidoCentavos:devolvido ?? 0, liquidoCentavos:total-frete-(devolvido ?? 0), devolucaoParcial:parcial, vendedorId:n.pedido?.nIdVendedor ?? null, pessoaFisica:documento.length === 11, ...(documento.length === 14 ? { cnpj:documento } : {}) };
     const detalheDevolucao = parcial && (n.det ?? []).some((item)=>item.itemPedido?.cItemDevolvido === "S" || (item.itemPedido?.nItemQtdDevolvida ?? 0) > 0);
     if (parcial && devolvido === null) notasParciais.push(nota); else notas.push(nota);
     if (!parcial || detalheDevolucao) notasSku.push(nota);

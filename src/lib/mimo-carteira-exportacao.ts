@@ -98,8 +98,11 @@ export function montarLinhasExportacao(
 export const csvBaseCarteira = (linhas: string[][]): string =>
   gerarCsv(CABECALHO_EXPORTACAO, linhas);
 
-export function baixarCsv(conteudo: string, nomeArquivo: string): void {
-  const url = URL.createObjectURL(new Blob([conteudo], { type: "text/csv;charset=utf-8" }));
+export const baixarCsv = (conteudo: string, nomeArquivo: string): void =>
+  baixarArquivo(new Blob([conteudo], { type: "text/csv;charset=utf-8" }), nomeArquivo);
+
+export function baixarArquivo(conteudo: Blob, nomeArquivo: string): void {
+  const url = URL.createObjectURL(conteudo);
   const link = document.createElement("a");
   link.href = url;
   link.download = nomeArquivo;
