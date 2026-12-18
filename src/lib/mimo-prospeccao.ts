@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { problemaMensagem } from "./mimo-central-disparos";
+import { tipoResposta } from "./mimo-redes-agente";
 
 /**
  * Prospecção em massa da Carteira MiMo (franquias). Módulo puro, usado na tela e no servidor.
@@ -222,6 +223,10 @@ export type ConversaMensal = {
   origem_id: string | null;
   contato_compras: { nome?: string | null; telefone?: string | null } | null;
   created_at: string;
+  /** Chip que recebeu a resposta. */
+  vinculo_id: string;
+  /** Migração 0103; sem ela a coluna não vem. */
+  autorizou_em?: string | null;
 };
 export type EnvioMensal = {
   id: string;
@@ -233,27 +238,50 @@ export type EnvioMensal = {
 
 /**
  * Quem recebe a campanha do mês: um contato por unidade que já respondeu (o de compras, se ele
- * respondeu; senão, o da conversa mais recente) e um envio por número. Qualquer resposta conta,
- * até a automática: a conversa só existe depois da primeira mensagem recebida. Ficam fora quem
+ * respondeu; senão, o da conversa mais recente) e um envio por número. Só entra quem
+ * respondeu ao chip da campanha: por outro chip, seria contato novo para o WhatsApp. Resposta só
+ * automática não conta, a não ser que a equipe marque que a loja autorizou. Ficam fora também quem
  * pediu SAIR, unidade "Sem interesse" e quem já está na campanha do mês.
  */
 export function montarDestinosMensal(
   base: {
     unidades: UnidadeProspeccao[];
     conversas: ConversaMensal[];
+    mensagens: { conversa_id: string; texto: string }[];
     envios: EnvioMensal[];
     saidas: string[];
   },
+  filtros: FiltrosProspeccao,
+  inicio: string,
+  vinculoId: string,
+) {
+  const meu = destinosDasConversas(
+    { ...base, conversas: base.conversas.filter((c) => c.vinculo_id === vinculoId) },
+    filtros,
+    inicio,
+  );
+  const minhas = new Set(meu.destinos.map((d) => d.unidade_id));
+  const outroChip = destinosDasConversas(base, filtros, inicio).destinos.filter(
+    (d) => !minhas.has(d.unidade_id),
+  ).length;
+  return { ...meu, outroChip };
+}
+
+function destinosDasConversas(
+  base: Parameters<typeof montarDestinosMensal>[0],
   filtros: FiltrosProspeccao,
   inicio: string,
 ) {
   const unidades = new Map(base.unidades.map((u) => [u.id, u]));
   const envios = new Map(base.envios.map((e) => [e.id, e]));
   const conversas = new Map(base.conversas.map((c) => [c.id, c]));
+  const textos = new Map<string, string[]>();
+  for (const m of base.mensagens)
+    textos.set(m.conversa_id, [...(textos.get(m.conversa_id) ?? []), m.texto]);
   const saidas = new Set(base.saidas.map(semNonoDigito));
   const mes = `${inicio.slice(0, 7)}-01`;
   const noMes = new Set(base.envios.filter((e) => e.mes === mes).map((e) => e.telefone));
-  const fora = { sairam: 0, semInteresse: 0, jaNoMes: 0 };
+  const fora = { automaticas: 0, sairam: 0, semInteresse: 0, jaNoMes: 0 };
   const unidadesUsadas = new Set<string>();
   const usados = new Set<string>();
   const destinos: (Omit<DestinoProspeccao, "contato_id"> & { contato_id: string | null })[] = [];
@@ -268,6 +296,10 @@ export function montarDestinosMensal(
     const indicado = c.origem_id ? conversas.get(c.origem_id)?.contato_compras : null;
     const telefone = c.origem_id ? celularComNono(indicado?.telefone) : (envio?.telefone ?? null);
     if (!telefone || usados.has(telefone)) continue;
+    if (tipoResposta(textos.get(c.id) ?? [], c.autorizou_em) === "automatica") {
+      fora.automaticas++;
+      continue;
+    }
     usados.add(telefone);
     if (saidas.has(semNonoDigito(telefone))) {
       fora.sairam++;

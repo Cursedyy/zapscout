@@ -155,10 +155,12 @@ export function MimoProspeccaoAba() {
     queryFn: () => previa({ data: filtros }),
     enabled: !!dados && !doMes,
   });
+  const permitidos = useMemo(() => (dados?.remetentes ?? []).filter((r) => r.permitido), [dados]);
+  const remetente = vinculoId || permitidos[0]?.id || "";
   const pm = useQuery({
-    queryKey: ["mimo-prospeccao-previa", "mes", filtros, inicio],
-    queryFn: () => previaMensal({ data: { filtros, inicio } }),
-    enabled: !!dados && doMes && !!inicio,
+    queryKey: ["mimo-prospeccao-previa", "mes", filtros, inicio, remetente],
+    queryFn: () => previaMensal({ data: { filtros, inicio, vinculoId: remetente } }),
+    enabled: !!dados && doMes && !!inicio && !!remetente,
   });
   const alvo = doMes ? pm : p;
   const trocarTipo = (mes: boolean) => {
@@ -177,8 +179,6 @@ export function MimoProspeccaoAba() {
         : l,
     );
   };
-  const permitidos = useMemo(() => (dados?.remetentes ?? []).filter((r) => r.permitido), [dados]);
-  const remetente = vinculoId || permitidos[0]?.id || "";
   const limiteNumero = Number(limite) || LIMITE_DIARIO_PADRAO;
   const nomePadrao = `${
     [filtros.rede, filtros.grupo, filtros.uf, filtros.classe && `Classe ${filtros.classe}`]
@@ -374,10 +374,17 @@ export function MimoProspeccaoAba() {
                   .
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Ficam de fora: {milhar(pm.data.sairam)} que pediram para sair,{" "}
+                  Ficam de fora: {milhar(pm.data.automaticas)} que só responderam com mensagem
+                  automática, {milhar(pm.data.sairam)} que pediram para sair,{" "}
                   {milhar(pm.data.semInteresse)} sem interesse e {milhar(pm.data.jaNoMes)} já na
                   campanha desse mês.
                 </p>
+                {pm.data.outroChip > 0 && (
+                  <p className="mt-1 text-xs text-[var(--warning)]">
+                    Mais {milhar(pm.data.outroChip)} responderam a outro chip. Escolha esse chip no
+                    passo 3 e crie outra campanha para falar com eles.
+                  </p>
+                )}
                 {pm.data.naFila > 0 && (
                   <p
                     className={cn(
@@ -440,7 +447,8 @@ export function MimoProspeccaoAba() {
         <Passo numero={3} titulo="Número que envia">
           {doMes && (
             <p className="text-xs text-muted-foreground">
-              Prefira o chip que já conversou com essa rede: o contato reconhece o número.
+              A campanha do mês vai só para quem respondeu ao chip escolhido. Crie uma campanha para
+              cada chip.
             </p>
           )}
           {permitidos.length === 0 && (
@@ -538,7 +546,8 @@ export function MimoProspeccaoAba() {
           <li>
             No primeiro contato, cada telefone recebe uma única mensagem, mesmo em campanhas
             diferentes, e quem já é lead no painel fica fora. A campanha do mês vai só para quem já
-            respondeu, uma vez por mês, e passa na frente do primeiro contato no mesmo chip.
+            respondeu a esse chip, uma vez por mês, e passa na frente do primeiro contato no mesmo
+            chip.
           </li>
           <li>
             Após o envio, a unidade passa para &quot;Em contato&quot; e a mensagem aparece no

@@ -1,5 +1,6 @@
 import type { Json } from "@/integrations/supabase/types";
 import { z } from "zod";
+import { tipoResposta, type TipoResposta } from "./mimo-redes-agente";
 
 export const SITUACOES_CARTEIRA = [
   "Não abordado",
@@ -57,13 +58,21 @@ export const filtrosCarteiraSchema = z.object({
 });
 export type FiltrosCarteira = z.infer<typeof filtrosCarteiraSchema>;
 export type UnidadeLista = Unidade & { proxima_acao: string | null; ultimo_contato: string | null };
-/** Marca as unidades que já responderam a um disparo dos chips (têm conversa registrada). */
+const PESO_RESPOSTA: Record<TipoResposta, number> = { automatica: 0, pessoa: 1, autorizou: 2 };
+/** Marca as unidades que já responderam a um disparo dos chips, com a melhor resposta de cada uma. */
 export function marcarRespondidas<U extends { id: string }>(
   unidades: U[],
-  conversas: { unidade_id: string }[],
+  conversas: { id: string; unidade_id: string; autorizou_em?: string | null }[],
+  mensagens: { conversa_id: string; texto: string }[],
 ) {
-  const ids = new Set(conversas.map((c) => c.unidade_id));
-  return unidades.map((u) => ({ ...u, respondeu: ids.has(u.id) }));
+  const melhor = new Map<string, TipoResposta>();
+  for (const c of conversas) {
+    const textos = mensagens.filter((m) => m.conversa_id === c.id).map((m) => m.texto);
+    const tipo = tipoResposta(textos, c.autorizou_em);
+    const atual = melhor.get(c.unidade_id);
+    if (!atual || PESO_RESPOSTA[tipo] > PESO_RESPOSTA[atual]) melhor.set(c.unidade_id, tipo);
+  }
+  return unidades.map((u) => ({ ...u, respondeu: melhor.get(u.id) ?? null }));
 }
 export const contatoSchema = z
   .object({

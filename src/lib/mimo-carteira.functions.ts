@@ -43,7 +43,14 @@ type CarteiraDB = Omit<Database, "public"> & {
     Tables: Database["public"]["Tables"] & {
       mimo_carteira_unidades: Table<Unidade>;
       mimo_carteira_lista: Table<UnidadeLista>;
-      mimo_redes_conversas: Table<{ empresa_id: string; unidade_id: string }>;
+      mimo_redes_conversas: Table<{
+        id: string;
+        empresa_id: string;
+        unidade_id: string;
+        /** Migração 0103; sem ela a coluna não vem. */
+        autorizou_em?: string | null;
+      }>;
+      mimo_redes_mensagens: Table<{ conversa_id: string; texto: string; direcao: string }>;
       mimo_carteira_atividades: Table<Atividade & { empresa_id: string }>;
       mimo_carteira_contatos: Table<Omit<Contato, "unidade_id" | "papel"> & { empresa_id: string }>;
       mimo_carteira_contato_unidades: Table<Vinculo>;
@@ -159,16 +166,29 @@ export const listarCarteiraMimo = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const conversas = await client(supabaseAdmin)
       .from("mimo_redes_conversas")
-      .select("unidade_id")
+      .select("*")
       .eq("empresa_id", a.empresaId)
       .in(
         "unidade_id",
         unidades.map((u) => u.id),
       );
     // A marca é um complemento: se a consulta falhar, a carteira continua abrindo sem ela.
-    if (conversas.error) console.error("[carteira] respostas dos disparos", conversas.error.code);
+    const mensagens = conversas.data?.length
+      ? await client(supabaseAdmin)
+          .from("mimo_redes_mensagens")
+          .select("conversa_id,texto")
+          .eq("direcao", "recebida")
+          .in(
+            "conversa_id",
+            conversas.data.map((c) => c.id),
+          )
+      : { data: [], error: null };
+    const falha = conversas.error ?? mensagens.error;
+    if (falha) console.error("[carteira] respostas dos disparos", falha.code);
     return {
-      unidades: marcarRespondidas(unidades, conversas.data ?? []),
+      unidades: falha
+        ? marcarRespondidas(unidades, [], [])
+        : marcarRespondidas(unidades, conversas.data ?? [], mensagens.data ?? []),
       total: r.count ?? 0,
       disponivel: true,
     };

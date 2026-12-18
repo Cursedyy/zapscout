@@ -23,10 +23,20 @@ describe("carteira MiMo", () => {
   });
 });
 
-it("marca só a unidade que tem conversa de disparo", () => {
+it("marca a melhor resposta de cada unidade", () => {
   const r = marcarRespondidas(
-    [{ id: "a" }, { id: "b" }],
-    [{ unidade_id: "a" }, { unidade_id: "a" }],
+    [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }],
+    [
+      { id: "1", unidade_id: "a" },
+      { id: "2", unidade_id: "a" },
+      { id: "3", unidade_id: "c" },
+      { id: "4", unidade_id: "d", autorizou_em: "2026-12-18T12:00:00Z" },
+    ],
+    [
+      { conversa_id: "1", texto: "Pode me mandar o catálogo?" },
+      { conversa_id: "2", texto: "Agradecemos seu contato. Em breve retornaremos." },
+      { conversa_id: "3", texto: "Agradecemos seu contato. Em breve retornaremos." },
+    ],
   );
-  expect(r.map((u) => u.respondeu)).toEqual([true, false]);
+  expect(r.map((u) => u.respondeu)).toEqual(["pessoa", null, "automatica", "autorizou"]);
 });

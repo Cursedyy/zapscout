@@ -434,8 +434,15 @@ export function MimoCarteiraPage() {
                             {u.situacao}
                           </MimoSelo>
                           {u.respondeu && (
-                            <MimoSelo tom="ativo" className="ml-1">
-                              Respondeu ao disparo
+                            <MimoSelo
+                              tom={u.respondeu === "automatica" ? "neutro" : "ativo"}
+                              className="ml-1"
+                            >
+                              {u.respondeu === "autorizou"
+                                ? "Autorizou receber"
+                                : u.respondeu === "pessoa"
+                                  ? "Respondeu ao disparo"
+                                  : "Respondeu (automática)"}
                             </MimoSelo>
                           )}
                         </td>

@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   painel: vi.fn(),
   configurar: vi.fn(),
   assumir: vi.fn(),
+  autorizar: vi.fn(),
   responder: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
@@ -16,6 +17,7 @@ vi.mock("@/lib/mimo-redes-agente.functions", () => ({
   painelRedesMimo: api.painel,
   configurarRedesMimo: api.configurar,
   assumirConversaRedesMimo: api.assumir,
+  autorizarConversaRedesMimo: api.autorizar,
   responderConversaRedesMimo: api.responder,
 }));
 afterEach(() => {
@@ -39,6 +41,8 @@ const conversa = (extra: object = {}) => ({
     em: "2026-12-11T15:00:00Z",
   },
   atualizada: "2026-12-11T15:00:00Z",
+  tipo: "pessoa",
+  esperaDesde: "2026-12-11T15:00:00Z",
   ...extra,
 });
 const abrir = () =>
@@ -70,7 +74,7 @@ it("equipe assume uma conversa do agente; administrador desliga o agente", async
     disponivel: true,
     ativo: true,
     podeConfigurar: true,
-    conversas: [conversa({ estado: "agente", contatoCompras: null })],
+    conversas: [conversa({ estado: "agente", contatoCompras: null, esperaDesde: null })],
   });
   abrir();
   await userEvent.click(
@@ -147,6 +151,31 @@ it("chama o contato de compras indicado pelo chip", async () => {
     data: { id: "c1", texto: caixa.value, para: "compras" },
   });
   expect(await screen.findByText("Mensagem enviada pelo chip.")).toBeTruthy();
+});
+
+it("quem espera há mais tempo vem primeiro; a equipe marca quem autorizou", async () => {
+  api.painel.mockResolvedValue({
+    disponivel: true,
+    ativo: true,
+    podeConfigurar: true,
+    podeAutorizar: true,
+    conversas: [
+      conversa({ id: "c2", loja: "Respondida", esperaDesde: null, tipo: "automatica" }),
+      conversa({ id: "c3", loja: "Recente", esperaDesde: new Date().toISOString() }),
+      conversa({ loja: "Antiga" }),
+    ],
+  });
+  abrir();
+  await screen.findByText(/2 lojas esperam a equipe comercial, a mais antiga há \d+ dias/);
+  const nomes = screen.getAllByRole("listitem").map((x) => x.getAttribute("aria-label"));
+  expect(nomes).toEqual(["Antiga", "Recente", "Respondida"]);
+  expect(screen.getByText("Esperando há 0 min")).toBeTruthy();
+  expect(screen.getByText("Só resposta automática")).toBeTruthy();
+  api.autorizar.mockResolvedValue({});
+  await userEvent.click(
+    screen.getByRole("button", { name: "Marcar que autorizou receber: Respondida" }),
+  );
+  expect(api.autorizar).toHaveBeenCalledWith({ data: { id: "c2", autorizou: true } });
 });
 
 it("sem contato de compras não mostra o botão de chamar", async () => {

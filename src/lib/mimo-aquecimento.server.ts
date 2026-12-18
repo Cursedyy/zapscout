@@ -264,6 +264,15 @@ async function chipsAquecimento(empresa: string): Promise<ChipAquecimento[]> {
     .map((l) => ({ id: l.id, numero: l.numero_comercial }));
 }
 
+/** Chip caído fica fora até voltar: nem envia, nem recebe. Sem conseguir consultar, segue como está. */
+async function chipsConectados(empresa: string) {
+  const { statusVinculo } = await import("./mimo-central-disparos.server");
+  const chips = await chipsAquecimento(empresa);
+  // shortcut: uma consulta por chip a cada 5 min; gravar o status no banco se passar de ~20 chips.
+  const status = await Promise.all(chips.map((c) => statusVinculo(empresa, c.id)));
+  return chips.filter((_, i) => status[i].status !== "desconectado");
+}
+
 export async function executarAquecimentoMimo(): Promise<ResultadoAquecimento> {
   const db = banco();
   return processarAquecimento({
@@ -280,7 +289,7 @@ export async function executarAquecimentoMimo(): Promise<ResultadoAquecimento> {
       if (r.error) throw Error("aquecimento_config_falhou");
       return (r.data ?? []).map((c) => ({ empresaId: c.empresa_id, ativo: c.ativo, ate: c.ate }));
     },
-    chips: chipsAquecimento,
+    chips: chipsConectados,
     agendadas: async (empresa, agora, limite) => {
       const r = await db
         .from("mimo_aquecimento_mensagens")

@@ -178,6 +178,7 @@ const chip = {
   fila: 40,
   respostas: 2,
   conversasEquipe: 1,
+  esperaEquipe: null,
   sair: 0,
   recusas: 0,
   ultimoErro: "",
@@ -229,7 +230,7 @@ it("administrador vê a central em abas: visão geral e campanhas em tabela", as
   abrir();
   expect(await screen.findByRole("tab", { name: "Visão geral", selected: true })).toBeTruthy();
   expect(await screen.findByText("Enviados hoje")).toBeTruthy();
-  expect(screen.getByText("Chip 1: 1 conversa(s) com a equipe")).toBeTruthy();
+  expect(screen.getByText("Chip 1: 1 conversa(s) esperando a equipe")).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("tab", { name: /Campanhas/ }));
   const tabela = await screen.findByRole("table", { name: "Campanhas" });
   expect(tabela.textContent).toContain("Rede sintética");

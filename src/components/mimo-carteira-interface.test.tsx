@@ -54,7 +54,7 @@ vi.mock("@/lib/mimo-carteira.functions", () => ({
     return {
       disponivel: true,
       total: 1,
-      unidades: [{ ...unidade(), proxima_acao: null, ultimo_contato: null, respondeu: true }],
+      unidades: [{ ...unidade(), proxima_acao: null, ultimo_contato: null, respondeu: "pessoa" }],
     };
   },
   gravarUnidadeMimo: async ({ data }: any) => {

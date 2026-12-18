@@ -1,4 +1,5 @@
 import { campanhaAgendada } from "@/lib/mimo-prospeccao";
+import { haQuanto } from "@/lib/mimo-redes-agente";
 import { Link } from "@tanstack/react-router";
 import { MimoSelo, mimoCartao, type MimoTom } from "./mimo-ui";
 import { Button } from "./ui/button";
@@ -99,7 +100,7 @@ export function MimoCentralVisao({
     if (c.conversasEquipe > 0)
       pendencias.push({
         chave: `equipe-${c.id}`,
-        texto: `${nome}: ${c.conversasEquipe} conversa(s) com a equipe`,
+        texto: `${nome}: ${c.conversasEquipe} conversa(s) esperando a equipe${c.esperaEquipe ? `, a mais antiga ${haQuanto(c.esperaEquipe)}` : ""}`,
         tom: "atencao",
         respostas: true,
       });
@@ -153,7 +154,7 @@ export function MimoCentralVisao({
             detalhe="conversas abertas pelas redes"
           />
           <Indicador
-            rotulo="Com a equipe"
+            rotulo="Esperando a equipe"
             valor={equipe}
             destaque={equipe > 0}
             detalhe={
@@ -205,7 +206,9 @@ export function MimoCentralVisao({
                             </MimoSelo>
                           )}
                           {c.pausado && <MimoSelo tom="atencao">Pausado</MimoSelo>}
-                          {c.aquecendo && <MimoSelo>Aquecendo</MimoSelo>}
+                          {c.aquecendo && aoVivo?.status !== "desconectado" && (
+                            <MimoSelo>Aquecendo</MimoSelo>
+                          )}
                         </div>
                         <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
                           <span>
