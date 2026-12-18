@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { configInicialAgente, propostaFornecedorAgente, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
-import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, opcoesPerguntaAgente } from "./mimo-agente-opcoes";
+import { configInicialAgente, propostaFornecedorAgente, representacaoAgente, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
+import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
+import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { perguntaPendenteAgente } from "./mimo-agente-lembretes";
 
 describe("triagem MiMo do Meta Ads", () => {
@@ -9,7 +10,7 @@ describe("triagem MiMo do Meta Ads", () => {
   const responder = (mensagens: MensagemAgente[], resumo = "", catalogo = true) =>
     respostaMetaAgente(configInicialAgente, mensagens, {}, resumo, catalogo)!;
 
-  it("coleta apenas os dados faltantes e oferece as duas opções", () => {
+  it("coleta apenas os dados faltantes e oferece revenda, representação e dúvida", () => {
     const abertura = responder([user("Oi")]);
     expect(abertura.resposta).toBe(ABERTURA_AGENTE);
     const mensagens = [user("Oi"), assistant(abertura.resposta), user("Ana")];
@@ -21,8 +22,23 @@ describe("triagem MiMo do Meta Ads", () => {
     mensagens.push(assistant(ramo.resposta), user("Padaria"));
     const escolha = responder(mensagens, ramo.resumo);
     expect(escolha.resposta).toBe(PERGUNTA_META_AGENTE);
-    expect(opcoesPerguntaAgente(escolha.resposta)).toHaveLength(2);
+    expect(opcoesPerguntaAgente(escolha.resposta)).toEqual([
+      "Quero revender|mimo_meta_consultor", "Representante|mimo_representacao", "Tirar uma dúvida|mimo_meta_duvida",
+    ]);
     expect(perguntaPendenteAgente([...mensagens, assistant(escolha.resposta)])).toBe(PERGUNTA_META_AGENTE);
+  });
+
+  it("separa revenda de representante no menu final, inclusive no menu antigo", () => {
+    const antes = [user("Meu nome é Ana, SP, ramo: padaria"), assistant(PERGUNTA_META_AGENTE)];
+    const memoria = responder([antes[0]]).dados;
+    const final = (m: MensagemAgente[]) => respostaMetaAgente(configInicialAgente, m, memoria, "", true);
+    const toque = (id: string) => [...antes, user(textoOpcaoAgente(id)!)];
+    expect(final(toque("mimo_meta_consultor"))).toMatchObject({ encaminhar: true, motivo: "atendimento_humano" });
+    expect(final([...antes, user("Falar com consultor")])).toMatchObject({ encaminhar: true });
+    expect(final(toque("mimo_representacao"))).toBeNull();
+    expect(representacaoAgente(toque("mimo_representacao"), {})).toMatchObject({
+      resposta: FORMULARIO_REPRESENTANTE_AGENTE, encaminhar: false, motivo: "representacao",
+    });
   });
 
   it("usa os dados da primeira mensagem e encaminha o pedido comercial direto", () => {

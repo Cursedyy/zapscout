@@ -11,6 +11,10 @@
  * conversation may still hold the old text. Lead messages are never touched.
  */
 export const TEXTOS_ANTERIORES_AGENTE: readonly (readonly [string, string])[] = [
+  [
+    "Você quer tirar alguma dúvida sobre a MiMo ou prefere que um consultor fale com você sobre as condições comerciais?",
+    "O que você procura na MiMo?",
+  ],
   // cérebro: novos pares entram acima desta linha
 ];
 

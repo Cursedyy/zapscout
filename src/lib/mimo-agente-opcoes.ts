@@ -114,7 +114,7 @@ const opcoesMinimo = [
   { id: "mimo_minimo_sim", rotulo: "Sim", resposta: "Sim, concordo" },
   { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
 ];
-export const PERGUNTA_META_AGENTE = "Você quer tirar alguma dúvida sobre a MiMo ou prefere que um consultor fale com você sobre as condições comerciais?";
+export const PERGUNTA_META_AGENTE = "O que você procura na MiMo?";
 
 const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?: string }[] }[] = [
   // The minimum questions carry their amount, so menuFinal reads them by pattern (perguntaMinimoNoTextoAgente).
@@ -124,8 +124,10 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_piloto_catalogo_nao", rotulo: RECUSA_CATALOGO_PILOTO_B },
   ] },
   { pergunta: PERGUNTA_META_AGENTE, opcoes: [
+    // Was "Falar com consultor": representatives tapped it and reached the sales team (owner 18/12/2026).
+    { id: "mimo_meta_consultor", rotulo: "Quero revender" },
+    { id: "mimo_representacao", rotulo: "Representante", resposta: "Quero ser representante" },
     { id: "mimo_meta_duvida", rotulo: "Tirar uma dúvida" },
-    { id: "mimo_meta_consultor", rotulo: "Falar com consultor" },
   ] },
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
     revendedor,

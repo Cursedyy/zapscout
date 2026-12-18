@@ -1638,6 +1638,8 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
   const querConsultor = resumo === CONSULTOR_META_PENDENTE || motivo === "atendimento_humano" ||
     (anterior?.endsWith("Quer falar com um consultor?") && aceiteCurtoAgente(texto)) ||
     /^(?:mimo_meta_consultor|consultor[.! ]*)$/.test(t) ||
+    (anterior?.endsWith(PERGUNTA_META_AGENTE) && !t.includes("?") &&
+      /^(?:eu )?(?:quero|queria|gostaria de|pretendo) revender\b/.test(t)) ||
     (!/^nao\b/.test(t) && (pedidoTabelaPrecosAgente(texto) ||
       /\b(condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(t)));
   const pedeCatalogo = materialSolicitadoAgente(texto, anterior) === "catalogo" || /^(?:catalogo[?.! ]*|catalogo por favor[.! ]*)$/.test(t);
