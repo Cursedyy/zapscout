@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configInicialAgente, propostaFornecedorAgente, representacaoAgente, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
+import { configInicialAgente, leituraMetaAgente, promptLeituraMetaAgente, propostaFornecedorAgente, representacaoAgente, RESPOSTA_OFERTA_TERCEIROS_AGENTE, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
 import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { perguntaPendenteAgente } from "./mimo-agente-lembretes";
@@ -75,5 +75,59 @@ describe("triagem MiMo do Meta Ads", () => {
     expect(r.materialSolicitado).toBe("catalogo");
     expect(r.resposta).toContain(ABERTURA_AGENTE);
     expect(responder(mensagens, "", false)).toMatchObject({ encaminhar: true, motivo: "material_indisponivel" });
+  });
+  describe("leitura da resposta pelo modelo (conversa real de 18/12/2026)", () => {
+    const P = "Em qual estado você atua e qual é o seu ramo de atividade?";
+    const inicio = [user("Oi"), assistant(ABERTURA_AGENTE), user("KARRIEL"), assistant(P)];
+    const modelo = (dados: object, situacao = "indefinido") => ({ resposta: "ok", dados, encaminhar: false, motivo: "", situacao });
+    const par = (valor: string, evidencia = valor) => ({ valor, evidencia });
+    const ler = (m: MensagemAgente[], bruto: unknown) =>
+      respostaMetaAgente(configInicialAgente, m, {}, "Atendimento Meta Ads", true, leituraMetaAgente(m, bruto))!;
+
+    it("só pede a leitura quando a pergunta de estado ou ramo está pendente", () => {
+      expect(promptLeituraMetaAgente([...inicio, user("Sp são Paulo")])).toContain(P);
+      expect(promptLeituraMetaAgente([user("Oi"), assistant(ABERTURA_AGENTE), user("KARRIEL")])).toBeNull();
+      expect(promptLeituraMetaAgente(inicio)).toBeNull();
+    });
+
+    it("entende estado e ramo em mensagens separadas e não repete a pergunta", () => {
+      const m = [...inicio, user("Tenho uma loja de produtos naturais"), user("Sp são Paulo"), user("Registro")];
+      // Without the model the fixed rules miss the state (the reported failure).
+      expect(respostaMetaAgente(configInicialAgente, m, {}, "Atendimento Meta Ads", true)!.dados.cidade_uf).toBeUndefined();
+      const r = ler(m, modelo({ cidade_uf: par("SP", "Sp são Paulo"), estabelecimento: par("loja de produtos naturais", "Tenho uma loja de produtos naturais") }));
+      expect(r.resposta).toBe(PERGUNTA_META_AGENTE);
+      expect(r.dados.cidade_uf?.valor).toBe("Sp são Paulo");
+      expect(r.dados.estabelecimento?.valor).toBe("loja de produtos naturais");
+    });
+
+    it("não grava a cidade como ramo e pede só o ramo que falta", () => {
+      const m = [...inicio, user("Estado são Paulo, cidade registro")];
+      expect(respostaMetaAgente(configInicialAgente, m, {}, "Atendimento Meta Ads", true)!.dados.estabelecimento?.valor).toBe("cidade registro");
+      const r = ler(m, modelo({ cidade_uf: par("são Paulo", "Estado são Paulo") }));
+      expect(r.dados.estabelecimento).toBeUndefined();
+      expect(r.resposta).toBe("Qual é o seu ramo de atuação?");
+    });
+
+    it("recusa o que o lead não escreveu: estado deduzido da cidade e ramo inventado", () => {
+      const m = [...inicio, user("Registro, espero resposta")];
+      const lido = leituraMetaAgente(m, modelo({ cidade_uf: par("SP", "sp"), estabelecimento: par("mercado") }));
+      expect(lido.dados).toEqual({});
+      expect(leituraMetaAgente(m, modelo({ cidade_uf: par("SP", "Registro") })).dados).toEqual({});
+      expect(ler(m, modelo({ cidade_uf: par("SP", "Registro") })).resposta).toBe(P);
+      expect(() => leituraMetaAgente(m, { resposta: "ok" })).toThrow();
+    });
+
+    it("quem oferece o próprio serviço recebe a resposta aprovada, uma vez, sem perder os dados", () => {
+      const m = [...inicio, user("Design gráfico e social mídia, desenvolvimento digital e comercias publicitários reais e animado"),
+        user("Sp são Paulo"), user("Registro"), user("Querem ver uma amostra de previa?\nOu acessar meu Instagram?")];
+      const bruto = modelo({ cidade_uf: par("Sp"), estabelecimento: par("Design gráfico e social mídia") }, "oferta_terceiros");
+      const r = ler(m, bruto);
+      expect(r).toMatchObject({ resposta: RESPOSTA_OFERTA_TERCEIROS_AGENTE, encaminhar: false, estado: "agente" });
+      expect(r.resumo.startsWith("Atendimento Meta Ads")).toBe(true);
+      expect(r.dados.cidade_uf?.valor).toBe("Sp");
+      // Interest in MiMo keeps the triage, whatever the model says.
+      const revenda = [...inicio, user("SP, tenho uma agência e quero revender MiMo")];
+      expect(ler(revenda, modelo({ cidade_uf: par("SP"), estabelecimento: par("agência") }, "oferta_terceiros")).resposta).toBe(PERGUNTA_META_AGENTE);
+    });
   });
 });
