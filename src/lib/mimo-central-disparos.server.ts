@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { exigirArteMensal } from "./mimo-campanhas-arte.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { exigirMimo } from "./mimo-leads.server";
 import { tokenVinculoComercial } from "./mimo-recuperacao-remetente.server";
@@ -478,11 +479,13 @@ export async function estadoCampanhaCentral(
   if (d.estado === "ativa") {
     const k = await banco()
       .from("mimo_prospeccao_campanhas")
-      .select("vinculo_id")
+      .select("*")
       .eq("empresa_id", a.empresaId)
       .eq("id", d.campanhaId)
       .maybeSingle();
     if (k.error || !k.data) throw Error("Campanha não encontrada.");
+    const { inicio } = k.data as { inicio?: string | null };
+    if (inicio) await exigirArteMensal(a.empresaId, d.campanhaId, inicio);
     // Confere agora que o chip está conectado, para não ligar uma campanha que pausaria sozinha.
     const { tokenRemetenteProspeccao } = await import("./mimo-prospeccao-remetente.server");
     try {

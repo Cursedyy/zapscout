@@ -1,8 +1,23 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { listarCampanhasMimo, salvarCampanhaMimo } from "@/lib/mimo-campanhas.functions";
-import { campanhaMimoSchema, situacaoCampanha, type CampanhaMimoInput } from "@/lib/mimo-campanhas";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  listarCampanhasMimo,
+  prepararArteCampanhaMimo,
+  redesCampanhaMimo,
+  salvarCampanhaMimo,
+} from "@/lib/mimo-campanhas.functions";
+import {
+  ARTE_GERAL,
+  ARTES_MAX,
+  BUCKET_CAMPANHAS,
+  campanhaMimoSchema,
+  situacaoCampanha,
+  type ArteCampanha,
+  type CampanhaMimoInput,
+} from "@/lib/mimo-campanhas";
+import { IMAGEM_DISPARO_MAX } from "@/lib/mimo-central-disparos";
 import { Megaphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -11,6 +26,8 @@ import { Textarea } from "./ui/textarea";
 import { MimoCarregando } from "./mimo-carregando";
 import { MimoAviso, MimoCabecalho, MimoSelo, mimoCampo, mimoCartao, type MimoTom } from "./mimo-ui";
 
+type Arte = ArteCampanha & { url: string | null };
+type Edicao = Omit<CampanhaMimoInput, "imagens"> & { imagens?: Arte[] };
 const chave = ["mimo-campanhas-comerciais"];
 const TOM_SITUACAO: Record<string, MimoTom> = {
   "Em vigor": "ativo",
@@ -20,7 +37,7 @@ const TOM_SITUACAO: Record<string, MimoTom> = {
 const hojeLocal = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dia = (s: string) => s.split("-").reverse().join("/");
-const nova = (): CampanhaMimoInput => ({
+const nova = (): Edicao => ({
   nome: "",
   inicio: hojeLocal(),
   fim: hojeLocal(),
@@ -29,13 +46,134 @@ const nova = (): CampanhaMimoInput => ({
   status: "rascunho",
 });
 
+function Artes({ artes, children }: { artes: Arte[]; children?: (a: Arte) => ReactNode }) {
+  return (
+    <ul aria-label="Artes da campanha" className="flex flex-wrap gap-3">
+      {artes.map((a) => (
+        <li key={a.path} className="w-36 space-y-1 text-sm">
+          {a.url ? (
+            <img
+              src={a.url}
+              alt={`Arte: ${a.nome}`}
+              className="h-36 w-36 rounded-lg border border-border object-contain"
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">Não foi possível abrir a arte agora.</p>
+          )}
+          <p className="break-words">{a.nome}</p>
+          {children?.(a)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Uma arte por rede e a geral. São elas que a "Campanha do mês" dos disparos envia. */
+function CampoArtes({
+  artes,
+  mudar,
+  aoEnviar,
+}: {
+  artes: Arte[];
+  mudar: (f: (atuais: Arte[]) => Arte[]) => void;
+  aoEnviar: (enviando: boolean) => void;
+}) {
+  const preparar = useServerFn(prepararArteCampanhaMimo),
+    redes = useServerFn(redesCampanhaMimo);
+  const lista = useQuery({ queryKey: [...chave, "redes"], queryFn: () => redes() });
+  const [rede, setRede] = useState(ARTE_GERAL);
+  const envio = useMutation({
+    mutationFn: async (v: { arquivo: File; nome: string }) => {
+      const mime = v.arquivo.type;
+      if (mime !== "image/jpeg" && mime !== "image/png") throw Error("Use uma imagem JPG ou PNG.");
+      if (v.arquivo.size > IMAGEM_DISPARO_MAX) throw Error("A imagem precisa ter até 5 MB.");
+      if (artes.length >= ARTES_MAX && !artes.some((a) => a.nome === v.nome))
+        throw Error(`Use no máximo ${ARTES_MAX} artes.`);
+      const p = await preparar({ data: { mime, tamanho: v.arquivo.size } });
+      const r = await supabase.storage
+        .from(BUCKET_CAMPANHAS)
+        .uploadToSignedUrl(p.path, p.token, v.arquivo, { contentType: mime });
+      if (r.error) throw Error("Não foi possível enviar a arte. Tente de novo.");
+      return { nome: v.nome, path: p.path, url: URL.createObjectURL(v.arquivo) };
+    },
+    onMutate: () => aoEnviar(true),
+    onSuccess: (nova) => mudar((atuais) => [...atuais.filter((a) => a.nome !== nova.nome), nova]),
+    onSettled: () => aoEnviar(false),
+  });
+  return (
+    <section className="space-y-3 text-sm" aria-label="Artes">
+      <p>
+        Artes
+        <span className="block text-xs text-muted-foreground">
+          A Campanha do mês dos disparos envia a arte da rede da loja. A geral vale para as redes
+          sem arte própria. JPG ou PNG, até 5 MB.
+        </span>
+      </p>
+      {artes.length > 0 && (
+        <Artes artes={artes}>
+          {(a) => (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Tirar arte: ${a.nome}`}
+              onClick={() => mudar((atuais) => atuais.filter((x) => x.path !== a.path))}
+            >
+              Tirar
+            </Button>
+          )}
+        </Artes>
+      )}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-2">
+          Para qual rede
+          <select
+            className={cn(mimoCampo, "w-auto")}
+            value={rede}
+            onChange={(e) => setRede(e.target.value)}
+          >
+            <option value={ARTE_GERAL}>Geral (todas sem arte própria)</option>
+            {(lista.data ?? []).map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-2">
+          {artes.some((a) => a.nome === rede) ? "Trocar arte" : "Escolher arte"}
+          <input
+            type="file"
+            accept="image/jpeg,image/png"
+            className="block text-sm"
+            disabled={envio.isPending}
+            onChange={(e) => {
+              const arquivo = e.target.files?.[0];
+              e.target.value = "";
+              if (arquivo) envio.mutate({ arquivo, nome: rede });
+            }}
+          />
+        </label>
+      </div>
+      {envio.isPending && <p role="status">Enviando a arte…</p>}
+      {lista.isError && <p className="text-destructive">{lista.error.message}</p>}
+      {envio.isError && (
+        <p role="alert" className="text-destructive">
+          {envio.error.message}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function MimoCampanhasPage() {
   const listar = useServerFn(listarCampanhasMimo),
     salvar = useServerFn(salvarCampanhaMimo);
   const client = useQueryClient();
   const consulta = useQuery({ queryKey: chave, queryFn: () => listar() });
-  const [edicao, setEdicao] = useState<CampanhaMimoInput | null>(null);
+  const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [erro, setErro] = useState("");
+  const [enviandoArte, setEnviandoArte] = useState(false);
   const [filtro, setFiltro] = useState("atuais");
   const gravar = useMutation({
     mutationFn: (data: CampanhaMimoInput) => salvar({ data }),
@@ -153,6 +291,12 @@ export function MimoCampanhasPage() {
                 placeholder="Informe preços, descontos, pedido mínimo, pagamento, frete e restrições."
               />
             </label>
+            <CampoArtes
+              key={edicao.id ?? "nova"}
+              artes={edicao.imagens ?? []}
+              mudar={(f) => setEdicao((e) => (e ? { ...e, imagens: f(e.imagens ?? []) } : null))}
+              aoEnviar={setEnviandoArte}
+            />
             <label className="grid gap-2 text-sm">
               Disponibilidade
               <select
@@ -175,7 +319,9 @@ export function MimoCampanhasPage() {
               </MimoAviso>
             )}
             <div className="flex flex-wrap gap-3">
-              <Button type="submit">{gravar.isPending ? "Salvando…" : "Salvar campanha"}</Button>
+              <Button type="submit" disabled={enviandoArte}>
+                {gravar.isPending ? "Salvando…" : "Salvar campanha"}
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -259,6 +405,7 @@ export function MimoCampanhasPage() {
                     </p>
                   </section>
                 </div>
+                {!!c.imagens?.length && <Artes artes={c.imagens} />}
               </article>
             ))}
           </div>
