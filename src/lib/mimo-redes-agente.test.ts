@@ -58,6 +58,14 @@ describe("roteiro das redes", () => {
     expect(promptRedes(conversa({ catalogo_enviado: true }))).toMatch(/já foi enviado/);
   });
 
+  it("campanha do mês: não se apresenta de novo nem pergunta quem compra", () => {
+    const p = promptRedes(conversa({ mensal: true }));
+    expect(p).toMatch(/já conversou com a MiMo antes/);
+    expect(p).toMatch(/Não pergunte quem cuida das compras/);
+    expect(p).not.toMatch(/Descobrir quem cuida das compras/);
+    expect(p).toMatch(/Nunca informe preço/);
+  });
+
   it("o histórico abre com a mensagem da campanha e junta mensagens seguidas da loja", () => {
     const h = historicoRedes(
       conversa({

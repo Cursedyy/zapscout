@@ -12,6 +12,7 @@ import {
   decidirRedes,
   ESPERA_PESSOA_REDES,
   historicoRedes,
+  jaNosConhece,
   lerConversaRedes,
   promptRedes,
   RESPOSTA_EQUIPE_REDES,
@@ -95,11 +96,12 @@ export async function processarRedes(
     return falhar("Chip: " + curto(e));
   }
   await transcreverAudiosRedes(d, c, token);
-  // O contato de compras não recebe as respostas prontas feitas para a loja.
-  const retorno = c.compras ? null : retornoPelaLojaRedes(c);
+  // Contato de compras e campanha do mês não recebem as respostas prontas feitas para a loja.
+  const conhece = jaNosConhece(c);
+  const retorno = conhece ? null : retornoPelaLojaRedes(c);
   const automatica = retorno ? null : automaticaRedes(c);
   // Já nos apresentamos e só o robô da loja respondeu: a próxima mensagem dela reabre a vez.
-  if (automatica === "esperar" || (c.compras && automatica)) return cancelar(ESPERA_PESSOA_REDES);
+  if (automatica === "esperar" || (conhece && automatica)) return cancelar(ESPERA_PESSOA_REDES);
   let decisao: DecisaoRedes;
   try {
     decisao =

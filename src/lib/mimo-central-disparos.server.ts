@@ -74,6 +74,8 @@ type Campanha = {
   janela: Janela | null;
   created_at: string;
   imagem_path?: string | null;
+  /** Migração 0102: dia em que a campanha do mês começa. */
+  inicio?: string | null;
 };
 /** Campanha na central, com a contagem da fila (para editar, mover e dividir). */
 export type CampanhaCentral = Campanha & {
@@ -187,6 +189,9 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
           .eq("empresa_id", empresa)
           .order("created_at", { ascending: false })
           .limit(500);
+      const completa = await ler(`${base},imagem_path,inicio`);
+      if (completa.error?.code !== "42703") return { ...completa, comImagem: !completa.error };
+      // Sem a 0102 ainda: lê sem o início da campanha do mês.
       const r = await ler(`${base},imagem_path`);
       // Sem a 0100 ainda: lê o resto e esconde a imagem.
       if (r.error?.code !== "42703") return { ...r, comImagem: !r.error };

@@ -708,6 +708,13 @@
       "when": 1797000416414,
       "tag": "0101_mimo_redes_contato_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797000416415,
+      "tag": "0102_mimo_campanha_mes",
+      "breakpoints": true
     }
   ]
 }

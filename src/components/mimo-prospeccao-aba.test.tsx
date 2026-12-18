@@ -9,6 +9,7 @@ import { MimoProspeccaoAba } from "./mimo-prospeccao-aba";
 const api = vi.hoisted(() => ({
   painel: vi.fn(),
   previa: vi.fn(),
+  previaMensal: vi.fn(),
   criar: vi.fn(),
   estado: vi.fn(),
   envios: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("./mimo-redes-respostas", () => ({ MimoRedesRespostas: () => null }));
 vi.mock("@/lib/mimo-prospeccao.functions", () => ({
   painelProspeccaoMimo: api.painel,
   previaProspeccaoMimo: api.previa,
+  previaMensalMimo: api.previaMensal,
   criarProspeccaoMimo: api.criar,
   estadoProspeccaoMimo: api.estado,
   enviosProspeccaoMimo: api.envios,
@@ -201,4 +203,29 @@ it("avisa quando a migração ainda não foi aplicada", async () => {
   api.painel.mockResolvedValue({ disponivel: false });
   montar();
   expect(await screen.findByText(/Falta aplicar a migração 0073/)).toBeTruthy();
+});
+
+it("campanha do mês: mostra quem já respondeu, sugere o próximo mês e cria com o dia de início", async () => {
+  api.painel.mockResolvedValue(painel({ mensal: true }));
+  api.previa.mockResolvedValue(previa);
+  api.previaMensal.mockResolvedValue({
+    naFila: 12,
+    automaticas: 4,
+    sairam: 1,
+    semInteresse: 2,
+    jaNoMes: 0,
+    exemplos: [{ nome: "Bia", unidade: "Unidade Alfa" }],
+  });
+  api.criar.mockResolvedValue({ id: "c2", na_fila: 12 });
+  const user = userEvent.setup();
+  montar();
+  await user.click(await screen.findByRole("radio", { name: /Campanha do mês/ }));
+  const lista = await screen.findByLabelText("Prévia da campanha");
+  expect(lista.textContent).toMatch(/12 contatos vão.*cerca de 2 dias úteis/);
+  expect(lista.textContent).toMatch(/4 que só responderam com mensagem automática, 1 que pediram/);
+  const inicio = (screen.getByLabelText("Começa em") as HTMLInputElement).value;
+  await user.click(screen.getByRole("button", { name: /Criar campanha/ }));
+  await screen.findByText(/Campanha criada com 12 contatos/);
+  expect(api.criar.mock.calls[0][0].data).toMatchObject({ inicio, limiteDiario: 10 });
+  expect(api.criar.mock.calls[0][0].data.mensagem).toMatch(/SAIR/);
 });

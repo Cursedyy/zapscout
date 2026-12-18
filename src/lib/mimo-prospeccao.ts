@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { problemaMensagem } from "./mimo-central-disparos";
+import { respondeuPessoaRedes } from "./mimo-redes-agente";
 
 /**
  * Prospecção em massa da Carteira MiMo (franquias). Módulo puro, usado na tela e no servidor.
- * Regras de segurança (um contato por número, limite diário, horário comercial, número separado
- * do agente) ficam no banco: ver a migração 0073.
+ * Regras de segurança (um primeiro contato por número, uma campanha do mês por mês, limite diário, horário comercial, número separado
+ * do agente) ficam no banco: ver as migrações 0073 e 0102.
  */
 export const LIMITE_DIARIO_PADRAO = 40;
 export const SITUACAO_PROSPECTAVEL = "Não abordado";
@@ -34,8 +36,17 @@ export const campanhaProspeccaoSchema = z
     vinculoId: z.string().uuid("Escolha o número de envio."),
     limiteDiario: z.number().int().min(1).max(100),
     filtros: filtrosProspeccaoSchema,
+    /** Dia em que a campanha do mês começa (AAAA-MM-DD). Sem ele, é primeiro contato. */
+    inicio: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Escolha o dia de início.")
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((d, ctx) => {
+    const problema = d.inicio ? problemaMensagem(d.mensagem) : null;
+    if (problema) ctx.addIssue({ code: "custom", path: ["mensagem"], message: problema });
+  });
 export type CampanhaProspeccaoInput = z.infer<typeof campanhaProspeccaoSchema>;
 
 /** Celular brasileiro no formato do banco: 55 + DDD + 9 + oito dígitos. Fixo ou incompleto = null. */
@@ -44,6 +55,15 @@ export function telefoneProspeccao(valor: string | null | undefined) {
   if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
   d = d.replace(/^0+/, "");
   return /^[1-9]\d9\d{8}$/.test(d) ? `55${d}` : null;
+}
+
+/** O WhatsApp informa algumas contas antigas sem o nono dígito: compara as duas formas. */
+export const semNonoDigito = (t: string) =>
+  t.length === 13 && t.startsWith("55") ? t.slice(0, 4) + t.slice(5) : t;
+/** Como telefoneProspeccao, completando o nono dígito que faltar em celular (começa com 6 a 9). */
+function celularComNono(valor: string | null | undefined) {
+  const d = (valor ?? "").replace(/\D/g, "");
+  return telefoneProspeccao(/^55[1-9]\d[6-9]\d{7}$/.test(d) ? `${d.slice(0, 4)}9${d.slice(4)}` : d);
 }
 
 export function primeiroNome(nome: string) {
@@ -101,15 +121,16 @@ const igual = (a: string, b: string) =>
   a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
 const PRIORIDADE: Record<string, number> = { Comprador: 0, Proprietário: 1, Outro: 2 };
 
-export function unidadeNoFiltro(u: UnidadeProspeccao, f: FiltrosProspeccao) {
+function unidadeNosCampos(u: UnidadeProspeccao, f: FiltrosProspeccao) {
   return (
-    u.situacao === SITUACAO_PROSPECTAVEL &&
     (!f.rede || igual(u.rede, f.rede)) &&
     (!f.grupo || igual(u.grupo, f.grupo)) &&
     (!f.uf || igual(u.uf, f.uf)) &&
     (!f.classe || u.classe === f.classe)
   );
 }
+export const unidadeNoFiltro = (u: UnidadeProspeccao, f: FiltrosProspeccao) =>
+  u.situacao === SITUACAO_PROSPECTAVEL && unidadeNosCampos(u, f);
 
 /**
  * Um contato por unidade (comprador, depois proprietário, depois outro) e um envio por número:
@@ -167,6 +188,112 @@ export function montarDestinosProspeccao(
     });
   }
   return { destinos, unidades: alvo.length, semCelular, repetidos };
+}
+
+/* ---------- Campanha do mês: só para quem já respondeu (migração 0102) ---------- */
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+/** Primeiro dia útil do mês que vem. Pula 1º de janeiro e 1º de maio; outros feriados, a pessoa ajusta. */
+export function inicioProximoMes(hoje = new Date()) {
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1, 12);
+  if (d.getMonth() === 0 || d.getMonth() === 4) d.setDate(2);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}`;
+}
+/** "2027-01-04" → "janeiro de 2027". */
+export const mesDaCampanha = (inicio: string) =>
+  new Date(`${inicio}T12:00:00Z`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+/** Ligada, mas ainda esperando o dia de início. */
+export const campanhaAgendada = (
+  c: { estado: string; inicio?: string | null },
+  agora = new Date(),
+) =>
+  c.estado === "ativa" &&
+  !!c.inicio &&
+  c.inicio > agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+export type ConversaMensal = {
+  id: string;
+  envio_id: string;
+  unidade_id: string;
+  origem_id: string | null;
+  contato_compras: { nome?: string | null; telefone?: string | null } | null;
+  created_at: string;
+};
+export type EnvioMensal = {
+  id: string;
+  telefone: string;
+  nome: string;
+  contato_id: string | null;
+  mes: string | null;
+};
+
+/**
+ * Quem recebe a campanha do mês: um contato por unidade que já respondeu (o de compras, se ele
+ * respondeu; senão, o da conversa mais recente) e um envio por número. Resposta só automática não
+ * conta. Ficam fora quem pediu SAIR, unidade "Sem interesse" e quem já está na campanha do mês.
+ */
+export function montarDestinosMensal(
+  base: {
+    unidades: UnidadeProspeccao[];
+    conversas: ConversaMensal[];
+    mensagens: { conversa_id: string; texto: string }[];
+    envios: EnvioMensal[];
+    saidas: string[];
+  },
+  filtros: FiltrosProspeccao,
+  inicio: string,
+) {
+  const unidades = new Map(base.unidades.map((u) => [u.id, u]));
+  const envios = new Map(base.envios.map((e) => [e.id, e]));
+  const conversas = new Map(base.conversas.map((c) => [c.id, c]));
+  const textos = new Map<string, string[]>();
+  for (const m of base.mensagens)
+    textos.set(m.conversa_id, [...(textos.get(m.conversa_id) ?? []), m.texto]);
+  const saidas = new Set(base.saidas.map(semNonoDigito));
+  const mes = `${inicio.slice(0, 7)}-01`;
+  const noMes = new Set(base.envios.filter((e) => e.mes === mes).map((e) => e.telefone));
+  const fora = { automaticas: 0, sairam: 0, semInteresse: 0, jaNoMes: 0 };
+  const unidadesUsadas = new Set<string>();
+  const usados = new Set<string>();
+  const destinos: (Omit<DestinoProspeccao, "contato_id"> & { contato_id: string | null })[] = [];
+  const ordenadas = [...base.conversas].sort(
+    (a, b) =>
+      Number(!!b.origem_id) - Number(!!a.origem_id) || b.created_at.localeCompare(a.created_at),
+  );
+  for (const c of ordenadas) {
+    const u = unidades.get(c.unidade_id);
+    if (!u || !unidadeNosCampos(u, filtros) || unidadesUsadas.has(u.id)) continue;
+    const envio = envios.get(c.envio_id);
+    const indicado = c.origem_id ? conversas.get(c.origem_id)?.contato_compras : null;
+    const telefone = c.origem_id ? celularComNono(indicado?.telefone) : (envio?.telefone ?? null);
+    if (!telefone || usados.has(telefone)) continue;
+    if (!respondeuPessoaRedes(textos.get(c.id) ?? [])) {
+      fora.automaticas++;
+      continue;
+    }
+    usados.add(telefone);
+    if (saidas.has(semNonoDigito(telefone))) {
+      fora.sairam++;
+      continue;
+    }
+    unidadesUsadas.add(u.id);
+    if (u.situacao === "Sem interesse") fora.semInteresse++;
+    else if (noMes.has(telefone)) fora.jaNoMes++;
+    else
+      destinos.push({
+        unidade_id: u.id,
+        contato_id: c.origem_id ? null : (envio?.contato_id ?? null),
+        nome: ((c.origem_id ? indicado?.nome : envio?.nome) ?? "").trim(),
+        unidade: u.nome.trim(),
+        telefone,
+      });
+  }
+  return { destinos, ...fora };
 }
 
 export const ESTADOS_ENVIO = [
