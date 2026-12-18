@@ -15,6 +15,7 @@ import {
   jaNosConhece,
   lerConversaRedes,
   promptRedes,
+  respondeuPessoaRedes,
   RESPOSTA_EQUIPE_REDES,
   retornoPelaLojaRedes,
   SCHEMA_RESPOSTA_REDES,
@@ -182,6 +183,20 @@ async function chaveAudioRedes(empresa: string) {
   return (token && (await uazChaveAudio(token).catch(() => null))) || "";
 }
 
+/**
+ * A campanha do mês também vai para quem só teve resposta automática. Nesse caso ninguém da loja
+ * nos conhece ainda: o agente segue o roteiro normal (apresenta-se e pergunta quem compra).
+ */
+export async function conferirMensalRedes(
+  bruto: unknown,
+  textosAnteriores: (c: ConversaRedes) => Promise<string[]>,
+) {
+  if (!bruto) return bruto;
+  const c = lerConversaRedes(bruto);
+  if (!c.mensal) return bruto;
+  return { ...c, mensal: respondeuPessoaRedes(await textosAnteriores(c)) };
+}
+
 async function responderLojasMimo() {
   const db = banco();
   let chave: string | undefined;
@@ -192,7 +207,19 @@ async function responderLojasMimo() {
         if (TABELA_AUSENTE.includes(r.error.code)) return null;
         throw Error("redes_reserva_falhou");
       }
-      return r.data;
+      return conferirMensalRedes(r.data, async (c) => {
+        const m = await db
+          .from("mimo_redes_mensagens")
+          .select("texto,mimo_redes_conversas!inner(telefone)")
+          .eq("mimo_redes_conversas.empresa_id", c.empresa_id)
+          .eq("mimo_redes_conversas.telefone", c.telefone)
+          .neq("conversa_id", c.id)
+          .eq("direcao", "recebida")
+          .limit(200);
+        // Sem a leitura, vale o roteiro normal: apresentar-se de novo é o erro menor.
+        if (m.error) console.error("[mimo-redes] conversas anteriores", m.error.code);
+        return (m.data ?? []).map((x) => x.texto as string);
+      });
     },
     gerar: (sistema, mensagens) =>
       process.env.ANTHROPIC_API_KEY

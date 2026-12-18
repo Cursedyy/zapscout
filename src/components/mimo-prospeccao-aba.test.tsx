@@ -210,7 +210,6 @@ it("campanha do mês: mostra quem já respondeu, sugere o próximo mês e cria c
   api.previa.mockResolvedValue(previa);
   api.previaMensal.mockResolvedValue({
     naFila: 12,
-    automaticas: 4,
     sairam: 1,
     semInteresse: 2,
     jaNoMes: 0,
@@ -224,7 +223,7 @@ it("campanha do mês: mostra quem já respondeu, sugere o próximo mês e cria c
   const lista = await screen.findByLabelText("Prévia da campanha");
   expect(lista.textContent).toMatch(/Falta a arte de Mundo Verde/);
   expect(lista.textContent).toMatch(/12 contatos vão.*cerca de 2 dias úteis/);
-  expect(lista.textContent).toMatch(/4 que só responderam com mensagem automática, 1 que pediram/);
+  expect(lista.textContent).toMatch(/Ficam de fora: 1 que pediram/);
   const inicio = (screen.getByLabelText("Começa em") as HTMLInputElement).value;
   await user.click(screen.getByRole("button", { name: /Criar campanha/ }));
   await screen.findByText(/Campanha criada com 12 contatos/);

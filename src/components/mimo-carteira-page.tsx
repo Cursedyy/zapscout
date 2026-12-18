@@ -433,6 +433,11 @@ export function MimoCarteiraPage() {
                           <MimoSelo tom={TOM_SITUACAO[u.situacao] ?? "neutro"}>
                             {u.situacao}
                           </MimoSelo>
+                          {u.respondeu && (
+                            <MimoSelo tom="ativo" className="ml-1">
+                              Respondeu ao disparo
+                            </MimoSelo>
+                          )}
                         </td>
                         <td className="p-3">
                           {u.responsavel_id

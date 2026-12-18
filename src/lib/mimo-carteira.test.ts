@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { unidadeSchema, atividadeSchema } from "./mimo-carteira";
+import { unidadeSchema, atividadeSchema, marcarRespondidas } from "./mimo-carteira";
 describe("carteira MiMo", () => {
   it("mant?m unidades não classificadas e não abordadas por padrão", () => {
     const u = unidadeSchema.parse({ nome: "Unidade Centro" });
@@ -21,4 +21,12 @@ describe("carteira MiMo", () => {
       }).success,
     ).toBe(false);
   });
+});
+
+it("marca só a unidade que tem conversa de disparo", () => {
+  const r = marcarRespondidas(
+    [{ id: "a" }, { id: "b" }],
+    [{ unidade_id: "a" }, { unidade_id: "a" }],
+  );
+  expect(r.map((u) => u.respondeu)).toEqual([true, false]);
 });

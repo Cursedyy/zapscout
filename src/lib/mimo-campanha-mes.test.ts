@@ -34,7 +34,7 @@ const conversa = (n: number, extra: object = {}) => ({
   ...extra,
 });
 
-it("recebe quem respondeu de verdade; SAIR, sem interesse, automática e já no mês ficam fora", () => {
+it("recebe quem deu qualquer resposta; SAIR, sem interesse e já no mês ficam fora", () => {
   const r = montarDestinosMensal(
     {
       unidades: [
@@ -55,15 +55,6 @@ it("recebe quem respondeu de verdade; SAIR, sem interesse, automática e já no 
         conversa(6, { contato_compras: { nome: "Ana", telefone: "551190000099" } }),
         conversa(7, { envio_id: "e6", unidade_id: "u6", origem_id: "c6" }),
       ],
-      mensagens: [
-        { conversa_id: "c1", texto: "Oi, sou eu mesma" },
-        { conversa_id: "c2", texto: "Agradecemos seu contato! Em breve retornaremos." },
-        { conversa_id: "c3", texto: "Bom dia" },
-        { conversa_id: "c4", texto: "Não temos interesse" },
-        { conversa_id: "c5", texto: "Pode mandar" },
-        { conversa_id: "c6", texto: "Fala com a Ana" },
-        { conversa_id: "c7", texto: "[audio]" },
-      ],
       envios: [envio(1), envio(2), envio(3), envio(4), envio(5, "2027-01-01"), envio(6)],
       // Saída gravada sem o nono dígito.
       saidas: [tel(3).slice(0, 4) + tel(3).slice(5)],
@@ -73,9 +64,10 @@ it("recebe quem respondeu de verdade; SAIR, sem interesse, automática e já no 
   );
   expect(r.destinos.map((d) => [d.unidade_id, d.telefone, d.nome, d.contato_id])).toEqual([
     ["u6", "5511990000099", "Ana", null],
+    ["u2", tel(2), "Contato 2", "k2"],
     ["u1", tel(1), "Contato 1", "k1"],
   ]);
-  expect(r).toMatchObject({ automaticas: 1, sairam: 1, semInteresse: 1, jaNoMes: 1 });
+  expect(r).toMatchObject({ sairam: 1, semInteresse: 1, jaNoMes: 1 });
 });
 
 it("prefere a compradora que respondeu, completando o nono dígito do celular", () => {
@@ -84,10 +76,6 @@ it("prefere a compradora que respondeu, completando o nono dígito do celular", 
     conversas: [
       conversa(6, { contato_compras: { nome: "Ana", telefone: "551198887777" } }),
       conversa(7, { envio_id: "e6", unidade_id: "u6", origem_id: "c6" }),
-    ],
-    mensagens: [
-      { conversa_id: "c6", texto: "Fala com a Ana" },
-      { conversa_id: "c7", texto: "Oi, pode mandar" },
     ],
     envios: [envio(6)],
     saidas: [],

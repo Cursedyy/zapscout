@@ -15,7 +15,11 @@ import {
   telefoneRedes,
   type ConversaRedes,
 } from "./mimo-redes-agente";
-import { processarRedes, type DependenciasRedes } from "./mimo-redes-agente.server";
+import {
+  conferirMensalRedes,
+  processarRedes,
+  type DependenciasRedes,
+} from "./mimo-redes-agente.server";
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 
@@ -507,4 +511,15 @@ describe("worker do agente das redes", () => {
     expect(await processarRedes(auto)).toBe("cancelada");
     expect(auto.gerar).not.toHaveBeenCalled();
   });
+});
+
+it("campanha do mês para quem só teve resposta automática segue o roteiro de primeiro contato", async () => {
+  const mensal = async (textos: string[]) =>
+    ((await conferirMensalRedes(conversa({ mensal: true }), async () => textos)) as ConversaRedes)
+      .mensal;
+  expect(await mensal(["Agradecemos seu contato! Em breve retornaremos."])).toBe(false);
+  expect(await mensal(["Agradecemos seu contato!", "Oi, sou eu que compro"])).toBe(true);
+  const ler = vi.fn(async () => []);
+  await conferirMensalRedes(conversa(), ler);
+  expect(ler).not.toHaveBeenCalled();
 });

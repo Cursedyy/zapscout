@@ -57,6 +57,14 @@ export const filtrosCarteiraSchema = z.object({
 });
 export type FiltrosCarteira = z.infer<typeof filtrosCarteiraSchema>;
 export type UnidadeLista = Unidade & { proxima_acao: string | null; ultimo_contato: string | null };
+/** Marca as unidades que já responderam a um disparo dos chips (têm conversa registrada). */
+export function marcarRespondidas<U extends { id: string }>(
+  unidades: U[],
+  conversas: { unidade_id: string }[],
+) {
+  const ids = new Set(conversas.map((c) => c.unidade_id));
+  return unidades.map((u) => ({ ...u, respondeu: ids.has(u.id) }));
+}
 export const contatoSchema = z
   .object({
     id: z.string().uuid().optional(),

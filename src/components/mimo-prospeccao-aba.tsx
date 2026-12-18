@@ -374,8 +374,7 @@ export function MimoProspeccaoAba() {
                   .
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Ficam de fora: {milhar(pm.data.automaticas)} que só responderam com mensagem
-                  automática, {milhar(pm.data.sairam)} que pediram para sair,{" "}
+                  Ficam de fora: {milhar(pm.data.sairam)} que pediram para sair,{" "}
                   {milhar(pm.data.semInteresse)} sem interesse e {milhar(pm.data.jaNoMes)} já na
                   campanha desse mês.
                 </p>

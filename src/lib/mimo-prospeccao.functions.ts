@@ -58,12 +58,6 @@ type ProspeccaoDB = Omit<Database, "public"> & {
       mimo_prospeccao_envios: Table<Envio>;
       mimo_prospeccao_saidas: Table<{ empresa_id: string; telefone: string }>;
       mimo_redes_conversas: Table<ConversaMensal & { empresa_id: string }>;
-      mimo_redes_mensagens: Table<{
-        id: string;
-        conversa_id: string;
-        texto: string;
-        direcao: string;
-      }>;
       mimo_carteira_unidades: Table<UnidadeProspeccao & { empresa_id: string }>;
       mimo_carteira_contatos: Table<ContatoProspeccao & { empresa_id: string }>;
       mimo_carteira_contato_unidades: Table<VinculoContatoProspeccao & { empresa_id: string }>;
@@ -251,26 +245,10 @@ async function destinosMensal(
         .range(de, ate),
     ),
   ]);
-  const mensagens: { conversa_id: string; texto: string }[] = [];
-  for (let i = 0; i < conversas.length; i += 100) {
-    const ids = conversas.slice(i, i + 100).map((c) => c.id);
-    mensagens.push(
-      ...(await todas((de, ate) =>
-        db
-          .from("mimo_redes_mensagens")
-          .select("conversa_id,texto")
-          .in("conversa_id", ids)
-          .eq("direcao", "recebida")
-          .order("id")
-          .range(de, ate),
-      )),
-    );
-  }
   const montado = montarDestinosMensal(
     {
       unidades,
       conversas,
-      mensagens,
       envios: envios as EnvioMensal[],
       saidas: saidas.map((s) => s.telefone),
     },
