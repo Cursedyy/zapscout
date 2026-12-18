@@ -63,7 +63,7 @@ for (const papel of ["administrador", "gestor", "vendedor", "administrativo"] as
 }
 // Financeiro: o Administrativo consulta contas a receber e os relatórios do Omie (sem custos nem margens).
 PAGINAS_POR_PAPEL.administrativo = [...PAGINAS_POR_PAPEL.administrativo, "/mimo/relatorios-omie", "/mimo/inadimplencia"];
-// Inteligência de mercado usa só dados públicos do IBGE; administrativo não precisa dela.
+// Inteligência de mercado usa só dados públicos (IBGE e Google Shopping); administrativo não precisa dela.
 for (const papel of ["administrador", "gestor", "vendedor", "marketing", "lider_marketing"] as const) {
   PAGINAS_POR_PAPEL[papel] = [...PAGINAS_POR_PAPEL[papel], "/mimo/mercado"];
 }

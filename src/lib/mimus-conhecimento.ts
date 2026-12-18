@@ -259,9 +259,10 @@ export const TELAS_MIMUS: TelaMimus[] = [
   {
     rota: "/mimo/mercado",
     nome: "Inteligência de mercado",
-    finalidade: "estimar o tamanho do mercado com dados públicos do IBGE",
+    finalidade:
+      "estimar o tamanho do mercado com dados públicos do IBGE e pesquisar preços de produtos que a MiMo ainda não tem",
     comoUsar:
-      "Escolha região, local e categoria. As estimativas usam consumo por pessoa da UF e população do município.",
+      "Escolha região, local e categoria. As estimativas usam consumo por pessoa da UF e população do município. Em Estudar novos produtos, digite um produto para ver preços de vitrine, lojas e avaliações do Google Shopping; não é volume de vendas.",
     sugestoes: [
       "Como esta estimativa é calculada?",
       "O que significa a confiança da categoria?",

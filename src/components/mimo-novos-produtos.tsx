@@ -1,0 +1,116 @@
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useMutation } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { MimoIndicador, mimoCartao } from "@/components/mimo-ui";
+import { cn } from "@/lib/utils";
+import { buscarNovoProdutoMimo } from "@/lib/mimo-mercado.functions";
+import { resumirOfertas } from "@/lib/mimo-novos-produtos";
+
+const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+export function MimoNovosProdutos() {
+  const buscar = useServerFn(buscarNovoProdutoMimo);
+  const [produto, setProduto] = useState("");
+  const busca = useMutation({ mutationFn: (nome: string) => buscar({ data: { produto: nome } }) });
+  const ofertas = busca.data ?? [];
+  const resumo = resumirOfertas(ofertas);
+
+  return (
+    <div className={cn(mimoCartao, "space-y-4")}>
+      <div>
+        <h2 className="text-lg">Estudar novos produtos</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Pesquise um produto que a MiMo ainda não tem. São preços de vitrine ao consumidor no
+          Google Shopping, não volume de vendas.
+        </p>
+      </div>
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busca.isPending) busca.mutate(produto.trim());
+        }}
+      >
+        <Input
+          className="h-9 w-full sm:w-80"
+          aria-label="Produto para pesquisar"
+          placeholder="Ex.: pasta de amendoim"
+          value={produto}
+          maxLength={80}
+          onChange={(e) => setProduto(e.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={busca.isPending || produto.trim().length < 2}>
+          <Search aria-hidden="true" className="size-4" />
+          {busca.isPending ? "Buscando…" : "Pesquisar"}
+        </Button>
+      </form>
+      {busca.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {busca.error.message}
+        </p>
+      )}
+      {busca.isSuccess && !resumo && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Nenhuma oferta encontrada para “{busca.variables}”. Tente um nome mais simples.
+        </p>
+      )}
+      {resumo && (
+        <>
+          <p role="status" className="text-sm">
+            {ofertas.length} ofertas para <strong>{busca.variables}</strong>. Lojas que mais
+            aparecem: {resumo.lojas.map((l) => `${l.nome} (${l.quantidade})`).join(", ")}.
+          </p>
+          <dl className="grid gap-3 sm:grid-cols-3">
+            <MimoIndicador rotulo="Menor preço" valor={reais.format(resumo.menor)} />
+            <MimoIndicador rotulo="Preço do meio" valor={reais.format(resumo.mediano)} />
+            <MimoIndicador rotulo="Maior preço" valor={reais.format(resumo.maior)} />
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            Os tamanhos variam: confira o peso no nome antes de comparar preços.
+          </p>
+          <ul className="max-h-[32rem] divide-y divide-border overflow-y-auto">
+            {ofertas.map((o, i) => (
+              <li key={i} className="flex items-center gap-3 py-2 text-sm">
+                {o.foto ? (
+                  <img
+                    src={o.foto}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="size-12 shrink-0 rounded-md bg-white object-contain"
+                  />
+                ) : (
+                  <div aria-hidden="true" className="size-12 shrink-0 rounded-md bg-muted" />
+                )}
+                <div className="min-w-0 flex-1">
+                  {o.link ? (
+                    <a
+                      href={o.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline-offset-2 hover:underline"
+                    >
+                      {o.nome}
+                    </a>
+                  ) : (
+                    <span className="font-medium">{o.nome}</span>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {o.loja}
+                    {o.nota !== null && ` · nota ${o.nota.toLocaleString("pt-BR")}`}
+                    {o.avaliacoes !== null &&
+                      ` · ${o.avaliacoes.toLocaleString("pt-BR")} avaliações`}
+                  </p>
+                </div>
+                <span className="shrink-0 font-medium tabular-nums">{reais.format(o.preco)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

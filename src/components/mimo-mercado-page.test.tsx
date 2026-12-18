@@ -19,24 +19,42 @@ const dados = {
   municipios: [[3550308, "São Paulo", 10_000] as [number, string, number]],
 };
 const chamadas: FiltroMercado[] = [];
+const buscarNovo = vi.hoisted(() => vi.fn());
 const catalogo = [
-  { codigo: "T1", nome: "Geleia de uva 390 g", categoria: "Geleias", ativo: true, preco: 3900, pesoG: 390 },
-  { codigo: "T2", nome: "Macarrão de letrinhas", categoria: "Macarrões", ativo: true, preco: 1000, pesoG: 200 },
+  {
+    codigo: "T1",
+    nome: "Geleia de uva 390 g",
+    categoria: "Geleias",
+    ativo: true,
+    preco: 3900,
+    pesoG: 390,
+  },
+  {
+    codigo: "T2",
+    nome: "Macarrão de letrinhas",
+    categoria: "Macarrões",
+    ativo: true,
+    preco: 1000,
+    pesoG: 200,
+  },
   { codigo: "T3", nome: "Novidade secreta", categoria: "", ativo: true, preco: null, pesoG: null },
   { codigo: "T4", nome: "Bolo antigo", categoria: "Bolos", ativo: false, preco: 900, pesoG: 300 },
 ];
 vi.mock("@tanstack/react-start", () => ({
-  useServerFn: (fn: { produtos?: boolean }) =>
-    fn.produtos
-      ? async () => produtosMercado(catalogo)
-      : async ({ data }: { data: FiltroMercado }) => {
-          chamadas.push(data);
-          return calcularMercado(dados, data);
-        },
+  useServerFn: (fn: { produtos?: boolean; novo?: boolean }) =>
+    fn.novo
+      ? buscarNovo
+      : fn.produtos
+        ? async () => produtosMercado(catalogo)
+        : async ({ data }: { data: FiltroMercado }) => {
+            chamadas.push(data);
+            return calcularMercado(dados, data);
+          },
 }));
 vi.mock("@/lib/mimo-mercado.functions", () => ({
   consultarMercadoMimo: {},
   produtosMercadoMimo: { produtos: true },
+  buscarNovoProdutoMimo: { novo: true },
 }));
 
 afterEach(() => {
@@ -96,4 +114,33 @@ it("lista sozinho os produtos ativos do cadastro e aplica categoria e preço do 
   fireEvent.click(screen.getByRole("button", { name: "Geleia de uva 390 g" }));
   expect((await screen.findAllByText(/R\$\s?100\.000/)).length).toBeGreaterThan(0);
   expect(chamadas.at(-1)).toMatchObject({ categorias: ["geleias"], precoKg: 100 });
+});
+
+async function pesquisar(produto: string) {
+  await abrir();
+  fireEvent.change(screen.getByLabelText("Produto para pesquisar"), { target: { value: produto } });
+  fireEvent.click(screen.getByRole("button", { name: "Pesquisar" }));
+}
+
+it("pesquisa um produto fora do portfólio e mostra preços, lojas e link", async () => {
+  const base = { nota: 4.5, avaliacoes: 120, foto: null };
+  buscarNovo.mockResolvedValueOnce([
+    { ...base, nome: "Pasta A 1 kg", preco: 20, loja: "Loja X", link: "https://x.com/a" },
+    { ...base, nome: "Pasta B 500 g", preco: 40, loja: "Loja X", link: null },
+  ]);
+  await pesquisar(" pasta de amendoim ");
+  const link = await screen.findByRole("link", { name: "Pasta A 1 kg" });
+  expect(link.getAttribute("href")).toBe("https://x.com/a");
+  expect(screen.getByText(/R\$\s?30,00/)).toBeTruthy();
+  expect(screen.getByText(/Loja X \(2\)/)).toBeTruthy();
+  expect(buscarNovo).toHaveBeenCalledWith({ data: { produto: "pasta de amendoim" } });
+});
+
+it("mostra o aviso quando a pesquisa falha ou não acha nada", async () => {
+  buscarNovo.mockRejectedValueOnce(new Error("falta a chave da SerpApi"));
+  await pesquisar("granola");
+  expect(await screen.findByText("falta a chave da SerpApi")).toBeTruthy();
+  buscarNovo.mockResolvedValueOnce([]);
+  fireEvent.click(screen.getByRole("button", { name: "Pesquisar" }));
+  expect(await screen.findByText(/Nenhuma oferta encontrada/)).toBeTruthy();
 });

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoCarregando } from "@/components/mimo-carregando";
+import { MimoNovosProdutos } from "@/components/mimo-novos-produtos";
 import {
   MimoCabecalho,
   MimoIndicador,
@@ -196,6 +197,8 @@ export function MimoMercadoPage() {
           </>
         )}
       </div>
+
+      <MimoNovosProdutos />
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Categorias</legend>
