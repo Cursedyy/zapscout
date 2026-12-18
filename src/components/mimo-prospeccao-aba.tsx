@@ -33,6 +33,7 @@ import {
   ROTULO_ENVIO,
   type FiltrosProspeccao,
 } from "@/lib/mimo-prospeccao";
+import { avisoSemArte } from "@/lib/mimo-campanhas";
 import { cn } from "@/lib/utils";
 import { MimoRedesRespostas } from "./mimo-redes-respostas";
 import {
@@ -378,6 +379,18 @@ export function MimoProspeccaoAba() {
                   {milhar(pm.data.semInteresse)} sem interesse e {milhar(pm.data.jaNoMes)} já na
                   campanha desse mês.
                 </p>
+                {pm.data.naFila > 0 && (
+                  <p
+                    className={cn(
+                      "mt-1 text-xs",
+                      pm.data.semArte.length && "text-[var(--warning)]",
+                    )}
+                  >
+                    {pm.data.semArte.length
+                      ? `${avisoSemArte(pm.data.semArte, inicio)} Sem ela, o envio não inicia.`
+                      : "Arte pronta: vai junto a que está em Marketing › Campanhas."}
+                  </p>
+                )}
               </div>
             )
           ) : p.isPending ? (

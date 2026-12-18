@@ -241,7 +241,7 @@ function LinhaCampanha({
             {k.inicio &&
               `Campanha de ${mesDaCampanha(k.inicio)}, começa em ${k.inicio.split("-").reverse().join("/")} · `}
             {descreverJanela(k.janela)}
-            {k.imagem_path && " · com imagem"}
+            {k.inicio ? " · arte de Marketing › Campanhas" : k.imagem_path && " · com imagem"}
             {k.falhas + k.puladas > 0 && ` · ${k.falhas} recusa(s), ${k.puladas} pulada(s)`}
           </span>
           {k.aviso && (
@@ -290,11 +290,13 @@ function LinhaCampanha({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {MENU.filter(([p]) => p !== "imagem" || comImagem).map(([p, rotulo]) => (
-                    <DropdownMenuItem key={p} onSelect={() => abrir(p)}>
-                      {rotulo}
-                    </DropdownMenuItem>
-                  ))}
+                  {MENU.filter(([p]) => p !== "imagem" || (comImagem && !k.inicio)).map(
+                    ([p, rotulo]) => (
+                      <DropdownMenuItem key={p} onSelect={() => abrir(p)}>
+                        {rotulo}
+                      </DropdownMenuItem>
+                    ),
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"

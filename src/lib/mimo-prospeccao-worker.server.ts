@@ -3,6 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { renderMensagemProspeccao } from "./mimo-prospeccao";
 import { tokenRemetenteProspeccao } from "./mimo-prospeccao-remetente.server";
+import { arteDoEnvio } from "./mimo-campanhas-arte.server";
 import { BUCKET_IMAGEM_DISPARO } from "./mimo-central-disparos";
 import { UazApiError, uazSendMedia, uazSendText } from "./uazapi.server";
 
@@ -166,14 +167,17 @@ export async function executarProspeccaoMimo(): Promise<ResultadoProspeccao> {
       const falha = "não foi possível abrir a imagem da campanha.";
       const c = await (supabaseAdmin as unknown as SupabaseClient)
         .from("mimo_prospeccao_campanhas")
-        .select("imagem_path")
+        .select("*")
         .eq("empresa_id", t.empresa_id)
         .eq("id", t.campanha_id)
         .maybeSingle();
-      // Migração 0100 ainda não aplicada: toda campanha é só texto.
-      if (c.error?.code === "42703") return null;
       if (c.error || !c.data) throw Error(falha);
-      const path = (c.data as { imagem_path: string | null }).imagem_path;
+      const { imagem_path: path, inicio } = c.data as {
+        imagem_path?: string | null;
+        inicio?: string | null;
+      };
+      // Campanha do mês: a arte é sempre a de Marketing › Campanhas, pela rede da loja.
+      if (inicio) return arteDoEnvio(t.empresa_id, t.id);
       if (!path) return null;
       const s = await supabaseAdmin.storage.from(BUCKET_IMAGEM_DISPARO).createSignedUrl(path, 600);
       if (s.error || !s.data?.signedUrl) throw Error(falha);

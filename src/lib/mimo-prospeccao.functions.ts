@@ -266,7 +266,7 @@ async function destinosMensal(
       )),
     );
   }
-  return montarDestinosMensal(
+  const montado = montarDestinosMensal(
     {
       unidades,
       conversas,
@@ -277,6 +277,8 @@ async function destinosMensal(
     filtros,
     inicio,
   );
+  const redes = new Map(unidades.map((u) => [u.id, u.rede]));
+  return { ...montado, redes: montado.destinos.map((d) => redes.get(d.unidade_id) ?? "") };
 }
 
 /** Painel da prospecção em massa: números de envio, filtros possíveis e campanhas com contagem. */
@@ -372,14 +374,16 @@ export const previaMensalMimo = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const a = await acesso(context);
-    const { destinos, ...fora } = await destinosMensal(
+    const { destinos, redes, ...fora } = await destinosMensal(
       a.admin,
       a.empresaId,
       data.filtros,
       data.inicio,
     );
+    const { redesSemArteNoInicio } = await import("./mimo-campanhas-arte.server");
     return {
       ...fora,
+      semArte: await redesSemArteNoInicio(a.empresaId, redes, data.inicio),
       naFila: destinos.length,
       exemplos: destinos.slice(0, 1).map((d) => ({ nome: d.nome, unidade: d.unidade })),
     };
@@ -439,11 +443,15 @@ export const estadoProspeccaoMimo = createServerFn({ method: "POST" })
       const db = client(a.admin);
       const c = await db
         .from("mimo_prospeccao_campanhas")
-        .select("vinculo_id")
+        .select("*")
         .eq("empresa_id", a.empresaId)
         .eq("id", data.id)
         .maybeSingle();
       if (c.error || !c.data) throw Error("Campanha não encontrada.");
+      if (c.data.inicio) {
+        const { exigirArteMensal } = await import("./mimo-campanhas-arte.server");
+        await exigirArteMensal(a.empresaId, data.id, c.data.inicio);
+      }
       // Confere agora que o número está conectado, para não ligar uma campanha que pausaria sozinha.
       const { tokenRemetenteProspeccao } = await import("./mimo-prospeccao-remetente.server");
       try {

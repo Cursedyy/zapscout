@@ -214,6 +214,7 @@ it("campanha do mês: mostra quem já respondeu, sugere o próximo mês e cria c
     sairam: 1,
     semInteresse: 2,
     jaNoMes: 0,
+    semArte: ["Mundo Verde"],
     exemplos: [{ nome: "Bia", unidade: "Unidade Alfa" }],
   });
   api.criar.mockResolvedValue({ id: "c2", na_fila: 12 });
@@ -221,6 +222,7 @@ it("campanha do mês: mostra quem já respondeu, sugere o próximo mês e cria c
   montar();
   await user.click(await screen.findByRole("radio", { name: /Campanha do mês/ }));
   const lista = await screen.findByLabelText("Prévia da campanha");
+  expect(lista.textContent).toMatch(/Falta a arte de Mundo Verde/);
   expect(lista.textContent).toMatch(/12 contatos vão.*cerca de 2 dias úteis/);
   expect(lista.textContent).toMatch(/4 que só responderam com mensagem automática, 1 que pediram/);
   const inicio = (screen.getByLabelText("Começa em") as HTMLInputElement).value;

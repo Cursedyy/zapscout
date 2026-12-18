@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { campanhaMimoSchema, situacaoCampanha } from "./mimo-campanhas";
+import { arteDaRede, campanhaMimoSchema, redesSemArte, situacaoCampanha } from "./mimo-campanhas";
 
 const campanha = {
   nome: "Promoção de novembro",
@@ -30,6 +30,39 @@ it("inclui os dois dias da vigência e distingue campanhas programadas e encerra
   expect(situacaoCampanha(campanha, "2026-11-01")).toBe("Em vigor");
   expect(situacaoCampanha(campanha, "2026-11-30")).toBe("Em vigor");
   expect(situacaoCampanha(campanha, "2026-12-01")).toBe("Encerrada");
+});
+it("escolhe a arte da rede, depois a geral, só em campanha publicada e em vigor", () => {
+  const arte = (nome: string, path: string) => ({ nome, path });
+  const c = (
+    inicio: string,
+    fim: string,
+    imagens: ReturnType<typeof arte>[],
+    status = "publicada",
+  ) => ({ nome: "C", status: status as "publicada", inicio, fim, imagens });
+  const jan = c("2027-01-01", "2027-01-31", [arte("Geral", "g"), arte("Cia da Saúde", "cia")]);
+  const dia = "2027-01-04";
+  expect(arteDaRede([jan], "CIA DA SAUDE ", dia)?.path).toBe("cia");
+  expect(arteDaRede([jan], "Bio Mundo", dia)?.path).toBe("g");
+  expect(arteDaRede([jan], "", dia)?.path).toBe("g");
+  expect(arteDaRede([jan], "Bio Mundo", "2027-02-01")).toBeNull();
+  expect(arteDaRede([{ ...jan, status: "rascunho" }], "Bio Mundo", dia)).toBeNull();
+  // A arte própria, mesmo em outra campanha, vale mais que a geral mais recente.
+  const nova = c("2027-01-03", "2027-01-10", [arte("Geral", "g2")]);
+  expect(arteDaRede([jan, nova], "Cia da Saúde", dia)?.path).toBe("cia");
+  expect(arteDaRede([jan, nova], "Fitland", dia)?.path).toBe("g2");
+  const soCia = c("2027-01-01", "2027-01-31", [arte("Cia da Saúde", "cia")]);
+  expect(redesSemArte([soCia], ["Fitland", "Fitland", "", "Cia da Saúde"], dia)).toEqual([
+    "Fitland",
+    "lojas sem rede",
+  ]);
+});
+it("aceita uma arte só por rede", () => {
+  const u = "10000000-0000-4000-8000-000000000001";
+  const a = (nome: string) => ({ nome, path: `${u}/${u}/${u}.png` });
+  const ok = (imagens: unknown) => campanhaMimoSchema.safeParse({ ...campanha, imagens }).success;
+  expect(ok([a("Geral"), a("Fitland")])).toBe(true);
+  expect(ok([a("Fitland"), a("FITLAND")])).toBe(false);
+  expect(ok([{ nome: "Geral", path: "outra/pasta.png" }])).toBe(false);
 });
 describe("campanhas: permissões no PostgreSQL", () => {
   it("isola empresas, protege rascunhos, impede escrita de vendedor e preserva edição concorrente", async () => {
