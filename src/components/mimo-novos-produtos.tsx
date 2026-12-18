@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoIndicador, mimoCartao } from "@/components/mimo-ui";
 import { cn } from "@/lib/utils";
-import { buscarNovoProdutoMimo } from "@/lib/mimo-mercado.functions";
+import { MimoEstudoMercado } from "@/components/mimo-estudo-mercado";
+import { buscarNovoProdutoMimo, estudarNovoProdutoMimo } from "@/lib/mimo-mercado.functions";
 import { resumirOfertas } from "@/lib/mimo-novos-produtos";
 
 const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -15,6 +16,11 @@ export function MimoNovosProdutos() {
   const buscar = useServerFn(buscarNovoProdutoMimo);
   const [produto, setProduto] = useState("");
   const busca = useMutation({ mutationFn: (nome: string) => buscar({ data: { produto: nome } }) });
+  const estudar = useServerFn(estudarNovoProdutoMimo);
+  const estudo = useMutation({
+    mutationFn: (nome: string) => estudar({ data: { produto: nome } }),
+  });
+  const pesquisando = busca.isPending || estudo.isPending;
   const ofertas = busca.data ?? [];
   const resumo = resumirOfertas(ofertas);
 
@@ -23,15 +29,17 @@ export function MimoNovosProdutos() {
       <div>
         <h2 className="text-lg">Estudar novos produtos</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Pesquise um produto que a MiMo ainda não tem. São preços de vitrine ao consumidor no
-          Google Shopping, não volume de vendas.
+          Pesquise um produto que a MiMo ainda não tem. Você recebe um estudo com dados públicos da
+          Scanntech e da NielsenIQ e os preços de vitrine do Google Shopping.
         </p>
       </div>
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!busca.isPending) busca.mutate(produto.trim());
+          if (pesquisando) return;
+          busca.mutate(produto.trim());
+          estudo.mutate(produto.trim());
         }}
       >
         <Input
@@ -42,14 +50,25 @@ export function MimoNovosProdutos() {
           maxLength={80}
           onChange={(e) => setProduto(e.target.value)}
         />
-        <Button type="submit" size="sm" disabled={busca.isPending || produto.trim().length < 2}>
+        <Button type="submit" size="sm" disabled={pesquisando || produto.trim().length < 2}>
           <Search aria-hidden="true" className="size-4" />
-          {busca.isPending ? "Buscando…" : "Pesquisar"}
+          {pesquisando ? "Pesquisando…" : "Pesquisar"}
         </Button>
       </form>
+      {estudo.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Montando o estudo de mercado. Pode levar até um minuto e meio…
+        </p>
+      )}
+      {estudo.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Estudo: {estudo.error.message}
+        </p>
+      )}
+      {estudo.data && <MimoEstudoMercado produto={estudo.variables} estudo={estudo.data} />}
       {busca.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {busca.error.message}
+          Preços: {busca.error.message}
         </p>
       )}
       {busca.isSuccess && !resumo && (

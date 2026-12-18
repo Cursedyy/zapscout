@@ -121,7 +121,7 @@ function detalheErroApi(erro: InstanceType<typeof Anthropic.APIError>): string {
   return texto.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
-function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
+export function erroApiClaude(erro: unknown, temImagem: boolean): unknown {
   if (erro instanceof ErroClaude) return erro;
   if (erro instanceof Anthropic.APIConnectionTimeoutError)
     return new ErroClaude("tempo", "Tempo esgotado na API Claude.");
