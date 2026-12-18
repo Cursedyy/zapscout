@@ -85,6 +85,6 @@ describe('pedido pelo link com produto sem estoque', () => {
     const { enviarLinkPedidoMimo } = await import('./mimo-pedido-publico.functions');
     const enviar = enviarLinkPedidoMimo as unknown as (a: { data: { token: string; quantidades: Record<string, number> } }) => Promise<unknown>;
     await expect(enviar({ data: { token: TOKEN, quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } } })).resolves.toMatchObject({ recebido: true, numero: 7 });
-    expect(db.rpc).toHaveBeenCalledWith('mimo_tira_link_enviar', expect.objectContaining({ _quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } }));
+    expect(db.rpc).toHaveBeenCalledWith('mimo_tira_link_enviar_dados', expect.objectContaining({ _quantidades: { [barrinha.codigo]: 2, [bolo.codigo]: 20 } }));
   });
 });
