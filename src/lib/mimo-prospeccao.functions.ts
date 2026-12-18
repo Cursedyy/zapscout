@@ -58,6 +58,12 @@ type ProspeccaoDB = Omit<Database, "public"> & {
       mimo_prospeccao_envios: Table<Envio>;
       mimo_prospeccao_saidas: Table<{ empresa_id: string; telefone: string }>;
       mimo_redes_conversas: Table<ConversaMensal & { empresa_id: string }>;
+      mimo_redes_mensagens: Table<{
+        id: string;
+        conversa_id: string;
+        texto: string;
+        direcao: string;
+      }>;
       mimo_carteira_unidades: Table<UnidadeProspeccao & { empresa_id: string }>;
       mimo_carteira_contatos: Table<ContatoProspeccao & { empresa_id: string }>;
       mimo_carteira_contato_unidades: Table<VinculoContatoProspeccao & { empresa_id: string }>;
@@ -209,6 +215,7 @@ async function destinosMensal(
   empresa: string,
   filtros: FiltrosProspeccao,
   inicio: string,
+  vinculoId: string,
 ) {
   const db = client(admin);
   const [unidades, conversas, envios, saidas] = await Promise.all([
@@ -223,7 +230,7 @@ async function destinosMensal(
     todas((de, ate) =>
       db
         .from("mimo_redes_conversas")
-        .select("id,envio_id,unidade_id,origem_id,contato_compras,created_at")
+        .select("*")
         .eq("empresa_id", empresa)
         .order("id")
         .range(de, ate),
@@ -245,15 +252,32 @@ async function destinosMensal(
         .range(de, ate),
     ),
   ]);
+  const mensagens: { conversa_id: string; texto: string }[] = [];
+  for (let i = 0; i < conversas.length; i += 100) {
+    const ids = conversas.slice(i, i + 100).map((c) => c.id);
+    mensagens.push(
+      ...(await todas((de, ate) =>
+        db
+          .from("mimo_redes_mensagens")
+          .select("conversa_id,texto")
+          .in("conversa_id", ids)
+          .eq("direcao", "recebida")
+          .order("id")
+          .range(de, ate),
+      )),
+    );
+  }
   const montado = montarDestinosMensal(
     {
       unidades,
       conversas,
+      mensagens,
       envios: envios as EnvioMensal[],
       saidas: saidas.map((s) => s.telefone),
     },
     filtros,
     inicio,
+    vinculoId,
   );
   const redes = new Map(unidades.map((u) => [u.id, u.rede]));
   return { ...montado, redes: montado.destinos.map((d) => redes.get(d.unidade_id) ?? "") };
@@ -347,6 +371,7 @@ export const previaMensalMimo = createServerFn({ method: "POST" })
       .object({
         filtros: filtrosProspeccaoSchema,
         inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        vinculoId: z.string().uuid(),
       })
       .strict(),
   )
@@ -357,6 +382,7 @@ export const previaMensalMimo = createServerFn({ method: "POST" })
       a.empresaId,
       data.filtros,
       data.inicio,
+      data.vinculoId,
     );
     const { redesSemArteNoInicio } = await import("./mimo-campanhas-arte.server");
     return {
@@ -378,12 +404,12 @@ export const criarProspeccaoMimo = createServerFn({ method: "POST" })
     if (!remetentes.some((r) => r.id === data.vinculoId && r.permitido))
       throw Error("Escolha um número de envio diferente do número do agente de atendimento.");
     const { destinos } = data.inicio
-      ? await destinosMensal(a.admin, a.empresaId, data.filtros, data.inicio)
+      ? await destinosMensal(a.admin, a.empresaId, data.filtros, data.inicio, data.vinculoId)
       : await previa(a.admin, a.empresaId, data.filtros);
     if (!destinos.length)
       throw Error(
         data.inicio
-          ? "Ninguém que já respondeu está livre para esse mês nesse filtro."
+          ? "Ninguém que respondeu a esse chip está livre para esse mês nesse filtro."
           : "Nenhum contato novo com celular nesse filtro.",
       );
     if (destinos.length > 5000) throw Error("Mais de 5.000 contatos: filtre por rede ou estado.");

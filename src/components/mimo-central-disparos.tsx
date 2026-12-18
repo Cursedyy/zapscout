@@ -11,6 +11,7 @@ import {
   mimoCartao,
   type MimoTom,
 } from "./mimo-ui";
+import { haQuanto } from "@/lib/mimo-redes-agente";
 import { cn } from "@/lib/utils";
 import {
   aposentarChipCentralMimo,
@@ -403,7 +404,9 @@ function CartaoChip({
           consultando && <MimoSelo>Consultando…</MimoSelo>
         )}
         {c.pausado && <MimoSelo tom="atencao">Disparos pausados</MimoSelo>}
-        {c.aquecendo && <MimoSelo tom="ativo">Aquecendo</MimoSelo>}
+        {c.aquecendo && aoVivo?.status !== "desconectado" && (
+          <MimoSelo tom="ativo">Aquecendo</MimoSelo>
+        )}
         {porChip && !c.noAquecimento && <MimoSelo>Fora do aquecimento</MimoSelo>}
         {porChip && !c.redesAgente && <MimoSelo tom="atencao">Agente das redes desligado</MimoSelo>}
         {risco.nivel !== "baixo" && (
@@ -449,7 +452,8 @@ function CartaoChip({
         <p className="text-sm">
           {c.conversasEquipe > 0 ? (
             <strong className="font-medium text-[var(--warning)]">
-              {c.conversasEquipe} conversa(s) com a equipe.{" "}
+              {c.conversasEquipe} conversa(s) esperando a equipe
+              {c.esperaEquipe && `, a mais antiga ${haQuanto(c.esperaEquipe)}`}.{" "}
             </strong>
           ) : (
             <span className="text-muted-foreground">Respostas com o agente das redes. </span>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, expect, it } from "vitest";
 
-// Cadeia inteira das migrações de disparo até a 0102, em esquema sintético. Telefones fictícios.
+// Cadeia inteira das migrações de disparo até a 0103, em esquema sintético. Telefones fictícios.
 const db = new PGlite();
 const [empresa, admin, chip1, chip2] = Array.from({ length: 4 }, () => crypto.randomUUID());
 const tel = (n: number) => `55119${60000000 + n}`;
@@ -85,6 +85,7 @@ beforeAll(async () => {
   }
   await db.exec(sql("0102_mimo_campanha_mes"));
   await db.exec(sql("0102_mimo_campanha_mes")); // repetir não muda nada
+  for (let i = 0; i < 2; i++) await db.exec(sql("0103_mimo_redes_autorizou"));
 });
 
 async function criar(ns: number[], extra: object = {}) {

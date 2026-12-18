@@ -8,12 +8,14 @@ import { MimoAviso, MimoSelo, mimoCartao } from "./mimo-ui";
 import { cn } from "@/lib/utils";
 import {
   assumirConversaRedesMimo,
+  autorizarConversaRedesMimo,
   configurarRedesMimo,
   painelRedesMimo,
   responderConversaRedesMimo,
 } from "@/lib/mimo-redes-agente.functions";
 import {
   ESPERA_PESSOA_REDES,
+  haQuanto,
   mensagemComprasRedes,
   type ConversaPainelRedes,
 } from "@/lib/mimo-redes-agente";
@@ -48,6 +50,7 @@ export function MimoRedesRespostas() {
   const painel = useServerFn(painelRedesMimo),
     configurar = useServerFn(configurarRedesMimo),
     assumir = useServerFn(assumirConversaRedesMimo),
+    autorizar = useServerFn(autorizarConversaRedesMimo),
     responder = useServerFn(responderConversaRedesMimo);
   const q = useQuery({
     queryKey: ["mimo-redes-respostas"],
@@ -98,7 +101,12 @@ export function MimoRedesRespostas() {
         <MimoAviso tom="neutro">{d.motivo}</MimoAviso>
       </section>
     );
-  const pendentes = d.conversas.filter((c) => c.estado === "equipe").length;
+  // Quem espera a equipe vem primeiro, da espera mais longa para a mais curta.
+  const esperando = d.conversas
+    .filter((c) => c.esperaDesde)
+    .sort((a, b) => a.esperaDesde!.localeCompare(b.esperaDesde!));
+  const pendentes = esperando.length;
+  const conversas = [...esperando, ...d.conversas.filter((c) => !c.esperaDesde)];
 
   return (
     <section className={cn(mimoCartao, "space-y-4")} aria-label="Respostas das lojas">
@@ -131,15 +139,16 @@ export function MimoRedesRespostas() {
       {erro && <MimoAviso tom="erro">{erro}</MimoAviso>}
       {pendentes > 0 && (
         <MimoAviso tom="atencao">
-          {pendentes === 1 ? "1 loja espera" : `${pendentes} lojas esperam`} a equipe comercial.
-          Responda pelo chip aqui mesmo ou chame o contato de compras.
+          {pendentes === 1 ? "1 loja espera" : `${pendentes} lojas esperam`} a equipe comercial, a
+          mais antiga {haQuanto(esperando[0].esperaDesde!)}. Responda pelo chip aqui mesmo ou chame
+          o contato de compras.
         </MimoAviso>
       )}
       {d.conversas.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma loja respondeu ainda.</p>
       ) : (
         <ul className="divide-y divide-border">
-          {d.conversas.map((c) => (
+          {conversas.map((c) => (
             <li key={c.id} className="space-y-2 py-3" aria-label={c.loja}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -153,7 +162,12 @@ export function MimoRedesRespostas() {
                     {quando(c.atualizada)}
                   </p>
                 </div>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
+                  {c.esperaDesde && (
+                    <MimoSelo tom="erro">Esperando {haQuanto(c.esperaDesde)}</MimoSelo>
+                  )}
+                  {c.tipo === "automatica" && <MimoSelo>Só resposta automática</MimoSelo>}
+                  {c.tipo === "autorizou" && <MimoSelo tom="ativo">Autorizou receber</MimoSelo>}
                   <MimoSelo tom={ESTADO[c.estado].tom}>{ESTADO[c.estado].rotulo}</MimoSelo>
                   {c.estado === "agente" ? (
                     <Button
@@ -263,6 +277,23 @@ export function MimoRedesRespostas() {
                     >
                       <UserRound aria-hidden="true" />
                       Chamar {destino(c, "compras")}
+                    </Button>
+                  )}
+                  {d.podeAutorizar && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!!ocupado}
+                      aria-label={`${c.tipo === "autorizou" ? "Desfazer autorização" : "Marcar que autorizou receber"}: ${c.loja}`}
+                      onClick={() =>
+                        void executar(c.id, () =>
+                          autorizar({ data: { id: c.id, autorizou: c.tipo !== "autorizou" } }),
+                        )
+                      }
+                    >
+                      {c.tipo === "autorizou"
+                        ? "Desfazer autorização"
+                        : "Marcar que autorizou receber"}
                     </Button>
                   )}
                 </span>

@@ -11,6 +11,7 @@ import {
   automaticaRedes,
   decidirRedes,
   ESPERA_PESSOA_REDES,
+  esperaEquipeDesde,
   historicoRedes,
   jaNosConhece,
   lerConversaRedes,
@@ -23,6 +24,7 @@ import {
   lerReservaComprasRedes,
   mensagemComprasRedes,
   telefoneRedes,
+  tipoResposta,
   type ConversaPainelRedes,
   type ConversaRedes,
   type PainelRedes,
@@ -293,9 +295,7 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     db.from("mimo_redes_agente").select("ativo").eq("empresa_id", acesso.empresaId).maybeSingle(),
     db
       .from("mimo_redes_conversas")
-      .select(
-        "id,unidade_id,telefone,estado,motivo,respostas,contato_compras,resumo,updated_at,origem_id",
-      )
+      .select("*")
       .eq("empresa_id", acesso.empresaId)
       .order("updated_at", { ascending: false })
       .limit(60),
@@ -318,32 +318,41 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     resumo: string;
     updated_at: string;
     origem_id?: string | null;
+    /** Migração 0103; sem ela a coluna não vem. */
+    autorizou_em?: string | null;
   }[];
   const ids = linhas.map((l) => l.id),
     unidades = [...new Set(linhas.map((l) => l.unidade_id))];
   const [msgs, uni] = await Promise.all([
     ids.length
-      ? db
-          .from("mimo_redes_mensagens")
-          .select("conversa_id,direcao,texto,created_at")
-          .in("conversa_id", ids)
-          .order("created_at", { ascending: false })
-          .limit(400)
-      : Promise.resolve({ data: [], error: null }),
+      ? import("./mimo-central-disparos.server").then(({ todas }) =>
+          todas<{ conversa_id: string; direcao: string; texto: string; created_at: string }>(
+            (de, ate) =>
+              db
+                .from("mimo_redes_mensagens")
+                .select("conversa_id,direcao,texto,created_at")
+                .in("conversa_id", ids)
+                .order("created_at", { ascending: false })
+                .order("id")
+                .range(de, ate),
+          ).then(
+            (data) => ({ data, error: null }),
+            (error: unknown) => ({ data: [], error }),
+          ),
+        )
+      : { data: [], error: null },
     unidades.length
       ? db.from("mimo_carteira_unidades").select("id,nome,rede").in("id", unidades)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (msgs.error || uni.error) throw Error("Não foi possível consultar as respostas das lojas.");
   const ultima = new Map<string, { direcao: string; texto: string; em: string }>();
-  for (const m of (msgs.data ?? []) as {
-    conversa_id: string;
-    direcao: string;
-    texto: string;
-    created_at: string;
-  }[])
-    if (!ultima.has(m.conversa_id))
-      ultima.set(m.conversa_id, { direcao: m.direcao, texto: m.texto, em: m.created_at });
+  const porConversa = new Map<string, { direcao: string; texto: string; em: string }[]>();
+  for (const m of msgs.data) {
+    const linha = { direcao: m.direcao, texto: m.texto, em: m.created_at };
+    if (!ultima.has(m.conversa_id)) ultima.set(m.conversa_id, linha);
+    porConversa.set(m.conversa_id, [...(porConversa.get(m.conversa_id) ?? []), linha]);
+  }
   const lojas = new Map(
     ((uni.data ?? []) as { id: string; nome: string; rede: string }[]).map((u) => [u.id, u]),
   );
@@ -351,6 +360,7 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
     disponivel: true,
     ativo: (cfg.data as { ativo?: boolean } | null)?.ativo ?? true,
     podeConfigurar: acesso.papel === "administrador",
+    podeAutorizar: linhas.some((l) => l.autorizou_em !== undefined),
     conversas: linhas.map((l) => ({
       id: l.id,
       loja:
@@ -366,6 +376,11 @@ export async function painelRedes(c: Contexto): Promise<PainelRedes> {
       resumo: l.resumo,
       ultima: ultima.get(l.id) ?? null,
       atualizada: l.updated_at,
+      tipo: tipoResposta(
+        (porConversa.get(l.id) ?? []).filter((m) => m.direcao === "recebida").map((m) => m.texto),
+        l.autorizou_em,
+      ),
+      esperaDesde: l.estado === "equipe" ? esperaEquipeDesde(porConversa.get(l.id) ?? []) : null,
     })),
   };
 }
@@ -413,6 +428,23 @@ export async function assumirConversaRedes(
   if (r.error || !r.data?.length) throw Error("Não foi possível mudar a conversa.");
   if (d.para === "agente") await agendarPendenteRedes(acesso.empresaId, d.id);
   return { id: d.id, estado: d.para };
+}
+
+/** A loja disse à equipe que quer receber as novidades (ou voltou atrás). Não envia nada. */
+export async function autorizarConversaRedes(c: Contexto, d: { id: string; autorizou: boolean }) {
+  const acesso = await exigirMimo(c.supabase, c.userId);
+  if (acesso.papel !== "administrador" && acesso.papel !== "gestor") throw Error("Acesso negado.");
+  const r = await banco()
+    .from("mimo_redes_conversas")
+    .update({
+      autorizou_em: d.autorizou ? new Date().toISOString() : null,
+      autorizou_por: d.autorizou ? c.userId : null,
+    })
+    .eq("id", d.id)
+    .eq("empresa_id", acesso.empresaId)
+    .select("id");
+  if (r.error || !r.data?.length) throw Error("Não foi possível salvar a autorização.");
+  return { id: d.id, autorizou: d.autorizou };
 }
 
 /** Vem depois de mudar o estado: mensagem que chegar no meio já é agendada pelo webhook. */

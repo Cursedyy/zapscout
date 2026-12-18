@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { exigirMimo } from "./mimo-leads.server";
 import { tokenVinculoComercial } from "./mimo-recuperacao-remetente.server";
 import { relogioSP, validarAte } from "./mimo-aquecimento";
+import { esperaEquipeDesde } from "./mimo-redes-agente";
 import {
   BUCKET_IMAGEM_DISPARO,
   finalNumero,
@@ -34,7 +35,7 @@ async function acesso(c: Contexto, escrever: boolean) {
   return a;
 }
 
-async function todas<R>(
+export async function todas<R>(
   pagina: (de: number, ate: number) => PromiseLike<{ data: R[] | null; error: Erro }>,
 ) {
   const linhas: R[] = [];
@@ -91,7 +92,7 @@ export type CampanhaCentral = Campanha & {
 type Envio = EstadoEnvioChip & { campanha_id: string; ordem: number };
 
 /** Chips de disparo da empresa (ativos e aposentados), sem o número do agente. */
-async function chipsDaEmpresa(empresa: string) {
+export async function chipsDaEmpresa(empresa: string) {
   const db = banco();
   const [v, ia] = await Promise.all([
     db
@@ -126,8 +127,10 @@ export type ChipCentral = {
   limiteHoje: number;
   fila: number;
   respostas: number;
-  /** Conversas das redes que estão com a equipe (precisam de alguém). */
+  /** Conversas das redes com a equipe, ainda sem resposta nossa. */
   conversasEquipe: number;
+  /** Desde quando espera a mais antiga delas. */
+  esperaEquipe: string | null;
   sair: number;
   recusas: number;
   ultimoErro: string;
@@ -231,11 +234,14 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
         .range(de, ate),
     ),
     db.from("mimo_prospeccao_saidas").select("vinculo_id").eq("empresa_id", empresa).limit(5000),
-    db
-      .from("mimo_redes_conversas")
-      .select("vinculo_id,estado")
-      .eq("empresa_id", empresa)
-      .limit(5000),
+    todas<{ id: string; vinculo_id: string; estado: string }>((de, ate) =>
+      db
+        .from("mimo_redes_conversas")
+        .select("id,vinculo_id,estado")
+        .eq("empresa_id", empresa)
+        .order("id")
+        .range(de, ate),
+    ),
     (async () => {
       const ids = [
         ...new Set(
@@ -276,13 +282,31 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
     return m;
   };
   const sairPorChip = contar(saidas.data, "vinculo_id");
-  const respostasPorChip = contar(conversas.data, "vinculo_id");
-  const equipePorChip = contar(
-    ((conversas.data ?? []) as { vinculo_id: string; estado: string }[]).filter(
-      (x) => x.estado === "equipe",
-    ),
-    "vinculo_id",
-  );
+  const respostasPorChip = contar(conversas, "vinculo_id");
+  const comEquipe = conversas.filter((x) => x.estado === "equipe");
+  const mensagensEquipe = new Map<string, { direcao: string; em: string }[]>();
+  for (let i = 0; i < comEquipe.length; i += 100) {
+    const ids = comEquipe.slice(i, i + 100).map((x) => x.id);
+    const lidas = await todas<{ conversa_id: string; direcao: string; created_at: string }>(
+      (de, ate) =>
+        db
+          .from("mimo_redes_mensagens")
+          .select("conversa_id,direcao,created_at")
+          .in("conversa_id", ids)
+          .order("id")
+          .range(de, ate),
+    );
+    for (const m of lidas)
+      mensagensEquipe.set(m.conversa_id, [
+        ...(mensagensEquipe.get(m.conversa_id) ?? []),
+        { direcao: m.direcao, em: m.created_at },
+      ]);
+  }
+  const esperas = new Map<string, string[]>();
+  for (const x of comEquipe) {
+    const desde = esperaEquipeDesde(mensagensEquipe.get(x.id) ?? []);
+    if (desde) esperas.set(x.vinculo_id, [...(esperas.get(x.vinculo_id) ?? []), desde].sort());
+  }
   const falhasAq = contar(aqFalhas.data, "de_vinculo");
   const cfgAq = aq.data as { ativo: boolean; ate: string } | null;
   const aquecimentoLigado = !!cfgAq?.ativo && cfgAq.ate >= hoje;
@@ -324,7 +348,8 @@ export async function painelCentral(c: Contexto): Promise<PainelCentral> {
       limiteHoje,
       fila: meus.filter((e) => e.estado === "pendente").length,
       respostas: respostasPorChip.get(v.id) ?? 0,
-      conversasEquipe: equipePorChip.get(v.id) ?? 0,
+      conversasEquipe: esperas.get(v.id)?.length ?? 0,
+      esperaEquipe: esperas.get(v.id)?.[0] ?? null,
       sair: sairPorChip.get(v.id) ?? 0,
       recusas: meus.filter((e) => e.estado === "falha").length,
       ultimoErro: falha?.motivo || aviso,
@@ -386,23 +411,27 @@ export async function statusChipsCentral(
 ): Promise<Record<string, { status: StatusChip; detalhe: string }>> {
   const a = await acesso(c, false);
   const chips = (await chipsDaEmpresa(a.empresaId)).filter((v) => v.ativo);
-  const admin = supabaseAdmin as unknown as SupabaseClient<Database>;
-  const r = await Promise.allSettled(
-    chips.map((v) => tokenVinculoComercial(admin, a.empresaId, v.id)),
-  );
   return Object.fromEntries(
-    chips.map((v, i) => {
-      const x = r[i]!;
-      if (x.status === "fulfilled") return [v.id, { status: "conectado", detalhe: "" }];
-      const msg = x.reason instanceof Error ? x.reason.message : "";
-      return [
-        v.id,
-        msg.includes("precisa estar conectado")
-          ? { status: "desconectado", detalhe: "WhatsApp desconectado" }
-          : { status: "desconhecido", detalhe: msg || "Não foi possível consultar." },
-      ];
-    }),
+    await Promise.all(
+      chips.map(async (v) => [v.id, await statusVinculo(a.empresaId, v.id)] as const),
+    ),
   );
+}
+
+/** Conexão de um chip agora, na UAZAPI. Falha na consulta é "desconhecido", nunca "desconectado". */
+export async function statusVinculo(
+  empresa: string,
+  id: string,
+): Promise<{ status: StatusChip; detalhe: string }> {
+  try {
+    await tokenVinculoComercial(supabaseAdmin as unknown as SupabaseClient<Database>, empresa, id);
+    return { status: "conectado", detalhe: "" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    return msg.includes("precisa estar conectado")
+      ? { status: "desconectado", detalhe: "WhatsApp desconectado" }
+      : { status: "desconhecido", detalhe: msg || "Não foi possível consultar." };
+  }
 }
 
 export async function configurarChipCentral(
@@ -581,11 +610,28 @@ export async function imagemCampanha(
   );
 }
 
+/** Campanha do mês só sai pelo chip que recebeu as respostas: a fila não vai para outro chip. */
+async function exigirMesmoChip(empresa: string, campanhaId: string, vinculos: string[]) {
+  const k = await banco()
+    .from("mimo_prospeccao_campanhas")
+    .select("*")
+    .eq("empresa_id", empresa)
+    .eq("id", campanhaId)
+    .maybeSingle();
+  if (k.error || !k.data) throw Error("Campanha não encontrada.");
+  const c = k.data as { vinculo_id: string; inicio?: string | null };
+  if (c.inicio && vinculos.some((v) => v !== c.vinculo_id))
+    throw Error(
+      "A campanha do mês só sai pelo chip que recebeu as respostas. Crie uma campanha para cada chip.",
+    );
+}
+
 export async function trocarChipCampanhaCentral(
   c: Contexto,
   d: { campanhaId: string; vinculoId: string },
 ) {
   const a = await acesso(c, true);
+  await exigirMesmoChip(a.empresaId, d.campanhaId, [d.vinculoId]);
   return rpcCampanha<{ vinculo_id: string }>(
     "mimo_disparo_campanha_chip",
     { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _vinculo: d.vinculoId },
@@ -598,6 +644,14 @@ export async function moverFilaCentral(
   d: { origemId: string; destinoId: string; quantidade: number },
 ) {
   const a = await acesso(c, true);
+  const destino = await banco()
+    .from("mimo_prospeccao_campanhas")
+    .select("vinculo_id")
+    .eq("empresa_id", a.empresaId)
+    .eq("id", d.destinoId)
+    .maybeSingle();
+  if (destino.error || !destino.data) throw Error("Campanha não encontrada.");
+  await exigirMesmoChip(a.empresaId, d.origemId, [destino.data.vinculo_id as string]);
   return rpcCampanha<{ movidos: number }>(
     "mimo_disparo_fila_mover",
     {
@@ -617,6 +671,7 @@ export async function dividirFilaCentral(
 ) {
   const a = await acesso(c, true);
   if (!d.confirmado) throw Error("Confirme a divisão da fila.");
+  await exigirMesmoChip(a.empresaId, d.campanhaId, d.vinculos);
   return rpcCampanha<{ partes: { campanha: string; na_fila: number }[] }>(
     "mimo_disparo_fila_dividir",
     { _empresa: a.empresaId, _usuario: c.userId, _campanha: d.campanhaId, _vinculos: d.vinculos },
@@ -756,6 +811,7 @@ const CONHECIDOS = [
   "Imagem inválida",
   "A campanha já usa esse chip",
   "Escolha outra campanha",
+  "A campanha do mês só troca",
   "Quantidade inválida",
   "A fila tem só",
   "Escolha de 2 a 10 chips",

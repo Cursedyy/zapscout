@@ -273,6 +273,31 @@ export const respondeuPessoaRedes = (textos: string[]) =>
     return TEM_CONTEUDO.test(t) || !(AUTOMATICA.test(t) || OFERECE_AJUDA.test(t));
   });
 
+/** O que a resposta da loja vale: só o robô dela, uma pessoa, ou autorização marcada pela equipe. */
+export type TipoResposta = "automatica" | "pessoa" | "autorizou";
+export const tipoResposta = (
+  textos: string[],
+  autorizouEm: string | null | undefined,
+): TipoResposta =>
+  autorizouEm ? "autorizou" : respondeuPessoaRedes(textos) ? "pessoa" : "automatica";
+
+/**
+ * Desde quando a loja espera a equipe: a última mensagem do agente (é ela que avisa que a equipe
+ * vai chamar) ou, sem ela, a primeira da loja depois da equipe. Null: a equipe já respondeu.
+ */
+export function esperaEquipeDesde(mensagens: { direcao: string; em: string }[]) {
+  const m = [...mensagens].sort((a, b) => a.em.localeCompare(b.em));
+  const depois = m.slice(m.map((x) => x.direcao).lastIndexOf("equipe") + 1);
+  return (depois.filter((x) => x.direcao === "enviada").at(-1) ?? depois[0])?.em ?? null;
+}
+/** "há 40 min", "há 5 h", "há 2 dias". */
+export function haQuanto(iso: string, agora = new Date()) {
+  const min = Math.max(0, Math.floor((agora.getTime() - Date.parse(iso)) / 60_000));
+  if (min < 60) return `há ${min} min`;
+  if (min < 48 * 60) return `há ${Math.floor(min / 60)} h`;
+  return `há ${Math.floor(min / 1440)} dias`;
+}
+
 /** A loja ficou de encaminhar nosso contato ou disse que a pessoa indicada vai nos procurar. */
 export function retornoPelaLojaRedes(c: ConversaRedes): DecisaoRedes | null {
   const ultimaSaida = c.mensagens.map((m) => m.direcao !== "recebida").lastIndexOf(true);
@@ -452,16 +477,27 @@ export type ConversaPainelRedes = {
   resumo: string;
   ultima: { direcao: string; texto: string; em: string } | null;
   atualizada: string;
+  tipo: TipoResposta;
+  /** Conversa com a equipe ainda sem resposta nossa. */
+  esperaDesde: string | null;
 };
 export type PainelRedes =
   | { disponivel: false; motivo: string }
-  | { disponivel: true; ativo: boolean; podeConfigurar: boolean; conversas: ConversaPainelRedes[] };
+  | {
+      disponivel: true;
+      ativo: boolean;
+      podeConfigurar: boolean;
+      podeAutorizar: boolean;
+      conversas: ConversaPainelRedes[];
+    };
 
 export const configurarRedesSchema = z.object({ ativo: z.boolean() });
 export const assumirRedesSchema = z.object({
   id: z.string().uuid(),
   para: z.enum(["equipe", "agente"]),
 });
+
+export const autorizarRedesSchema = z.object({ id: z.string().uuid(), autorizou: z.boolean() });
 
 export const responderRedesSchema = z.object({
   id: z.string().uuid(),

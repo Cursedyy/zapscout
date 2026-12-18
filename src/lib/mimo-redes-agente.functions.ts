@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   assumirRedesSchema,
+  autorizarRedesSchema,
   configurarRedesSchema,
   responderRedesSchema,
 } from "./mimo-redes-agente";
@@ -27,6 +28,14 @@ export const assumirConversaRedesMimo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { assumirConversaRedes } = await import("./mimo-redes-agente.server");
     return assumirConversaRedes(context, data);
+  });
+
+export const autorizarConversaRedesMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((v: unknown) => autorizarRedesSchema.parse(v))
+  .handler(async ({ context, data }) => {
+    const { autorizarConversaRedes } = await import("./mimo-redes-agente.server");
+    return autorizarConversaRedes(context, data);
   });
 
 export const responderConversaRedesMimo = createServerFn({ method: "POST" })

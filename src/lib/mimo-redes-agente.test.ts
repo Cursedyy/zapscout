@@ -14,6 +14,8 @@ import {
   retornoPelaLojaRedes,
   telefoneRedes,
   type ConversaRedes,
+  esperaEquipeDesde,
+  haQuanto,
 } from "./mimo-redes-agente";
 import {
   conferirMensalRedes,
@@ -475,13 +477,13 @@ describe("worker do agente das redes", () => {
     const d = deps({ reservar: vi.fn(async () => conversa({ mensagens: [audio] })) });
     expect(await processarRedes(d)).toBe("respondida");
     expect(d.transcrever).toHaveBeenCalledWith(expect.anything(), "tok", "a1");
-    expect(JSON.stringify(d.gerar.mock.calls[0])).toMatch(/Pode mandar o catálogo/);
+    expect(JSON.stringify(vi.mocked(d.gerar).mock.calls[0])).toMatch(/Pode mandar o catálogo/);
     const sem = deps({
       reservar: vi.fn(async () => conversa({ mensagens: [audio] })),
       transcrever: vi.fn(async () => null),
     });
     expect(await processarRedes(sem)).toBe("respondida");
-    expect(JSON.stringify(sem.gerar.mock.calls[0])).toMatch(/\[audio\]/);
+    expect(JSON.stringify(vi.mocked(sem.gerar).mock.calls[0])).toMatch(/\[audio\]/);
   });
 
   it("contato de compras: roteiro próprio, nunca anota outro contato e espera resposta automática", async () => {
@@ -498,7 +500,7 @@ describe("worker do agente das redes", () => {
       ),
     });
     expect(await processarRedes(d)).toBe("respondida");
-    expect(d.gerar.mock.calls[0][0]).toMatch(
+    expect(vi.mocked(d.gerar).mock.calls[0][0]).toMatch(
       /responde, pelo WhatsApp, Ana, responsável pelas compras/,
     );
     expect(d.concluir).toHaveBeenCalledWith(
@@ -522,4 +524,17 @@ it("campanha do mês para quem só teve resposta automática segue o roteiro de 
   const ler = vi.fn(async () => []);
   await conferirMensalRedes(conversa(), ler);
   expect(ler).not.toHaveBeenCalled();
+});
+
+it("conta a espera desde o aviso do agente até a equipe responder", () => {
+  const m = (direcao: string, hora: number) => ({ direcao, em: `2026-12-18T${hora}:00:00Z` });
+  const base = [m("recebida", 10), m("enviada", 11), m("recebida", 12)];
+  expect(esperaEquipeDesde(base)).toBe(m("", 11).em);
+  expect(esperaEquipeDesde([...base, m("equipe", 13)])).toBeNull();
+  expect(esperaEquipeDesde([...base, m("equipe", 13), m("recebida", 14)])).toBe(m("", 14).em);
+  expect(esperaEquipeDesde([])).toBeNull();
+  const agora = new Date("2026-12-20T12:00:00Z");
+  expect(haQuanto("2026-12-20T11:20:00Z", agora)).toBe("há 40 min");
+  expect(haQuanto("2026-12-19T12:00:00Z", agora)).toBe("há 24 h");
+  expect(haQuanto("2026-12-17T12:00:00Z", agora)).toBe("há 3 dias");
 });
