@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { podeAbrirPagina } from "./mimo-acesso";
 import { filtroMercadoSchema } from "./mimo-mercado";
+import { buscaNovoProdutoSchema } from "./mimo-novos-produtos";
 
 export const consultarMercadoMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -43,4 +44,16 @@ export const produtosMercadoMimo = createServerFn({ method: "GET" })
     if (config.error && !ausente) throw new Error("Não foi possível carregar o catálogo de produtos.");
     const catalogo = config.data ? z.array(produtoSchema).parse(config.data.catalogo) : CATALOGO;
     return produtosMercado(catalogo);
+  });
+
+/** Preços de vitrine (Google Shopping) de produtos que a MiMo ainda não tem. */
+export const buscarNovoProdutoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(buscaNovoProdutoSchema)
+  .handler(async ({ context: { supabase, userId }, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(supabase, userId);
+    if (!podeAbrirPagina(acesso.papel, "/mimo/mercado")) throw new Error("Acesso negado.");
+    const { buscarOfertas } = await import("./mimo-novos-produtos.server");
+    return buscarOfertas(data.produto, userId);
   });
