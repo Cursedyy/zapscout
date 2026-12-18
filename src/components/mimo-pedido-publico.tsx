@@ -9,11 +9,14 @@ import { Route } from "@/routes/mimo.pedido-publico";
 import { carregarLinkPedidoMimo, enviarLinkPedidoMimo } from "@/lib/mimo-pedido-publico.functions";
 import {
   agruparPorCategoria,
+  errosDadosCliente,
   limitarQtd,
   limparQuantidades,
   quantidadesParaEnvio,
   reais,
   resumoPedido,
+  type CampoDadosLink,
+  type DadosClienteLink,
   type ItemCatalogoLink,
   type Quantidades,
 } from "@/lib/mimo-pedido-publico";
@@ -119,6 +122,147 @@ function Contador({
   );
 }
 
+const DADOS_VAZIOS: DadosClienteLink = {
+  razaoSocial: "",
+  cnpj: "",
+  inscricaoEstadual: "",
+  email: "",
+  telefone: "",
+  cep: "",
+  endereco: "",
+  suframa: "",
+  formaPagamento: "",
+};
+const CAMPOS_DADOS: {
+  campo: Exclude<CampoDadosLink, "formaPagamento">;
+  rotulo: string;
+  ajuda?: string;
+  teclado?: "numeric" | "email" | "tel";
+  preencher?: string;
+  opcional?: boolean;
+}[] = [
+  { campo: "razaoSocial", rotulo: "Razão social", preencher: "organization" },
+  { campo: "cnpj", rotulo: "CNPJ ou CPF", teclado: "numeric" },
+  {
+    campo: "inscricaoEstadual",
+    rotulo: "Inscrição estadual",
+    ajuda: 'Se não tiver, escreva "isento".',
+  },
+  {
+    campo: "email",
+    rotulo: "E-mail para nota fiscal e boletos",
+    teclado: "email",
+    preencher: "email",
+  },
+  {
+    campo: "telefone",
+    rotulo: "Telefone do financeiro com DDD",
+    teclado: "tel",
+    preencher: "tel",
+  },
+  { campo: "cep", rotulo: "CEP de entrega", teclado: "numeric", preencher: "postal-code" },
+  {
+    campo: "endereco",
+    rotulo: "Endereço de entrega",
+    ajuda: "Rua, número, complemento, bairro, cidade e UF.",
+  },
+  {
+    campo: "suframa",
+    rotulo: "Inscrição SUFRAMA (opcional)",
+    teclado: "numeric",
+    opcional: true,
+  },
+];
+const FORMAS_PAGAMENTO = [
+  ["pix", "Pix"],
+  ["cartao", "Cartão"],
+  ["boleto", "Boleto"],
+] as const;
+const idDado = (campo: CampoDadosLink) => `dado-${campo}`;
+
+function FormularioDados({
+  dados,
+  erros,
+  mudar,
+}: {
+  dados: DadosClienteLink;
+  erros: Partial<DadosClienteLink>;
+  mudar: (campo: CampoDadosLink, valor: string) => void;
+}) {
+  return (
+    <section aria-labelledby="titulo-dados" className="mt-8">
+      <h2 id="titulo-dados" className="text-xl font-bold">
+        Seus dados
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Usamos para emitir a nota fiscal e entregar o pedido.
+      </p>
+      <div className="mt-4 space-y-4">
+        {CAMPOS_DADOS.map(({ campo, rotulo, ajuda, teclado, preencher, opcional }) => (
+          <div key={campo}>
+            <label htmlFor={idDado(campo)} className="text-base font-medium">
+              {rotulo}
+            </label>
+            <input
+              id={idDado(campo)}
+              value={dados[campo]}
+              onChange={(e) => mudar(campo, e.target.value)}
+              inputMode={teclado}
+              autoComplete={preencher}
+              aria-required={!opcional}
+              aria-invalid={!!erros[campo]}
+              aria-describedby={erros[campo] || ajuda ? `${idDado(campo)}-nota` : undefined}
+              className={cn(
+                "mt-1 h-12 w-full rounded-xl border bg-card px-3 text-base",
+                erros[campo] && "border-destructive",
+              )}
+            />
+            {(erros[campo] || ajuda) && (
+              <p
+                id={`${idDado(campo)}-nota`}
+                className={cn(
+                  "mt-1 text-sm",
+                  erros[campo] ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {erros[campo] ?? ajuda}
+              </p>
+            )}
+          </div>
+        ))}
+        <fieldset>
+          <legend className="text-base font-medium">Forma de pagamento</legend>
+          <div className="mt-1 grid grid-cols-3 gap-2">
+            {FORMAS_PAGAMENTO.map(([valor, rotulo], i) => (
+              <label
+                key={valor}
+                className={cn(
+                  "flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border bg-card text-base font-medium",
+                  dados.formaPagamento === valor && "border-primary bg-primary/10 text-primary",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="formaPagamento"
+                  id={i === 0 ? idDado("formaPagamento") : undefined}
+                  value={valor}
+                  checked={dados.formaPagamento === valor}
+                  onChange={() => mudar("formaPagamento", valor)}
+                  className="accent-primary"
+                />
+                {rotulo}
+              </label>
+            ))}
+          </div>
+          {erros.formaPagamento && (
+            <p className="mt-1 text-sm text-destructive">{erros.formaPagamento}</p>
+          )}
+        </fieldset>
+      </div>
+    </section>
+  );
+}
+
 export function PedidoPublicoMimo() {
   const { token } = Route.useSearch();
   const carregar = useServerFn(carregarLinkPedidoMimo);
@@ -134,6 +278,9 @@ export function PedidoPublicoMimo() {
   const [etapa, setEtapa] = useState<"escolher" | "revisar">("escolher");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
+  // Dados pessoais ficam só na memória: não vão para o rascunho salvo no aparelho.
+  const [dados, setDados] = useState(DADOS_VAZIOS);
+  const [errosDados, setErrosDados] = useState<Partial<DadosClienteLink>>({});
   const [concluido, setConcluido] = useState<{ numero: number | null; total: number } | null>(null);
   const catalogo = q.data?.catalogo;
 
@@ -225,10 +372,18 @@ export function PedidoPublicoMimo() {
     });
   const confirmar = async () => {
     if (enviando) return;
+    const erros = errosDadosCliente(dados);
+    setErrosDados(erros);
+    const primeiro = (Object.keys(DADOS_VAZIOS) as CampoDadosLink[]).find((c) => erros[c]);
+    if (primeiro) {
+      setErro("Confira os dados marcados em vermelho.");
+      document.getElementById(idDado(primeiro))?.focus();
+      return;
+    }
     setEnviando(true);
     setErro("");
     try {
-      const r = await enviar({ data: { token, quantidades: quantidadesParaEnvio(qtd) } });
+      const r = await enviar({ data: { token, quantidades: quantidadesParaEnvio(qtd), dados } });
       try {
         localStorage.removeItem(chaveRascunho(token));
       } catch {
@@ -278,7 +433,15 @@ export function PedidoPublicoMimo() {
             <span className="font-medium">Total dos produtos</span>
             <strong>{reais(resumo.total)}</strong>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">
+          <FormularioDados
+            dados={dados}
+            erros={errosDados}
+            mudar={(campo, valor) => {
+              setDados((d) => ({ ...d, [campo]: valor }));
+              setErrosDados((e) => ({ ...e, [campo]: undefined }));
+            }}
+          />
+          <p className="mt-6 text-sm text-muted-foreground">
             Depois de enviar, nossa equipe te chama no WhatsApp para confirmar entrega e pagamento.
           </p>
           {erro && (

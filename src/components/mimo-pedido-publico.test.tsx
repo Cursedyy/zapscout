@@ -27,6 +27,31 @@ const dados = {
   ],
 };
 
+const cliente = {
+  razaoSocial: "Loja Fictícia LTDA",
+  cnpj: "11.222.333/0001-81",
+  inscricaoEstadual: "isento",
+  email: "financeiro@example.com",
+  telefone: "(51) 99999-0000",
+  cep: "90000-000",
+  endereco: "Rua Teste, 10, Centro, Porto Alegre/RS",
+  suframa: "",
+  formaPagamento: "boleto",
+};
+async function preencher(user: ReturnType<typeof userEvent.setup>) {
+  for (const [rotulo, valor] of [
+    ["Razão social", cliente.razaoSocial],
+    ["CNPJ ou CPF", cliente.cnpj],
+    ["Inscrição estadual", cliente.inscricaoEstadual],
+    ["E-mail para nota fiscal e boletos", cliente.email],
+    ["Telefone do financeiro com DDD", cliente.telefone],
+    ["CEP de entrega", cliente.cep],
+    ["Endereço de entrega", cliente.endereco],
+  ])
+    await user.type(screen.getByLabelText(rotulo), valor);
+  await user.click(screen.getByRole("radio", { name: "Boleto" }));
+}
+
 const montar = () =>
   render(
     <QueryClientProvider
@@ -68,9 +93,16 @@ describe("PedidoPublicoMimo", () => {
     await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
     await user.click(screen.getByRole("button", { name: /Revisar pedido/ }));
     expect(screen.getByRole("heading", { name: "Confira seu pedido" })).toBeTruthy();
+    // Sem os dados do cliente o pedido não sai, e o primeiro campo com erro recebe o foco.
+    await user.click(screen.getByRole("button", { name: /Enviar pedido/ }));
+    expect(s.enviar).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText("Razão social"));
+    expect(screen.getByText("Escolha a forma de pagamento.")).toBeTruthy();
+    await preencher(user);
+    expect([...memoria.values()].join()).not.toContain("Fictícia");
     await user.click(screen.getByRole("button", { name: /Enviar pedido/ }));
     expect(s.enviar).toHaveBeenCalledWith({
-      data: { token: "t".repeat(64), quantidades: { A1: 3 } },
+      data: { token: "t".repeat(64), quantidades: { A1: 3 }, dados: cliente },
     });
     expect(await screen.findByText("Pedido recebido!")).toBeTruthy();
     expect(screen.getByText("321")).toBeTruthy();
@@ -96,6 +128,7 @@ describe("PedidoPublicoMimo", () => {
     for (let i = 0; i < 2; i++)
       await user.click(screen.getByRole("button", { name: "Colocar mais um de Produto A" }));
     await user.click(screen.getByRole("button", { name: /Revisar pedido/ }));
+    await preencher(user);
     await user.click(screen.getByRole("button", { name: /Enviar pedido/ }));
     expect((await screen.findByRole("alert")).textContent).toContain("expirou");
     expect(screen.getByRole("heading", { name: "Confira seu pedido" })).toBeTruthy();

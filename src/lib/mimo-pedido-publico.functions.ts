@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { tiraClient } from './mimo-pedido-db';
 import { produtoSchema, produtoSemEstoque } from './mimo-pedido';
-import { PEDIDO_MINIMO_LINK, reais, type ItemCatalogoLink } from './mimo-pedido-publico';
+import { dadosClienteLinkSchema, PEDIDO_MINIMO_LINK, reais, type ItemCatalogoLink } from './mimo-pedido-publico';
 
 const hashToken = async (token: string) => {
   const bytes = new TextEncoder().encode(token);
@@ -50,14 +50,14 @@ export const carregarLinkPedidoMimo = createServerFn({ method: 'GET' })
   });
 
 export const enviarLinkPedidoMimo = createServerFn({ method: 'POST' })
-  .inputValidator((v) => z.object({ token: tokenSchema, quantidades: z.record(z.string().max(30), z.number().int().min(0).max(1000)) }).parse(v))
+  .inputValidator((v) => z.object({ token: tokenSchema, quantidades: z.record(z.string().max(30), z.number().int().min(0).max(1000)), dados: dadosClienteLinkSchema }).parse(v))
   .handler(async ({ data }) => {
     // Confere se o link existe e é válido. Mínimo e estoque não barram: o banco registra avisos e o pedido entra aguardando pagamento.
     await linhaDoLink(data.token);
-    const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK });
+    const r = await tiraClient(supabaseAdmin).rpc('mimo_tira_link_enviar_dados', { _token_hash: await hashToken(data.token), _quantidades: data.quantidades, _minimo: PEDIDO_MINIMO_LINK, _dados: data.dados });
     if (r.error) {
       if (r.error.message.includes('mínimo')) throw new Error(`O pedido mínimo é de ${reais(PEDIDO_MINIMO_LINK)}.`);
-      if (r.error.message.includes('link')) throw new Error('Este link expirou ou já foi utilizado.');
+      if (r.error.message.includes('link indisponível')) throw new Error('Este link expirou ou já foi utilizado.');
       throw new Error('Não foi possível enviar o pedido. Tente novamente.');
     }
     return { recebido: true, numero: (r.data as { numero?: number } | null)?.numero ?? null };

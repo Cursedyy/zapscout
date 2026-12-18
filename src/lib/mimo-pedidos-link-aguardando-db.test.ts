@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { CATALOGO, novoPedido } from './mimo-pedido';
+import { CATALOGO, novoPedido, pedidoSchema } from './mimo-pedido';
 import { PEDIDO_MINIMO_LINK } from './mimo-pedido-publico';
 
 // Banco isolado (PGlite): trava dos pedidos da 0014/0064 + SQL preparado do link público.
@@ -10,6 +10,7 @@ const sql0014 = readFileSync('drizzle/migrations/0014_mimo_tira_pedido.sql', 'ut
 const sqlBrindes = readFileSync('docs/migracoes-preparadas/mimo-tira-brindes-envio-separado.sql', 'utf8');
 const sqlLink = readFileSync('docs/migracoes-preparadas/mimo-link-publico-pedido.sql', 'utf8');
 const sqlAvisoMinimo = readFileSync('docs/migracoes-preparadas/mimo-link-publico-aviso-minimo.sql', 'utf8');
+const sqlDados = readFileSync('docs/migracoes-preparadas/mimo-link-publico-dados.sql', 'utf8');
 
 function trecho(fonte: string, inicio: string, fim: string) {
   const a = fonte.indexOf(inicio);
@@ -76,6 +77,30 @@ describe('pedido pelo link público entra aguardando pagamento', () => {
       await expect(
         db.query('SELECT * FROM public.mimo_tira_link_enviar($1,$2::jsonb,$3)', [hash('token-1'), '{}', PEDIDO_MINIMO_LINK]),
       ).rejects.toThrow(/link indisponível/);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('grava os dados do cliente no pedido; dado faltando não gasta o link', async () => {
+    const db = await banco();
+    try {
+      await db.exec(sqlDados);
+      await link(db, 'token-2');
+      const dados = { razaoSocial: 'Loja Fictícia LTDA', cnpj: '11222333000181', inscricaoEstadual: 'isento', email: 'a@example.com', telefone: '51999990000', cep: '90000000', endereco: 'Rua Teste, 10, Centro, Porto Alegre/RS', suframa: '12345678', formaPagamento: 'cartao' };
+      const enviar = (d: object) =>
+        db.query<{ status: string; total: number; documento: Record<string, unknown> }>(
+          'SELECT status, total::integer AS total, documento FROM public.mimo_tira_link_enviar_dados($1,$2::jsonb,$3,$4::jsonb)',
+          [hash('token-2'), JSON.stringify({ [produtos[0].codigo]: 2 }), PEDIDO_MINIMO_LINK, JSON.stringify(d)],
+        );
+      await expect(enviar({ ...dados, razaoSocial: ' ' })).rejects.toThrow(/dados incompletos/);
+      const r = (await enviar(dados)).rows[0];
+      expect(r).toMatchObject({ status: 'aguardando_pagamento', total: 2 * produtos[0].preco });
+      const { razaoSocial, cnpj, inscricaoEstadual, email, telefone } = dados;
+      expect(r.documento).toMatchObject({ origem: 'link_publico', faturamento: { razaoSocial, cnpj, inscricaoEstadual, email, telefone }, destinoCep: dados.cep, endereco: dados.endereco, pagamento: { forma: 'cartao', parcelas: 1 } });
+      expect(r.documento.observacoes).toContain('SUFRAMA informada pelo cliente: 12345678');
+      // O editor do painel precisa abrir esse documento.
+      expect(pedidoSchema.safeParse(r.documento).error?.issues ?? []).toEqual([]);
     } finally {
       await db.close();
     }

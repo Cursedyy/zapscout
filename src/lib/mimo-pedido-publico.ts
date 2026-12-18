@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { documentoAnaliseSchema } from "./mimo-credito-historico";
+import { LIMITES_FATURAMENTO } from "./mimo-pedido";
+
 /** Regras e contas da página pública em que o próprio lead monta o pedido (sem acesso a custos). */
 /** Pedido mínimo do link público, em centavos. Era R$ 1.500,00; baixado para R$ 500,00 no feedback de 17/12/2026. */
 export const PEDIDO_MINIMO_LINK = 50000;
@@ -11,6 +15,60 @@ export type ItemCatalogoLink = {
   categoria: string;
 };
 export type Quantidades = Record<string, number>;
+
+/** Dados que o cliente preenche no link para o pedido sair: nota fiscal, entrega e forma de pagamento. */
+export const dadosClienteLinkSchema = z.object({
+  razaoSocial: z
+    .string()
+    .trim()
+    .min(3, "Informe a razão social (ou o nome completo).")
+    .max(LIMITES_FATURAMENTO.razaoSocial),
+  cnpj: documentoAnaliseSchema,
+  inscricaoEstadual: z
+    .string()
+    .trim()
+    .min(1, 'Informe a inscrição estadual ou escreva "isento".')
+    .max(LIMITES_FATURAMENTO.inscricaoEstadual),
+  email: z
+    .string()
+    .trim()
+    .max(LIMITES_FATURAMENTO.email)
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Informe um e-mail válido."),
+  telefone: z
+    .string()
+    .trim()
+    .max(LIMITES_FATURAMENTO.telefone)
+    .refine((v) => v.replace(/\D/g, "").length >= 10, "Informe o telefone com DDD."),
+  cep: z
+    .string()
+    .max(20)
+    .transform((v) => v.replace(/\D/g, ""))
+    .refine((v) => v.length === 8, "Informe o CEP com 8 números."),
+  endereco: z
+    .string()
+    .trim()
+    .min(10, "Informe o endereço completo: rua, número, bairro, cidade e UF.")
+    .max(1000),
+  suframa: z
+    .string()
+    .trim()
+    .regex(
+      /^(\d{8,9})?$/,
+      "A inscrição SUFRAMA tem 8 ou 9 números. Se não tiver, deixe em branco.",
+    ),
+  formaPagamento: z.enum(["pix", "cartao", "boleto"], "Escolha a forma de pagamento."),
+});
+export type CampoDadosLink = keyof z.infer<typeof dadosClienteLinkSchema>;
+/** O que está digitado na tela, ainda sem validar. */
+export type DadosClienteLink = Record<CampoDadosLink, string>;
+
+/** Primeiro erro de cada campo, para mostrar junto dele. */
+export function errosDadosCliente(dados: DadosClienteLink) {
+  const erros: Partial<Record<CampoDadosLink, string>> = {};
+  for (const i of dadosClienteLinkSchema.safeParse(dados).error?.issues ?? [])
+    erros[i.path[0] as CampoDadosLink] ??= i.message;
+  return erros;
+}
 
 export const reais = (centavos: number) =>
   (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
