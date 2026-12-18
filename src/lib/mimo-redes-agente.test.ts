@@ -477,13 +477,13 @@ describe("worker do agente das redes", () => {
     const d = deps({ reservar: vi.fn(async () => conversa({ mensagens: [audio] })) });
     expect(await processarRedes(d)).toBe("respondida");
     expect(d.transcrever).toHaveBeenCalledWith(expect.anything(), "tok", "a1");
-    expect(JSON.stringify(d.gerar.mock.calls[0])).toMatch(/Pode mandar o catálogo/);
+    expect(JSON.stringify(vi.mocked(d.gerar).mock.calls[0])).toMatch(/Pode mandar o catálogo/);
     const sem = deps({
       reservar: vi.fn(async () => conversa({ mensagens: [audio] })),
       transcrever: vi.fn(async () => null),
     });
     expect(await processarRedes(sem)).toBe("respondida");
-    expect(JSON.stringify(sem.gerar.mock.calls[0])).toMatch(/\[audio\]/);
+    expect(JSON.stringify(vi.mocked(sem.gerar).mock.calls[0])).toMatch(/\[audio\]/);
   });
 
   it("contato de compras: roteiro próprio, nunca anota outro contato e espera resposta automática", async () => {
@@ -500,7 +500,7 @@ describe("worker do agente das redes", () => {
       ),
     });
     expect(await processarRedes(d)).toBe("respondida");
-    expect(d.gerar.mock.calls[0][0]).toMatch(
+    expect(vi.mocked(d.gerar).mock.calls[0][0]).toMatch(
       /responde, pelo WhatsApp, Ana, responsável pelas compras/,
     );
     expect(d.concluir).toHaveBeenCalledWith(
