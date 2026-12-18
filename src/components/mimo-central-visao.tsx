@@ -1,3 +1,4 @@
+import { campanhaAgendada } from "@/lib/mimo-prospeccao";
 import { Link } from "@tanstack/react-router";
 import { MimoSelo, mimoCartao, type MimoTom } from "./mimo-ui";
 import { Button } from "./ui/button";
@@ -279,7 +280,7 @@ export function MimoCentralVisao({
                           </td>
                           <td className="border-t border-border px-3 py-3">
                             <MimoSelo tom={TOM_CAMPANHA[k.estado]}>
-                              {ESTADO_CAMPANHA[k.estado]}
+                              {campanhaAgendada(k) ? "Agendada" : ESTADO_CAMPANHA[k.estado]}
                             </MimoSelo>
                           </td>
                           <td className="border-t border-border px-3 py-3 text-right tabular-nums">

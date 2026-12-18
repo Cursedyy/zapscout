@@ -28,6 +28,8 @@ const conversaSchema = z.object({
   catalogo_enviado: z.boolean(),
   /** Conversa com o contato de compras que a loja indicou (0101), não com a loja. */
   compras: z.boolean().nullish(),
+  /** Resposta à campanha do mês (0102): a pessoa já tinha conversado com a gente. */
+  mensal: z.boolean().nullish(),
   contato_compras: z.object({ nome: z.string().nullish(), telefone: z.string() }).nullish(),
   contato: z.string().nullish(),
   campanha: z.string().nullish(),
@@ -48,6 +50,8 @@ const conversaSchema = z.object({
 });
 export type ConversaRedes = z.infer<typeof conversaSchema>;
 export const lerConversaRedes = (bruto: unknown) => conversaSchema.parse(bruto);
+/** Quem já sabe quem é a MiMo: não recebe a apresentação nem a pergunta de quem compra. */
+export const jaNosConhece = (c: ConversaRedes) => !!c.compras || !!c.mensal;
 
 export type AcaoRedes = "responder" | "catalogo" | "equipe" | "encerrar";
 export type DecisaoRedes = {
@@ -92,7 +96,7 @@ export function redeDaConversa(c: ConversaRedes) {
 }
 
 export function promptRedes(c: ConversaRedes): string {
-  if (c.compras) return promptComprasRedes(c);
+  if (jaNosConhece(c)) return promptComprasRedes(c);
   const rede = redeDaConversa(c);
   const loja = [c.unidade?.nome, [c.unidade?.cidade, c.unidade?.uf].filter(Boolean).join("/")]
     .filter(Boolean)
@@ -147,7 +151,8 @@ Responda só com JSON: {"resposta": texto para a loja, "acao": "responder" | "ca
 }
 
 /**
- * Contato de compras indicado pela loja, chamado pelo chip com "Posso te enviar nosso catálogo?".
+ * Contato de compras indicado pela loja, chamado pelo chip com "Posso te enviar nosso catálogo?",
+ * ou quem respondeu à campanha do mês (já conversou com a gente antes).
  * Mesmas regras de fala da loja; o objetivo é o catálogo e passar para a equipe.
  */
 function promptComprasRedes(c: ConversaRedes): string {
@@ -158,7 +163,10 @@ function promptComprasRedes(c: ConversaRedes): string {
     : c.catalogo_enviado
       ? "O catálogo já foi enviado nesta conversa: não envie nem ofereça de novo (se precisar, diga que está na mensagem acima)."
       : 'O catálogo em PDF está disponível: use acao "catalogo" para enviá-lo.';
-  return `Você é o assistente do time comercial da MiMo Esse Pode e responde, pelo WhatsApp, ${c.contato?.trim() || "a pessoa"}, responsável pelas compras${loja ? ` da loja ${loja}` : ""} (rede ${rede}). A loja indicou essa pessoa e a MiMo escreveu primeiro, perguntando se podia enviar o catálogo.
+  const quem = c.mensal
+    ? `${c.contato?.trim() || "o contato"}${loja ? ` da loja ${loja}` : ""} (rede ${rede}). A pessoa já conversou com a MiMo antes e está respondendo à campanha deste mês, que é a primeira mensagem da conversa. Não pergunte quem cuida das compras.`
+    : `${c.contato?.trim() || "a pessoa"}, responsável pelas compras${loja ? ` da loja ${loja}` : ""} (rede ${rede}). A loja indicou essa pessoa e a MiMo escreveu primeiro, perguntando se podia enviar o catálogo.`;
+  return `Você é o assistente do time comercial da MiMo Esse Pode e responde, pelo WhatsApp, ${quem}
 
 Quem é quem (nunca inverta): a MiMo é a FORNECEDORA, que vende; a pessoa é a COMPRADORA da loja. Você fala sempre como quem vende.
 
@@ -256,6 +264,14 @@ export function automaticaRedes(c: ConversaRedes): "apresentar" | "esperar" | nu
   // A saudação pode vir em várias mensagens: basta uma delas denunciar o robô.
   return textos.some((t) => AUTOMATICA.test(t) || OFERECE_AJUDA.test(t)) ? "apresentar" : null;
 }
+
+/** Alguma mensagem da loja parece escrita por gente? Só saudação, ausência ou menu não conta. */
+export const respondeuPessoaRedes = (textos: string[]) =>
+  textos.some((bruto) => {
+    const t = semAcento(bruto);
+    if (!t || MENU.test(bruto)) return false;
+    return TEM_CONTEUDO.test(t) || !(AUTOMATICA.test(t) || OFERECE_AJUDA.test(t));
+  });
 
 /** A loja ficou de encaminhar nosso contato ou disse que a pessoa indicada vai nos procurar. */
 export function retornoPelaLojaRedes(c: ConversaRedes): DecisaoRedes | null {

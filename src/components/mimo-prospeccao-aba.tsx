@@ -19,12 +19,16 @@ import {
   enviosProspeccaoMimo,
   estadoProspeccaoMimo,
   painelProspeccaoMimo,
+  previaMensalMimo,
   previaProspeccaoMimo,
 } from "@/lib/mimo-prospeccao.functions";
 import {
+  campanhaAgendada,
   campanhaProspeccaoSchema,
   diasUteisRestantes,
+  inicioProximoMes,
   LIMITE_DIARIO_PADRAO,
+  mesDaCampanha,
   renderMensagemProspeccao,
   ROTULO_ENVIO,
   type FiltrosProspeccao,
@@ -45,6 +49,12 @@ const MENSAGEM_INICIAL =
   "{Olá|Oi}, {nome}! Aqui é da MiMo, alimentos infantis sem açúcar. " +
   "Estamos falando com as unidades {unidade} para apresentar nossa linha para revenda. " +
   "{Posso te enviar o catálogo?|Posso te mandar nosso catálogo?}";
+const MENSAGEM_MENSAL =
+  "{Olá|Oi}, {nome}! Aqui é da MiMo, alimentos infantis sem açúcar. " +
+  "{Passando para contar as novidades deste mês para a sua loja.|Temos novidades deste mês para a sua loja.} " +
+  "Posso te mostrar? Se preferir não receber mensagens, responda SAIR.";
+const LIMITE_MENSAL = 10;
+const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 const TOM_ESTADO: Record<string, MimoTom> = {
   ativa: "ativo",
   pausada: "atencao",
@@ -115,10 +125,13 @@ export function MimoProspeccaoAba() {
   const qc = useQueryClient();
   const painel = useServerFn(painelProspeccaoMimo);
   const previa = useServerFn(previaProspeccaoMimo);
+  const previaMensal = useServerFn(previaMensalMimo);
   const criar = useServerFn(criarProspeccaoMimo);
   const mudar = useServerFn(estadoProspeccaoMimo);
   const [nome, setNome] = useState("");
   const [mensagem, setMensagem] = useState(MENSAGEM_INICIAL);
+  const [doMes, setDoMes] = useState(false);
+  const [inicio, setInicio] = useState(() => inicioProximoMes());
   const [vinculoId, setVinculoId] = useState("");
   const [limite, setLimite] = useState(String(LIMITE_DIARIO_PADRAO));
   const [filtros, setFiltros] = useState<FiltrosProspeccao>({
@@ -139,8 +152,30 @@ export function MimoProspeccaoAba() {
   const p = useQuery({
     queryKey: ["mimo-prospeccao-previa", filtros],
     queryFn: () => previa({ data: filtros }),
-    enabled: !!dados,
+    enabled: !!dados && !doMes,
   });
+  const pm = useQuery({
+    queryKey: ["mimo-prospeccao-previa", "mes", filtros, inicio],
+    queryFn: () => previaMensal({ data: { filtros, inicio } }),
+    enabled: !!dados && doMes && !!inicio,
+  });
+  const alvo = doMes ? pm : p;
+  const trocarTipo = (mes: boolean) => {
+    setDoMes(mes);
+    // Só troca o que a pessoa ainda não mexeu.
+    setMensagem((m) =>
+      m === MENSAGEM_INICIAL || m === MENSAGEM_MENSAL
+        ? mes
+          ? MENSAGEM_MENSAL
+          : MENSAGEM_INICIAL
+        : m,
+    );
+    setLimite((l) =>
+      l === String(LIMITE_DIARIO_PADRAO) || l === String(LIMITE_MENSAL)
+        ? String(mes ? LIMITE_MENSAL : LIMITE_DIARIO_PADRAO)
+        : l,
+    );
+  };
   const permitidos = useMemo(() => (dados?.remetentes ?? []).filter((r) => r.permitido), [dados]);
   const remetente = vinculoId || permitidos[0]?.id || "";
   const limiteNumero = Number(limite) || LIMITE_DIARIO_PADRAO;
@@ -148,18 +183,22 @@ export function MimoProspeccaoAba() {
     [filtros.rede, filtros.grupo, filtros.uf, filtros.classe && `Classe ${filtros.classe}`]
       .filter(Boolean)
       .join(" · ") || "Toda a Carteira"
-  } · ${new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`;
+  } · ${
+    doMes && inicio
+      ? mesDaCampanha(inicio)
+      : new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+  }`;
   const exemplo = useMemo(
     () =>
       renderMensagemProspeccao(
         mensagem,
         {
-          nome: p.data?.exemplos[0]?.nome || "Ana",
-          unidade: p.data?.exemplos[0]?.unidade || "Unidade Exemplo",
+          nome: alvo.data?.exemplos[0]?.nome || "Ana",
+          unidade: alvo.data?.exemplos[0]?.unidade || "Unidade Exemplo",
         },
         () => 0,
       ),
-    [mensagem, p.data],
+    [mensagem, alvo.data],
   );
   const atualizar = () =>
     Promise.all([
@@ -175,6 +214,7 @@ export function MimoProspeccaoAba() {
         vinculoId: remetente,
         limiteDiario: Number(limite),
         filtros,
+        ...(doMes && { inicio }),
       });
       if (!entrada.success) throw Error(entrada.error.issues[0]?.message ?? "Confira os campos.");
       return criar({ data: entrada.data });
@@ -256,6 +296,43 @@ export function MimoProspeccaoAba() {
           </p>
         </div>
 
+        {dados.mensal && (
+          <fieldset className="space-y-2" aria-label="Tipo de campanha">
+            {[
+              {
+                mes: false,
+                titulo: "Primeiro contato",
+                texto: "Lojas que ainda não receberam nada. Uma mensagem por telefone, uma vez só.",
+              },
+              {
+                mes: true,
+                titulo: "Campanha do mês",
+                texto: "Só quem já respondeu a um disparo nosso. Uma mensagem por mês.",
+              },
+            ].map((t) => (
+              <label
+                key={t.titulo}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm",
+                  doMes === t.mes && "border-primary bg-primary/5",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="prospeccao-tipo"
+                  className="mt-1"
+                  checked={doMes === t.mes}
+                  onChange={() => trocarTipo(t.mes)}
+                />
+                <span>
+                  <span className="block font-medium">{t.titulo}</span>
+                  <span className="block text-xs text-muted-foreground">{t.texto}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
         <Passo numero={1} titulo="Quem vai receber">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {campo("Rede", "rede", dados.opcoes.redes)}
@@ -263,7 +340,47 @@ export function MimoProspeccaoAba() {
             {campo("Estado (UF)", "uf", dados.opcoes.ufs)}
             {campo("Classe", "classe", ["A", "B", "C"])}
           </div>
-          {p.isPending ? (
+          {doMes && (
+            <div className="space-y-1 sm:max-w-xs">
+              <Label htmlFor="prospeccao-inicio">Começa em</Label>
+              <Input
+                id="prospeccao-inicio"
+                type="date"
+                required
+                value={inicio}
+                onChange={(e) => setInicio(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Pode criar e iniciar antes: nada sai até esse dia. O que sobrar no fim do mês não é
+                enviado.
+              </p>
+            </div>
+          )}
+          {doMes ? (
+            pm.isError ? (
+              <MimoAviso tom="erro">{mensagemErro(pm.error)}</MimoAviso>
+            ) : !pm.data ? (
+              <p className="text-sm text-muted-foreground">
+                {inicio ? "Contando contatos…" : "Escolha o dia de início."}
+              </p>
+            ) : (
+              <div className="rounded-xl bg-muted/60 p-3 text-sm" aria-label="Prévia da campanha">
+                <p>
+                  <strong className="text-base tabular-nums">{milhar(pm.data.naFila)}</strong>{" "}
+                  {pm.data.naFila === 1 ? "contato vai" : "contatos vão"} receber a mensagem
+                  {pm.data.naFila > 0 &&
+                    `, em cerca de ${diasUteisRestantes(pm.data.naFila, limiteNumero)} dias úteis`}
+                  .
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Ficam de fora: {milhar(pm.data.automaticas)} que só responderam com mensagem
+                  automática, {milhar(pm.data.sairam)} que pediram para sair,{" "}
+                  {milhar(pm.data.semInteresse)} sem interesse e {milhar(pm.data.jaNoMes)} já na
+                  campanha desse mês.
+                </p>
+              </div>
+            )
+          ) : p.isPending ? (
             <p className="text-sm text-muted-foreground">Contando lojas…</p>
           ) : p.isError ? (
             <MimoAviso tom="erro">{mensagemErro(p.error)}</MimoAviso>
@@ -309,6 +426,11 @@ export function MimoProspeccaoAba() {
         </Passo>
 
         <Passo numero={3} titulo="Número que envia">
+          {doMes && (
+            <p className="text-xs text-muted-foreground">
+              Prefira o chip que já conversou com essa rede: o contato reconhece o número.
+            </p>
+          )}
           {permitidos.length === 0 && (
             <MimoAviso tom="atencao">
               <p>
@@ -384,7 +506,7 @@ export function MimoProspeccaoAba() {
 
         <Button
           type="submit"
-          disabled={criacao.isPending || permitidos.length === 0 || !p.data?.naFila}
+          disabled={criacao.isPending || permitidos.length === 0 || !alvo.data?.naFila}
         >
           <Send aria-hidden="true" />
           {criacao.isPending ? "Criando…" : "Criar campanha"}
@@ -402,8 +524,9 @@ export function MimoProspeccaoAba() {
           </li>
           <li>O limite diário vale para o número de envio, somando todas as campanhas.</li>
           <li>
-            Cada telefone recebe uma única mensagem, mesmo em campanhas diferentes. Quem já é lead
-            no painel fica fora.
+            No primeiro contato, cada telefone recebe uma única mensagem, mesmo em campanhas
+            diferentes, e quem já é lead no painel fica fora. A campanha do mês vai só para quem já
+            respondeu, uma vez por mês, e passa na frente do primeiro contato no mesmo chip.
           </li>
           <li>
             Após o envio, a unidade passa para &quot;Em contato&quot; e a mensagem aparece no
@@ -437,10 +560,14 @@ export function MimoProspeccaoAba() {
                 <p className="text-xs text-muted-foreground">
                   {c.numero ? `+${c.numero}` : "Número indisponível"} · até {c.limite_diario} por
                   dia · criada em {dataHora(c.created_at)}
+                  {c.inicio &&
+                    ` · campanha de ${mesDaCampanha(c.inicio)}, começa em ${dataBr(c.inicio)}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <MimoSelo tom={TOM_ESTADO[c.estado]}>{ROTULO_ESTADO[c.estado]}</MimoSelo>
+                <MimoSelo tom={TOM_ESTADO[c.estado]}>
+                  {campanhaAgendada(c) ? "Agendada" : ROTULO_ESTADO[c.estado]}
+                </MimoSelo>
                 {c.estado === "pausada" && (
                   <Button
                     size="sm"

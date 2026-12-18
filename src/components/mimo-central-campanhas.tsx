@@ -34,6 +34,7 @@ import {
   type Janela,
 } from "@/lib/mimo-central-disparos";
 import type { CampanhaCentral } from "@/lib/mimo-central-disparos.server";
+import { campanhaAgendada, mesDaCampanha } from "@/lib/mimo-prospeccao";
 
 type Painel = "editar" | "imagem" | "chip" | "mover" | "dividir" | "encerrar";
 type Chip = { id: string; nome: string };
@@ -237,6 +238,8 @@ function LinhaCampanha({
         <th scope="row" className={cn(celula, "px-4 text-left font-medium")}>
           {k.nome}
           <span className="block text-xs font-normal text-muted-foreground">
+            {k.inicio &&
+              `Campanha de ${mesDaCampanha(k.inicio)}, começa em ${k.inicio.split("-").reverse().join("/")} · `}
             {descreverJanela(k.janela)}
             {k.imagem_path && " · com imagem"}
             {k.falhas + k.puladas > 0 && ` · ${k.falhas} recusa(s), ${k.puladas} pulada(s)`}
@@ -247,7 +250,9 @@ function LinhaCampanha({
         </th>
         <td className={celula}>{chip}</td>
         <td className={celula}>
-          <MimoSelo tom={ESTADO[k.estado].tom}>{ESTADO[k.estado].texto}</MimoSelo>
+          <MimoSelo tom={ESTADO[k.estado].tom}>
+            {campanhaAgendada(k) ? "Agendada" : ESTADO[k.estado].texto}
+          </MimoSelo>
         </td>
         <td className={cn(celula, "text-right tabular-nums")}>{k.fila}</td>
         <td className={cn(celula, "text-right tabular-nums")}>{k.enviadas}</td>

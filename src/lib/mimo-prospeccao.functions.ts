@@ -7,10 +7,14 @@ import {
   campanhaProspeccaoSchema,
   contagemVazia,
   filtrosProspeccaoSchema,
+  montarDestinosMensal,
   montarDestinosProspeccao,
+  semNonoDigito,
   SITUACAO_PROSPECTAVEL,
   type ContagemEnvios,
   type ContatoProspeccao,
+  type ConversaMensal,
+  type EnvioMensal,
   type EstadoEnvio,
   type FiltrosProspeccao,
   type UnidadeProspeccao,
@@ -28,6 +32,8 @@ type Campanha = {
   estado: "pausada" | "ativa" | "concluida";
   aviso: string;
   created_at: string;
+  /** Migração 0102: dia em que a campanha do mês começa; vazio = primeiro contato. */
+  inicio: string | null;
 };
 type Envio = {
   id: string;
@@ -42,12 +48,22 @@ type Envio = {
   enviado_em: string | null;
   /** Migração 0091: quando o contato respondeu SAIR. */
   saiu_em: string | null;
+  contato_id: string | null;
+  mes: string | null;
 };
 type ProspeccaoDB = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
     Tables: Database["public"]["Tables"] & {
       mimo_prospeccao_campanhas: Table<Campanha>;
       mimo_prospeccao_envios: Table<Envio>;
+      mimo_prospeccao_saidas: Table<{ empresa_id: string; telefone: string }>;
+      mimo_redes_conversas: Table<ConversaMensal & { empresa_id: string }>;
+      mimo_redes_mensagens: Table<{
+        id: string;
+        conversa_id: string;
+        texto: string;
+        direcao: string;
+      }>;
       mimo_carteira_unidades: Table<UnidadeProspeccao & { empresa_id: string }>;
       mimo_carteira_contatos: Table<ContatoProspeccao & { empresa_id: string }>;
       mimo_carteira_contato_unidades: Table<VinculoContatoProspeccao & { empresa_id: string }>;
@@ -101,7 +117,6 @@ async function carteira(admin: SupabaseClient<Database>, empresa: string) {
         .from("mimo_carteira_unidades")
         .select("id,nome,rede,grupo,uf,classe,situacao")
         .eq("empresa_id", empresa)
-        .eq("situacao", SITUACAO_PROSPECTAVEL)
         .order("id")
         .range(de, ate),
     ),
@@ -154,9 +169,6 @@ async function jaConhecidos(admin: SupabaseClient<Database>, empresa: string) {
   };
 }
 
-/** O WhatsApp informa algumas contas antigas sem o nono dígito: compara as duas formas. */
-const semNonoDigito = (t: string) =>
-  t.length === 13 && t.startsWith("55") ? t.slice(0, 4) + t.slice(5) : t;
 const opcoes = (valores: string[]) =>
   [...new Set(valores.map((v) => v.trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "pt-BR"),
@@ -197,18 +209,95 @@ async function previa(
   };
 }
 
+/** Campanha do mês: quem já respondeu ao nosso chip (ver montarDestinosMensal). */
+async function destinosMensal(
+  admin: SupabaseClient<Database>,
+  empresa: string,
+  filtros: FiltrosProspeccao,
+  inicio: string,
+) {
+  const db = client(admin);
+  const [unidades, conversas, envios, saidas] = await Promise.all([
+    todas((de, ate) =>
+      db
+        .from("mimo_carteira_unidades")
+        .select("id,nome,rede,grupo,uf,classe,situacao")
+        .eq("empresa_id", empresa)
+        .order("id")
+        .range(de, ate),
+    ),
+    todas((de, ate) =>
+      db
+        .from("mimo_redes_conversas")
+        .select("id,envio_id,unidade_id,origem_id,contato_compras,created_at")
+        .eq("empresa_id", empresa)
+        .order("id")
+        .range(de, ate),
+    ),
+    todas((de, ate) =>
+      db
+        .from("mimo_prospeccao_envios")
+        .select("id,telefone,nome,contato_id,mes")
+        .eq("empresa_id", empresa)
+        .order("ordem")
+        .range(de, ate),
+    ),
+    todas((de, ate) =>
+      db
+        .from("mimo_prospeccao_saidas")
+        .select("telefone")
+        .eq("empresa_id", empresa)
+        .order("telefone")
+        .range(de, ate),
+    ),
+  ]);
+  const mensagens: { conversa_id: string; texto: string }[] = [];
+  for (let i = 0; i < conversas.length; i += 100) {
+    const ids = conversas.slice(i, i + 100).map((c) => c.id);
+    mensagens.push(
+      ...(await todas((de, ate) =>
+        db
+          .from("mimo_redes_mensagens")
+          .select("conversa_id,texto")
+          .in("conversa_id", ids)
+          .eq("direcao", "recebida")
+          .order("id")
+          .range(de, ate),
+      )),
+    );
+  }
+  return montarDestinosMensal(
+    {
+      unidades,
+      conversas,
+      mensagens,
+      envios: envios as EnvioMensal[],
+      saidas: saidas.map((s) => s.telefone),
+    },
+    filtros,
+    inicio,
+  );
+}
+
 /** Painel da prospecção em massa: números de envio, filtros possíveis e campanhas com contagem. */
 export const painelProspeccaoMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const a = await acesso(context);
     const db = client(a.admin);
-    const campanhas = await db
-      .from("mimo_prospeccao_campanhas")
-      .select("id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,created_at")
-      .eq("empresa_id", a.empresaId)
-      .order("created_at", { ascending: false })
-      .limit(50);
+    const ler = (colunas: string) =>
+      db
+        .from("mimo_prospeccao_campanhas")
+        .select(colunas)
+        .eq("empresa_id", a.empresaId)
+        .order("created_at", { ascending: false })
+        .limit(50)
+        .returns<Omit<Campanha, "empresa_id">[]>();
+    const colunas = "id,nome,mensagem,vinculo_id,limite_diario,estado,aviso,created_at";
+    let campanhas = await ler(`${colunas},inicio`);
+    // Migração 0102 ainda não aplicada: a tela esconde a campanha do mês.
+    const mensal = campanhas.error?.code !== "42703";
+    if (!mensal) campanhas = await ler(colunas);
     if (ausente(campanhas.error)) return { disponivel: false as const };
     if (campanhas.error) throw Error("Não foi possível consultar as campanhas.");
     const { remetentesProspeccao } = await import("./mimo-prospeccao-remetente.server");
@@ -245,7 +334,8 @@ export const painelProspeccaoMimo = createServerFn({ method: "POST" })
     return {
       disponivel: true as const,
       remetentes,
-      naoAbordadas: base.unidades.length,
+      mensal,
+      naoAbordadas: base.unidades.filter((u) => u.situacao === SITUACAO_PROSPECTAVEL).length,
       opcoes: {
         redes: opcoes(base.unidades.map((u) => u.rede)),
         grupos: opcoes(base.unidades.map((u) => u.grupo)),
@@ -253,6 +343,7 @@ export const painelProspeccaoMimo = createServerFn({ method: "POST" })
       },
       campanhas: (campanhas.data ?? []).map((c) => ({
         ...c,
+        inicio: c.inicio ?? null,
         numero: remetentes.find((r) => r.id === c.vinculo_id)?.numero ?? "",
         contagem: contagens.get(c.id) ?? contagemVazia(),
         sairam: sairam.get(c.id) ?? 0,
@@ -268,6 +359,32 @@ export const previaProspeccaoMimo = createServerFn({ method: "POST" })
     return (await previa(a.admin, a.empresaId, data)).resumo;
   });
 
+/** Quem receberia a campanha do mês, com os motivos de quem fica fora. */
+export const previaMensalMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z
+      .object({
+        filtros: filtrosProspeccaoSchema,
+        inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      })
+      .strict(),
+  )
+  .handler(async ({ context, data }) => {
+    const a = await acesso(context);
+    const { destinos, ...fora } = await destinosMensal(
+      a.admin,
+      a.empresaId,
+      data.filtros,
+      data.inicio,
+    );
+    return {
+      ...fora,
+      naFila: destinos.length,
+      exemplos: destinos.slice(0, 1).map((d) => ({ nome: d.nome, unidade: d.unidade })),
+    };
+  });
+
 /** Cria a campanha PAUSADA. Os destinatários são calculados aqui, nunca recebidos da tela. */
 export const criarProspeccaoMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -278,8 +395,15 @@ export const criarProspeccaoMimo = createServerFn({ method: "POST" })
     const remetentes = await remetentesProspeccao(a.admin, a.empresaId);
     if (!remetentes.some((r) => r.id === data.vinculoId && r.permitido))
       throw Error("Escolha um número de envio diferente do número do agente de atendimento.");
-    const { destinos } = await previa(a.admin, a.empresaId, data.filtros);
-    if (!destinos.length) throw Error("Nenhum contato novo com celular nesse filtro.");
+    const { destinos } = data.inicio
+      ? await destinosMensal(a.admin, a.empresaId, data.filtros, data.inicio)
+      : await previa(a.admin, a.empresaId, data.filtros);
+    if (!destinos.length)
+      throw Error(
+        data.inicio
+          ? "Ninguém que já respondeu está livre para esse mês nesse filtro."
+          : "Nenhum contato novo com celular nesse filtro.",
+      );
     if (destinos.length > 5000) throw Error("Mais de 5.000 contatos: filtre por rede ou estado.");
     // RPC com o cliente da pessoa: a função confere o papel por auth.uid().
     const r = await client(context.supabase).rpc("mimo_prospeccao_criar", {
@@ -291,6 +415,7 @@ export const criarProspeccaoMimo = createServerFn({ method: "POST" })
         limite_diario: data.limiteDiario,
         filtros: data.filtros,
         destinos,
+        ...(data.inicio && { inicio: data.inicio }),
       } as unknown as Json,
     });
     if (r.error) throw Error(r.error.message || "Não foi possível criar a campanha.");
