@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { problemaMensagem } from "./mimo-central-disparos";
-import { respondeuPessoaRedes } from "./mimo-redes-agente";
 
 /**
  * Prospecção em massa da Carteira MiMo (franquias). Módulo puro, usado na tela e no servidor.
@@ -234,14 +233,14 @@ export type EnvioMensal = {
 
 /**
  * Quem recebe a campanha do mês: um contato por unidade que já respondeu (o de compras, se ele
- * respondeu; senão, o da conversa mais recente) e um envio por número. Resposta só automática não
- * conta. Ficam fora quem pediu SAIR, unidade "Sem interesse" e quem já está na campanha do mês.
+ * respondeu; senão, o da conversa mais recente) e um envio por número. Qualquer resposta conta,
+ * até a automática: a conversa só existe depois da primeira mensagem recebida. Ficam fora quem
+ * pediu SAIR, unidade "Sem interesse" e quem já está na campanha do mês.
  */
 export function montarDestinosMensal(
   base: {
     unidades: UnidadeProspeccao[];
     conversas: ConversaMensal[];
-    mensagens: { conversa_id: string; texto: string }[];
     envios: EnvioMensal[];
     saidas: string[];
   },
@@ -251,13 +250,10 @@ export function montarDestinosMensal(
   const unidades = new Map(base.unidades.map((u) => [u.id, u]));
   const envios = new Map(base.envios.map((e) => [e.id, e]));
   const conversas = new Map(base.conversas.map((c) => [c.id, c]));
-  const textos = new Map<string, string[]>();
-  for (const m of base.mensagens)
-    textos.set(m.conversa_id, [...(textos.get(m.conversa_id) ?? []), m.texto]);
   const saidas = new Set(base.saidas.map(semNonoDigito));
   const mes = `${inicio.slice(0, 7)}-01`;
   const noMes = new Set(base.envios.filter((e) => e.mes === mes).map((e) => e.telefone));
-  const fora = { automaticas: 0, sairam: 0, semInteresse: 0, jaNoMes: 0 };
+  const fora = { sairam: 0, semInteresse: 0, jaNoMes: 0 };
   const unidadesUsadas = new Set<string>();
   const usados = new Set<string>();
   const destinos: (Omit<DestinoProspeccao, "contato_id"> & { contato_id: string | null })[] = [];
@@ -272,10 +268,6 @@ export function montarDestinosMensal(
     const indicado = c.origem_id ? conversas.get(c.origem_id)?.contato_compras : null;
     const telefone = c.origem_id ? celularComNono(indicado?.telefone) : (envio?.telefone ?? null);
     if (!telefone || usados.has(telefone)) continue;
-    if (!respondeuPessoaRedes(textos.get(c.id) ?? [])) {
-      fora.automaticas++;
-      continue;
-    }
     usados.add(telefone);
     if (saidas.has(semNonoDigito(telefone))) {
       fora.sairam++;

@@ -8,6 +8,7 @@ import {
   contatoSchema,
   filtrosCarteiraSchema,
   limitesDiaCarteira,
+  marcarRespondidas,
   type UnidadeLista,
   type Unidade,
   type Atividade,
@@ -42,6 +43,7 @@ type CarteiraDB = Omit<Database, "public"> & {
     Tables: Database["public"]["Tables"] & {
       mimo_carteira_unidades: Table<Unidade>;
       mimo_carteira_lista: Table<UnidadeLista>;
+      mimo_redes_conversas: Table<{ empresa_id: string; unidade_id: string }>;
       mimo_carteira_atividades: Table<Atividade & { empresa_id: string }>;
       mimo_carteira_contatos: Table<Omit<Contato, "unidade_id" | "papel"> & { empresa_id: string }>;
       mimo_carteira_contato_unidades: Table<Vinculo>;
@@ -152,7 +154,24 @@ export const listarCarteiraMimo = createServerFn({ method: "POST" })
       if (ausente(r.error)) return { unidades: [], total: 0, disponivel: false };
       throw Error("Não foi possível carregar a carteira.");
     }
-    return { unidades: r.data ?? [], total: r.count ?? 0, disponivel: true };
+    const unidades = r.data ?? [];
+    // As conversas dos chips só são lidas pelo servidor; os ids já passaram pelo acesso da pessoa.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const conversas = await client(supabaseAdmin)
+      .from("mimo_redes_conversas")
+      .select("unidade_id")
+      .eq("empresa_id", a.empresaId)
+      .in(
+        "unidade_id",
+        unidades.map((u) => u.id),
+      );
+    // A marca é um complemento: se a consulta falhar, a carteira continua abrindo sem ela.
+    if (conversas.error) console.error("[carteira] respostas dos disparos", conversas.error.code);
+    return {
+      unidades: marcarRespondidas(unidades, conversas.data ?? []),
+      total: r.count ?? 0,
+      disponivel: true,
+    };
   });
 export const gravarUnidadeMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

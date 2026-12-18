@@ -54,7 +54,7 @@ vi.mock("@/lib/mimo-carteira.functions", () => ({
     return {
       disponivel: true,
       total: 1,
-      unidades: [{ ...unidade(), proxima_acao: null, ultimo_contato: null }],
+      unidades: [{ ...unidade(), proxima_acao: null, ultimo_contato: null, respondeu: true }],
     };
   },
   gravarUnidadeMimo: async ({ data }: any) => {
@@ -144,6 +144,10 @@ describe("Carteira: interface", () => {
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).not.toContain("Atualizando"),
     );
+  });
+  it("marca a unidade que respondeu a um disparo", async () => {
+    montar();
+    expect(await screen.findByText("Respondeu ao disparo")).toBeTruthy();
   });
   it("abre contatos e oferece WhatsApp apenas como ação manual", async () => {
     const user = userEvent.setup();
