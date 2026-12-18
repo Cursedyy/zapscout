@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ConfigOmie } from "./mimo-omie.server";
 import { chamarOmie, fetchOmie, pausar, SemRegistros } from "./mimo-inadimplencia.server";
 import { agregarItensVendidos, periodoDoMesDemanda, type DemandaMes } from "./mimo-demanda";
+import { agregarPorCnpj, type FaturamentoMes } from "./mimo-faturamento-rede";
 import { hojeMimo } from "./mimo-periodo";
 import { catalogoVendidoNoPeriodo, consolidarItensSeparacao, indicadorSkuClientes, normalizarNotasRelatorios, type PeriodoOmie, type SkuCatalogo } from "./mimo-relatorios-omie";
 
@@ -89,6 +90,14 @@ export async function consultarDemandaMesOmie(cfg:ConfigOmie, mes:string, deps:D
   const {notasSku,notasParciais,itensVendidos,itensSemBase,invalidas}=normalizarNotasRelatorios(await listarNotas(ctx(cfg,deps),{inicio,fim}),{inicio,fim});
   const parciaisSemDetalhe=notasParciais.filter((n)=>!notasSku.some((s)=>s.id===n.id)).length;
   return {mes,inicio,fim,fechado,notas:notasSku.length,itens:agregarItensVendidos(itensVendidos),invalidas,parciaisSemDetalhe,itensSemBase,geradoEm:new Date().toISOString()};
+}
+/** Faturamento por rede (Carteira): valor líquido das NF-e de UM mês, somado por CNPJ. Um mês por requisição. */
+export async function consultarFaturamentoCnpjMesOmie(cfg:ConfigOmie, mes:string, deps:DepsRelatorio&{hoje?:string}={}):Promise<FaturamentoMes> {
+  const periodo=periodoDoMesDemanda(mes,deps.hoje??hojeMimo());
+  if(!periodo) throw Error("Escolha o mês vigente ou um dos 12 meses anteriores.");
+  const {inicio,fim,fechado}=periodo;
+  const {notas,notasParciais,invalidas}=normalizarNotasRelatorios(await listarNotas(ctx(cfg,deps),{inicio,fim}),{inicio,fim});
+  return {mes,fechado,vendas:agregarPorCnpj(notas),parciaisSemValor:agregarPorCnpj(notasParciais),invalidas};
 }
 export async function consultarSkuClientesOmie(cfg:ConfigOmie, periodo:PeriodoOmie, deps:DepsRelatorio={}) {
   const c=ctx(cfg,deps);

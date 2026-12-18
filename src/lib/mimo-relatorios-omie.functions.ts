@@ -37,6 +37,10 @@ export const relatorioEstoqueOmie=createServerFn({method:"POST"}).middleware([re
 export const relatorioDemandaMesOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(mesDemandaSchema).handler(async({context,data})=>{
   const cfg=await contexto(context,true); const {consultarDemandaMesOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarDemandaMesOmie(cfg,data.mes));
 });
+/** Faturamento por rede da Carteira: um mês de NF-e por requisição, somado por CNPJ. Só administração e gestão. */
+export const faturamentoCnpjMesOmie=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(mesDemandaSchema).handler(async({context,data})=>{
+  const cfg=await contexto(context,true); const {consultarFaturamentoCnpjMesOmie}=await import("./mimo-relatorios-omie.server"); return consultar(()=>consultarFaturamentoCnpjMesOmie(cfg,data.mes));
+});
 /** Custo e preço atuais da Venda Direta para valorizar a demanda. Não consulta o Omie. */
 export const referenciaDemandaOmie=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   await contexto(context,true); return referenciaVendaDireta(context);
