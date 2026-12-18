@@ -38,7 +38,7 @@ import {
 import { workerAgente } from "./mimo-agente-db.server";
 import { transcreverAudiosAgente } from "./mimo-agente-audio.server";
 import {lerAprendizadoAgente} from './mimo-agente-aprendizado.server';
-import { chamarModeloAgente, gerarRespostaAgente, TEMPO_MODELO_AGENTE_MS, type MensagemAgenteComImagem } from "./mimo-agente-modelo.server";
+import { chamarModeloAgente, gerarRespostaAgente, lerRespostaMetaAgente, TEMPO_MODELO_AGENTE_MS, type MensagemAgenteComImagem } from "./mimo-agente-modelo.server";
 import { duvidaRepresentanteAgente, responderRepresentanteAgente } from "./mimo-agente-representante.server";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
@@ -260,7 +260,7 @@ export async function executarAgenteMimo() {
         const ficha = await lerFichaRevendaAgente(t.empresa, t.telefone);
         const dados = dadosFichaRevendaAgente(ficha, memoriaClienteAgente(transcritas, memoria));
         const catalogo = buscarMaterial("catalogo");
-        const r = respostaMetaAgente(t.config, transcritas, dados, t.resumo, !!catalogo);
+        const r = respostaMetaAgente(t.config, transcritas, dados, t.resumo, !!catalogo, await lerRespostaMetaAgente(transcritas));
         if (r) {
           if (r.materialSolicitado === "catalogo" && catalogo) {
             material = catalogo;

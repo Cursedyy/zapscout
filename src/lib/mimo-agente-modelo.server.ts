@@ -27,6 +27,9 @@ import {
   camposAgente,
   camposSondagemAgente,
   situacoesAgente,
+  promptLeituraMetaAgente,
+  leituraMetaAgente,
+  ultimoBlocoAgente,
 } from "./mimo-agente";
 export type MensagemAgenteComImagem = MensagemAgente & { imagem?: ImagemWhatsApp };
 
@@ -150,6 +153,21 @@ export async function chamarModeloAgente(
 /** Per provider call (owner 10/12/2026: "arrume o tempo de resposta"). A slow Claude call falls back to
  * Gemini after this, instead of the 45 s default that left leads waiting almost a minute. */
 export const TEMPO_MODELO_AGENTE_MS = 15_000;
+
+/** The model reads the answer to the Meta Ads state/branch question and the server checks each field.
+ * Null (no such question pending, or the model failed) leaves the reading to the fixed rules. */
+export async function lerRespostaMetaAgente(mensagens: MensagemAgente[]) {
+  const prompt = promptLeituraMetaAgente(mensagens);
+  if (!prompt) return null;
+  try {
+    // 8 s per provider: a slow reading must not hold the reply; the fixed rules still answer.
+    const modelo = await chamarModeloAgente(prompt, [{ role: "user", content: ultimoBlocoAgente(mensagens) }], { timeoutMs: 8_000 });
+    return leituraMetaAgente(mensagens, JSON.parse(modelo.texto.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+  } catch (erro) {
+    console.warn("[mimo-agente] leitura do Meta Ads falhou:", erro instanceof Error ? erro.message : erro);
+    return null;
+  }
+}
 
 export async function gerarRespostaAgente(
   config: ConfigAgente,
