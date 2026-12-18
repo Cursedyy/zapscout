@@ -39,7 +39,10 @@ export function MimusChat({ rota }: { rota: string }) {
     evento?.preventDefault();
     const texto = pergunta.trim();
     if (!texto || carregando) return;
-    const anteriores = mensagens.slice(-10);
+    // O servidor recusa mensagens acima de 2000 caracteres no histórico.
+    const anteriores = mensagens
+      .slice(-10)
+      .map((m) => ({ ...m, content: m.content.slice(0, 2000) }));
     setPergunta("");
     setErro("");
     setMensagens((atuais) => [...atuais, { role: "user", content: texto }]);
@@ -69,7 +72,11 @@ export function MimusChat({ rota }: { rota: string }) {
         if (!valor) requestAnimationFrame(() => mascote.current?.focus());
       }}
     >
-      <MimusMascote ref={mascote} chatAberto={aberto} onClick={() => setAberto((valor) => !valor)} />
+      <MimusMascote
+        ref={mascote}
+        chatAberto={aberto}
+        onClick={() => setAberto((valor) => !valor)}
+      />
       <PopoverAnchor asChild>
         <span
           aria-hidden="true"

@@ -46,7 +46,7 @@ export const perguntarMimus = createServerFn({ method: "POST" })
     await consumirLimiteMimus(context.userId);
     try {
       const conhecimento = await conhecimentoAprovadoMimo(context.supabase);
-      return { resposta: await responderMimus(data, conhecimento) };
+      return { resposta: await responderMimus(data, acesso, conhecimento) };
     } catch (erro) {
       if (erro instanceof Error && erro.message === "mimus_limite_atingido") throw erro;
       console.error("[Mimus] resposta_falhou", { categoria: classificarErroMimus(erro) });

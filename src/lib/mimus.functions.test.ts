@@ -68,20 +68,27 @@ describe("endpoint do Mimus", () => {
   it("aplica limite e devolve resposta da IA simulada", async () => {
     vi.mocked(acesso.consultarAcessoMimo).mockResolvedValue({
       autorizado: true,
-      empresaId: "e1",
+      papel: "vendedor",
+      cargo: "Vendedor",
     } as never);
     vi.mocked(servidor.responderMimus).mockResolvedValue("Claro!");
     await expect(
       handler({ context: contexto, data: { rota: "/mimo", pergunta: "Ajuda", historico: [] } }),
     ).resolves.toEqual({ resposta: "Claro!" });
     expect(servidor.consumirLimiteMimus).toHaveBeenCalledWith("u1");
+    expect(servidor.responderMimus).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ papel: "vendedor", cargo: "Vendedor" }),
+      "",
+    );
   });
 
   it("esconde o erro interno da IA", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.mocked(acesso.consultarAcessoMimo).mockResolvedValue({
       autorizado: true,
-      empresaId: "e1",
+      papel: "vendedor",
+      cargo: "Vendedor",
     } as never);
     vi.mocked(servidor.responderMimus).mockRejectedValue(new Error("segredo do provedor"));
     await expect(
