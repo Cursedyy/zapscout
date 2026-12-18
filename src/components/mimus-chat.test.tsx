@@ -43,6 +43,19 @@ describe("MimusChat", () => {
     expect(document.activeElement).toBe(gatilho);
   });
 
+  it("corta respostas longas no histórico para a próxima pergunta não ser recusada", async () => {
+    perguntar.mockResolvedValue({ resposta: "a".repeat(2500) });
+    const usuario = userEvent.setup();
+    render(<MimusChat rota="/mimo" />);
+    await usuario.click(screen.getByRole("button", { name: "Abrir conversa com o Mimus" }));
+    for (const texto of ["um", "dois"]) {
+      await usuario.type(screen.getByLabelText("Pergunte ao Mimus"), `${texto}{Enter}`);
+      await waitFor(() => expect(screen.queryByText("Mimus está pensando…")).toBeNull());
+    }
+    expect(perguntar).toHaveBeenCalledTimes(2);
+    expect(perguntar.mock.calls[1][0].data.historico[1].content).toHaveLength(2000);
+  });
+
   it("mantém posição fixa com hover, foco e cliques repetidos", async () => {
     render(<MimusChat rota="/mimo" />);
     const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });

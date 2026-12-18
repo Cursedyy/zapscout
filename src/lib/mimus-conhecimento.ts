@@ -33,7 +33,8 @@ export const TELAS_MIMUS: TelaMimus[] = [
     rota: "/mimo/dre",
     nome: "DRE",
     finalidade: "consultar o resultado gerencial do Tele-venda, orçado e realizado",
-    comoUsar: "Escolha o mês e confira cada linha. A gestão atualiza os valores importando a planilha.",
+    comoUsar:
+      "Escolha o mês e confira cada linha. A gestão atualiza os valores importando a planilha.",
     sugestoes: ["O que é EBITDA?", "Como atualizo a DRE?", "O que significa cobertura?"],
   },
   {
@@ -85,7 +86,8 @@ export const TELAS_MIMUS: TelaMimus[] = [
     rota: "/mimo/representantes",
     nome: "Candidatos a representante",
     finalidade: "avaliar quem se inscreveu para representar a MiMo",
-    comoUsar: "Pesquise e avalie as inscrições do formulário. Quem já representa a MiMo fica em Representantes comerciais.",
+    comoUsar:
+      "Pesquise e avalie as inscrições do formulário. Quem já representa a MiMo fica em Representantes comerciais.",
     sugestoes: [
       "Como encontro um representante?",
       "Como alguém se inscreve?",
@@ -307,6 +309,98 @@ export const TELAS_MIMUS: TelaMimus[] = [
     finalidade: "acompanhar sugestões de melhoria do painel",
     comoUsar: "Abra uma sugestão para entender o pedido e acompanhar seu andamento.",
     sugestoes: ["Como envio um feedback?", "Como acompanho uma sugestão?", "Quem vê os feedbacks?"],
+  },
+  {
+    rota: "/mimo/canal-site",
+    nome: "Site",
+    finalidade:
+      "acompanhar a loja virtual da MiMo: orçado, realizado, funil e retorno do investimento por dia",
+    comoUsar: "Escolha o mês e abra “De onde vem cada número” para entender a origem dos valores.",
+    sugestoes: [
+      "O que esta tela mostra?",
+      "O que é o funil do site?",
+      "De onde vêm estes números?",
+    ],
+  },
+  {
+    rota: "/mimo/vendas-por-canal",
+    nome: "Vendas por canal",
+    finalidade: "comparar quanto cada canal vendeu por mês, sem frete e sem amostras",
+    comoUsar:
+      "Escolha início e fim do período e veja o valor por mês e canal. Mercado Livre, TikTok e Amazon ainda não têm integração, então não mostram vendas.",
+    sugestoes: [
+      "Como comparo os canais?",
+      "De onde vem cada número?",
+      "Por que um canal não mostra vendas?",
+    ],
+  },
+  {
+    rota: "/mimo/canal-mercado-livre",
+    nome: "Mercado Livre",
+    finalidade: "mostrar as vendas da MiMo no Mercado Livre",
+    comoUsar:
+      "A integração com este canal ainda não foi ligada, então a tela explica isso em vez de mostrar números.",
+    sugestoes: [
+      "Por que não há vendas aqui?",
+      "O que esta tela vai mostrar?",
+      "Onde vejo os outros canais?",
+    ],
+  },
+  {
+    rota: "/mimo/canal-tiktok",
+    nome: "TikTok",
+    finalidade: "mostrar as vendas da MiMo no TikTok Shop",
+    comoUsar:
+      "A integração com este canal ainda não foi ligada, então a tela explica isso em vez de mostrar números.",
+    sugestoes: [
+      "Por que não há vendas aqui?",
+      "O que esta tela vai mostrar?",
+      "Onde vejo os outros canais?",
+    ],
+  },
+  {
+    rota: "/mimo/canal-amazon",
+    nome: "Amazon",
+    finalidade: "mostrar as vendas da MiMo na Amazon",
+    comoUsar:
+      "A integração com este canal ainda não foi ligada, então a tela explica isso em vez de mostrar números.",
+    sugestoes: [
+      "Por que não há vendas aqui?",
+      "O que esta tela vai mostrar?",
+      "Onde vejo os outros canais?",
+    ],
+  },
+  {
+    rota: "/mimo/condicoes-comerciais",
+    nome: "Condições comerciais",
+    finalidade: "consultar a política de crédito e as condições de venda B2B da MiMo",
+    comoUsar:
+      "Leia a seção do assunto: formas de pagamento, prazo e parcelamento, primeira compra, cadastro para boleto, análise de crédito, frete, brinde, endereço de entrega e aprovação.",
+    sugestoes: [
+      "Onde vejo as formas de pagamento?",
+      "O que muda na primeira compra?",
+      "Quem aprova uma condição?",
+    ],
+  },
+  {
+    rota: "/mimo/analise-credito",
+    nome: "Análise de crédito",
+    finalidade: "pedir e registrar análises de crédito de clientes",
+    comoUsar:
+      "O vendedor informa o nome, o contato e o valor do pedido, e o financeiro responde na mesma tela. Gestão e financeiro consultam o cliente e guardam análises e decisões no histórico por CNPJ/CPF; nada é apagado.",
+    sugestoes: [
+      "Como peço uma análise?",
+      "Onde vejo a resposta do financeiro?",
+      "Quem decide o crédito?",
+    ],
+  },
+  {
+    rota: "/mimo/mapa-cerebro",
+    nome: "Mapa do cérebro",
+    finalidade: "ver por área tudo o que o agente de atendimento sabe",
+    comoUsar:
+      "Cada ponto é uma nota do cérebro e cada linha, uma ligação entre elas. Só a gestão atualiza o mapa.",
+    sugestoes: ["O que significam os pontos?", "O que são as linhas?", "Quem atualiza o mapa?"],
   },
 ];
 
