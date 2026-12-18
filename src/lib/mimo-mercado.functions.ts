@@ -57,3 +57,15 @@ export const buscarNovoProdutoMimo = createServerFn({ method: "POST" })
     const { buscarOfertas } = await import("./mimo-novos-produtos.server");
     return buscarOfertas(data.produto, userId);
   });
+
+/** Estudo de mercado com dados públicos da Scanntech e da NielsenIQ, sempre com as fontes. */
+export const estudarNovoProdutoMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(buscaNovoProdutoSchema)
+  .handler(async ({ context: { supabase, userId }, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(supabase, userId);
+    if (!podeAbrirPagina(acesso.papel, "/mimo/mercado")) throw new Error("Acesso negado.");
+    const { estudarMercado } = await import("./mimo-estudo-mercado.server");
+    return estudarMercado(data.produto, userId);
+  });

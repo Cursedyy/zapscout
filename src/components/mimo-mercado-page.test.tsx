@@ -20,6 +20,7 @@ const dados = {
 };
 const chamadas: FiltroMercado[] = [];
 const buscarNovo = vi.hoisted(() => vi.fn());
+const estudarNovo = vi.hoisted(() => vi.fn());
 const catalogo = [
   {
     codigo: "T1",
@@ -41,20 +42,23 @@ const catalogo = [
   { codigo: "T4", nome: "Bolo antigo", categoria: "Bolos", ativo: false, preco: 900, pesoG: 300 },
 ];
 vi.mock("@tanstack/react-start", () => ({
-  useServerFn: (fn: { produtos?: boolean; novo?: boolean }) =>
-    fn.novo
-      ? buscarNovo
-      : fn.produtos
-        ? async () => produtosMercado(catalogo)
-        : async ({ data }: { data: FiltroMercado }) => {
-            chamadas.push(data);
-            return calcularMercado(dados, data);
-          },
+  useServerFn: (fn: { produtos?: boolean; novo?: boolean; estudo?: boolean }) =>
+    fn.estudo
+      ? estudarNovo
+      : fn.novo
+        ? buscarNovo
+        : fn.produtos
+          ? async () => produtosMercado(catalogo)
+          : async ({ data }: { data: FiltroMercado }) => {
+              chamadas.push(data);
+              return calcularMercado(dados, data);
+            },
 }));
 vi.mock("@/lib/mimo-mercado.functions", () => ({
   consultarMercadoMimo: {},
   produtosMercadoMimo: { produtos: true },
   buscarNovoProdutoMimo: { novo: true },
+  estudarNovoProdutoMimo: { estudo: true },
 }));
 
 afterEach(() => {
@@ -117,6 +121,13 @@ it("lista sozinho os produtos ativos do cadastro e aplica categoria e preço do 
 });
 
 async function pesquisar(produto: string) {
+  estudarNovo.mockResolvedValue({
+    fontes: [{ titulo: "Giro News", url: "https://gironews.com/x" }],
+    linhas: [
+      { tipo: "item", partes: [{ texto: "Cresceu 5,7%", fontes: [1] }], semFonte: false },
+      { tipo: "item", partes: [{ texto: "Vende 10%", fontes: [] }], semFonte: true },
+    ],
+  });
   await abrir();
   fireEvent.change(screen.getByLabelText("Produto para pesquisar"), { target: { value: produto } });
   fireEvent.click(screen.getByRole("button", { name: "Pesquisar" }));
@@ -139,7 +150,11 @@ it("pesquisa um produto fora do portfólio e mostra preços, lojas e link", asyn
 it("mostra o aviso quando a pesquisa falha ou não acha nada", async () => {
   buscarNovo.mockRejectedValueOnce(new Error("falta a chave da SerpApi"));
   await pesquisar("granola");
-  expect(await screen.findByText("falta a chave da SerpApi")).toBeTruthy();
+  expect(await screen.findByText(/falta a chave da SerpApi/)).toBeTruthy();
+  // O estudo aparece mesmo com a busca de preços fora do ar.
+  expect(await screen.findByText("Cresceu 5,7%")).toBeTruthy();
+  expect(screen.getByLabelText("Fonte 1").getAttribute("href")).toBe("https://gironews.com/x");
+  expect(screen.getAllByText("(número sem fonte ligada)")).toHaveLength(1);
   buscarNovo.mockResolvedValueOnce([]);
   fireEvent.click(screen.getByRole("button", { name: "Pesquisar" }));
   expect(await screen.findByText(/Nenhuma oferta encontrada/)).toBeTruthy();
