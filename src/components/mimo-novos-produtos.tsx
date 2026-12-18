@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoIndicador, mimoCartao } from "@/components/mimo-ui";
@@ -56,7 +56,11 @@ export function MimoNovosProdutos() {
         </Button>
       </form>
       {estudo.isPending && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+          <Loader2
+            aria-hidden="true"
+            className="size-6 shrink-0 text-primary motion-safe:animate-spin"
+          />
           Montando o estudo de mercado. Pode levar até um minuto e meio…
         </p>
       )}
