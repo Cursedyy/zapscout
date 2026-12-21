@@ -174,6 +174,23 @@ export const etapasCopiaSchema = z
   .nullable();
 export type EtapaCopia = NonNullable<z.infer<typeof etapasCopiaSchema>>[number];
 
+/**
+ * Aprovadores em vigor, com a mesma regra do banco (mimo-credito-aprovadores-vigentes.sql): quando o
+ * fluxo atual tem o mesmo número de etapas da cópia, cada etapa usa os aprovadores do fluxo atual
+ * (ex.: aprovadora que saiu da empresa foi trocada); senão fica a cópia.
+ */
+export function comAprovadoresVigentes<T extends { etapas: EtapaCopia[] | null }>(
+  analises: T[],
+  fluxo: EtapaCopia[] | null,
+): T[] {
+  if (!fluxo?.length) return analises;
+  return analises.map((a) =>
+    a.etapas?.length === fluxo.length
+      ? { ...a, etapas: a.etapas.map((e, i) => ({ ...e, aprovadores: fluxo[i].aprovadores })) }
+      : a,
+  );
+}
+
 export const salvarFluxoSchema = z.object({
   /** 0 quando o fluxo ainda não existe. */
   versao: z.number().int().min(0),

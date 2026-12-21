@@ -266,8 +266,8 @@ function EditorFluxo({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Valem para as análises anexadas daqui em diante; as que já estão em andamento seguem as
-        etapas com que foram anexadas.
+        Trocar quem aprova vale também para as análises em andamento (ex.: alguém saiu da empresa).
+        Mudar o número de etapas vale só para as análises anexadas daqui em diante.
       </p>
     </form>
   );

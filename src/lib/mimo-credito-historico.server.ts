@@ -5,6 +5,8 @@ import {
   BUCKET_ANALISE_CREDITO,
   EXTENSAO_MIME,
   MIGRACAO_CREDITO_PENDENTE,
+  comAprovadoresVigentes,
+  etapasCopiaSchema,
   eventoAnaliseSchema,
   mensagemErroCredito,
   migracaoCreditoAusente,
@@ -87,6 +89,13 @@ async function nomesEtapas(db: Db, empresaId: string) {
   const f = await lerFluxo(db, empresaId);
   return f && f !== "ausente" && f.etapas.length ? f.etapas.map((e) => e.nome) : null;
 }
+/** Fluxo atual com os nomes (service_role, depois do acesso conferido); null sem fluxo ou sem admin. */
+async function fluxoComNomes(admin: Db | undefined, empresaId: string) {
+  if (!admin) return null;
+  const r = await admin.rpc("mimo_credito_fluxo_copia", { _empresa: empresaId });
+  // Falha só na exibição: a análise mostra a cópia gravada; a decisão é conferida no banco.
+  return r.error ? null : etapasCopiaSchema.parse(r.data ?? null);
+}
 
 export type ListaCredito =
   | { pendente: true; mensagem: string }
@@ -98,7 +107,11 @@ export type ListaCredito =
       clientes: ClienteCredito[];
     };
 
-export async function listarClientesCredito(db: Db, a: AcessoCredito): Promise<ListaCredito> {
+export async function listarClientesCredito(
+  db: Db,
+  a: AcessoCredito,
+  admin?: Db,
+): Promise<ListaCredito> {
   exigirVerCredito(a);
   const r = await comEtapas((extra) =>
     db
@@ -113,7 +126,10 @@ export async function listarClientesCredito(db: Db, a: AcessoCredito): Promise<L
       return { pendente: true, mensagem: MIGRACAO_CREDITO_PENDENTE };
     throw Error("Não foi possível carregar as análises de crédito.");
   }
-  const analises = z.array(situacaoAnaliseSchema).parse(r.data ?? []);
+  const analises = comAprovadoresVigentes(
+    z.array(situacaoAnaliseSchema).parse(r.data ?? []),
+    await fluxoComNomes(admin, a.empresaId),
+  );
   return {
     pendente: false,
     podeDecidir: decideAnaliseCredito(a.papel),
@@ -138,6 +154,7 @@ export async function historicoCliente(
   db: Db,
   a: AcessoCredito,
   documento: string,
+  admin?: Db,
 ): Promise<HistoricoCredito> {
   exigirVerCredito(a);
   const r = await comEtapas((extra) =>
@@ -154,7 +171,10 @@ export async function historicoCliente(
       return { pendente: true, mensagem: MIGRACAO_CREDITO_PENDENTE };
     throw Error("Não foi possível carregar o histórico do cliente.");
   }
-  const analises = z.array(situacaoAnaliseSchema).parse(r.data ?? []);
+  const analises = comAprovadoresVigentes(
+    z.array(situacaoAnaliseSchema).parse(r.data ?? []),
+    await fluxoComNomes(admin, a.empresaId),
+  );
   const eventos: EventoAnalise[] = [];
   if (analises.length) {
     const e = await comEtapas((extra) =>
