@@ -7,6 +7,7 @@ import {
   eventoCasavel,
   lerConfigConversoesMeta,
   montarEventoMeta,
+  qualificadosPorEscalacao,
   type EventoMeta,
   type LinhaConversaoMeta,
 } from "./mimo-meta-conversoes";
@@ -76,6 +77,29 @@ async function enviarUm(
   }
 }
 
+/** QualifiedLead de quem foi escalado ao grupo de vendas nos últimos 7 dias (regra em qualificadosPorEscalacao). */
+async function qualificarEscalados(db: SupabaseClient<Db>, empresaId: string) {
+  const { escalacoesQualificadasMimo } = await import("./mimo-agente-escalacoes.server");
+  // Mesma janela do SQL (6 dias e 20 horas): o Meta recusa event_time com mais de 7 dias.
+  const desde = new Date(Date.now() - (6 * 24 + 20) * 3_600_000).toISOString();
+  const escalacoes = await escalacoesQualificadasMimo(db as unknown as SupabaseClient<Database>, empresaId, desde);
+  const ids = [...new Set(escalacoes.map((e) => e.lead_id))];
+  const fila: { lead_id: string; evento: string; ctwa_clid: string | null; anuncio_id: string | null }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await db.from("mimo_meta_conversoes").select("lead_id,evento,ctwa_clid,anuncio_id")
+      .eq("empresa_id", empresaId).in("evento", ["LeadSubmitted", "QualifiedLead"]).in("lead_id", ids.slice(i, i + 100));
+    if (r.error) throw Error("fila_meta_indisponivel");
+    fila.push(...(r.data ?? []));
+  }
+  const novas = qualificadosPorEscalacao(escalacoes, fila);
+  if (!novas.length) return 0;
+  const r = await db.from("mimo_meta_conversoes")
+    .upsert(novas.map((n) => ({ empresa_id: empresaId, ...n })), { onConflict: "empresa_id,chave", ignoreDuplicates: true })
+    .select("id");
+  if (r.error) throw Error("fila_meta_indisponivel");
+  return r.data?.length ?? 0;
+}
+
 /**
  * Monta a fila com os fatos dos últimos 7 dias e envia o que estiver pendente.
  * Roda no job agendado (process-mimo-quentes) e no botão "Enviar agora".
@@ -100,7 +124,9 @@ export async function processarConversoesMetaMimo(
     return {
       situacao: faltaMigracao(prep.error) ? ("falta_migracao" as const) : ("erro_fila" as const),
     };
-  if (!cfg) return { situacao: "nao_configurado" as const, novas: prep.data ?? 0 };
+  // Uma falha aqui não segura o resto da fila; a próxima rodada tenta de novo.
+  const novas = (prep.data ?? 0) + (await qualificarEscalados(db, empresa.id).catch(() => 0));
+  if (!cfg) return { situacao: "nao_configurado" as const, novas };
 
   const limite = new Date(Date.now() - 7 * 86_400_000 + 10 * 60_000).toISOString();
   const { data: fila, error } = await db
@@ -114,7 +140,7 @@ export async function processarConversoesMetaMimo(
     .limit(POR_RODADA);
   if (error) return { situacao: "erro_fila" as const };
   if (!fila?.length)
-    return { situacao: "ok" as const, novas: prep.data ?? 0, enviadas: 0, falhas: 0 };
+    return { situacao: "ok" as const, novas, enviadas: 0, falhas: 0 };
 
   const ids = [...new Set(fila.map((f) => f.lead_id))];
   const { data: leads } = await db
@@ -163,7 +189,7 @@ export async function processarConversoesMetaMimo(
     if (erro) falhas++;
     else enviadas++;
   }
-  return { situacao: "ok" as const, novas: prep.data ?? 0, enviadas, falhas };
+  return { situacao: "ok" as const, novas, enviadas, falhas };
 }
 
 /** Quadro do painel: leitura com a sessão de quem pediu (RLS), papéis de marketing e gestão. */
