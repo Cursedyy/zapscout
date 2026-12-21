@@ -152,6 +152,9 @@ async function banco() {
       "public.teste_agora()",
     ),
   );
+  // Same trigger as the live table (block survives every update except the lead reopening).
+  await db.exec(readFileSync("drizzle/migrations/0106_mimo_followup_lead_reaberto.sql", "utf8"));
+  await db.exec("CREATE TRIGGER mimo_agente_followup_bloquear BEFORE INSERT OR UPDATE ON mimo_agente_conversas FOR EACH ROW EXECUTE FUNCTION mimo_agente_followup_bloquear()");
   const e = crypto.randomUUID(),
     v = crypto.randomUUID(),
     l = crypto.randomUUID(),
