@@ -19,6 +19,7 @@ import {
   sugerirCaixas,
   tipoDaCaixa,
   moverItem,
+  ORIGEM_CEP_MIMO,
   assinaturaFrete,
   calcularPedido,
   centavos,
@@ -227,7 +228,12 @@ export function LogisticaPedido({
   editavel?: boolean;
   usuarioId: string;
 }) {
-  const p = normalizarRemessaPrincipal(pedidoOriginal);
+  const normalizado = normalizarRemessaPrincipal(pedidoOriginal);
+  // Pedido antigo guarda a origem anterior, que o servidor recusa: a cotação só sai da origem atual.
+  const p =
+    editavel && normalizado.origemCep !== ORIGEM_CEP_MIMO
+      ? { ...normalizado, origemCep: ORIGEM_CEP_MIMO }
+      : normalizado;
   const grupoVolumes = useId();
   const separados = p.itens.filter(ehEnvioSeparado);
   const principal = itensRemessaPrincipal(p.itens).length > 0;
@@ -776,8 +782,7 @@ export function LogisticaPedido({
                 <Input
                   aria-label="CEP de origem"
                   value={p.origemCep}
-                  maxLength={8}
-                  onChange={(e) => alterar({ origemCep: e.target.value.replace(/\D/g, "") })}
+                  readOnly
                 />
               </label>
 

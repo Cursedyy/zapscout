@@ -159,8 +159,8 @@ export function responsavelDoPedido(p:{responsavelId:string|null;responsavelPedi
 export type Recebimento={confirmadoEm:string;usuarioId:string;valor:number}|null;
 export type PedidoSalvo={id:string;numero:number;versao:number;empresa_id:string;lead_id:string;documento:Pedido;pix:Recebimento;recebimentos:Recebimento[];created_at:string;updated_at:string;total:number;produtos:number;frete:number;status:StatusPedido};
 /** Esqueleto neutro do documento (sem desconto e sem condição de pagamento vigente); base de cálculos e testes. */
-// Estoque e expedição na BMK Logística, Itapevi/SP (local "EXPEDIÇÃO BMK - SÃO PAULO" no Omie).
-export const ORIGEM_CEP_MIMO='06696100';
+// Mesmo endereço de remetente cadastrado na Frenet (São Bernardo do Campo/SP); o estoque no Omie segue no local "EXPEDIÇÃO BMK - SÃO PAULO".
+export const ORIGEM_CEP_MIMO='09751251';
 export function novoPedido():Pedido{return {leadId:null,cliente:'',responsavelId:null,canalVenda:'sem_canal',itens:[],descontoGeral:{...SEM_DESCONTO},volumes:[],origemCep:ORIGEM_CEP_MIMO,destinoCep:'',endereco:'',declarado:0,declaradoProvisorio:true,cotacoes:[],cotacaoId:null,fretePagador:null,pagamento:{forma:'pix',parcelas:1,taxaBps:313,diasBoleto:['14'],faturadoEm:null},faturamento:novoFaturamento(),observacoes:'',status:'rascunho'};}
 /** Pedido novo do Tira-pedido (decisão de 03/12/2026): nasce no Pix já com os 5% automáticos e com a regra de cartão
  * sem juros até 3x gravada, para valer se o vendedor trocar a forma de pagamento. */
