@@ -12,6 +12,9 @@ async function banco(motivo = "representacao", lead: [string, string, string] = 
     CREATE TABLE mimo_leads(id uuid,empresa_id uuid,etapa text,qualificacao text,motivo_perda_codigo text);
     CREATE TABLE mimo_agente_historico(empresa_id uuid,conversa_id uuid,acao text,dados jsonb);`);
   await db.exec(readFileSync("drizzle/migrations/0083_mimo_agente_reabrir_revenda_apos_formulario.sql", "utf8"));
+  // The live table has this trigger: without 0106 it put the reminder block back on reopening.
+  await db.exec(readFileSync("drizzle/migrations/0106_mimo_followup_lead_reaberto.sql", "utf8"));
+  await db.exec("CREATE TRIGGER mimo_agente_followup_bloquear BEFORE INSERT OR UPDATE ON mimo_agente_conversas FOR EACH ROW EXECUTE FUNCTION mimo_agente_followup_bloquear()");
   const e = crypto.randomUUID(), l = crypto.randomUUID(), c = crypto.randomUUID();
   await db.query("INSERT INTO mimo_leads VALUES($1,$2,$3,$4,$5)", [l, e, ...lead]);
   await db.query("INSERT INTO mimo_agente_conversas VALUES($1,$2,$3,'pausada',$4,true,now())", [c, e, l, motivo]);
@@ -26,7 +29,7 @@ async function banco(motivo = "representacao", lead: [string, string, string] = 
     lead: (await db.query("SELECT etapa,qualificacao,motivo_perda_codigo FROM mimo_leads")).rows[0],
     historico: (await db.query("SELECT acao,dados->>'motivoAnterior' AS anterior FROM mimo_agente_historico")).rows,
   });
-  return { recebida, estado };
+  return { db, recebida, estado };
 }
 
 describe("0083: revenda depois do formulário de representante/influenciador", () => {
@@ -38,6 +41,12 @@ describe("0083: revenda depois do formulário de representante/influenciador", (
       lead: { etapa: "contato_realizado", qualificacao: "pendente", motivo_perda_codigo: null },
       historico: [{ acao: "reabrir_revenda", anterior: "representacao" }],
     });
+  });
+
+  it("devolvida pela equipe continua sem lembretes", async () => {
+    const b = await banco();
+    await b.db.exec("UPDATE mimo_agente_conversas SET estado='agente',motivo='devolver'");
+    expect((await b.estado()).conversa.followup_bloqueado).toBe(true);
   });
 
   it("vale também depois do formulário de influenciador", async () => {
