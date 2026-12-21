@@ -76,3 +76,53 @@ export function conversoesPorLead(pedidos: PedidoConfirmado[]): Conversoes {
   }
   return new Map([...porLead].map(([id, c]) => [id, { em: c.em, valor: c.centavos / 100 }]));
 }
+
+/**
+ * O pedido que vende fecha o lead no CRM (dono, 21/12/2026: só 2 leads em pedido_fechado para 39 pedidos
+ * confirmados). Só quando o lead ainda não está lá: recompra, amostra e cancelamento não mexem no lead.
+ * Valor em reais pelo valorVendido (o total é em centavos); data = primeira confirmação do pedido, nunca
+ * antes da entrada do lead (regra do banco). Os painéis de gestão seguem lendo os pedidos (comConversoes).
+ */
+export function fechamentoDoLead(
+  pedido: { status: string; total: number; frete: number | null; fretePagador: string | null; amostra: unknown },
+  lead: { etapa: string; entrada_em: string },
+  primeiraConfirmacao: string | null,
+  agora = new Date(),
+) {
+  if (!STATUS_VENDIDOS.includes(pedido.status) || !contaNasVendas(pedido.amostra) || lead.etapa === "pedido_fechado") return null;
+  const em = Math.max(Date.parse(primeiraConfirmacao ?? "") || agora.getTime(), Date.parse(lead.entrada_em));
+  return {
+    etapa: "pedido_fechado",
+    valor_pedido: Math.max(0, valorVendido(pedido)) / 100,
+    conversao_em: new Date(em).toISOString(),
+  };
+}
+
+/**
+ * Depois de gravar o pedido ou mudar o estado: leva o lead a pedido_fechado (service role, sem autor no
+ * histórico, como as escritas do sistema). Uma falha aqui nunca desfaz nem bloqueia o pedido; o SQL
+ * docs/migracoes-preparadas/mimo-leads-pedido-fechado.sql corrige o que ficar para trás.
+ */
+export async function fecharLeadPeloPedidoMimo(empresaId: string, pedidoId: string) {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { tiraClient } = await import("./mimo-pedido-db");
+    const tira = tiraClient(supabaseAdmin);
+    const p = await tira.from("mimo_tira_pedidos")
+      .select("lead_id,status,total,frete,amostra:documento->>amostra,fretePagador:documento->>fretePagador")
+      .eq("empresa_id", empresaId).eq("id", pedidoId).single();
+    const pedido = p.data as unknown as { lead_id: string; status: string; total: number; frete: number | null; fretePagador: string | null; amostra: unknown } | null;
+    if (p.error || !pedido || !STATUS_VENDIDOS.includes(pedido.status)) return;
+    const [lead, versao] = await Promise.all([
+      supabaseAdmin.from("mimo_leads").select("etapa,entrada_em").eq("empresa_id", empresaId).eq("id", pedido.lead_id).single(),
+      tira.from("mimo_tira_versoes").select("created_at").eq("empresa_id", empresaId).eq("pedido_id", pedidoId)
+        .in("snapshot->>status", STATUS_VENDIDOS).order("created_at").limit(1).maybeSingle(),
+    ]);
+    if (lead.error || !lead.data) return;
+    const fechamento = fechamentoDoLead(pedido, lead.data, versao.data?.created_at ?? null);
+    if (fechamento) await supabaseAdmin.from("mimo_leads").update(fechamento)
+      .eq("empresa_id", empresaId).eq("id", pedido.lead_id).neq("etapa", "pedido_fechado");
+  } catch {
+    // O pedido já está gravado; o SQL preparado cobre o lead que ficar sem fechar.
+  }
+}
