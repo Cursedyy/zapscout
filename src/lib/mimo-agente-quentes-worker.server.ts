@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
+  dadosParaAvisoQuente,
   detectarLeadQuente,
   textoAlertaQuente,
   type MensagemObservada,
@@ -9,7 +10,7 @@ import {
 import { obterRemetenteAgente } from "./mimo-agente-worker.server";
 import { dadosAgenteSchema, memoriaClienteAgente, recusaMinimoParaConsumoAgente } from "./mimo-agente";
 import { lerFichaRevendaAgente } from "./mimo-agente-revenda.server";
-import { resumoFichaRevendaAgente } from "./mimo-agente-revenda";
+import { dadosFichaRevendaAgente, resumoFichaRevendaAgente } from "./mimo-agente-revenda";
 import { processarAvisoInterno } from "./mimo-follow-aviso-processador";
 import { avisoPilotoB, transicaoPilotoBNoTexto } from "./mimo-agente-piloto-ab";
 import {
@@ -81,6 +82,17 @@ async function dadosDoLead(db: SupabaseClient<Db>, empresa: string, lead: string
     })), salvos ?? {});
   } catch {
     return salvos;
+  }
+}
+/** The handoff reason of an agent handoff notice; undefined when unknown (a hot signal, or a read failure). */
+async function motivoDoEncaminhamento(db: SupabaseClient<Db>, empresa: string, fila?: string | null) {
+  if (!fila) return undefined;
+  try {
+    const f = await db.from("mimo_agente_fila").select("resultado").eq("empresa_id", empresa).eq("id", fila).maybeSingle();
+    const r = f.data?.resultado;
+    return r && typeof r === "object" && !Array.isArray(r) && typeof r.motivo === "string" ? r.motivo : undefined;
+  } catch {
+    return undefined;
   }
 }
 export async function executarObservacaoMimo() {
@@ -178,19 +190,32 @@ export async function executarObservacaoMimo() {
     sinal: SinalQuente;
     lead_id?: string;
     dados_encaminhamento?: unknown;
+    encaminhamento_fila_id?: string | null;
   }>("reservar_alerta");
   if (!q) return "sem_alertas";
   const chave = { id: q.id, reserva: q.reserva };
+  // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
+  const dadosLidos = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
+    (q.tipo === "lead" && q.lead_id ? await dadosDoLead(db, q.empresa_id, q.lead_id) : undefined);
+  // The verified resale form also supplies name, state and channel (conversation answers win).
+  const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
+  const dados = q.tipo === "lead"
+    ? dadosParaAvisoQuente(q.sinal, dadosFichaRevendaAgente(ficha, dadosLidos ?? {}),
+      await motivoDoEncaminhamento(db, q.empresa_id, q.encaminhamento_fila_id))
+    : dadosLidos;
+  // No name, state and branch: the lead never reaches the sales group. Cancelled, so a later complete
+  // hot signal of the same lead can still notify.
+  if (q.tipo === "lead" && !dados) {
+    await db.from("mimo_agente_alertas").update({ estado: "cancelada", erro: "sem_nome_estado_ramo" })
+      .eq("id", q.id).eq("reserva", q.reserva).eq("estado", "reservada");
+    return "sem_nome_estado_ramo";
+  }
   let grupo: Awaited<ReturnType<typeof uazConfirmarGrupoQuentes>> | null = null;
   const resultado = await processarAvisoInterno({
     preparar: async () => {
       const token = await obterRemetenteAgente(q.empresa_id, q.vinculo_id);
       if (!token) return null;
       if (q.destino.endsWith("@g.us")) grupo = await uazConfirmarGrupoQuentes(token, q.destino);
-      const ficha = q.tipo === "lead" ? await lerFichaRevendaAgente(q.empresa_id, q.telefone) : null;
-      // A hot-signal notice has no handoff context: use what the agent already confirmed, if any.
-      const dados = dadosAgenteSchema.safeParse(q.dados_encaminhamento).data ??
-        (q.tipo === "lead" && q.lead_id ? await dadosDoLead(db, q.empresa_id, q.lead_id) : undefined);
       const pilotoB = q.tipo === "lead" && q.lead_id ? await transicaoPilotoBDoLead(db, q.empresa_id, q.lead_id) : null;
       return {
         token,
@@ -199,7 +224,7 @@ export async function executarObservacaoMimo() {
           q.tipo === "teste"
             ? "MiMo · avisos de leads quentes\nEste destino receberá nome, contato e sinal de interesse dos novos leads qualificados. Nenhum lead antigo foi encaminhado neste teste."
             : (pilotoB !== null && Number.isFinite(pilotoB) ? avisoPilotoB(pilotoB) + "\n\n" : "") +
-              textoAlertaQuente(q.nome, q.telefone, q.sinal, { dados, lead: q.lead_id }) +
+              textoAlertaQuente(q.nome, q.telefone, q.sinal, { dados: dados ?? undefined, lead: q.lead_id }) +
               (ficha ? `\n\n${resumoFichaRevendaAgente(ficha)}` : ""),
       };
     },

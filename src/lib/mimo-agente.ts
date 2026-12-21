@@ -324,10 +324,30 @@ function ramoInformadoAgente(ramo: DadosAgente["estabelecimento"]) {
   return ramoDescritoAgente(ramo) && !profissaoAgente(ramo!.valor);
 }
 function ramoDescritoAgente(ramo: DadosAgente["estabelecimento"]) {
-  return !!ramo && !perguntaDoClienteAgente(ramo.valor) &&
+  return !!ramo && !perguntaDoClienteAgente(ramo.valor) && !localNoRamoAgente(ramo.valor) &&
     // Selling online is a branch (owner 10/12/2026); "loja física" and "estou começando" still say nothing.
     !/^(?:loja fisica|estou comecando)$/.test(normal(ramo.valor)) &&
     !escolheuOutroRamoAgente(ramo.valor);
+}
+/** Where the lead lives is never the branch (real case 21/12/2026: "Eu moro em coribe Ba" went to the sales
+ * group as the branch). The marker texts are excluded: they carry the lead's own words. */
+function localNoRamoAgente(texto: string) {
+  const t = normal(texto.replace(/\((?:negócio|ramo) não informado\)/g, ""));
+  return /\b(?:moro|mora|moramos|resido|morando)\b/.test(t) ||
+    !!estadoDeclaradoNaRespostaAgente(texto.trim(), true);
+}
+/** Name, state and branch that may go to the sales group (owner 21/12/2026: "qualquer lead escalado deve ter
+ * Nome, Estado e ramo de atuação, e todos devem ser coerentes"). Stricter than faltantesEncaminhamentoAgente:
+ * a city without its state, a job or no job at all, and an answer the agent could not turn into a branch all
+ * count as missing. */
+export function faltantesParaEscalarAgente(dados: Partial<Pick<DadosAgente, "nome" | "cidade_uf" | "estabelecimento">>) {
+  const ramo = dados.estabelecimento?.valor ?? "";
+  return [
+    !dados.nome?.valor.trim() && "nome",
+    (!localInformadoAgente(dados.cidade_uf) || dados.cidade_uf!.valor.endsWith(SEM_UF_AGENTE)) && "estado",
+    (!ramoInformadoAgente(dados.estabelecimento) || ramo.endsWith(SEM_RAMO_AGENTE) || ramo.endsWith(SEM_NEGOCIO_AGENTE)) &&
+      "ramo de atuação",
+  ].filter((campo): campo is string => !!campo);
 }
 /** The "Outro" branch button: not a branch by itself, so the lead is asked to describe it. */
 function escolheuOutroRamoAgente(texto: string) {
@@ -342,7 +362,8 @@ const profissoesAgente =
   "cuidador(?:a)?|pedreir[oa]|pintor(?:a)?|eletricista|encanador(?:a)?|mecanico|soldador(?:a)?|metalurgic[oa]|" +
   "funcionari[oa]|servidor(?:a)? public[oa]|policial|bombeir[oa]|militar|advogad[oa]|engenheir[oa]|contador(?:a)?|" +
   "analista|estoquista|repositor(?:a)?|balconista|atendente|garcom|garconete|bancari[oa]|agricultor(?:a)?|" +
-  "estudante|aposentad[oa]|desempregad[oa]|dona de casa|do lar|clt";
+  // "desenpregada" (real case 21/12/2026) went to the sales group as the branch.
+  "estudante|aposentad[oa]|desen?m?pregad[oa]|sem (?:emprego|trabalho)|dona de casa|do lar|clt";
 const profissaoRe = new RegExp(
   "^(?:(?:eu )?(?:sou|trabalho (?:como|de)|atuo como|estou) |minha profissao e )?(?:um |uma )?" +
   `(?:${profissoesAgente})(?= |$)([a-z ]{0,60})$`,
@@ -462,7 +483,8 @@ const foraDeRamoAgente =
 /** Short free-text answer to the branch question: "Perfumes maquiagem", "vendo roupas bolachas". */
 function ramoLivreAgente(texto: string) {
   return /^\p{L}[\p{L}\p{M}0-9'’,&/ -]{1,79}$/u.test(texto) && texto.split(/\s+/).length <= 8 &&
-    !foraDeRamoAgente.test(normal(texto)) && !estadoExplicitoAgente([{ role: "user", content: texto }]);
+    !foraDeRamoAgente.test(normal(texto)) && !estadoExplicitoAgente([{ role: "user", content: texto }]) &&
+    !localNoRamoAgente(texto);
 }
 
 // Owner 10/12/2026: the state comes before the minimum, because the minimum depends on it (SC differs).
@@ -1650,7 +1672,8 @@ export function leituraMetaAgente(mensagens: MensagemAgente[], bruto: unknown): 
     dados.cidade_uf = { valor: local, evidencia: local };
   const ramo = lidos.estabelecimento;
   if (ramo && ramo.valor.trim().length >= 2 && ramo.valor.length <= 100 && trechoDoBlocoAgente(bloco, ramo.valor) &&
-      !perguntaDoClienteAgente(ramo.valor) && !estadosExplicitosAgente(ramo.valor, true).length)
+      !perguntaDoClienteAgente(ramo.valor) && !estadosExplicitosAgente(ramo.valor, true).length &&
+      ramoDescritoAgente({ valor: ramo.valor, evidencia: ramo.valor }))
     dados.estabelecimento = { valor: ramo.valor.trim(), evidencia: trechoDoBlocoAgente(bloco, ramo.evidencia) ? ramo.evidencia : bloco };
   return { dados, ofertaTerceiros: situacao === "oferta_terceiros" && !INTERESSE_MIMO_AGENTE.test(normal(bloco)) };
 }
@@ -1692,10 +1715,17 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
   const pedeCatalogo = materialSolicitadoAgente(texto, anterior) === "catalogo" || /^(?:catalogo[?.! ]*|catalogo por favor[.! ]*)$/.test(t);
   const nome = dados.nome?.valor;
   const estado = localInformadoAgente(dados.cidade_uf);
+  // A job, no job, a place or an unclear answer is not a branch (21/12/2026: "estou desenpregada" and
+  // "Eu moro em coribe Ba" went to the sales group as branches): ask again; a job gets the business question.
+  const ramoOk = !faltantesParaEscalarAgente(dados).includes("ramo de atuação");
+  const perguntaRamo = dados.estabelecimento && profissaoAgente(dados.estabelecimento.valor.replace(SEM_NEGOCIO_AGENTE, "").trim())
+    ? PERGUNTA_NEGOCIO_AGENTE
+    : anterior?.endsWith(PERGUNTA_RAMO_AGENTE) || anterior?.endsWith(PERGUNTA_NEGOCIO_AGENTE) ? ESCLARECIMENTO_RAMO_AGENTE
+    : PERGUNTA_RAMO_AGENTE;
   const pergunta = !nome ? anterior ? PERGUNTA_NOME_AGENTE : ABERTURA_AGENTE
-    : !estado && !dados.estabelecimento ? PERGUNTA_UF_RAMO_META
+    : !estado && !ramoOk ? PERGUNTA_UF_RAMO_META
     : !estado ? PERGUNTA_UF_REVENDA_AGENTE
-    : !dados.estabelecimento ? PERGUNTA_RAMO_AGENTE : "";
+    : !ramoOk ? perguntaRamo : "";
   const base = { dados, estado: "agente" as const, encaminhar: false, motivo: "", resumo: querConsultor ? CONSULTOR_META_PENDENTE : RESUMO_META_AGENTE };
   const encaminhar = (motivo: string, resposta: string): ResultadoAgente => ({
     ...base, estado: "humano", encaminhar: true, motivo, resposta,

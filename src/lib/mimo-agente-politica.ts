@@ -263,7 +263,8 @@ function regiaoDeclaradaAgente(texto: string, respostaLocal: boolean) {
   return { valor: linha, evidencia: linha };
 }
 
-const prefixoLocalAgente = /^(?:(?:no |o )?estado (?:de|do|da)|(?:sou|moro) (?:de|em|no|na|do|da))\s+/iu;
+// "Eu moro em coribe Ba" (real case 21/12/2026) is a city with its state, like "moro em Coribe BA".
+const prefixoLocalAgente = /^(?:(?:no |o )?estado (?:de|do|da)|(?:eu )?(?:sou|moro) (?:de|em|no|na|do|da))\s+/iu;
 function ufDoTermoAgente(termo: string) {
   const t = normal(termo);
   return Object.entries(estados).find(([uf, nome]) =>

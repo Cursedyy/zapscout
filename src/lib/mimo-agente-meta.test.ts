@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configInicialAgente, leituraMetaAgente, promptLeituraMetaAgente, propostaFornecedorAgente, representacaoAgente, RESPOSTA_OFERTA_TERCEIROS_AGENTE, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
+import { configInicialAgente, faltantesParaEscalarAgente, leituraMetaAgente, memoriaClienteAgente, promptLeituraMetaAgente, propostaFornecedorAgente, representacaoAgente, RESPOSTA_OFERTA_TERCEIROS_AGENTE, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
 import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { perguntaPendenteAgente } from "./mimo-agente-lembretes";
@@ -128,6 +128,44 @@ describe("triagem MiMo do Meta Ads", () => {
       // Interest in MiMo keeps the triage, whatever the model says.
       const revenda = [...inicio, user("SP, tenho uma agência e quero revender MiMo")];
       expect(ler(revenda, modelo({ cidade_uf: par("SP"), estabelecimento: par("agência") }, "oferta_terceiros")).resposta).toBe(PERGUNTA_META_AGENTE);
+    });
+  });
+
+  describe("21/12/2026: só escala com nome, estado e ramo coerentes", () => {
+    const UF_RAMO = "Em qual estado você atua e qual é o seu ramo de atividade?";
+    const inicio = (resposta: string) => [user("Olá! Quero conhecer a linha MiMo para revender."),
+      assistant("Olá! Aqui é o atendimento da MiMo. Como você se chama?"), user("Regina"), assistant(UF_RAMO), user(resposta)];
+
+    it("desempregada (mesmo com erro de digitação) não é ramo: pergunta se tem negócio e não encaminha", () => {
+      const mensagens = inicio("São Paulo e estou desenpregada");
+      const lido = leituraMetaAgente(mensagens, { resposta: "ok", encaminhar: false, motivo: "", situacao: "revenda", dados: {
+        cidade_uf: { valor: "São Paulo", evidencia: "São Paulo" }, estabelecimento: { valor: "estou desenpregada", evidencia: "estou desenpregada" } } });
+      for (const r of [responder(mensagens), respostaMetaAgente(configInicialAgente, mensagens, {}, "", true, lido)!]) {
+        expect(r.resposta).toBe("Você já tem um negócio ou vai revender por conta própria?");
+        expect(faltantesParaEscalarAgente(r.dados)).toEqual(["ramo de atuação"]);
+      }
+      // "Quero revender" no menu não passa ao consultor sem o ramo.
+      const menu = [...mensagens, assistant(PERGUNTA_META_AGENTE), user("Quero revender")];
+      expect(respostaMetaAgente(configInicialAgente, menu, responder(mensagens).dados, "", true)).toMatchObject({ encaminhar: false });
+    });
+
+    it("local não vira ramo e \"Eu moro em coribe Ba\" dá o estado", () => {
+      const mensagens = inicio("Eu moro em coribe    Ba");
+      const r = responder(mensagens);
+      expect(r.resposta).toBe("Qual é o seu ramo de atuação?");
+      expect(r.dados.cidade_uf?.valor).toMatch(/Ba$/);
+      expect(r.dados.estabelecimento).toBeUndefined();
+      expect(memoriaClienteAgente(mensagens, {}).estabelecimento).toBeUndefined();
+      const lido = leituraMetaAgente(mensagens, { resposta: "ok", encaminhar: false, motivo: "", situacao: "revenda", dados: {
+        cidade_uf: { valor: "Ba", evidencia: "Ba" }, estabelecimento: { valor: "Eu moro em coribe", evidencia: "Eu moro em coribe" } } });
+      expect(lido.dados.estabelecimento).toBeUndefined();
+    });
+
+    it("ramo real segue passando", () => {
+      const mensagens = inicio("BA, tenho uma loja de roupas infantis");
+      const r = responder(mensagens);
+      expect(r.resposta).toBe(PERGUNTA_META_AGENTE);
+      expect(faltantesParaEscalarAgente(r.dados)).toEqual([]);
     });
   });
 });

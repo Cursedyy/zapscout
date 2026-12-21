@@ -1,4 +1,4 @@
-import { contatoPorEnganoAgente, faltantesEncaminhamentoAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
+import { contatoPorEnganoAgente, faltantesEncaminhamentoAgente, faltantesParaEscalarAgente, retirarMarcadorDeAudioAgente, type DadosAgente } from "./mimo-agente";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE, formularioAgente } from "./mimo-agente-formularios";
 
 export type MensagemObservada={id:string;direcao:'recebida'|'enviada';texto:string};
@@ -81,6 +81,24 @@ function trechoDoAviso(texto: string | undefined, limite: number) {
   const inicio = limpo.slice(0, limite - 1);
   const fimDaPalavra = inicio.lastIndexOf(" ");
   return (fimDaPalavra > 0 ? inicio.slice(0, fimDaPalavra) : inicio) + "…";
+}
+
+/**
+ * Owner 21/12/2026: "qualquer lead escalado deve ter Nome, Estado e ramo de atuação, e todos devem ser
+ * coerentes". Returns the data a sales-group notice may carry, or null when the lead must not reach the
+ * group. The hot signal's own branch message ("Eu tenho uma pequena loja de roupas...") fills a branch the
+ * agent did not save. A representative coming back and a support handoff are not sales leads.
+ */
+export function dadosParaAvisoQuente(sinal: SinalQuente, dados: DadosAgente | undefined, motivoEncaminhamento?: string) {
+  if (sinal.motivos.includes("representante_retorno") || motivoEncaminhamento === "suporte") return dados ?? {};
+  const completos: DadosAgente = { ...dados };
+  const semRamo = (d: DadosAgente) => faltantesParaEscalarAgente(d).includes("ramo de atuação");
+  if (semRamo(completos)) {
+    const trecho = sinal.evidencias.map(e => trechoDoAviso(e.trecho, 120))
+      .find(t => ramo.test(normal(t)) && !semRamo({ estabelecimento: { valor: t, evidencia: t } }));
+    if (trecho) completos.estabelecimento = { valor: trecho, evidencia: trecho };
+  }
+  return faltantesParaEscalarAgente(completos).length ? null : completos;
 }
 
 export function textoAlertaQuente(
