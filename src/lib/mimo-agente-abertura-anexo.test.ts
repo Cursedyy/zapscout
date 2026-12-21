@@ -10,9 +10,9 @@ it.each([
   [[u("[anexo indisponivel]")]],
   [[u("Olá! Posso ter mais informações sobre isso?"), u("[anexo indisponivel]")]],
   [[u("[anexo indisponivel]"), u("Bom dia")]],
-])("figurinha ou arquivo sem texto na abertura começa pelo nome (caso real)", (conversa) => {
+])("figurinha ou arquivo sem texto na abertura começa pelo perfil (caso real)", (conversa) => {
   expect(respostaDeterministicaAgente(config, conversa, {})).toMatchObject({
-    resposta: "Olá! Aqui é o atendimento da MiMo. Como você se chama?", estado: "agente", encaminhar: false, motivo: "",
+    resposta: "Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?", estado: "agente", encaminhar: false, motivo: "",
   });
 });
 

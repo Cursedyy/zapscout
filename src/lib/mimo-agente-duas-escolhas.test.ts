@@ -43,11 +43,11 @@ it.each([["o toque em Influenciador(a) chega com o Sim do pedido mínimo", relat
   (_caso, mensagens) => {
     const r = respostaDeterministicaAgente(configInicialAgente, mensagens, {});
     expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "" });
-    expect(r?.resposta).toContain("Revendedor(a) e Influenciador(a)");
+    expect(r?.resposta).toContain("Revendedor(a) e Parceria/influência");
     expect(r?.resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
     expect(r?.resposta).not.toContain("influenciadores");
     // A pergunta repetida volta com os botões do menu de perfil.
-    expect(opcoesPerguntaAgente(r!.resposta)).toHaveLength(5);
+    expect(opcoesPerguntaAgente(r!.resposta)).toHaveLength(9);
     // A resposta do modelo também não substitui o pedido de uma única escolha.
     expect(finalizarResultadoAgente(configInicialAgente, mensagens, {}, {
       resposta: FORMULARIO_INFLUENCER_AGENTE, dados: {}, encaminhar: false, motivo: "",
@@ -117,7 +117,7 @@ it("estado respondido depois do pedido de escolha única repete o menu uma vez",
   const r = respostaDeterministicaAgente(configInicialAgente, [...pedido, u("Minas Gerais")], {});
   expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "" });
   expect(r?.resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
-  expect(opcoesPerguntaAgente(r!.resposta)).toHaveLength(5);
+  expect(opcoesPerguntaAgente(r!.resposta)).toHaveLength(9);
   // Depois da repetição não há laço: a próxima resposta segue o fluxo normal.
   const repetida = [...pedido, u("Minas Gerais"), a(r!.resposta)];
   expect(escolhasDuplasAgente([...repetida, u("Minas Gerais")], {})).toBeNull();

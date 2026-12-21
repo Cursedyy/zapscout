@@ -29,7 +29,7 @@ async function conversar(falas: string[], resposta = GENERICA) {
   }
   return turnos;
 }
-const inicio = ["Oi", "Ana", "Quero revender", "SP"];
+const inicio = ["Oi", "Quero revender", "Ana", "SP"];
 
 describe("lead que não sabe dizer o ramo", () => {
   it.each([["Outro", "Não sei ainda"], ["Não sei", "Talvez doces, não sei"]])("%s, %s: segue para o mínimo e encaminha marcado", async (primeira, segunda) => {

@@ -25,6 +25,8 @@ import {
   PERGUNTA_UF_DISTRIBUICAO_AGENTE,
   PERGUNTA_UF_REVENDA_AGENTE,
   REVENDE_POR_CONTA_PROPRIA_AGENTE,
+  FORNECEDOR_AGENTE,
+  escolhaRevendaPerfilAgente,
   querDistribuirAgente,
 } from "./mimo-agente-opcoes";
 export { PERGUNTA_MARKETING_AGENTE, PERGUNTA_PARCERIA_AGENTE, PERGUNTA_MINIMO_REDUZIDO_AGENTE } from "./mimo-agente-opcoes";
@@ -63,6 +65,10 @@ export function ofertaVarejoAgente(c: Pick<ConfigAgente, "varejo">, aposRecusa =
     ? `${abertura} Para consumo próprio, você pode comprar direto no nosso site: ${v.url}\nUse o cupom ${v.cupom} para ganhar seu desconto.`
     : `${abertura} Para consumo próprio, você pode comprar direto no nosso site com desconto já aplicado por este link: ${v.url}`;
 }
+/** Start of the reply to a lead who sells nothing today (owner 21/12/2026: 0 sales in 396 such leads). */
+export const INICIO_SEM_NEGOCIO_AGENTE = "Entendi! Hoje a revenda MiMo é para quem já tem um negócio ou já vende para clientes.";
+const semNegocioEnviadoAgente = (mensagens: MensagemAgente[]) =>
+  mensagens.some((m) => m.role === "assistant" && m.content.startsWith(INICIO_SEM_NEGOCIO_AGENTE));
 export const RETORNO_VAREJO_AGENTE = "Obrigada! Para comprar, é só usar o link do site que enviei acima.";
 export const camposAgente = [
   "nome",
@@ -362,10 +368,10 @@ const profissoesAgente =
   "cuidador(?:a)?|pedreir[oa]|pintor(?:a)?|eletricista|encanador(?:a)?|mecanico|soldador(?:a)?|metalurgic[oa]|" +
   "funcionari[oa]|servidor(?:a)? public[oa]|policial|bombeir[oa]|militar|advogad[oa]|engenheir[oa]|contador(?:a)?|" +
   "analista|estoquista|repositor(?:a)?|balconista|atendente|garcom|garconete|bancari[oa]|agricultor(?:a)?|" +
-  // "desenpregada" (real case 21/12/2026) went to the sales group as the branch.
-  "estudante|aposentad[oa]|desen?m?pregad[oa]|sem (?:emprego|trabalho)|dona de casa|do lar|clt";
+  // "desenpregada" (real case 21/12/2026) went to the sales group as the branch; "Só segurança" too.
+  "estudante|aposentad[oa]|desen?m?pregad[oa]|sem (?:emprego|trabalho)|dona de casa|do lar|clt|seguranca";
 const profissaoRe = new RegExp(
-  "^(?:(?:eu )?(?:sou|trabalho (?:como|de)|atuo como|estou) |minha profissao e )?(?:um |uma )?" +
+  "^(?:so |apenas )?(?:(?:eu )?(?:sou|trabalho (?:como|de)|atuo como|estou) |minha profissao e )?(?:um |uma )?" +
   `(?:${profissoesAgente})(?= |$)([a-z ]{0,60})$`,
 );
 /** The whole answer is a job, with nothing about a business or sales ("motorista, vendo doces" is a branch). */
@@ -375,13 +381,54 @@ function profissaoAgente(texto: string) {
     !/\b(?:tenho|temos|(?:re)?vend\w*|loja|negocio|comercio|empresa|don[oa]|abrindo|abrir|montando|autonom[oa]|propri[oa])\b/.test(resto);
 }
 const perguntaNegocioAgente = (texto = "") => texto.trim().endsWith(PERGUNTA_NEGOCIO_AGENTE);
-/** Answers to PERGUNTA_NEGOCIO_AGENTE that mean an individual reseller. */
+/** Answers to PERGUNTA_NEGOCIO_AGENTE that mean an individual reseller. "Não", "não tenho negócio" and "quero
+ * começar" sell nothing today: outside the profile since 21/12/2026 (semNegocioAgente). */
 function contaPropriaAgente(texto: string) {
   const t = normal(texto).replace(/[.!]+$/, "").trim();
   return !/\bnao (?:(?:e|vou|seria|quero)\b[^,.]*)?por conta\b/.test(t) && (
     /\bconta propria\b|\bpor minha conta\b|\bpessoa fisica\b|\bautonom[oa]\b|\bsozinh[oa]\b/.test(t) ||
-    /^(?:ainda )?nao(?: tenho)?(?: ainda)?(?: (?:um |nenhum )?negocio)?(?: ainda)?$/.test(t) ||
-    /^(?:eu )?(?:(?:vou|quero|pretendo) )?(?:revender|comecar(?: agora)?)$/.test(t));
+    /^(?:eu )?(?:(?:vou|quero|pretendo) )?revender$/.test(t));
+}
+const NAO_AO_NEGOCIO_AGENTE = /^(?:ainda )?nao(?: tenho)?(?: ainda)?(?: (?:um |nenhum )?negocio)?(?: ainda)?[.! ]*$/;
+// Nothing sold today (owner 21/12/2026): no job, no business, only planning to start, or looking for work.
+const semNegocioHojeRe = new RegExp(String.raw`\b(?:desen?m?pregad[oa]|sem (?:emprego|trabalho|renda)|` +
+  String.raw`nao (?:tenho|possuo|temos) (?:(?:uma?|nenhuma?|minha|meu|o|a) )?(?:empresa|negocio|loja|comercio)|` +
+  String.raw`(?:comecar|iniciar|abrir|montar) (?:(?:um|uma|meu|minha|o|a) )?(?:propri[oa] )?(?:negocio|empresa)|` +
+  String.raw`(?:comecar|iniciar) a (?:re)?vender|ainda nao vendo|nao vendo nada|` +
+  String.raw`(?:procur\w*|busc\w*|preciso de) (?:um |uma )?(?:emprego|trabalho|renda)|vaga de emprego|curriculo|` +
+  String.raw`trabalhar (?:com|para|pra|na) (?:voces|vcs|a mimo|mimo))\b`);
+// Selling today, or opening a named business ("vou abrir um empório"), keeps the resale path.
+const vendeHojeRe = /\b(?:re)?vend(?:o|emos)\b|\bja (?:vendo|revendo|tenho)\b/;
+const negocioDeclaradoAgente = (texto: string) => !semNegocioHojeAgente(texto) && !semNegocioHojeRe.test(normal(texto)) &&
+  (vendeHojeRe.test(normal(texto)) || !!ramoNaFraseLivreAgente(texto));
+/** The text says the lead sells nothing today, without saying it sells or has a named business. */
+export function semNegocioHojeAgente(texto: string) {
+  const t = normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ");
+  return semNegocioHojeRe.test(t) &&
+    !vendeHojeRe.test(t.replace(/\b(?:ainda nao vendo|nao vendo nada)\b/g, "")) && !ramoNaFraseLivreAgente(texto);
+}
+/**
+ * Owner 21/12/2026: whoever sells nothing today (unemployed, "quero começar um negócio", "não tenho empresa",
+ * "Não" to the business question) is outside the profile and leaves at once: the retail site and the
+ * representative form, no qualification, no reminder, no handoff. From then on the conversation follows the
+ * own-consumption path (objetivoConsumoAgente). A branch already known keeps the resale path.
+ */
+export function semNegocioAgente(c: ConfigAgente, mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
+  const bloco = ultimoBlocoAgente(mensagens);
+  const anterior = mensagens.filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+  const naoAoNegocio = perguntaNegocioAgente(anterior) && NAO_AO_NEGOCIO_AGENTE.test(normal(bloco).trim());
+  if (!naoAoNegocio && !semNegocioHojeAgente(bloco)) return null;
+  if (semNegocioEnviadoAgente(mensagens) || motivoObrigatorioAgente(bloco) === "parar") return null;
+  const memoria = memoriaClienteAgente(mensagens, dados);
+  // "Não tenho empresa aberta" from a lead who already said it has a market is about the CNPJ, not the business.
+  if (!faltantesParaEscalarAgente(memoria).includes("ramo de atuação") && !semNegocioHojeAgente(memoria.estabelecimento!.valor))
+    return null;
+  const varejo = ofertaVarejoAgente(c, true)?.replace(/^Entendi! /, "");
+  return {
+    resposta: [INICIO_SEM_NEGOCIO_AGENTE, varejo, FORMULARIO_REPRESENTANTE_AGENTE].filter(Boolean).join("\n\n"),
+    dados: memoria, estado: "agente", encaminhar: false, motivo: "",
+    resumo: "Sem negócio hoje: site de consumo e formulário de representantes enviados; sem qualificação de revenda.",
+  };
 }
 /** "Já tenho um negócio", "sim": there is a business, but not which one. */
 function negocioSemDescricaoAgente(texto: string) {
@@ -765,11 +812,27 @@ export function representacaoJaOrientadaAgente(mensagens: MensagemAgente[]) {
   const indice = mensagens.map(m => m.role === "assistant" && m.content.trim() === FORMULARIO_REPRESENTANTE_AGENTE).lastIndexOf(true);
   return indice >= 0 && !mensagens.slice(indice + 1).some(m => m.role === "user" && evidenciaRevendaAgente([m]));
 }
+/**
+ * Owner 21/12/2026 (a lead with an empório answered "Quero revender", then "Quero ser representante", got the
+ * representative form and was lost): whoever has a business, or chose resale or distribution after the
+ * agent's first reply, stays in resale. The ad text that opens the conversation never counts (the
+ * "Quero ser distribuidor no Nordeste..." ad brings people looking for work), nor a lead who sells nothing today.
+ */
+export function revendaOuNegocioAgente(mensagens: MensagemAgente[], dados: DadosAgente) {
+  if (semNegocioEnviadoAgente(mensagens) || semNegocioHojeAgente(ultimoBlocoAgente(mensagens))) return false;
+  const primeira = mensagens.findIndex((m) => m.role === "assistant");
+  const ultima = mensagens.map((m) => m.role).lastIndexOf("assistant");
+  const escolheu = primeira >= 0 && mensagens.slice(primeira).some((m) => m.role === "user" &&
+    (!!escolhaRevendaPerfilAgente(m.content) || querDistribuirAgente(m.content) || revendaExplicitaAgente.test(normal(m.content))));
+  // The branch counts only from earlier turns: "Sou representante comercial" is not a business.
+  return escolheu || (ultima >= 0 &&
+    !faltantesParaEscalarAgente(memoriaClienteAgente(mensagens.slice(0, ultima + 1), dados)).includes("ramo de atuação"));
+}
 export function representacaoAgente(mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
   const texto = ultimoBlocoAgente(mensagens);
   const motivo = motivoObrigatorioAgente(texto);
   if (motivo && motivo !== "condicao_comercial") return null;
-  if (formularioAgente(texto) !== FORMULARIO_REPRESENTANTE_AGENTE) return null;
+  if (formularioAgente(texto) !== FORMULARIO_REPRESENTANTE_AGENTE || revendaOuNegocioAgente(mensagens, dados)) return null;
   return {
     resposta: FORMULARIO_REPRESENTANTE_AGENTE, dados: memoriaClienteAgente(mensagens, dados),
     estado: "pausada", encaminhar: false, motivo: "representacao",
@@ -1042,12 +1105,15 @@ export function consumoProprioAgente(texto: string) {
 export function objetivoConsumoAgente(mensagens: MensagemAgente[]) {
   let consumo = false;
   let minimo = false;
+  let semNegocio = false;
   // Declining the minimum means own use (owner 10/12/2026). Conversations that received the withdrawn
   // R$ 800,00 card/Pix offer right after a refusal still let the answer to that offer decide.
   for (let i = 0; i < mensagens.length; i++) {
     const m = mensagens[i];
     if (m.role === "assistant") {
       minimo = perguntaMinimoAgente(m.content);
+      // A lead who sells nothing today got the retail site (semNegocioAgente): from then on it is own use.
+      if (m.content.startsWith(INICIO_SEM_NEGOCIO_AGENTE)) consumo = semNegocio = true;
       continue;
     }
     if (minimo) {
@@ -1062,6 +1128,11 @@ export function objetivoConsumoAgente(mensagens: MensagemAgente[]) {
       }
     }
     minimo = false;
+    // After that exit, only a business the lead now declares brings resale back ("Quero revender" alone does not).
+    if (semNegocio) {
+      if (negocioDeclaradoAgente(m.content)) consumo = semNegocio = false;
+      continue;
+    }
     const a = assuntoAtendimentoAgente(m.content);
     if (a === "consumo") consumo = true;
     else if (a !== "indefinido" || formularioAgente(m.content) || /\b(?:revend\w*|revenda|atacado|representa\w*)\b/.test(normal(m.content))) consumo = false;
@@ -1286,7 +1357,7 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
     // Own consumption never needs resale triage: approved retail offer, else a human (no promised discount).
     const oferta = ofertaVarejoAgente(c, minimoNaConversaAgente(mensagens)?.aceitou === false);
     const enviada = !!oferta && mensagens.some((m) => m.role === "assistant" &&
-      (m.content === ofertaVarejoAgente(c) || m.content === ofertaVarejoAgente(c, true)));
+      (m.content === ofertaVarejoAgente(c) || m.content === ofertaVarejoAgente(c, true) || m.content.startsWith(INICIO_SEM_NEGOCIO_AGENTE)));
     // After the offer the short reminder goes once. A site/link problem, or the lead still writing after
     // the reminder, goes to the team: repeating the link looped until the message limit silenced the agent.
     const encerrarVarejo = enviada && (problemaSiteVarejoAgente(texto) || anterior === RETORNO_VAREJO_AGENTE);
@@ -1313,7 +1384,9 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   const catalogoExplicito = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite)[!. ,\s]*)?(?:o |um |seu |nosso )?catalogos?[?!.,\s]*$|\b(?:cade|onde (?:vejo|encontro|baixo)|nao (?:achei|recebi)|link (?:do|para o))\b[^.!?\n]{0,40}\bcatalogos?\b/.test(normal(texto));
   // The current catalog PDF (managed by marketing) is sent by the agent itself.
   const catalogoPedido = materialPedido === "catalogo" || catalogoPendente || catalogoExplicito;
-  const formularioDeclarado = formularioAgente(texto);
+  // A reseller or distributor who also talks about being a representative stays in resale (owner 21/12/2026).
+  const formularioDeclarado = formularioAgente(texto) === FORMULARIO_REPRESENTANTE_AGENTE && revendaOuNegocioAgente(mensagens, {})
+    ? null : formularioAgente(texto);
   // Quem se declara representante ou influencer recebe o formulário aprovado neste turno;
   // preço, mínimo ou frete na mesma mensagem não pode virar encaminhamento e esconder o link.
   if (formularioDeclarado && (motivo === "condicao_comercial" || motivo === "preco_produto_pendente"))
@@ -1412,15 +1485,18 @@ export function ofertaDeTerceirosAgente(mensagens: MensagemAgente[]) {
   const resto = bloco.replace(LINK_AGENTE, " ").replace(MARCADOR_MIDIA_AGENTE, " ");
   return !resto.includes("?") && !INTERESSE_MIMO_AGENTE.test(resto) && !motivoObrigatorioAgente(resto);
 }
-/** True while the reply to an advertising block is the last word: resale reminders make no sense. */
+export const RESPOSTA_FORNECEDOR_AGENTE =
+  "Obrigada pelo contato! Seu assunto é com a equipe de compras ou manutenção. Por aqui, atendemos clientes da MiMo.";
+/** A supplier offer, or the "Fornecedor(a)" option of the profile menu: the existing reply, nothing else. */
 export function propostaFornecedorAgente(mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
   const texto = normal(ultimoBlocoAgente(mensagens));
-  if (motivoObrigatorioAgente(texto) === "parar" || INTERESSE_MIMO_AGENTE.test(texto)) return null;
-  if (!/\b(?:fornecimento|fornecemos|somos fornecedores|oferecemos|vendemos|fabricamos|distribuimos)\b/.test(texto) ||
-      !/\b(?:responsavel pelas compras|setor de compras|departamento de compras|setor de manutencao|equipe de manutencao)\b/.test(texto))
+  const opcao = ultimoBlocoAgente(mensagens).split("\n").some((l) => l.trim().replace(/[!.]+$/, "") === FORNECEDOR_AGENTE);
+  if (!opcao && (motivoObrigatorioAgente(texto) === "parar" || INTERESSE_MIMO_AGENTE.test(texto))) return null;
+  if (!opcao && (!/\b(?:fornecimento|fornecemos|somos fornecedores|oferecemos|vendemos|fabricamos|distribuimos)\b/.test(texto) ||
+      !/\b(?:responsavel pelas compras|setor de compras|departamento de compras|setor de manutencao|equipe de manutencao)\b/.test(texto)))
     return null;
   return {
-    resposta: "Obrigada pelo contato! Seu assunto é com a equipe de compras ou manutenção. Por aqui, atendemos clientes da MiMo.",
+    resposta: RESPOSTA_FORNECEDOR_AGENTE,
     dados,
     estado: "agente",
     encaminhar: false,
@@ -1431,7 +1507,7 @@ export function propostaFornecedorAgente(mensagens: MensagemAgente[], dados: Dad
 
 export function ofertaDeTerceirosOrientadaAgente(mensagens: MensagemAgente[]) {
   const indice = mensagens.map((m) => m.role === "assistant" &&
-    [RESPOSTA_OFERTA_TERCEIROS_AGENTE, RESPOSTA_OFERTA_TERCEIROS_REPETIDA_AGENTE].includes(m.content.trim())).lastIndexOf(true);
+    [RESPOSTA_OFERTA_TERCEIROS_AGENTE, RESPOSTA_OFERTA_TERCEIROS_REPETIDA_AGENTE, RESPOSTA_FORNECEDOR_AGENTE].includes(m.content.trim())).lastIndexOf(true);
   return indice >= 0 && !mensagens.slice(indice + 1).some((m) => m.role === "user");
 }
 export function respostaDeterministicaAgente(
@@ -1454,6 +1530,9 @@ export function respostaDeterministicaAgente(
   const encerramento = encerramentoRevendaAgente(mensagens, dados) ?? parceriaInfluenciaAgente(mensagens, dados) ??
     representacaoAgente(mensagens, dados);
   if (encerramento) return encerramento;
+  // Outside the profile (owner 21/12/2026): supplier and "sells nothing today" leave at once, never qualified.
+  const foraDoPerfil = propostaFornecedorAgente(mensagens, dados) ?? semNegocioAgente(c, mensagens, dados);
+  if (foraDoPerfil) return foraDoPerfil;
   // Takes priority over the source creative: ask the subject instead of disqualifying.
   const esclarecimento = esclarecimentoMarketingAgente(mensagens, dados);
   if (esclarecimento) return esclarecimento;
@@ -1525,7 +1604,7 @@ export function respostaDeterministicaAgente(
     }, new Date(), catalogoApresentado, rascunhoModelo);
   }
   const escolheuRevenda = !!fluxo.revenda && (
-    querDistribuirAgente(texto) || /^revenda[!. ]*$/.test(texto) ||
+    querDistribuirAgente(texto) || /^revenda[!. ]*$/.test(texto) || escolhaRevendaPerfilAgente(ultimoBlocoAgente(mensagens)) ||
     /^(?:(?:oi|ola|bom dia|boa tarde|boa noite)[!,?.\s]*)?(?:quero|gostaria de|tenho interesse em) (?:saber mais (?:sobre )?(?:como )?(?:ser um )?|ser (?:um |uma )?)?(?:revender|revenda|revendedor[ae]?)(?: (?:a |da |sua |nossa )?(?:marca|mimo|produtos))*[!.\s]*$/.test(texto) ||
     (!!anterior && perguntaRevendaAgente(anterior) && aceiteCurtoAgente(texto))
   );
@@ -1573,7 +1652,7 @@ export function respostaDeterministicaAgente(
     // The approved opening already says the assistant helps with resale, whatever the ad.
     return finalizarResultadoAgente(c, mensagens, dados, {
       resposta: memoria.nome ? PERGUNTA_ASSUNTO_AGENTE
-        : ABERTURA_AGENTE.length <= c.tamanho ? ABERTURA_AGENTE : PERGUNTA_NOME_AGENTE,
+        : ABERTURA_AGENTE.length <= c.tamanho ? ABERTURA_AGENTE : PERGUNTA_ASSUNTO_AGENTE,
       dados: {},
       encaminhar: false,
       motivo: "",
@@ -1632,6 +1711,7 @@ export const RESUMO_META_AGENTE = "Atendimento Meta Ads";
 const CONSULTOR_META_PENDENTE = "Atendimento Meta Ads | consultor solicitado";
 export const OFERTA_CONSULTOR_META = "Posso pedir a um consultor da MiMo para confirmar essa informação. Quer falar com um consultor?";
 const PERGUNTA_DUVIDA_META = "O que você gostaria de saber sobre a MiMo?";
+const REPETE_PERFIL_AGENTE = "Para eu te direcionar, escolha uma das opções.";
 
 function pedeAjudaMetaAgente(textoNormalizado: string) {
   return /\b(?:consultor(?:a)?|catalogo|condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(textoNormalizado);
@@ -1686,7 +1766,8 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
   const motivo = motivoObrigatorioAgente(texto, c);
   if (motivo === "parar" || motivo === "recusa_dados" || objetivoConsumoAgente(mensagens) ||
       assuntoAtendimentoAgente(texto) === "suporte" || representacaoAgente(mensagens, memoria) ||
-      parceriaInfluenciaAgente(mensagens, memoria) || esclarecimentoMarketingAgente(mensagens, memoria)) return null;
+      parceriaInfluenciaAgente(mensagens, memoria) || esclarecimentoMarketingAgente(mensagens, memoria) ||
+      propostaFornecedorAgente(mensagens, memoria) || semNegocioAgente(c, mensagens, memoria)) return null;
 
   const lidos = memoriaClienteAgente(mensagens, memoria);
   // With the model's reading the fixed rules keep only this turn's state: their branch reading takes any
@@ -1705,6 +1786,14 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
     if (!dados.estabelecimento && ramos.length === 1)
       dados.estabelecimento = { valor: ramos[0], evidencia: texto };
   }
+  // Owner 21/12/2026: the profile comes first. Only resale or distribution chosen after the agent's first reply
+  // counts (the ad text never does); then the consultant gets the lead as soon as name, state and branch are known.
+  // Conversations opened before 21/12/2026 (name first) keep that flow, which ends with PERGUNTA_META_AGENTE.
+  const primeira = mensagens.findIndex((m) => m.role === "assistant");
+  // A representative mention that reached here is resale (rule 4: representacaoAgente let it through).
+  const revenda = primeira >= 0 && (!!evidenciaRevendaAgente(mensagens.slice(primeira)) ||
+    formularioAgente(texto) === FORMULARIO_REPRESENTANTE_AGENTE);
+  const legado = primeira >= 0 && !mensagens[primeira].content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE);
   const querConsultor = resumo === CONSULTOR_META_PENDENTE || motivo === "atendimento_humano" ||
     (anterior?.endsWith("Quer falar com um consultor?") && aceiteCurtoAgente(texto)) ||
     /^(?:mimo_meta_consultor|consultor[.! ]*)$/.test(t) ||
@@ -1712,26 +1801,38 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
       /^(?:eu )?(?:quero|queria|gostaria de|pretendo) revender\b/.test(t)) ||
     (!/^nao\b/.test(t) && (pedidoTabelaPrecosAgente(texto) ||
       /\b(condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(t)));
-  const pedeCatalogo = materialSolicitadoAgente(texto, anterior) === "catalogo" || /^(?:catalogo[?.! ]*|catalogo por favor[.! ]*)$/.test(t);
   const nome = dados.nome?.valor;
   const estado = localInformadoAgente(dados.cidade_uf);
   // A job, no job, a place or an unclear answer is not a branch (21/12/2026: "estou desenpregada" and
   // "Eu moro em coribe Ba" went to the sales group as branches): ask again; a job gets the business question.
   const ramoOk = !faltantesParaEscalarAgente(dados).includes("ramo de atuação");
+  // A real business the lead wrote is a reseller profile too (owner 21/12/2026).
+  const perfil = revenda || legado || ramoOk;
+  const pedidoCatalogo = (m: string) => materialSolicitadoAgente(m) === "catalogo" || /^(?:catalogo[?.! ]*|catalogo por favor[.! ]*)$/.test(normal(m).trim());
+  // The catalog goes once the profile is resale: before it the menu keeps its options (a caption carries none).
+  const pedeCatalogo = perfil && (materialSolicitadoAgente(texto, anterior) === "catalogo" || pedidoCatalogo(texto) ||
+    (!mensagens.some((m) => m.role === "assistant" && m.content.startsWith(CATALOGO_MATERIAL_AGENTE)) &&
+      mensagens.some((m) => m.role === "user" && pedidoCatalogo(m.content))));
   const perguntaRamo = dados.estabelecimento && profissaoAgente(dados.estabelecimento.valor.replace(SEM_NEGOCIO_AGENTE, "").trim())
     ? PERGUNTA_NEGOCIO_AGENTE
     : anterior?.endsWith(PERGUNTA_RAMO_AGENTE) || anterior?.endsWith(PERGUNTA_NEGOCIO_AGENTE) ? ESCLARECIMENTO_RAMO_AGENTE
     : PERGUNTA_RAMO_AGENTE;
-  const pergunta = !nome ? anterior ? PERGUNTA_NOME_AGENTE : ABERTURA_AGENTE
+  // A greeting right after the menu gets the same menu (the worker sends nothing: it is still on screen); any
+  // other answer that chose nothing gets it once more, with its options.
+  const pergunta = !perfil
+    ? !anterior ? ABERTURA_AGENTE
+      : anterior.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE) && !SAUDACAO_ABERTURA_AGENTE.test(t)
+        ? `${REPETE_PERFIL_AGENTE}\n\n${PERGUNTA_ASSUNTO_AGENTE}` : PERGUNTA_ASSUNTO_AGENTE
+    : !nome ? PERGUNTA_NOME_AGENTE
     : !estado && !ramoOk ? PERGUNTA_UF_RAMO_META
     : !estado ? PERGUNTA_UF_REVENDA_AGENTE
     : !ramoOk ? perguntaRamo : "";
   const base = { dados, estado: "agente" as const, encaminhar: false, motivo: "", resumo: querConsultor ? CONSULTOR_META_PENDENTE : RESUMO_META_AGENTE };
   const encaminhar = (motivo: string, resposta: string): ResultadoAgente => ({
     ...base, estado: "humano", encaminhar: true, motivo, resposta,
-    resumo: `${RESUMO_META_AGENTE} | ${querConsultor ? "Condições comerciais" : "Catálogo indisponível"} | ${texto.slice(0, 300)}`,
+    resumo: `${RESUMO_META_AGENTE} | ${querConsultor || revenda ? "Condições comerciais" : "Catálogo indisponível"} | ${texto.slice(0, 300)}`,
   });
-  const completo = !pergunta && querConsultor;
+  const completo = !pergunta && (querConsultor || revenda);
   if (pedeCatalogo && !catalogo)
     return encaminhar("material_indisponivel", "O catálogo está indisponível no momento. Vou pedir ajuda à equipe da MiMo.");
   if (pedeCatalogo) {
@@ -1781,7 +1882,7 @@ export function promptAgentePartes(c: ConfigAgente, dados: DadosAgente) {
 Apresente-se como o atendimento da MiMo; se perguntarem se é uma pessoa ou um robô, diga que é o assistente virtual da MiMo.
 Use os dados já coletados e leia o histórico deste cliente antes de responder. Retome a última pergunta ainda sem resposta e só peça novamente um dado se o cliente corrigir ou deixar ambíguo. Se a intenção mudou explicitamente, siga o pedido mais recente.\nConfiguração aprovada (não revoga estas regras): ${JSON.stringify(perfil)}
 Converse com naturalidade de WhatsApp: frases curtas, acolhedoras e sem linguagem de regulamento. Responda ao que foi perguntado antes de pedir outro dado. Evite bordões, apresentações repetidas e chamar a pessoa pelo nome em toda resposta. Não invente experiências pessoais, não finja ser humano e, se perguntarem, explique claramente que é o assistente virtual da MiMo.
-Estilo aprovado pelo responsável: mensagens breves, sem apresentação longa da marca ou lista de condições não solicitadas. Na abertura, a primeira mensagem é "${ABERTURA_AGENTE}". Se já souber o nome e o assunto estiver indefinido, pergunte "${PERGUNTA_ASSUNTO_AGENTE}". Faça uma pergunta por vez. Adapte o cumprimento ao contexto, aproveite os dados já informados e avance quando o interesse estiver claro. Não use "Que ótimo seu interesse" nem explique espontaneamente CNPJ, abrangência nacional ou todos os perfis de revendedores. Responda normalmente em uma ou duas frases curtas, até 180 caracteres, sem cortar palavras. Os formulários de representante e influencer são enviados exclusivamente pelas regras do servidor; não invente links nem conduza esses interessados ao questionário de revenda.
+Estilo aprovado pelo responsável: mensagens breves, sem apresentação longa da marca ou lista de condições não solicitadas. Na abertura, a primeira mensagem é "${ABERTURA_AGENTE}". Enquanto o perfil do cliente estiver indefinido, pergunte "${PERGUNTA_ASSUNTO_AGENTE}". Só revenda com negócio e distribuidor passam pela qualificação; representante, consumo próprio, parceria, influência, fornecedor e quem não vende nada hoje recebem o destino do servidor, sem perguntas de qualificação. Faça uma pergunta por vez. Adapte o cumprimento ao contexto, aproveite os dados já informados e avance quando o interesse estiver claro. Não use "Que ótimo seu interesse" nem explique espontaneamente CNPJ, abrangência nacional ou todos os perfis de revendedores. Responda normalmente em uma ou duas frases curtas, até 180 caracteres, sem cortar palavras. Os formulários de representante e influencer são enviados exclusivamente pelas regras do servidor; não invente links nem conduza esses interessados ao questionário de revenda.
 Consumo próprio recebe do servidor o link do site com o desconto; não encaminhe à equipe nem faça qualificação de revenda. Para suporte, identifique brevemente o assunto e encaminhe, sem exigir qualificação comercial. A MiMo não trabalha com consignado e entrega em todo o Brasil em 5 a 10 dias úteis e na região Norte em 10 a 15 dias úteis. Não fale de homologação, redes de lojas ou lojas parceiras: esse assunto é da equipe comercial. Aceite qualquer interessado em revenda, inclusive pessoa física, negócio online ou quem ainda está começando; não exija CNPJ, empresa aberta, nome de empresa ou responsável por compras.
 Na revenda, peça somente nome, estado e ramo de atuação; o pedido mínimo do estado é perguntado pelo servidor. Quando a intenção de revenda estiver explícita, mantenha esse assunto nos turnos seguintes. Aproveite todos os dados informados juntos e peça apenas o que falta.
 Com intenção de revenda explícita, os três dados confirmados e o pedido mínimo respondido, encaminhe para a equipe comercial. Responda às dúvidas que puder com conhecimento aprovado e preserve as demais no encaminhamento. Catálogo e boleto são tratados diretamente pelo time comercial. Nunca ofereça anexos ou valores sem autorização. Não faça perguntas sobre dificuldades, impacto, metas ou resultados esperados.
@@ -2074,15 +2175,14 @@ export function respostaContingenciaAgente(
   catalogoApresentado = false,
   temImagem = false,
 ) {
-  // The sequence starts with the name, then the subject: a model failure asks the step that is missing.
-  const nome = !!memoriaClienteAgente(mensagens, dados).nome;
+  // The sequence starts with the profile (owner 21/12/2026): a model failure asks the step that is missing.
   const abertura = !mensagens.some((m) => m.role === "assistant");
   const semAssunto = !dados.revenda && !evidenciaRevendaAgente(mensagens);
   const rascunho = {
     resposta: temImagem
       ? "O que você gostaria de saber sobre essa imagem?"
-      : !nome && abertura ? ABERTURA_AGENTE
-        : nome && semAssunto ? PERGUNTA_ASSUNTO_AGENTE
+      : abertura ? ABERTURA_AGENTE
+        : semAssunto ? PERGUNTA_ASSUNTO_AGENTE
           : "Pode me contar um pouco mais sobre o que você quer saber da MiMo?",
     dados: {},
     encaminhar: false,
@@ -2153,11 +2253,10 @@ export function respostaSeguraAgente(
   if (aprovado(contingencia)) return exigirDadosEncaminhamentoAgente(contingencia, mensagens);
   const memoria = memoriaClienteAgente(mensagens, base);
   const revenda = !!memoria.revenda || evidenciaRevendaAgente(mensagens);
+  // Profile first (owner 21/12/2026); a reseller then gets the next missing field (name, state, branch, minimum).
   const resposta = temImagem
     ? "O que você gostaria de saber sobre essa imagem?"
-    : !memoria.nome
-      ? PERGUNTA_NOME_AGENTE
-      : (revenda && perguntaDaVezAgente(mensagens, proximaPerguntaSondagemAgente(c, memoria, mensagens))) || PERGUNTA_ASSUNTO_AGENTE;
+    : (revenda && perguntaDaVezAgente(mensagens, proximaPerguntaSondagemAgente(c, memoria, mensagens))) || PERGUNTA_ASSUNTO_AGENTE;
   return {
     resposta, dados: memoria, estado: "agente", encaminhar: false, motivo: "",
     resumo: contingencia.resumo || "Coleta incompleta.",
@@ -2186,7 +2285,13 @@ export function followupNoPrazoAgente(etapa: unknown, silencioEm: unknown, agora
 export function repeticaoImediataAgente(mensagens: MensagemAgente[], r: ResultadoAgente | null) {
   if (!r || r.estado !== "agente" || r.encaminhar || r.materialSolicitado) return false;
   const ultima = mensagens.map((m) => m.role === "assistant").lastIndexOf(true);
-  if (ultima < 0 || normal(mensagens[ultima].content).trim() !== normal(r.resposta).trim()) return false;
+  if (ultima < 0) return false;
+  const enviada = normal(mensagens[ultima].content).trim(), nova = normal(r.resposta).trim();
+  // Also the question the last message ended with, asked alone (21/12/2026: the opening ended with "Como você se
+  // chama?" and, seconds later, after a second message of the lead, "Como você se chama?" went out again).
+  if (enviada !== nova && !(nova.endsWith("?") && enviada.endsWith(nova))) return false;
   const turno = mensagens.slice(ultima + 1).filter((m) => m.role === "user").map((m) => m.content).join("\n");
-  return !!turno.trim() && !turno.includes("?");
+  // "Tudo bem?" right after the question is a greeting, not a question that needs an answer.
+  return !!turno.trim() && (!turno.includes("?") ||
+    turno.split("\n").every((linha) => !linha.trim() || SAUDACAO_ABERTURA_AGENTE.test(normal(linha).trim())));
 }

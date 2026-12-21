@@ -7,6 +7,7 @@ import {
   REINICIO_PERFIL_AGENTE,
   escolhaPerfilAgente,
   respondeOutroMenuAgente,
+  rotuloRevendaPerfilAgente,
 } from "./mimo-agente-opcoes";
 
 /**
@@ -54,8 +55,10 @@ export function escolhasDuplasAgente(
       if (i > ultimaResposta) chegouAgora = true;
     }
   }
-  if (escolhas.length < 2 || !chegouAgora) return null;
-  const lista = `${escolhas.slice(0, -1).join(", ")} e ${escolhas.at(-1)}`;
+  // Resale or distribution plus Representante is resale (owner 21/12/2026), not a double choice.
+  const unicas = escolhas.some(rotuloRevendaPerfilAgente) ? escolhas.filter((e) => e !== "Representante") : escolhas;
+  if (unicas.length < 2 || !chegouAgora) return null;
+  const lista = `${unicas.slice(0, -1).join(", ")} e ${unicas.at(-1)}`;
   return {
     resposta: `Recebi mais de uma resposta sua: ${lista}. Para eu te atender do jeito certo, escolha só uma opção.\n\n${PERGUNTA_ASSUNTO_AGENTE}`,
     dados,
@@ -68,7 +71,7 @@ export function escolhasDuplasAgente(
 
 const INICIO_PEDIDO_UMA_ESCOLHA = "Recebi mais de uma resposta sua";
 const INICIO_REPETICAO_UMA_ESCOLHA = "Ainda preciso de uma única escolha";
-const mencionaPerfil = /\b(?:revend\w*|distribui\w*|representa\w*|influenc\w*|consum\w*)/;
+const mencionaPerfil = /\b(?:revend\w*|distribui\w*|representa\w*|influenc\w*|consum\w*|parceri\w*|fornece\w*|emporio|mercado|farmacia|negocio)/;
 
 /**
  * Right after "Recebi mais de uma resposta sua", the lead answered something else (typically the

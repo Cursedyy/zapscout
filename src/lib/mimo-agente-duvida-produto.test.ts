@@ -63,11 +63,11 @@ describe("ficha de produtos: vários temas e diminutivos", () => {
 });
 
 describe("dúvida de produto no começo da conversa", () => {
-  it("primeira mensagem: responde e pergunta o nome na abertura", () => {
+  it("primeira mensagem: responde e pergunta o perfil na abertura", () => {
     const r = responder([u("Essas panquequinhas são sem leite e glúten?")]);
     expect(r?.resposta).toBe(
       "Olá! Aqui é o atendimento da MiMo. As misturas para panqueca não contêm glúten. " +
-        `As misturas para panqueca não contêm lactose.\n\n${N}`,
+        `As misturas para panqueca não contêm lactose.\n\nO que melhor descreve você?`,
     );
   });
   it("no lugar do nome: responde e segue com o menu de perfil (com os botões)", () => {
