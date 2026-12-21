@@ -171,7 +171,7 @@ describe("triagem MiMo do Meta Ads", () => {
         cidade_uf: { valor: "São Paulo", evidencia: "São Paulo" }, estabelecimento: { valor: "estou desenpregada", evidencia: "estou desenpregada" } } });
       expect(responder(mensagens)).toBeNull();
       expect(respostaMetaAgente(configInicialAgente, mensagens, {}, "", true, lido)).toBeNull();
-      const c = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", revisado: true } };
+      const c = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", cupomAutoaplicado: false, revisado: true } };
       const r = respostaDeterministicaAgente(c, mensagens, {});
       expect(r).toMatchObject({ estado: "agente", encaminhar: false });
       expect(r?.resposta.startsWith(INICIO_SEM_NEGOCIO_AGENTE)).toBe(true);

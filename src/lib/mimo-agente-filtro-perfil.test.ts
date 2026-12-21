@@ -15,7 +15,7 @@ import { ABERTURA_AGENTE, PERGUNTA_NOME_AGENTE, textoOpcaoAgente } from "./mimo-
 import { sequenciaInicialAgente } from "./mimo-agente-sequencia";
 
 // Owner 21/12/2026: profile first; only resale with a business and distributors are qualified.
-const c = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", revisado: true } };
+const c = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", cupomAutoaplicado: false, revisado: true } };
 const u = (content: string): MensagemAgente => ({ role: "user", content });
 const a = (content: string): MensagemAgente => ({ role: "assistant", content });
 const toque = (id: string) => u(textoOpcaoAgente(id)!);
