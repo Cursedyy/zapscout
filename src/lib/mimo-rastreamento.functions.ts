@@ -4,12 +4,23 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { pedidoSchema, type PedidoSalvo, type Recebimento } from "./mimo-pedido";
 import { tiraClient } from "./mimo-pedido-db";
 import {
+  entregaDoPedido,
   filtrarEntregas,
   filtroRastreamentoSchema,
   pedidosAindaNaoFaturados,
   STATUS_ANTES_DA_ENTREGA,
   STATUS_ENTREGA,
 } from "./mimo-rastreamento";
+import {
+  canalAviso,
+  chavesAviso,
+  decidirAviso,
+  STATUS_AVISO,
+  textoAvisoCliente,
+  type DadosAviso,
+  type FilaAviso,
+  type StatusAviso,
+} from "./mimo-rastreamento-aviso";
 import type { Json } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -228,4 +239,116 @@ export const consultarRemessaFrenetMimo = createServerFn({ method: "POST" })
     const token = tokenRastreamentoFrenet();
     if (!token) throw Error("A conexão de rastreio com a Frenet está indisponível.");
     return consultarEventosFrenet(r.data.codigo, r.data.servico, token);
+  });
+
+/**
+ * Aviso de faturamento ou envio ao cliente, pela mesma fila e linha de fechamento das mensagens
+ * do painel. Sai só quando uma pessoa pede: a linha é sempre a de quem envia (regra do WhatsApp
+ * MiMo), e quem muda o status (administrativo) muitas vezes não tem linha; mandar sozinho na
+ * mudança de status trocaria a conversa de linha ou falharia.
+ */
+export const avisarClienteMimo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((valor) =>
+    z
+      .object({
+        pedidoId,
+        nf: z
+          .string()
+          .trim()
+          .max(20)
+          .regex(/^[0-9A-Za-z./-]*$/)
+          .default(""),
+        enviar: z.boolean(),
+      })
+      .strict()
+      .parse(valor),
+  )
+  .handler(async ({ context, data }) => {
+    const { exigirMimo } = await import("./mimo-leads.server");
+    const acesso = await exigirMimo(context.supabase, context.userId);
+    if (acesso.papel === "marketing" || acesso.papel === "lider_marketing")
+      throw Error("Acesso negado.");
+    const { exigirAtivacaoTira } = await import("./mimo-tira.server");
+    exigirAtivacaoTira();
+    const lido = await tiraClient(context.supabase)
+      .from("mimo_tira_pedidos_seguros")
+      .select("*")
+      .eq("empresa_id", acesso.empresaId)
+      .eq("id", data.pedidoId)
+      .in("status", [...STATUS_AVISO])
+      .maybeSingle();
+    if (lido.error || !lido.data) throw Error("O aviso vale para pedidos faturados ou enviados.");
+    const pedido = mapear(lido.data as LinhaPedido);
+    const status = pedido.status as StatusAviso;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { bancoRastreamentoFrenet } = await import("./mimo-frenet-rastreamento.server");
+    const chaves = await chavesAviso(pedido.id, status);
+    const [lead, linha, remessas, fila] = await Promise.all([
+      context.supabase
+        .from("mimo_leads")
+        .select("telefone_normalizado")
+        .eq("empresa_id", acesso.empresaId)
+        .eq("id", pedido.lead_id)
+        .maybeSingle(),
+      context.supabase
+        .from("mimo_whatsapp_vinculos")
+        .select("numero_comercial")
+        .eq("empresa_id", acesso.empresaId)
+        .eq("owner_id", context.userId)
+        .eq("confirmado_por", context.userId)
+        .eq("finalidade", "fechamento")
+        .eq("ativo", true)
+        .limit(1),
+      status === "enviado"
+        ? bancoRastreamentoFrenet(context.supabase)
+            .from("mimo_frenet_remessas")
+            .select("codigo")
+            .eq("empresa_id", acesso.empresaId)
+            .eq("pedido_id", pedido.id)
+            .order("codigo")
+        : Promise.resolve({ data: [], error: null }),
+      supabaseAdmin
+        .from("mimo_agente_fila")
+        .select("solicitacao,estado,reservada_em")
+        .eq("empresa_id", acesso.empresaId)
+        .in("solicitacao", chaves),
+    ]);
+    // Sem conferir avisos anteriores não envia: evita mandar duas vezes.
+    if (fila.error) throw Error("Não foi possível conferir os avisos anteriores deste pedido.");
+    const numeroLinha = linha.data?.[0]?.numero_comercial ?? null;
+    const entrega = entregaDoPedido(pedido);
+    const dados: DadosAviso = {
+      status,
+      numero: pedido.numero,
+      cliente: pedido.documento.cliente,
+      transportadora: entrega?.transportadora ?? null,
+      prazo: entrega?.prazo ?? null,
+      codigos: (remessas.data ?? []).map((r) => r.codigo),
+      atendimento: numeroLinha,
+    };
+    const canal = canalAviso(
+      lead.data?.telefone_normalizado,
+      pedido.documento.faturamento.telefone,
+      !!numeroLinha && ["administrador", "gestor", "vendedor"].includes(acesso.papel),
+    );
+    const decisao = decidirAviso(chaves, (fila.data ?? []) as FilaAviso[]);
+    if (!data.enviar) return { dados, canal, situacao: decisao.situacao, estado: null };
+    if (canal.tipo !== "conversa" || decisao.situacao !== "enviar")
+      return { dados, canal, situacao: decisao.situacao, estado: null };
+    const { enviarMensagemComercialMimo } = await import("./mimo-whatsapp-envio.server");
+    const envio = await enviarMensagemComercialMimo(
+      acesso.empresaId,
+      context.userId,
+      pedido.lead_id,
+      { texto: textoAvisoCliente({ ...dados, nf: data.nf }) },
+      decisao.chave,
+      true,
+    );
+    return {
+      dados,
+      canal,
+      situacao: envio.estado === "enviada" ? ("enviado" as const) : decisao.situacao,
+      estado: envio.estado,
+    };
   });

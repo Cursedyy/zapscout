@@ -11,6 +11,7 @@ const f = vi.hoisted(() => ({
   remessas: vi.fn(),
   vincular: vi.fn(),
   consultar: vi.fn(),
+  avisar: vi.fn(),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/mimo-rastreamento.functions", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/mimo-rastreamento.functions", () => ({
   listarRemessasFrenetMimo: f.remessas,
   vincularRemessaFrenetMimo: f.vincular,
   consultarRemessaFrenetMimo: f.consultar,
+  avisarClienteMimo: f.avisar,
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -146,4 +148,36 @@ it("vincula a etiqueta do pedido e consulta as movimentações no painel", async
   expect(f.consultar).toHaveBeenCalledWith({ data: { pedidoId: "p1", codigo: "AB123BR" } });
   expect(await screen.findByText("Objeto postado")).toBeTruthy();
   expect(screen.getByText("25/11/2026 14:00 · Pelotas")).toBeTruthy();
+});
+
+it("mostra a mensagem pronta e avisa o cliente pela fila do painel", async () => {
+  const previa = {
+    dados: {
+      status: "enviado",
+      numero: 42,
+      cliente: "Cliente sintético",
+      transportadora: "Correios",
+      prazo: "Até 7 dias úteis",
+      codigos: ["AB123456789BR"],
+      atendimento: "5511988887777",
+    },
+    canal: { tipo: "conversa" },
+    situacao: "enviar",
+    estado: null,
+  };
+  f.avisar
+    .mockResolvedValueOnce(previa)
+    .mockResolvedValueOnce({ ...previa, situacao: "enviado", estado: "enviada" })
+    .mockResolvedValue({ ...previa, situacao: "enviado" });
+  const user = montar();
+  await user.click(await screen.findByRole("button", { name: "Avisar cliente" }));
+  expect((await screen.findByLabelText("Mensagem ao cliente")).textContent).toContain(
+    "Código de rastreio: AB123456789BR",
+  );
+  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", nf: "", enviar: false } });
+  await user.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
+  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", nf: "", enviar: true } });
+  expect(await screen.findByText("Aviso enviado ao cliente.")).toBeTruthy();
+  expect(await screen.findByText("Cliente já avisado deste status pelo painel.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Enviar pelo WhatsApp" })).toBeNull();
 });

@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Search, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MimoRastreamentoAviso } from "@/components/mimo-rastreamento-aviso";
 import { MimoRastreamentoFrenet } from "@/components/mimo-rastreamento-frenet";
 import {
   MimoAviso,
@@ -284,6 +285,7 @@ export function MimoRastreamentoPage() {
                     podeVincular={consulta.data.frenet.podeVincular}
                   />
                 )}
+                {entrega.status !== "entregue" && <MimoRastreamentoAviso pedidoId={entrega.id} />}
               </article>
             ))}
           </div>

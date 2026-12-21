@@ -7,6 +7,7 @@
 - MiMo proposal PDFs are uploaded privately before immutable emission registration and downloaded through an independently authorized server function; client generation is only an unarchived preview, so downloads preserve the issued bytes.
 - MiMo order indicators are separate from legacy lead cohort metrics; never write order totals into mimo_leads.valor_pedido or conversao_em, preventing double counting.
 - The MiMo orders panel reuses scoped, redacted reads and the existing validated status RPC so billing cannot bypass authorization.
+- MiMo order notices (faturado/enviado) reach clients only on an explicit person action, through the panel commercial queue and the actor's own closing line, never automatically on status change (that would send from another person's line). Deterministic per order+status solicitation keys (max 3) dedupe; sent or uncertain notices never resend.
 - Unapplied SQL lives under docs/migracoes-preparadas, outside the migration journal, until shared-database backup verification permits applying it through the migration tool.
 - MiMo resale refusals use the existing final send authorization to atomically record the audited loss and cancel follow-ups, without a global opt-out or new write endpoint.
 
