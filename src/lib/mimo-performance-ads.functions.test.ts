@@ -27,11 +27,6 @@ const chamar = (data: unknown) =>
     data,
   });
 const executar = (competencia = "2026-12-01") => chamar({ competencia });
-const total = {
-  alcance: 800, impressoes: 1000, faturamento: 12345, investimento: 1234, capturados: 4, qualificados: 2,
-  convertidos: 1, cpl: 308.5, cpql: 617, roas: 12345 / 1234, roi: (12345 - 1234) / 1234, txCapturado: 0.005,
-  txQualificado: 0.5, txConvertido: 0.25,
-};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -71,7 +66,10 @@ it("lê o retorno por campanha do dia 1 até ontem e leva só as colunas do pain
       identidade: "id:1001", campanha: "Campanha A", alcance: 800, impressoes: 1000, faturamento: 12345,
       investimento: 1234, capturados: 4, qualificados: 2, convertidos: 1,
     }],
-    historico: total,
+    historico: [{
+      identidade: "id:1001", campanha: "Campanha A", alcance: 800, impressoes: 1000, faturamento: 12345,
+      investimento: 1234, capturados: 4, qualificados: 2, convertidos: 1,
+    }],
     pedidosDisponiveis: true,
     linhasParciais: 2,
     leadsSemCampanha: 7,

@@ -6,17 +6,15 @@ import { limitesPeriodo } from "./mimo-dashboard";
 import { competenciaMetaSchema } from "./mimo-metas-indicadores";
 import {
   ATALHOS_ADS,
-  montarPerformanceAds,
   periodoAds,
   type CampanhaAds,
-  type LinhaAds,
 } from "./mimo-performance-ads";
 import { intervaloDoPeriodo, intervaloHistorico, type Intervalo } from "./mimo-sales-performance";
 import { hojeMimo } from "./mimo-periodo";
 
 /**
  * Painel "Performance Meta Ads - Televendas" (planilha modelo de dez/2026) de um mês ou de um atalho do Tele-venda (último dia útil, 7 dias, mês até ontem), sempre até ontem,
- * mais o total dos 60 dias anteriores para a coluna Histórico.
+ * mais as campanhas dos 60 dias anteriores para o histórico.
  * Mesmo acesso e mesma leitura do Retorno por campanha do Tráfego pago (só campanhas captadas; marketing
  * segue sem pedidos, logo sem faturamento e convertidos). As metas ads_* vêm de mimo_metas_indicadores.
  */
@@ -47,7 +45,7 @@ export const performanceMetaAdsMimo = createServerFn({ method: "GET" })
     let linhasParciais = 0;
     let leadsSemCampanha = 0;
     let aviso: string | null = null;
-    let historico: LinhaAds | null = null;
+    let historico: CampanhaAds[] | null = null;
     if (periodo) {
       const { carregarRetornoCampanhas } = await import("./mimo-dashboard-retorno.server");
       const ler = async ({ inicio, fim }: Intervalo) => {
@@ -71,9 +69,10 @@ export const performanceMetaAdsMimo = createServerFn({ method: "GET" })
           ),
         };
       };
-      // Os 60 dias anteriores só alimentam a coluna Histórico: se falharem, ela fica em branco.
+      // Os 60 dias anteriores só alimentam o "antes": se falharem, ele fica em branco. Vão por campanha
+      // para o histórico acompanhar as campanhas marcadas na tela.
       const antes = ler(intervaloHistorico(periodo)).then(
-        (h) => montarPerformanceAds(h.campanhas, {}).total,
+        (h) => h.campanhas,
         () => null,
       );
       try {

@@ -26,7 +26,7 @@ export const TELAS_MIMUS: TelaMimus[] = [
     rota: "/mimo/trafego-pago",
     nome: "Tráfego pago",
     finalidade: "acompanhar investimento, leads e retorno dos anúncios",
-    comoUsar: "Escolha o período, a campanha ou a origem para ver custos e retorno por campanha.",
+    comoUsar: "Escolha o período e marque as campanhas: o placar e o funil de cada campanha mostram custos e retorno.",
     sugestoes: ["O que é CPL?", "Como comparo campanhas?", "O que são leads não atribuídos?"],
   },
   {

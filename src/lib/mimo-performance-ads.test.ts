@@ -4,6 +4,7 @@ import {
   derivarAds,
   montarPerformanceAds,
   periodoAds,
+  fatorProjecao,
   fracaoDoMes,
   linhasFunilAds,
   statusAds,
@@ -142,6 +143,15 @@ it("a meta do mês vale proporcional aos dias do período, no mês em que ele te
   expect(meta.capturados).toBeCloseTo(70);
   expect(cobertura.capturados).toBeCloseTo(50 / 70);
   expect(meta.cpl).toBeCloseTo(10000); // a razão não muda com a proporção
+});
+
+it("projeção do mês só no mês em andamento contado desde o dia 1", () => {
+  expect(fatorProjecao({ inicio: "2026-12-01", fim: "2026-12-20", fechado: false })).toBeCloseTo(31 / 20);
+  expect(fatorProjecao({ inicio: "2026-12-14", fim: "2026-12-20", fechado: false })).toBeNull();
+  expect(fatorProjecao({ inicio: "2026-11-01", fim: "2026-11-30", fechado: true })).toBeNull();
+  // "Mês até ontem" no dia 1 é o mês anterior inteiro: nada a projetar.
+  expect(fatorProjecao({ inicio: "2026-11-01", fim: "2026-11-30", fechado: false })).toBeNull();
+  expect(fatorProjecao(null)).toBeNull();
 });
 
 it("funil: histórico por dia dos 60 dias, média por dia só em período de mais de um dia", () => {
