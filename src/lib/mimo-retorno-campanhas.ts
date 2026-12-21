@@ -240,13 +240,11 @@ export function calcularRetornoCampanhas(
     itens === null
       ? null
       : somar(
-          itens
-            .filter((p) => ["faturado", "enviado", "entregue"].includes(p.status))
-            .map((p) => {
-              if (!Number.isSafeInteger(p.total) || p.total < 0)
-                throw Error("Valor de pedido indisponível.");
-              return p.total; // Canonical order totals already use cents.
-            }),
+          itens.map((p) => {
+            if (!Number.isSafeInteger(p.total) || p.total < 0)
+              throw Error("Valor de pedido indisponível.");
+            return p.total; // Canonical order totals already use cents.
+          }),
         );
   if (daCoorte) {
     const comPedido = new Set<string>();
@@ -254,7 +252,7 @@ export function calcularRetornoCampanhas(
       const identidade = atribuicao.get(pedido.lead_id); if (!identidade) continue;
       const campanha = campanhasPorIdentidade.get(identidade)!; campanha.pedidosFechados!++;
       if (!comPedido.has(pedido.lead_id)) { comPedido.add(pedido.lead_id); campanha.leadsComPedido!++; }
-      if (['faturado', 'enviado', 'entregue'].includes(pedido.status)) campanha.receitaAtribuida! += pedido.total;
+      campanha.receitaAtribuida! += pedido.total; // Venda confirmada, igual às Vendas diárias (decisão de 14/12).
     }
     for (const campanha of campanhas) {
       campanha.cac = campanha.investimento !== null && campanha.pedidosFechados! > 0 ? Math.round(campanha.investimento / campanha.pedidosFechados!) : null;

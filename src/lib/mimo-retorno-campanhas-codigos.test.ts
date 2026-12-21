@@ -233,7 +233,7 @@ it("pedido herda o código só pelo lead exato da coorte; cancelado e fora do pe
       pedido("p4", "antigo"),
     ],
   );
-  expect(codigo(r, "BF26")).toMatchObject({ leadsCrm: 1, pedidos: 1, receita: 0 });
+  expect(codigo(r, "BF26")).toMatchObject({ leadsCrm: 1, pedidos: 1, receita: 50000 });
   expect(r.naoAtribuidos.pedidosForaCoorte).toBe(1);
 });
 

@@ -570,7 +570,8 @@ export function MimoPerformanceAds() {
               </li>
               <li>
                 <strong className="text-foreground">Investimento:</strong> gasto das campanhas captadas.{" "}
-                <strong className="text-foreground">Faturamento:</strong> pedidos faturados, enviados ou entregues
+                <strong className="text-foreground">Faturamento:</strong> pedidos confirmados (sem amostra e sem o frete
+                cobrado do cliente, como nas Vendas diárias)
                 dos leads atribuídos à campanha.
               </li>
               <li>

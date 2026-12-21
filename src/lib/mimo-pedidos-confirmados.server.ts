@@ -24,12 +24,14 @@ async function lerExtras(supabase: SupabaseClient<Database>, empresaId: string, 
   return extras;
 }
 
-/** Tira da lista os pedidos de amostra: amostra nunca converte o lead nem conta como venda. */
-export async function semAmostras<T extends { id: string }>(
+/** Tira da lista os pedidos de amostra e deixa o total em valorVendido, como as Vendas diárias. */
+export async function semAmostras<T extends { id: string; total: number }>(
   supabase: SupabaseClient<Database>, empresaId: string, pedidos: T[],
 ): Promise<T[]> {
   const extras = await lerExtras(supabase, empresaId, pedidos.map((p) => p.id));
-  return pedidos.filter((p) => contaNasVendas(extras.get(p.id)?.amostra));
+  return pedidos
+    .filter((p) => contaNasVendas(extras.get(p.id)?.amostra))
+    .map((p) => ({ ...p, total: valorVendido({ ...extras.get(p.id), total: p.total }) }));
 }
 
 export type PedidoConfirmado = { id: string; lead_id: string; status: string; total: number; primeira_confirmacao: string };

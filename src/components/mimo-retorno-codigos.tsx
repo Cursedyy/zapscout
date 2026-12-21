@@ -119,7 +119,7 @@ export function MimoRetornoCodigos({ dados }: { dados: RetornoPorCodigo | null }
               Investimento = campanhas Meta vinculadas pelo ID (linhas inteiras no período) +
               lançamentos manuais pela competência. Leads entram pelo código gravado no lead;
               pedidos herdam pelo lead exato e contam com a primeira confirmação no período.
-              Faturamento soma pedidos faturados, enviados e entregues. “—” significa indisponível,
+              Faturamento soma pedidos confirmados, como nas Vendas diárias. “—” significa indisponível,
               não zero.
             </p>
           </MimoRecolhivel>
