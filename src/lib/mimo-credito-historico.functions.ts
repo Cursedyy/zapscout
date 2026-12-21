@@ -37,16 +37,16 @@ async function contexto(context: {
 export const listarAnalisesCreditoMimo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { acesso, db, srv } = await contexto(context);
-    return srv.listarClientesCredito(db, acesso);
+    const { acesso, db, admin, srv } = await contexto(context);
+    return srv.listarClientesCredito(db, acesso, admin);
   });
 
 export const historicoCreditoClienteMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v) => z.object({ documento: documentoAnaliseSchema }).parse(v))
   .handler(async ({ context, data }) => {
-    const { acesso, db, srv } = await contexto(context);
-    return srv.historicoCliente(db, acesso, data.documento);
+    const { acesso, db, admin, srv } = await contexto(context);
+    return srv.historicoCliente(db, acesso, data.documento, admin);
   });
 
 export const prepararAnexoCreditoMimo = createServerFn({ method: "POST" })

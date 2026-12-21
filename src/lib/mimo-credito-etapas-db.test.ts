@@ -12,6 +12,10 @@ const [ADMIN, GESTOR, VENDEDOR, MARKETING, ADMINISTRATIVO] = [0, 1, 2, 3, 4];
 
 const sql0077 = readFileSync("drizzle/migrations/0077_mimo_analise_credito.sql", "utf8");
 const sqlEtapas = readFileSync("docs/migracoes-preparadas/mimo-credito-etapas.sql", "utf8");
+const sqlVigentes = readFileSync(
+  "docs/migracoes-preparadas/mimo-credito-aprovadores-vigentes.sql",
+  "utf8",
+);
 let db: PGlite;
 
 const objeto = (id: string) =>
@@ -102,6 +106,8 @@ beforeAll(async () => {
   await registrar(VENDEDOR, analise(0));
   await db.exec(sqlEtapas);
   await db.exec(sqlEtapas); // idempotente
+  await db.exec(sqlVigentes);
+  await db.exec(sqlVigentes); // idempotente
 });
 afterAll(() => db?.close());
 
@@ -296,5 +302,27 @@ describe("etapas de aprovação da análise de crédito", () => {
       /permission denied/,
     );
     await como(null);
+  });
+
+  it("trocar o aprovador no fluxo vale para a análise em andamento", async () => {
+    expect((await salvarFluxo(ADMIN, 2, FLUXO)).rows[0].r.versao).toBe(3);
+    await registrar(VENDEDOR, analise(4));
+    // A aprovadora da etapa 1 saiu: a gestão troca a pessoa no fluxo, mesmo número de etapas.
+    await salvarFluxo(ADMIN, 3, [
+      { nome: "Administrativo", aprovadores: [conta(GESTOR)] },
+      { nome: "Diretoria", aprovadores: [conta(ADMIN)] },
+    ]);
+    await expect(decidirEtapa(ADMINISTRATIVO, analise(4), 1, 1, "aprovado")).rejects.toThrow(
+      /NAO_E_APROVADOR/,
+    );
+    expect((await decidirEtapa(GESTOR, analise(4), 1, 1, "aprovado")).rows[0].r.decisao).toBe(
+      "aguardando_decisao",
+    );
+    // A cópia gravada na análise não muda.
+    const copia = await db.query<{ etapas: { aprovadores: { id: string }[] }[] }>(
+      "SELECT etapas FROM public.mimo_analises_credito WHERE id=$1",
+      [analise(4)],
+    );
+    expect(copia.rows[0].etapas[0].aprovadores[0].id).toBe(conta(ADMINISTRATIVO));
   });
 });

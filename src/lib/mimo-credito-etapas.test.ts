@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  comAprovadoresVigentes,
   etapaParaDecidir,
   mensagemErroCredito,
   resumirClientes,
@@ -116,6 +117,27 @@ describe("situação das etapas (mesma regra do banco)", () => {
     // Antes da migração das etapas as colunas não vêm.
     const { etapas: _e, etapa_atual: _a, ...antiga } = linha;
     expect(situacaoAnaliseSchema.parse(antiga)).toMatchObject({ etapas: null, etapa_atual: null });
+  });
+});
+
+describe("aprovadores em vigor (mesma regra do banco)", () => {
+  const nova = [
+    { nome: "Administrativo", aprovadores: [{ id: U(4), nome: "Pessoa D" }] },
+    ETAPAS[1],
+  ];
+  it("mesmo número de etapas: usa os aprovadores do fluxo atual e mantém o nome da etapa", () => {
+    const [a] = comAprovadoresVigentes([{ id: ID, etapas: ETAPAS }], nova);
+    expect(a.etapas?.[0]).toEqual({ nome: "Administrativo", aprovadores: nova[0].aprovadores });
+    expect(situacaoEtapas(a.etapas, [])[0].aprovadores).toEqual(["Pessoa D"]);
+  });
+  it("outro número de etapas, sem fluxo ou sem etapas: fica a cópia", () => {
+    const x = [
+      { id: ID, etapas: ETAPAS },
+      { id: ID, etapas: null },
+    ];
+    expect(comAprovadoresVigentes(x, [nova[0]])).toEqual(x);
+    expect(comAprovadoresVigentes(x, null)).toEqual(x);
+    expect(comAprovadoresVigentes(x, nova)[1]).toEqual(x[1]);
   });
 });
 
