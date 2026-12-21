@@ -26,15 +26,15 @@ Vendedor e administrativo podem selecionar uma cotação já confirmada, mas nã
 
 ## Ativação após criar a conta
 
-1. Cadastrar a MiMo na Frenet com origem **96085-440, Pelotas/RS** e habilitar os serviços desejados.
-2. Conferir na conta os pontos de postagem ou disponibilidade de coleta para cada serviço, incluindo a aceitação dos alimentos comercializados. Uma resposta com preço não comprova que existe base ou postagem em Pelotas.
+1. Origem fixa no código (`ORIGEM_CEP_MIMO`): **06696-100, Itapevi/SP** (BMK Logística, "EXPEDIÇÃO BMK - SÃO PAULO" no Omie), desde 21/12/2026. Antes era 96085-440, Pelotas/RS. Habilitar na Frenet os serviços desejados para essa origem.
+2. Conferir na conta os pontos de postagem ou disponibilidade de coleta para cada serviço, incluindo a aceitação dos alimentos comercializados. Uma resposta com preço não comprova que existe base ou postagem na origem.
 3. Cadastrar nos segredos do servidor, sem prefixo `VITE_` e sem enviar credenciais por chat:
 
 | Segredo                   | Conteúdo                                                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `MIMO_FRENET_TOKEN`       | Token da API da conta MiMo                                                                                              |
 | `MIMO_FRENET_SIGNING_KEY` | Segredo aleatório para assinar cotações; na ausência, há derivação com a chave de serviço Supabase já usada no servidor |
-| `MIMO_FRENET_ORIGEM_CEP`  | `96085440` (também é o padrão)                                                                                          |
+| `MIMO_FRENET_ORIGEM_CEP`  | Não é mais lido: a origem vem de `ORIGEM_CEP_MIMO`                                                                                        |
 | `MIMO_FRENET_POSTAGENS`   | JSON das postagens/coletas efetivamente confirmadas, conforme exemplo abaixo                                            |
 
 Exemplo **sintético**, a substituir pelos códigos retornados pela API e pela descrição do local ou da coleta realmente confirmada:
@@ -44,9 +44,9 @@ Exemplo **sintético**, a substituir pelos códigos retornados pela API e pela d
   {
     "transportadoraCodigo": "CODIGO_REAL_DA_TRANSPORTADORA",
     "servicoCodigo": "CODIGO_REAL_DO_SERVICO",
-    "origemCep": "96085440",
+    "origemCep": "06696100",
     "tipo": "postagem",
-    "descricao": "Substituir pelo ponto confirmado em Pelotas e suas condições"
+    "descricao": "Substituir pelo ponto confirmado em Itapevi/SP e suas condições"
   }
 ]
 ```
