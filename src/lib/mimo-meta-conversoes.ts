@@ -149,6 +149,10 @@ export async function montarEventoMeta(
  * dos anúncios), de quem copia o click ID. Nada até 21/12/2026 marcava `qualificacao`, então a fila
  * nunca recebeu um QualifiedLead.
  */
+// shortcut: corte fixo em 22/12/2026 00:00 de São Paulo; antes disso o grupo recebia lead sem a regra estrita do #409
+// (nome, estado e ramo) e mandar esses ao Meta ensinaria a campanha errado. Pode sair quando a janela de 7 dias passar.
+export const QUALIFICADO_POR_ESCALACAO_DESDE = "2026-12-22T03:00:00.000Z";
+
 export function qualificadosPorEscalacao(
   escalacoes: { lead_id: string; enviado_em: string }[],
   fila: { lead_id: string; evento: string; ctwa_clid: string | null; anuncio_id: string | null }[],
@@ -158,6 +162,7 @@ export function qualificadosPorEscalacao(
   const novos = new Map<string, { lead_id: string; evento: "QualifiedLead"; chave: string; ocorrido_em: string; ctwa_clid: string | null; anuncio_id: string | null }>();
   for (const e of [...escalacoes].sort((a, b) => Date.parse(a.enviado_em) - Date.parse(b.enviado_em))) {
     const l = entrada.get(e.lead_id);
+    if (Date.parse(e.enviado_em) < Date.parse(QUALIFICADO_POR_ESCALACAO_DESDE)) continue;
     if (!l || feitos.has(e.lead_id) || novos.has(e.lead_id)) continue;
     novos.set(e.lead_id, {
       lead_id: e.lead_id,

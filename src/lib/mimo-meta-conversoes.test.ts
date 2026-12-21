@@ -163,15 +163,15 @@ describe("lead qualificado no momento da escalação", () => {
   it("sai uma vez por lead, na hora do primeiro aviso, com o click ID da entrada", () => {
     const novos = qualificadosPorEscalacao(
       [
-        { lead_id: "a", enviado_em: "2026-12-21T15:00:00.000Z" },
-        { lead_id: "a", enviado_em: "2026-12-20T15:00:00.000Z" },
-        { lead_id: "b", enviado_em: "2026-12-21T16:00:00.000Z" },
+        { lead_id: "a", enviado_em: "2026-12-23T15:00:00.000Z" },
+        { lead_id: "a", enviado_em: "2026-12-22T15:00:00.000Z" },
+        { lead_id: "b", enviado_em: "2026-12-23T16:00:00.000Z" },
       ],
       [entrada("a", "clid_a"), entrada("b")],
     );
     expect(novos).toEqual([
-      { lead_id: "a", evento: "QualifiedLead", chave: "QualifiedLead:a", ocorrido_em: "2026-12-20T15:00:00.000Z", ctwa_clid: "clid_a", anuncio_id: "ad_1" },
-      { lead_id: "b", evento: "QualifiedLead", chave: "QualifiedLead:b", ocorrido_em: "2026-12-21T16:00:00.000Z", ctwa_clid: null, anuncio_id: null },
+      { lead_id: "a", evento: "QualifiedLead", chave: "QualifiedLead:a", ocorrido_em: "2026-12-22T15:00:00.000Z", ctwa_clid: "clid_a", anuncio_id: "ad_1" },
+      { lead_id: "b", evento: "QualifiedLead", chave: "QualifiedLead:b", ocorrido_em: "2026-12-23T16:00:00.000Z", ctwa_clid: null, anuncio_id: null },
     ]);
   });
   it("lead fora do número dos anúncios (sem LeadSubmitted) ou já qualificado não entra", () => {
@@ -179,6 +179,12 @@ describe("lead qualificado no momento da escalação", () => {
       [{ lead_id: "a", enviado_em: "2026-12-21T15:00:00Z" }, { lead_id: "c", enviado_em: "2026-12-21T15:00:00Z" }],
       [entrada("a"), { lead_id: "a", evento: "QualifiedLead", ctwa_clid: null, anuncio_id: null }],
     )).toEqual([]);
+  });
+  it("aviso de antes de 22/12 (sem a regra estrita de nome, estado e ramo) não vira lead qualificado", () => {
+    expect(qualificadosPorEscalacao(
+      [{ lead_id: "a", enviado_em: "2026-12-22T02:59:59.000Z" }, { lead_id: "b", enviado_em: "2026-12-22T03:00:00.000Z" }],
+      [entrada("a"), entrada("b")],
+    ).map((n) => n.lead_id)).toEqual(["b"]);
   });
   it("representante que voltou e encaminhamento de suporte não são lead qualificado", () => {
     expect(escalacaoQualificada({ quente: true, motivos: ["revenda_confirmada"], evidencias: [] }, undefined)).toBe(true);
