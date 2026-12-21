@@ -49,11 +49,20 @@ const resposta = (extra: Record<string, unknown> = {}, metas: Record<string, num
 const celulas = (linha: HTMLElement) => within(linha).getAllByRole("cell").map((c) => c.textContent);
 const linhaDe = (tabela: HTMLElement, nome: string) => within(tabela).getByRole("rowheader", { name: nome }).closest("tr")!;
 
-const historico = {
-  alcance: 120000, impressoes: 180000, faturamento: 6000000, investimento: 3000000, capturados: 300,
-  qualificados: 90, convertidos: 30, cpl: 10000, cpql: 33333, roas: 2, roi: 1, txCapturado: 0.0025,
-  txQualificado: 0.3, txConvertido: 0.1,
-};
+// Os 60 dias anteriores vêm por campanha; os totais saem daqui.
+const historico = [
+  {
+    identidade: "id:1", campanha: "Campanha A", alcance: 60000, impressoes: 90000, faturamento: 4500000,
+    investimento: 1200000, capturados: 240, qualificados: 60, convertidos: 24,
+  },
+  {
+    identidade: "id:2", campanha: "Campanha B", alcance: 60000, impressoes: 90000, faturamento: 1500000,
+    investimento: 1800000, capturados: 60, qualificados: 30, convertidos: 6,
+  },
+];
+const placar = (rotulo: string) =>
+  within(screen.getByLabelText("Placar do período")).getByText(rotulo, { selector: "dt" }).parentElement!
+    .parentElement!.textContent;
 
 it("mostra o funil com Histórico, Meta proporcional, Realizado, Atingimento e Status", async () => {
   // Metas do mês; o período tem 7 dos 31 dias de dezembro.
@@ -80,14 +89,51 @@ it("mostra o funil com Histórico, Meta proporcional, Realizado, Atingimento e S
   // 25 qualificados contra 35.
   expect(celulas(linhaDe(funil, "Leads qualificados"))).toEqual(["1,5/dia", "35", "253,6/dia", "71,4%", "Crítico"]);
 
-  const cartao = (rotulo: string) => screen.getByText(rotulo, { selector: "dt" }).parentElement!.textContent;
+  // Placar: número grande, meta proporcional, média por dia, "antes" e projeção do mês (× 31 ÷ 7).
   // Investimento, CPL e CPQL sem status.
-  expect(cartao("Investimento")).toBe("InvestimentoR$ 4.000,00meta: R$ 7.000,00 · antes: R$ 500,00/dia");
-  expect(cartao("Faturamento")).toBe("FaturamentoR$ 4.000,00Críticometa: R$ 7.000,00 · antes: R$ 1.000,00/dia");
-  expect(cartao("CPL")).toBe("CPLR$ 50,00meta: R$ 100,00 · antes: R$ 100,00");
-  expect(cartao("ROAS")).toBe("ROAS1,00OKmeta: 1,00 · antes: 2,00");
+  expect(placar("Investimento")).toBe(
+    "InvestimentoR$ 4.000,00meta R$ 7.000,00 · 57,1% da metaR$ 571,43/dia · antes R$ 500,00/dia" +
+      "Projeção do mês: R$ 17.714,29 de R$ 31.000,00",
+  );
+  expect(placar("Leads capturados")).toBe(
+    "Leads capturadosOK80meta 70 · 114,3% da meta11,4/dia · antes 5/diaProjeção do mês: 354 de 310",
+  );
+  expect(placar("Faturamento")).toMatch(/^FaturamentoCríticoR\$ 4\.000,00meta R\$ 7\.000,00 · 57,1% da meta/);
+  expect(placar("CPL")).toMatch(/^CPLR\$ 50,00meta R\$ 100,00 · .*antes R\$ 100,00Quanto menor, melhor$/);
+  expect(placar("ROAS")).toBe("ROASOK1,00meta 1,00 · 100% da metaantes 2,00Retorno por R$ 1 investido");
+
+  const cartao = (rotulo: string) => screen.getByText(rotulo, { selector: "dt" }).parentElement!.textContent;
   expect(cartao("Tx qualificado")).toBe("Tx qualificado31,25%Críticometa: 50% · antes: 30%");
   expect(cartao("Tx convertido")).toBe("Tx convertido7,5%meta: — · antes: 10%");
+});
+
+it("mostra um funil por campanha e tira do placar as campanhas desmarcadas", async () => {
+  api.consultar.mockResolvedValue(resposta({ historico }));
+  montar(<MimoPerformanceAds />);
+  const caixa = (nome: string) => screen.getByRole("checkbox", { name: nome });
+  expect((await screen.findByRole("checkbox", { name: "Campanha A" })).closest("li")!.textContent).toBe(
+    "Campanha ACapturados50Qualificados20Convertidos540% qualificam · 25% dos qualificados compram" +
+      "InvestimentoR$ 1.000,00CPLR$ 20,00ROAS3,00",
+  );
+  const total = () => screen.getByText(/^(Todas as campanhas|Campanhas marcadas)/).closest("li")!.textContent;
+  expect(total()).toContain("Todas as campanhasCapturados80Qualificados25Convertidos6");
+  expect(placar("Leads capturados")).toContain("80");
+  expect(placar("Leads capturados")).toContain("antes 5/dia");
+
+  fireEvent.click(caixa("Campanha B"));
+  expect(caixa("Campanha B").getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText(/Mostrando 1 de 2 campanhas/)).toBeTruthy();
+  expect(total()).toContain("Campanhas marcadas (1)Capturados50Qualificados20Convertidos5");
+  // O "antes" passa a ser só o da campanha marcada: 240 ÷ 60 dias.
+  expect(placar("Leads capturados")).toMatch(/^Leads capturados50.*antes 4\/dia/);
+  const tabela = screen.getByRole("table", { name: /por campanha/ });
+  expect(within(tabela).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["Campanha A", "TOTAL"]);
+  // O cartão da campanha desmarcada continua na tela, para poder marcar de novo.
+  expect(caixa("Campanha B").closest("li")!.textContent).toContain("Capturados30");
+
+  fireEvent.click(screen.getByRole("button", { name: "Marcar todas" }));
+  expect(placar("Leads capturados")).toContain("80");
+  expect(screen.queryByText(/Mostrando/)).toBeNull();
 });
 
 it("troca o período pelos atalhos e pelo mês", async () => {

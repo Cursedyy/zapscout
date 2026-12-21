@@ -128,6 +128,16 @@ export function fracaoDoMes(periodo: Intervalo) {
   return Math.min(1, contarDias(periodo).corridos / contarDias(mes).corridos);
 }
 
+/**
+ * Multiplicador que projeta o mês pelo ritmo do período (1 ÷ fração decorrida). Só existe no mês em
+ * andamento contado desde o dia 1: em 7 dias soltos ou num mês fechado não há o que projetar.
+ */
+export function fatorProjecao(periodo: PeriodoAds) {
+  if (!periodo || periodo.fechado || !periodo.inicio.endsWith("-01")) return null;
+  const fracao = fracaoDoMes(periodo);
+  return fracao < 1 ? 1 / fracao : null;
+}
+
 // Gastar mais ou menos que o orçado e custo por lead (quanto menor, melhor) não se leem como "bateu a meta".
 const NEUTRAS: ColunaAds[] = ["investimento", "cpl", "cpql"];
 /** Régua do Tele-venda (OK, atenção, crítico) sobre realizado ÷ meta; sem status nas colunas neutras. */

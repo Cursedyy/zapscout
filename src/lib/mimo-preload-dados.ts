@@ -5,8 +5,7 @@ import { periodoInicialMimo, periodoMesAtualMimo } from "./mimo-periodo";
 export async function preloadDadosMimo(to: string, qc: QueryClient) {
   const staleTime = 60_000;
   switch (to) {
-    case "/mimo":
-    case "/mimo/trafego-pago": {
+    case "/mimo": {
       const { dashboardMimo } = await import("./mimo-dashboard.functions");
       const filtro = periodoMesAtualMimo();
       return qc.prefetchQuery({
