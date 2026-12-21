@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
-import { detectarLeadQuente, textoAlertaQuente, type MensagemObservada } from "./mimo-agente-quentes";
+import { dadosParaAvisoQuente, detectarLeadQuente, textoAlertaQuente, type MensagemObservada, type SinalQuente } from "./mimo-agente-quentes";
 
 it('formata o modelo B com nome e local juntos, atuação abaixo e links completos', () => {
   const texto = textoAlertaQuente('Cadastro', '5511999999999', {
@@ -301,4 +301,23 @@ it('duas opções de perfil sem escolha única depois não são lead quente; a e
   ];
   expect(detectarLeadQuente(conversa).quente).toBe(false);
   expect(detectarLeadQuente([...conversa, m('recebida', 'Quero revender produtos da MiMo, tenho um mercado em Minas Gerais', '6')]).quente).toBe(true);
+});
+
+describe("21/12/2026: aviso ao grupo só com nome, estado e ramo", () => {
+  const sinal = (trechos: string[]): SinalQuente => ({ quente: true, motivos: ["revenda_confirmada"], evidencias: trechos.map((trecho, i) => ({ evento: String(i), trecho })) });
+  it("Marli: o ramo vem da mensagem do sinal quando o agente gravou o local", () => {
+    const dados = dadosParaAvisoQuente(sinal(["Quero revender", "Eu moro em coribe    Ba", "Eu tenho uma pequena loja de roupas de criança  e vendo geladinhos gourmet"]),
+      { nome: { valor: "Marli", evidencia: "Marli" }, cidade_uf: { valor: "coribe Ba", evidencia: "Eu moro em coribe Ba" },
+        estabelecimento: { valor: "Eu moro em coribe    Ba", evidencia: "Eu moro em coribe    Ba" } });
+    expect(dados?.estabelecimento?.valor).toContain("pequena loja de roupas");
+  });
+  it("sem ramo coerente o lead não vai ao grupo", () => {
+    expect(dadosParaAvisoQuente(sinal(["Quero revender"]), { nome: { valor: "Regina", evidencia: "Regina" },
+      cidade_uf: { valor: "São Paulo", evidencia: "São Paulo" }, estabelecimento: { valor: "estou desenpregada", evidencia: "x" } })).toBeNull();
+    expect(dadosParaAvisoQuente(sinal([]), { nome: { valor: "Ana", evidencia: "Ana" }, cidade_uf: { valor: "Coribe (estado não informado)", evidencia: "Coribe" },
+      estabelecimento: { valor: "Padaria", evidencia: "Padaria" } })).toBeNull();
+  });
+  it("suporte e representante não passam pela trava", () => {
+    expect(dadosParaAvisoQuente(sinal([]), undefined, "suporte")).toEqual({});
+  });
 });
