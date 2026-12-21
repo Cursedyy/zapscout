@@ -195,3 +195,13 @@ it("recusa datas inválidas, período invertido e intervalo superior a um ano", 
     false,
   );
 });
+it("lead marcado Meta Ads no CRM sem clique conta em metaSemCampanha; com clique, só na campanha", () => {
+  const marcado = { ...lead, id: "l2", origem: "meta_ads", qualificacao: null };
+  const venda = { ...pedido, id: "p2", lead_id: "l2", status: "confirmado" };
+  const r = calcular([meta], [lead, marcado, { ...lead, id: "l3" }], [pedido, venda], [evento]);
+  expect(r.metaSemCampanha).toEqual({ leads: 1, qualificados: 0, clientes: 1, receita: 12345 });
+  expect(r.campanhas[0].receitaAtribuida).toBe(12345);
+  const comClique = calcular([meta], [{ ...lead, origem: "meta_ads" }], [pedido], [evento]);
+  expect(comClique.metaSemCampanha).toEqual({ leads: 0, qualificados: 0, clientes: 0, receita: 0 });
+  expect(calcular([meta], [marcado], null).metaSemCampanha).toMatchObject({ clientes: null, receita: null });
+});

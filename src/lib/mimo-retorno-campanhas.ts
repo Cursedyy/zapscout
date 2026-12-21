@@ -260,6 +260,11 @@ export function calcularRetornoCampanhas(
     }
   }
   const vendasNaoAtribuidas = daCoorte?.filter((p) => !atribuicao.has(p.lead_id)) ?? null;
+  // Lead com origem "Meta Ads" no CRM sem clique que aponte uma só campanha (dono, 21/12/2026: cliente do
+  // anúncio que chegou por outro número): entra no tráfego pago, sem campanha.
+  const metaSem = leadsCoorte.filter((l) => l.origem === "meta_ads" && !atribuicao.has(l.id));
+  const idsMetaSem = new Set(metaSem.map((l) => l.id));
+  const vendasMetaSem = vendasNaoAtribuidas?.filter((p) => idsMetaSem.has(p.lead_id)) ?? null;
   const porCodigo = dadosCodigos
     ? calcularPorCodigo(empresa, filtro, dadosCodigos, campanhas, leadsCoorte, daCoorte, receita)
     : null;
@@ -279,6 +284,12 @@ export function calcularRetornoCampanhas(
       leadsAmbiguos: ambiguos,
       pedidosForaCoorte: foraCoorte?.length ?? null,
       receitaForaCoorte: receita(foraCoorte),
+    },
+    metaSemCampanha: {
+      leads: metaSem.length,
+      qualificados: metaSem.filter((l) => l.qualificacao === "qualificado").length,
+      clientes: vendasMetaSem === null ? null : new Set(vendasMetaSem.map((p) => p.lead_id)).size,
+      receita: receita(vendasMetaSem),
     },
     avisos: {
       parciais: recebidas.length - completas.length,

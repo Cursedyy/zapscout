@@ -11,6 +11,27 @@ import {
 } from "./mimo-performance-ads";
 import { intervaloDoPeriodo, intervaloHistorico, type Intervalo } from "./mimo-sales-performance";
 import { hojeMimo } from "./mimo-periodo";
+import type { RetornoCampanhas } from "./mimo-retorno-campanhas";
+
+/**
+ * Leads marcados "Meta Ads" no CRM sem campanha provada pelo clique viram uma linha própria, para o
+ * faturamento deles contar no tráfego pago. O gasto já está nas campanhas, então alcance, impressões e
+ * investimento ficam zerados aqui.
+ */
+function semCampanha(m: RetornoCampanhas["metaSemCampanha"]): CampanhaAds[] {
+  if (m.leads === 0) return [];
+  return [{
+    identidade: "meta-sem-campanha",
+    campanha: "Meta Ads sem campanha identificada",
+    alcance: 0,
+    impressoes: 0,
+    investimento: 0,
+    faturamento: m.receita,
+    capturados: m.leads,
+    qualificados: m.qualificados,
+    convertidos: m.clientes,
+  }];
+}
 
 /**
  * Painel "Performance Meta Ads - Televendas" (planilha modelo de dez/2026) de um mês ou de um atalho do Tele-venda (último dia útil, 7 dias, mês até ontem), sempre até ontem,
@@ -66,7 +87,7 @@ export const performanceMetaAdsMimo = createServerFn({ method: "GET" })
               qualificados: c.qualificados,
               convertidos: c.leadsComPedido,
             }),
-          ),
+          ).concat(semCampanha(retorno.metaSemCampanha)),
         };
       };
       // Os 60 dias anteriores só alimentam o "antes": se falharem, ele fica em branco. Vão por campanha
@@ -80,7 +101,7 @@ export const performanceMetaAdsMimo = createServerFn({ method: "GET" })
         campanhas = atual.campanhas;
         pedidosDisponiveis = atual.retorno.avisos.pedidosDisponiveis;
         linhasParciais = atual.retorno.avisos.parciais;
-        leadsSemCampanha = atual.retorno.naoAtribuidos.leads;
+        leadsSemCampanha = atual.retorno.naoAtribuidos.leads - atual.retorno.metaSemCampanha.leads;
       } catch (erro) {
         aviso =
           erro instanceof ErroConsultaComercial
