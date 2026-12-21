@@ -11,7 +11,7 @@ const emp = "10000000-0000-4000-8000-000000000001",
 // The worker answers in free-form jsonb: a task on "reservar", a boolean on the other actions.
 type Tarefa = { posEncaminhamento?: boolean; mensagens: MensagemAgente[]; resumo?: string };
 const RESUMO =
-  "Nome: Pessoa sintética. Estado: RJ. Aceitou o pedido mínimo de R$ 1.000,00. Revende por conta própria.";
+  "Nome: Pessoa sintética. Estado: RJ. Aceitou o pedido mínimo de R$ 800,00. Revende por conta própria.";
 const PERGUNTA = "A gente paga os 1000 e você s trazem a mercadoria";
 
 it("depois do encaminhamento: dúvida fixa é respondida, a conversa segue com a equipe e o grupo não é avisado de novo", async () => {
@@ -190,7 +190,7 @@ $t$);
       tarefa.resumo ?? "",
     );
     expect(r?.resposta).toBe(
-      "Isso mesmo! Você faz o pedido a partir de R$ 1.000,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
+      "Isso mesmo! Você faz o pedido a partir de R$ 800,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
     );
     // An ordinary result (the code before this change) is refused: it could escalate or ask again.
     expect(await worker("autorizar", { ...tarefa, resultado: { ...r, modo: undefined } })).toBe(

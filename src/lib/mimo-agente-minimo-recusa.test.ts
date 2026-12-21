@@ -13,7 +13,7 @@ const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
 const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupom: "MIMO", cupomAutoaplicado: false, revisado: true } };
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
-// Owner 10/12/2026: the state comes first, then the state's minimum (R$ 1.000,00 outside SC); declining it
+// Owner 10/12/2026: the state comes first, then the state's minimum (R$ 800,00 outside SC); declining it
 // goes straight to the retail path (the R$ 800,00 card/Pix offer of 09/12 was withdrawn).
 const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a("Em qual estado você pretende revender?"), u("SP")];
 const apos = (texto: string) => [...inicio, a(pergunta), u(texto)];
@@ -31,7 +31,7 @@ describe("recusa escrita do pedido mínimo", () => {
       expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "" });
       expect(r.resposta).toBe(ofertaVarejoAgente(c, true));
       expect(r.dados.revenda).toBeUndefined();
-      expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe("Recusou o pedido mínimo de R$ 1.000,00");
+      expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe("Recusou o pedido mínimo de R$ 800,00");
       expect(encerramentoRevendaAgente(msgs, nome)).toBeNull();
       expect(respostaSeguraAgente(c, msgs, nome, null).resposta).toBe(r.resposta);
     });
@@ -90,7 +90,7 @@ describe("aceite escrito do pedido mínimo", () => {
   it.each(["Sim, pode ser", "Sim, concordo", "concordo", "Sim pode ser", "Tudo bem"])("segue como o botão Sim: %s", texto => {
     const r = responder(apos(texto));
     expect(r.resposta).toContain(RAMO);
-    expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: texto });
+    expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 800,00", evidencia: texto });
   });
 });
 
@@ -118,20 +118,20 @@ describe("resposta que não decide", () => {
     const r = responder(msgs);
     expect(perguntaMinimo(r.resposta)).toBe(false);
     expect(r.resposta).toContain(RAMO);
-    expect(r.dados.minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 1.000,00");
+    expect(r.dados.minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 800,00");
     expect(r.encaminhar).toBe(false);
     expect(perguntaMinimo(respostaSeguraAgente(c, msgs, nome, null).resposta)).toBe(false);
     const seguinte = [...msgs, a(r.resposta), u("Mercado")];
     expect(perguntaMinimo(responder(seguinte).resposta)).toBe(false);
-    expect(memoriaClienteAgente(seguinte, nome).minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 1.000,00");
+    expect(memoriaClienteAgente(seguinte, nome).minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 800,00");
   });
 
   it("uma pergunta sem resposta na reformulação também encerra a insistência", () => {
     const msgs = [...apos("Talvez"), a(reformulada), u("Dá pra parcelar?")];
-    expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 1.000,00");
+    expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe("Não confirmou o pedido mínimo de R$ 800,00");
   });
 
-  it.each([["Sim", "Aceitou o pedido mínimo de R$ 1.000,00"], ["Não, achei caro", "Recusou o pedido mínimo de R$ 1.000,00"]])(
+  it.each([["Sim", "Aceitou o pedido mínimo de R$ 800,00"], ["Não, achei caro", "Recusou o pedido mínimo de R$ 800,00"]])(
     "a reformulação aceita a decisão: %s", (texto, valor) => {
       const msgs = [...apos("Talvez"), a(reformulada), u(texto)];
       expect(memoriaClienteAgente(msgs, nome).minimo_revenda?.valor).toBe(valor);
@@ -169,7 +169,7 @@ describe("negação do preço ou do problema nunca vira recusa", () => {
     "sentido claro de aceite segue como o botão Sim: %s", texto => {
       const r = responder(apos(texto));
       expect(r.resposta).toContain(RAMO);
-      expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: texto });
+      expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 800,00", evidencia: texto });
       expect(r.dados.revenda).toBeDefined();
     });
 

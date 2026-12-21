@@ -67,7 +67,7 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   expect(responder(abertura)).toMatchObject({ resposta: PERGUNTA_ASSUNTO_AGENTE, dados:{nome:{valor:"Ana"}} });
   const escolha=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique(id)];
-  // Owner 14/12/2026: state, then branch; resale then asks the state's minimum (R$ 1.000,00 in SP).
+  // Owner 14/12/2026: state, then branch; resale then asks the state's minimum (R$ 800,00 in SP).
   const perguntaEstado=`Em qual estado você pretende ${atividade}?`;
   expect(responder(escolha)?.resposta).toBe(perguntaEstado);
   const estado=[...escolha,a(perguntaEstado),u("SP")];
@@ -78,7 +78,7 @@ it.each([
     : undefined);
   const fim=[...estado,a(ramo),resposta];
   if (id === "mimo_revenda") {
-    const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+    const minimo="Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?";
     expect(responder(fim)).toMatchObject({ resposta: minimo, encaminhar: false, dados: { estabelecimento: { valor } } });
     fim.push(a(minimo), clique("mimo_minimo_sim"));
   }
@@ -94,7 +94,7 @@ it.each([
   const responder=(msgs:typeof abertura)=>respostaDeterministicaAgente(configInicialAgente,msgs,{});
   const ramo="Qual é o seu ramo de atuação?";
   const perguntaEstado="Em qual estado você pretende revender?";
-  const minimo="Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?";
+  const minimo="Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?";
   const ate=[...abertura,a(PERGUNTA_ASSUNTO_AGENTE),clique("mimo_revenda"),a(perguntaEstado),u("MS"),a(minimo),clique("mimo_minimo_sim"),a(ramo),escolha];
   const outro=responder(ate);
   expect(outro).toMatchObject({ resposta: "Que tipo de produto ou serviço você vende ou pretende vender?", encaminhar: false });

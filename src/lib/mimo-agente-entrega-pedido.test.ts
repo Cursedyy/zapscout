@@ -36,7 +36,7 @@ describe("pago o mínimo e vocês entregam? (conversa real de 10/12/2026)", () =
       u("A gente paga os 1000 e você s trazem a mercadoria"),
     ];
     expect(respostaEntregaPedidoAgente(c, msgs, msgs.at(-1)!.content)).toBe(
-      "Isso mesmo! Você faz o pedido a partir de R$ 1.000,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
+      "Isso mesmo! Você faz o pedido a partir de R$ 800,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
     );
   });
 
@@ -67,13 +67,13 @@ describe("pago o mínimo e vocês entregam? (conversa real de 10/12/2026)", () =
       u("Quero revender"),
       a(PERGUNTA_UF_REVENDA_AGENTE),
       u("Rio de janeiro"),
-      a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"),
+      a("Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?"),
       u("A gente paga os 1000 e vocês trazem a mercadoria?"),
     ];
     const r = respostaDeterministicaAgente(c, msgs, {});
     expect(r?.encaminhar).toBe(false);
     expect(r?.resposta).toContain(
-      "Isso mesmo! Você faz o pedido a partir de R$ 1.000,00 e a MiMo envia a mercadoria até você.",
+      "Isso mesmo! Você faz o pedido a partir de R$ 800,00 e a MiMo envia a mercadoria até você.",
     );
   });
 });

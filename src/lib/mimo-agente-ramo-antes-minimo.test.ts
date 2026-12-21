@@ -25,7 +25,7 @@ describe("ramo antes do pedido mínimo", () => {
     expect(r).toMatchObject({ estado: "agente", encaminhar: false,
       dados: { cidade_uf: { valor: "SP" }, estabelecimento: { valor: "Mercado" } } });
     expect(r.resposta).toContain(c.varejo.url);
-    expect(r.resumo).toContain("Recusou o pedido mínimo de R$ 1.000,00. Ramo: Mercado.");
+    expect(r.resumo).toContain("Recusou o pedido mínimo de R$ 800,00. Ramo: Mercado.");
   });
   it("consumo próprio sem mínimo perguntado não ganha recusa no resumo", () => {
     expect(responder([u("Ana"), a("O que melhor descreve você?"), u("Consumo próprio")]).resumo).not.toContain("Recusou");

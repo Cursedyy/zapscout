@@ -21,10 +21,13 @@ import { DESCONTO_PIX_BPS, PARCELAS_SEM_JUROS } from "@/lib/mimo-pedido";
 // - 03/12/2026: Pix com 5% permanente e automático; cartão de 1x a 3x sem juros e de 4x a 12x com a taxa repassada.
 // - 04/12/2026: política padrão de parcelamento (até 4x em 21/28/35/42 dias, mínimo de R$ 500,00 por
 //   parcela; 5x ou 6x só como exceção; prazo médio máximo de 60 dias nas condições excepcionais).
+// - 21/12/2026: pedido mínimo da primeira compra baixa de R$ 1.500,00 para R$ 800,00 (análise das conversas:
+//   1 venda em 413 leads que ouviram o mínimo antigo). Boleto e Air Fryer continuam a partir de R$ 1.500,00.
 // Esta página só informa. As regras aplicadas ao pedido ficam em mimo-politica-credito.ts e mimo-pedido.ts.
 
 const PIX = `${DESCONTO_PIX_BPS / 100}%`;
-const MINIMO = "R$ 1.500,00";
+const MINIMO = "R$ 800,00";
+const PISO_BOLETO = "R$ 1.500,00";
 const PARCELA_MINIMA = "R$ 500,00";
 const VENCIMENTOS_PADRAO = "21, 28, 35 e 42 dias";
 
@@ -63,7 +66,8 @@ const PARCELAMENTO: Linha[] = [
 
 const PRIMEIRA_COMPRA: Linha[] = [
   { titulo: "Pedido mínimo", detalhe: `${MINIMO} na primeira compra.` },
-  { titulo: `${MINIMO} a R$ 5.000,00`, detalhe: "Boleto mediante aprovação de crédito." },
+  { titulo: `${MINIMO} a R$ 1.499,99`, detalhe: "Pix ou cartão." },
+  { titulo: `${PISO_BOLETO} a R$ 5.000,00`, detalhe: "Boleto mediante aprovação de crédito." },
   {
     titulo: "Acima de R$ 5.000,00",
     detalhe:
@@ -249,7 +253,7 @@ export function MimoCondicoesComerciaisPage({
 
         <Secao titulo="Brinde" icon={Gift}>
           <Lista
-            itens={[`Pedidos acima de ${MINIMO} ganham 1 Air Fryer, enviada separadamente.`]}
+            itens={[`Pedidos acima de ${PISO_BOLETO} ganham 1 Air Fryer, enviada separadamente.`]}
           />
         </Secao>
       </div>

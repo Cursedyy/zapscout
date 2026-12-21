@@ -173,9 +173,9 @@ export const minimoRecusadoAgente = (valor: string) => `Recusou o pedido mínimo
 export const minimoSemConfirmacaoAgente = (valor: string) => `Não confirmou o pedido mínimo de ${valor}`;
 /** Card/Pix offer of 09/12/2026, withdrawn on 10/12/2026: only conversations that received it record this. */
 export const MINIMO_ACEITO_REDUZIDO_AGENTE = "Aceitou pedidos a partir de R$ 800,00 (cartão ou Pix)";
-/** Resale minimum by state when the reviewed policy is missing (owner 10/12/2026): SC R$ 800,00, others R$ 1.000,00. */
-const MINIMO_SC_PADRAO_CENTAVOS = 80_000;
-const MINIMO_DEMAIS_PADRAO_CENTAVOS = 100_000;
+/** Resale minimum when the reviewed policy is missing: R$ 800,00 in every state (owner 21/12/2026, after the
+ * conversation analysis: 1 sale in 413 leads asked R$ 1.000,00 or R$ 1.500,00). Was SC R$ 800,00, others R$ 1.000,00. */
+const MINIMO_PADRAO_CENTAVOS = 80_000;
 /** Resale minimum for the lead's state: the reviewed policy's region (else its "demais"), else the owner's
  * default. Several states or none read as "demais"; the city never decides it (policy readers use explicit UFs). */
 export function minimoRevendaAgente(
@@ -186,7 +186,7 @@ export function minimoRevendaAgente(
   const politica = politicaRevisadaAgente(c) ? c.politicaComercial : null;
   const centavos = politica
     ? (uf ? politica.regioes.find((r) => r.ufs.includes(uf))?.minimoCentavos : undefined) ?? politica.demais.minimoCentavos
-    : uf === "SC" ? MINIMO_SC_PADRAO_CENTAVOS : MINIMO_DEMAIS_PADRAO_CENTAVOS;
+    : MINIMO_PADRAO_CENTAVOS;
   return formatarValorMinimoAgente(centavos);
 }
 

@@ -8,7 +8,7 @@ const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
 const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupom: "MIMO", cupomAutoaplicado: false, revisado: true } };
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
-// Owner 10/12/2026: the state is asked before the minimum (R$ 1.000,00 outside SC).
+// Owner 10/12/2026: the state is asked before the minimum (R$ 800,00 outside SC).
 const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a("Em qual estado você pretende revender?"), u("SP")];
 const comUf: DadosAgente = { ...nome, cidade_uf: { valor: "SP", evidencia: "SP" } };
 // Owner 14/12/2026: the branch is asked before the minimum.
@@ -53,9 +53,9 @@ it("expõe botões curtos com respostas reconhecidas", () => {
 });
 it.each(["Sim", "Sim, concordo", "Concordo", "Aceito"])("registra aceite literal e segue: %s", texto => {
   const r = responder(texto);
-  expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: texto });
+  expect(r.dados.minimo_revenda).toEqual({ valor: "Aceitou o pedido mínimo de R$ 800,00", evidencia: texto });
   expect(r.resposta).toContain(RAMO);
-  expect(r.resumo).toContain("Aceitou o pedido mínimo de R$ 1.000,00");
+  expect(r.resumo).toContain("Aceitou o pedido mínimo de R$ 800,00");
 });
 it.each(["Não", "Não concordo", "Não aceito", "Não quero revender"])("oferece consumo sem qualificação de revenda: %s", texto => {
   const msgs = [...inicio, a(pergunta), u(texto)];
@@ -71,7 +71,7 @@ it.each(["Dá pra parcelar?", "Sim, mas dá para parcelar?", "Não sei", "Sim\nD
 });
 it("não aceita dado de mínimo inventado pelo modelo nem sim sem pergunta", () => {
   const r = finalizarResultadoAgente(c, [...inicio, u("Sim")], comRamo, {
-    resposta: "Entendi", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 1.000,00", evidencia: "Sim" } }, encaminhar: true,
+    resposta: "Entendi", dados: { minimo_revenda: { valor: "Aceitou o pedido mínimo de R$ 800,00", evidencia: "Sim" } }, encaminhar: true,
   }, new Date(), false, true);
   expect(r.dados.minimo_revenda).toBeUndefined();
   expect(r.resposta).toBe(pergunta);

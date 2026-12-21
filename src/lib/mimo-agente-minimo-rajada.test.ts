@@ -11,9 +11,9 @@ const u = (content: string) => ({ role: "user" as const, content });
 const a = (content: string) => ({ role: "assistant" as const, content });
 const c = { ...configInicialAgente, varejo: { url: "https://loja.example/", cupom: "MIMO", cupomAutoaplicado: false, revisado: true } };
 const nome: DadosAgente = { nome: { valor: "Ana", evidencia: "Ana" } };
-// Owner 10/12/2026: state first, then the state's minimum (R$ 1.000,00 outside SC), then the branch.
+// Owner 10/12/2026: state first, then the state's minimum (R$ 800,00 outside SC), then the branch.
 const inicio = [u("Ana"), a("O que melhor descreve você?"), u("Quero revender"), a("Em qual estado você pretende revender?"), u("SP"), a(pergunta)];
-const aceito = "Aceitou o pedido mínimo de R$ 1.000,00";
+const aceito = "Aceitou o pedido mínimo de R$ 800,00";
 
 // The lead taps "Sim" and keeps typing before the agent answers: everything arrives as one block.
 describe("aceite do mínimo seguido de outras mensagens antes da resposta", () => {
