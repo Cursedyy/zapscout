@@ -98,6 +98,27 @@ export function fechamentoDoLead(
   };
 }
 
+type PedidoDoLead = { id: string; status: string; total: number; frete: number | null; fretePagador: string | null; amostra: unknown; updated_at: string };
+
+/**
+ * O primeiro pedido vendido do lead (sem amostra), pela primeira versão vendida de cada pedido; sem versão,
+ * a última gravação. É a mesma regra do SQL preparado, para que recompra ou 2º pedido nunca fechem o lead.
+ */
+export function primeiroPedidoVendido(pedidos: PedidoDoLead[], versoes: { pedido_id: string; created_at: string }[]) {
+  const confirmacao = new Map<string, string>();
+  for (const v of versoes) {
+    const atual = confirmacao.get(v.pedido_id);
+    if (!atual || Date.parse(v.created_at) < Date.parse(atual)) confirmacao.set(v.pedido_id, v.created_at);
+  }
+  let primeiro: { pedido: PedidoDoLead; em: string } | null = null;
+  for (const p of pedidos) {
+    if (!STATUS_VENDIDOS.includes(p.status) || !contaNasVendas(p.amostra)) continue;
+    const em = confirmacao.get(p.id) ?? p.updated_at;
+    if (!primeiro || Date.parse(em) < Date.parse(primeiro.em)) primeiro = { pedido: p, em };
+  }
+  return primeiro;
+}
+
 /**
  * Depois de gravar o pedido ou mudar o estado: leva o lead a pedido_fechado (service role, sem autor no
  * histórico, como as escritas do sistema). Uma falha aqui nunca desfaz nem bloqueia o pedido; o SQL
@@ -108,20 +129,25 @@ export async function fecharLeadPeloPedidoMimo(empresaId: string, pedidoId: stri
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { tiraClient } = await import("./mimo-pedido-db");
     const tira = tiraClient(supabaseAdmin);
-    const p = await tira.from("mimo_tira_pedidos")
-      .select("lead_id,status,total,frete,amostra:documento->>amostra,fretePagador:documento->>fretePagador")
-      .eq("empresa_id", empresaId).eq("id", pedidoId).single();
-    const pedido = p.data as unknown as { lead_id: string; status: string; total: number; frete: number | null; fretePagador: string | null; amostra: unknown } | null;
-    if (p.error || !pedido || !STATUS_VENDIDOS.includes(pedido.status)) return;
-    const [lead, versao] = await Promise.all([
-      supabaseAdmin.from("mimo_leads").select("etapa,entrada_em").eq("empresa_id", empresaId).eq("id", pedido.lead_id).single(),
-      tira.from("mimo_tira_versoes").select("created_at").eq("empresa_id", empresaId).eq("pedido_id", pedidoId)
-        .in("snapshot->>status", STATUS_VENDIDOS).order("created_at").limit(1).maybeSingle(),
+    const p = await tira.from("mimo_tira_pedidos").select("lead_id,status").eq("empresa_id", empresaId).eq("id", pedidoId).single();
+    const salvo = p.data as unknown as { lead_id: string; status: string } | null;
+    if (p.error || !salvo || !STATUS_VENDIDOS.includes(salvo.status)) return;
+    // Valor e data vêm do PRIMEIRO pedido vendido do lead, não do que acabou de ser salvo (recompra, 2º pedido).
+    const [lead, doLead] = await Promise.all([
+      supabaseAdmin.from("mimo_leads").select("etapa,entrada_em").eq("empresa_id", empresaId).eq("id", salvo.lead_id).single(),
+      tira.from("mimo_tira_pedidos")
+        .select("id,status,total,frete,updated_at,amostra:documento->>amostra,fretePagador:documento->>fretePagador")
+        .eq("empresa_id", empresaId).eq("lead_id", salvo.lead_id).in("status", STATUS_VENDIDOS),
     ]);
-    if (lead.error || !lead.data) return;
-    const fechamento = fechamentoDoLead(pedido, lead.data, versao.data?.created_at ?? null);
+    if (lead.error || !lead.data || lead.data.etapa === "pedido_fechado" || doLead.error) return;
+    const pedidos = (doLead.data ?? []) as unknown as PedidoDoLead[];
+    const versoes = await tira.from("mimo_tira_versoes").select("pedido_id,created_at").eq("empresa_id", empresaId)
+      .in("pedido_id", pedidos.map((x) => x.id)).in("snapshot->>status", STATUS_VENDIDOS);
+    if (versoes.error) return;
+    const primeiro = primeiroPedidoVendido(pedidos, (versoes.data ?? []) as unknown as { pedido_id: string; created_at: string }[]);
+    const fechamento = primeiro && fechamentoDoLead(primeiro.pedido, lead.data, primeiro.em);
     if (fechamento) await supabaseAdmin.from("mimo_leads").update(fechamento)
-      .eq("empresa_id", empresaId).eq("id", pedido.lead_id).neq("etapa", "pedido_fechado");
+      .eq("empresa_id", empresaId).eq("id", salvo.lead_id).neq("etapa", "pedido_fechado");
   } catch {
     // O pedido já está gravado; o SQL preparado cobre o lead que ficar sem fechar.
   }

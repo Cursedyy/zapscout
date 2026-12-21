@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { fechamentoDoLead } from "./mimo-pedidos-confirmados.server";
+import { fechamentoDoLead, primeiroPedidoVendido } from "./mimo-pedidos-confirmados.server";
 
 const pedido = { status: "confirmado", total: 123_456, frete: 0, fretePagador: "mimo", amostra: null };
 const lead = { etapa: "em_negociacao", entrada_em: "2026-12-10T12:00:00.000Z" };
@@ -32,6 +32,32 @@ describe("pedido fecha o lead no CRM", () => {
   it("a data nunca fica antes da entrada do lead (regra do banco)", () => {
     expect(fechamentoDoLead(pedido, { ...lead, entrada_em: "2026-12-21T10:00:00.000Z" }, "2026-12-20T15:00:00.000Z", agora)?.conversao_em)
       .toBe("2026-12-21T10:00:00.000Z");
+  });
+});
+
+describe("o lead fecha com o primeiro pedido vendido", () => {
+  const base = { total: 100_000, frete: 0, fretePagador: "mimo", amostra: null, updated_at: "2026-12-21T12:00:00.000Z" };
+  it("recompra ou 2º pedido salvo depois nunca troca o valor nem a data", () => {
+    const pedidos = [
+      { ...base, id: "p2", status: "confirmado", total: 120_000 },
+      { ...base, id: "p1", status: "faturado", total: 500_000 },
+    ];
+    const versoes = [
+      { pedido_id: "p2", created_at: "2026-12-22T10:00:00.000Z" },
+      { pedido_id: "p1", created_at: "2026-12-06T10:00:00.000Z" },
+      { pedido_id: "p1", created_at: "2026-12-01T10:00:00.000Z" },
+    ];
+    expect(primeiroPedidoVendido(pedidos, versoes)).toMatchObject({ pedido: { id: "p1" }, em: "2026-12-01T10:00:00.000Z" });
+  });
+  it("amostra e cancelado não contam; pedido sem versão usa a última gravação, como o SQL", () => {
+    const pedidos = [
+      { ...base, id: "a", status: "confirmado", amostra: "true" },
+      { ...base, id: "c", status: "cancelado" },
+      { ...base, id: "s", status: "confirmado", updated_at: "2026-12-15T09:00:00.000Z" },
+    ];
+    const versoes = [{ pedido_id: "a", created_at: "2026-12-02T10:00:00.000Z" }, { pedido_id: "c", created_at: "2026-12-03T10:00:00.000Z" }];
+    expect(primeiroPedidoVendido(pedidos, versoes)).toMatchObject({ pedido: { id: "s" }, em: "2026-12-15T09:00:00.000Z" });
+    expect(primeiroPedidoVendido([pedidos[0], pedidos[1]], versoes)).toBeNull();
   });
 });
 
