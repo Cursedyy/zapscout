@@ -49,7 +49,7 @@ describe("lembretes até o desfecho (texto)", () => {
       "Olá, Cláudia! Para seguir com o seu atendimento, só preciso desta resposta:\n\n" +
         "O que melhor descreve você?\n\n" +
         "É só tocar em uma das opções da mensagem acima ou responder por escrito: " +
-        "Revendedor(a), Distribuidor(a), Representante, Influenciador(a) ou Consumidor(a) final.",
+        "Empório/naturais, Mercado, Farmácia/suplementos, Outro negócio, Distribuidor(a), Representante, Comprar para mim, Parceria/influência ou Fornecedor(a).",
     );
     const l2 = textoLembreteAgente({ etapa: 2, mensagens, nome: "Cláudia", revenda: false });
     for (const texto of [l1, l2]) {

@@ -181,10 +181,13 @@ describe("contexto e encaminhamento", () => {
       "estabelecimento",
       "revenda",
     ]));
-  it("acolhe pessoa física e quem ainda vai começar", () =>
+  // Owner 21/12/2026: who sells nothing today gets the site and the representative form, no qualification.
+  it("quem ainda vai começar e não tem empresa sai do perfil na hora", () =>
     expect(
-      responder("Sou pessoa física, não tenho empresa nem CNPJ e quero começar a revender"),
-    ).toBeNull());
+      responder("Sou pessoa física, não tenho empresa nem CNPJ e quero começar a revender")?.resposta,
+    ).toMatch(/^Entendi! Hoje a revenda MiMo é para quem já tem um negócio/));
+  it("pessoa física que já revende segue como revenda", () =>
+    expect(responder("Sou pessoa física e revendo cosméticos para clientes")?.resposta ?? "").not.toMatch(/^Entendi! Hoje a revenda/));
   it("encaminha consumo próprio sem exigir qualificação", () => {
     const r = responder("Quero comprar para mim");
     expect(r?.motivo).toBe("consumo_proprio");
@@ -273,7 +276,7 @@ it("não confunde Mato Grosso do Sul com Mato Grosso", () => {
 });
 
 it("não confunde pedido de revenda como pessoa física com pedido de humano", () => {
-  expect(responder("Quero começar a revender como pessoa física")).toBeNull();
+  expect(responder("Quero começar a revender como pessoa física")).toMatchObject({ estado: "agente", encaminhar: false });
 });
 
 it("preserva a ressalva da bonificação inteira mesmo com pouco espaço", () => {

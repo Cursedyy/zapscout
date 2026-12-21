@@ -59,20 +59,29 @@ describe("profissão respondida no lugar do ramo", () => {
 });
 
 describe("resposta à pergunta do negócio", () => {
-  it("tem dois botões dentro do limite do WhatsApp", () => {
-    expect(opcoesPerguntaAgente(NEGOCIO)).toEqual(["Já tenho um negócio|mimo_negocio_proprio", "Por conta própria|mimo_conta_propria"]);
+  it("tem três botões dentro do limite do WhatsApp", () => {
+    expect(opcoesPerguntaAgente(NEGOCIO)).toEqual(["Já tenho um negócio|mimo_negocio_proprio", "Por conta própria|mimo_conta_propria",
+      "Ainda não vendo|mimo_sem_negocio"]);
     expect(textoOpcaoAgente("mimo_conta_propria")).toBe("Revendo por conta própria");
   });
 
   const salvos = memoriaClienteAgente([...ateRamo, u("Eu sou operadora de maquina")], {});
   describe.each([["sem dados salvos", {}], ["com a profissão salva", salvos]])("%s", (_nome, d) => {
     it.each([
-      "Revendo por conta própria", "por conta própria", "Não", "Ainda não tenho", "Não, vou revender por conta própria",
+      "Revendo por conta própria", "por conta própria", "Não, vou revender por conta própria",
       "Vou revender", "Autônoma",
     ])("%s: encaminha como pessoa física", (texto) => {
       const r = responder([...aposNegocio, u(texto)], d);
       expect(r).toMatchObject({ estado: "humano", motivo: "pre_qualificacao_pendente_revisao",
         dados: { estabelecimento: { valor: "Revendo por conta própria" } } });
+    });
+
+    // Owner 21/12/2026: who sells nothing today leaves with the site and the representative form, unqualified.
+    it.each(["Não", "Ainda não tenho", textoOpcaoAgente("mimo_sem_negocio")!, "Estou desempregada"])("%s: sai do perfil sem encaminhar", (texto) => {
+      const r = responder([...aposNegocio, u(texto)], d);
+      expect(r).toMatchObject({ estado: "agente", encaminhar: false });
+      expect(r?.resposta).toMatch(/^Entendi! Hoje a revenda MiMo é para quem já tem um negócio/);
+      expect(r?.resposta).toContain("https://zapscout.com.br/representantes");
     });
 
     it.each(["Já tenho um negócio", "Sim", "Tenho uma empresa"])("%s: pergunta o que vende e encaminha", (texto) => {

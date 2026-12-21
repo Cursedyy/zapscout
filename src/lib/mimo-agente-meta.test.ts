@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { configInicialAgente, faltantesParaEscalarAgente, leituraMetaAgente, memoriaClienteAgente, promptLeituraMetaAgente, propostaFornecedorAgente, representacaoAgente, RESPOSTA_OFERTA_TERCEIROS_AGENTE, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
-import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
+import { configInicialAgente, faltantesParaEscalarAgente, respostaDeterministicaAgente, INICIO_SEM_NEGOCIO_AGENTE, leituraMetaAgente, memoriaClienteAgente, promptLeituraMetaAgente, propostaFornecedorAgente, representacaoAgente, RESPOSTA_OFERTA_TERCEIROS_AGENTE, respostaMetaAgente, type MensagemAgente } from "./mimo-agente";
+import { ABERTURA_AGENTE, PERGUNTA_META_AGENTE, PERGUNTA_NOME_AGENTE, opcoesPerguntaAgente, textoOpcaoAgente } from "./mimo-agente-opcoes";
 import { FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
 import { perguntaPendenteAgente } from "./mimo-agente-lembretes";
 
@@ -9,11 +9,29 @@ describe("triagem MiMo do Meta Ads", () => {
   const assistant = (content: string): MensagemAgente => ({ role: "assistant", content });
   const responder = (mensagens: MensagemAgente[], resumo = "", catalogo = true) =>
     respostaMetaAgente(configInicialAgente, mensagens, {}, resumo, catalogo)!;
+  // Opening of the conversations started before 21/12/2026: they keep the name-first flow.
+  const LEGADO = "Olá! Aqui é o atendimento da MiMo. Como você se chama?";
 
-  it("coleta apenas os dados faltantes e oferece revenda, representação e dúvida", () => {
-    const abertura = responder([user("Oi")]);
+  it("21/12/2026: perfil primeiro; revenda pede só nome e estado que faltam e vai ao consultor", () => {
+    const abertura = responder([user("Olá! Tenho interesse e queria mais informações, por favor.")]);
     expect(abertura.resposta).toBe(ABERTURA_AGENTE);
-    const mensagens = [user("Oi"), assistant(abertura.resposta), user("Ana")];
+    expect(opcoesPerguntaAgente(abertura.resposta)).toHaveLength(9);
+    const m = [user("Olá! Tenho interesse e queria mais informações, por favor."), assistant(abertura.resposta)];
+    // Something that is not a choice gets the menu again; the ad text never counts as a profile.
+    expect(responder([...m, user("Ana")]).resposta).toBe("Para eu te direcionar, escolha uma das opções.\n\nO que melhor descreve você?");
+    m.push(user(textoOpcaoAgente("mimo_perfil_mercado")!));
+    const nome = responder(m, abertura.resumo);
+    expect(nome.resposta).toBe(PERGUNTA_NOME_AGENTE);
+    m.push(assistant(nome.resposta), user("Ana"));
+    const estado = responder(m, nome.resumo);
+    expect(estado.resposta).toBe("Em qual estado você pretende revender?");
+    m.push(assistant(estado.resposta), user("SP"));
+    expect(responder(m, estado.resumo)).toMatchObject({ encaminhar: true, estado: "humano", motivo: "atendimento_humano" });
+  });
+
+  it("coleta apenas os dados faltantes e oferece revenda, representação e dúvida (conversa antiga)", () => {
+    const mensagens = [user("Oi"), assistant(LEGADO), user("Ana")];
+    const abertura = { resumo: "" };
     const triagem = responder(mensagens, abertura.resumo);
     expect(triagem.resposta).toContain("estado você atua");
     mensagens.push(assistant(triagem.resposta), user("SP"));
@@ -35,8 +53,12 @@ describe("triagem MiMo do Meta Ads", () => {
     const toque = (id: string) => [...antes, user(textoOpcaoAgente(id)!)];
     expect(final(toque("mimo_meta_consultor"))).toMatchObject({ encaminhar: true, motivo: "atendimento_humano" });
     expect(final([...antes, user("Falar com consultor")])).toMatchObject({ encaminhar: true });
-    expect(final(toque("mimo_representacao"))).toBeNull();
-    expect(representacaoAgente(toque("mimo_representacao"), {})).toMatchObject({
+    // 21/12/2026: whoever has a business and taps Representante stays in resale (consultant), never the form.
+    expect(final(toque("mimo_representacao"))).toMatchObject({ encaminhar: true, motivo: "atendimento_humano" });
+    expect(representacaoAgente(toque("mimo_representacao"), memoria)).toBeNull();
+    const semNegocio = [user("Oi"), assistant(PERGUNTA_META_AGENTE), user(textoOpcaoAgente("mimo_representacao")!)];
+    expect(respostaMetaAgente(configInicialAgente, semNegocio, {}, "", true)).toBeNull();
+    expect(representacaoAgente(semNegocio, {})).toMatchObject({
       resposta: FORMULARIO_REPRESENTANTE_AGENTE, encaminhar: false, motivo: "representacao",
     });
   });
@@ -51,8 +73,8 @@ describe("triagem MiMo do Meta Ads", () => {
   it("retém o pedido de consultor ao completar estado e ramo", () => {
     const mensagens = [user("Quero falar com um consultor")];
     const inicio = responder(mensagens);
-    expect(inicio.encaminhar).toBe(false);
-    mensagens.push(assistant(inicio.resposta), user("Ana"));
+    expect(inicio).toMatchObject({ encaminhar: false, resposta: `Vou pedir a um consultor para falar com você. ${ABERTURA_AGENTE}` });
+    mensagens.push(assistant(LEGADO), user("Ana"));
     const triagem = responder(mensagens, inicio.resumo);
     mensagens.push(assistant(triagem.resposta), user("SP e padaria"));
     const final = responder(mensagens, triagem.resumo);
@@ -69,16 +91,21 @@ describe("triagem MiMo do Meta Ads", () => {
     expect(propostaFornecedorAgente([user("Tenho uma loja e quero revender os produtos da MiMo")], {})).toBeNull();
   });
 
-  it("envia o catálogo imediatamente e mantém a abertura pendente", () => {
+  it("pedido de catálogo espera o perfil (o menu não vai na legenda) e sai uma vez quando é revenda", () => {
     const mensagens = [user("Pode mandar o catálogo?")];
     const r = responder(mensagens);
-    expect(r.materialSolicitado).toBe("catalogo");
-    expect(r.resposta).toContain(ABERTURA_AGENTE);
+    expect(r.materialSolicitado).toBeUndefined();
+    expect(r.resposta).toBe(ABERTURA_AGENTE);
+    mensagens.push(assistant(r.resposta), user(textoOpcaoAgente("mimo_perfil_emporio")!));
+    const catalogo = responder(mensagens);
+    expect(catalogo).toMatchObject({ materialSolicitado: "catalogo", resposta: `Segue o catálogo de produtos MiMo. ${PERGUNTA_NOME_AGENTE}` });
     expect(responder(mensagens, "", false)).toMatchObject({ encaminhar: true, motivo: "material_indisponivel" });
+    mensagens.push(assistant(catalogo.resposta), user("Ana"));
+    expect(responder(mensagens).materialSolicitado).toBeUndefined();
   });
   describe("leitura da resposta pelo modelo (conversa real de 18/12/2026)", () => {
     const P = "Em qual estado você atua e qual é o seu ramo de atividade?";
-    const inicio = [user("Oi"), assistant(ABERTURA_AGENTE), user("KARRIEL"), assistant(P)];
+    const inicio = [user("Oi"), assistant(LEGADO), user("KARRIEL"), assistant(P)];
     const modelo = (dados: object, situacao = "indefinido") => ({ resposta: "ok", dados, encaminhar: false, motivo: "", situacao });
     const par = (valor: string, evidencia = valor) => ({ valor, evidencia });
     const ler = (m: MensagemAgente[], bruto: unknown) =>
@@ -86,7 +113,7 @@ describe("triagem MiMo do Meta Ads", () => {
 
     it("só pede a leitura quando a pergunta de estado ou ramo está pendente", () => {
       expect(promptLeituraMetaAgente([...inicio, user("Sp são Paulo")])).toContain(P);
-      expect(promptLeituraMetaAgente([user("Oi"), assistant(ABERTURA_AGENTE), user("KARRIEL")])).toBeNull();
+      expect(promptLeituraMetaAgente([user("Oi"), assistant(LEGADO), user("KARRIEL")])).toBeNull();
       expect(promptLeituraMetaAgente(inicio)).toBeNull();
     });
 
@@ -127,7 +154,9 @@ describe("triagem MiMo do Meta Ads", () => {
       expect(r.dados.cidade_uf?.valor).toBe("Sp");
       // Interest in MiMo keeps the triage, whatever the model says.
       const revenda = [...inicio, user("SP, tenho uma agência e quero revender MiMo")];
-      expect(ler(revenda, modelo({ cidade_uf: par("SP"), estabelecimento: par("agência") }, "oferta_terceiros")).resposta).toBe(PERGUNTA_META_AGENTE);
+      // Resale with name, state and branch goes straight to the consultant (21/12/2026).
+      expect(ler(revenda, modelo({ cidade_uf: par("SP"), estabelecimento: par("agência") }, "oferta_terceiros")))
+        .toMatchObject({ encaminhar: true, motivo: "atendimento_humano" });
     });
   });
 
@@ -136,17 +165,23 @@ describe("triagem MiMo do Meta Ads", () => {
     const inicio = (resposta: string) => [user("Olá! Quero conhecer a linha MiMo para revender."),
       assistant("Olá! Aqui é o atendimento da MiMo. Como você se chama?"), user("Regina"), assistant(UF_RAMO), user(resposta)];
 
-    it("desempregada (mesmo com erro de digitação) não é ramo: pergunta se tem negócio e não encaminha", () => {
+    it("desempregada (mesmo com erro de digitação) está fora do perfil: site e formulário, sem qualificar nem encaminhar", () => {
       const mensagens = inicio("São Paulo e estou desenpregada");
       const lido = leituraMetaAgente(mensagens, { resposta: "ok", encaminhar: false, motivo: "", situacao: "revenda", dados: {
         cidade_uf: { valor: "São Paulo", evidencia: "São Paulo" }, estabelecimento: { valor: "estou desenpregada", evidencia: "estou desenpregada" } } });
-      for (const r of [responder(mensagens), respostaMetaAgente(configInicialAgente, mensagens, {}, "", true, lido)!]) {
-        expect(r.resposta).toBe("Você já tem um negócio ou vai revender por conta própria?");
-        expect(faltantesParaEscalarAgente(r.dados)).toEqual(["ramo de atuação"]);
-      }
-      // "Quero revender" no menu não passa ao consultor sem o ramo.
-      const menu = [...mensagens, assistant(PERGUNTA_META_AGENTE), user("Quero revender")];
-      expect(respostaMetaAgente(configInicialAgente, menu, responder(mensagens).dados, "", true)).toMatchObject({ encaminhar: false });
+      expect(responder(mensagens)).toBeNull();
+      expect(respostaMetaAgente(configInicialAgente, mensagens, {}, "", true, lido)).toBeNull();
+      const c = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", revisado: true } };
+      const r = respostaDeterministicaAgente(c, mensagens, {});
+      expect(r).toMatchObject({ estado: "agente", encaminhar: false });
+      expect(r?.resposta.startsWith(INICIO_SEM_NEGOCIO_AGENTE)).toBe(true);
+      expect(r?.resposta).toContain("https://www.mimoessepode.com.br/");
+      expect(r?.resposta).toContain(FORMULARIO_REPRESENTANTE_AGENTE);
+      // From then on it is the own-consumption path: never resale questions again.
+      const depois = [...mensagens, assistant(r!.resposta), user("Quero revender")];
+      expect(responder(depois)).toBeNull();
+      // A business declared afterwards brings resale back.
+      expect(responder([...depois, user("Na verdade tenho um mercado")])?.encaminhar).toBe(false);
     });
 
     it("local não vira ramo e \"Eu moro em coribe Ba\" dá o estado", () => {

@@ -72,7 +72,7 @@ describe("fluxo B", () => {
     expect(r).toMatchObject({ estado: "agente", encaminhar: false });
     expect(r.materialSolicitado).toBeUndefined();
     expect(r.resposta).toBe("Perfeito, Ricardo! Antes de enviar, são três perguntas rápidas. O que melhor descreve você?");
-    expect(opcoesPerguntaAgente(r.resposta)).toHaveLength(5);
+    expect(opcoesPerguntaAgente(r.resposta)).toHaveLength(9);
   });
   it("com a ficha de revenda completa, o sim já manda o catálogo", () => {
     const d = (valor: string) => ({ valor, evidencia: valor });

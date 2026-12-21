@@ -142,8 +142,8 @@ it("duas rejeições mantêm o atendimento e as evidências anteriores", async (
     motivo: "",
     dados,
   });
-  // Name known, subject still open: the next step of the sequence is the subject question.
-  expect(r.resposta).toBe("O que melhor descreve você?");
+  // First reply of the conversation: the opening with the profile menu (owner 21/12/2026).
+  expect(r.resposta).toBe("Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?");
   expect(r.resposta).not.toContain("grátis");
 });
 
@@ -154,7 +154,7 @@ it.each([
 ])("esclarece a intenção de quem vem do anúncio sem chamar o modelo: %s", async (texto) => {
   const r = await gerarRespostaAgente(configInicialAgente, [{ role: "user", content: texto }], {});
   expect(r).toMatchObject({ estado: "agente", encaminhar: false, motivo: "", dados: {} });
-  expect(r.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
+  expect(r.resposta).toBe("Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?");
   expect(gateway).not.toHaveBeenCalled();
 });
 

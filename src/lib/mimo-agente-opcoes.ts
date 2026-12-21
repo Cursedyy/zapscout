@@ -9,10 +9,12 @@ export const REINICIO_PERFIL_AGENTE = "Sem problemas! Vamos de novo.";
 export const PERGUNTA_NOME_AGENTE = "Como você se chama?";
 /** Greeting of the first reply (owner 10/12/2026): the agent introduces itself as MiMo's customer service. */
 export const SAUDACAO_ABERTURA_AGENTE = "Olá! Aqui é o atendimento da MiMo.";
-/** First reply to a new lead: the greeting, then the name question. It always ends with PERGUNTA_NOME_AGENTE,
- * so every reader of the name question keeps working. Asked directly, it still says it is a virtual
- * assistant (prompt rule). */
-export const ABERTURA_AGENTE = `${SAUDACAO_ABERTURA_AGENTE} ${PERGUNTA_NOME_AGENTE}`;
+/** First reply to a new lead (owner 21/12/2026, after the analysis of 1,955 conversations: the 14 sales came from
+ * leads who said their business first; the name filtered nothing): the greeting, then the profile menu. It ends
+ * with PERGUNTA_ASSUNTO_AGENTE, so the menu goes with its options. Conversations opened before with the name
+ * question ("Olá! Aqui é o atendimento da MiMo. Como você se chama?") still get the menu after the name. Asked
+ * directly, it still says it is a virtual assistant (prompt rule). */
+export const ABERTURA_AGENTE = `${SAUDACAO_ABERTURA_AGENTE} ${PERGUNTA_ASSUNTO_AGENTE}`;
 /** Pilot B (16 to 18/12/2026, mimo-agente-piloto-ab.ts): the bot offers the catalog right after the name. */
 export const PERGUNTA_CATALOGO_PILOTO_B = "Posso te apresentar nosso catálogo de produtos e lançamentos?";
 export const RECUSA_CATALOGO_PILOTO_B = "Agora não";
@@ -82,6 +84,8 @@ export const PERGUNTA_RAMO_DISTRIBUICAO_AGENTE = "Qual é o ramo de atuação da
  * 14/12/2026): the job says nothing about where the products will be sold. */
 export const PERGUNTA_NEGOCIO_AGENTE = "Você já tem um negócio ou vai revender por conta própria?";
 export const REVENDE_POR_CONTA_PROPRIA_AGENTE = "Revendo por conta própria";
+/** Answer of the "Ainda não vendo" button: nothing sold today is outside the profile (owner 21/12/2026). */
+export const AINDA_NAO_VENDO_AGENTE = "Ainda não vendo nada";
 export const PERGUNTA_MARKETING_AGENTE =
   "Claro! Seu contato com o marketing é sobre parceria como influenciador(a) ou sobre outro assunto?";
 export const PERGUNTA_PARCERIA_AGENTE =
@@ -107,9 +111,25 @@ export function querDistribuirAgente(texto: string) {
 }
 
 const revenda = { id: "mimo_revenda", rotulo: "Quero revender" };
-const revendedor = { ...revenda, rotulo: "Revendedor(a)", resposta: revenda.rotulo };
 const outro = { id: "mimo_outro_assunto", rotulo: OUTRO_ASSUNTO_AGENTE };
 const influencia = { id: "mimo_influencia", rotulo: "Sou influenciador(a)", resposta: "Quero parceria como influenciador" };
+const representacao = { id: "mimo_representacao", rotulo: "Representante", resposta: "Quero ser representante" };
+/** Answer of the "Fornecedor(a)" option: gets the existing supplier reply (propostaFornecedorAgente). */
+export const FORNECEDOR_AGENTE = "Sou fornecedor";
+/** Resale with a business (owner 21/12/2026): the answer says the branch too ("Tenho um mercado..."), read by
+ * the free-sentence branch reader, so only the missing name and state are asked. "Outro negócio" asks the branch. */
+const revendaComNegocio = [
+  { id: "mimo_perfil_emporio", rotulo: "Empório/naturais", resposta: "Tenho um empório ou loja de produtos naturais e quero revender" },
+  { id: "mimo_perfil_mercado", rotulo: "Mercado", resposta: "Tenho um mercado e quero revender" },
+  { id: "mimo_perfil_farmacia", rotulo: "Farmácia/suplementos", resposta: "Tenho uma farmácia ou loja de suplementos e quero revender" },
+  { id: "mimo_perfil_outro_negocio", rotulo: "Outro negócio", resposta: "Tenho outro negócio e quero revender" },
+];
+/** Options of the profile menu sent before 21/12/2026: still recognized in conversations under way. */
+const perfilAnterior = [
+  { ...revenda, rotulo: "Revendedor(a)", resposta: revenda.rotulo },
+  { ...influencia, rotulo: "Influenciador(a)" },
+  { id: "mimo_consumo", rotulo: "Consumidor(a) final", resposta: "Consumo próprio" },
+];
 const opcoesMinimo = [
   { id: "mimo_minimo_sim", rotulo: "Sim", resposta: "Sim, concordo" },
   { id: "mimo_minimo_nao", rotulo: "Não", resposta: "Não concordo" },
@@ -129,12 +149,15 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
     { id: "mimo_representacao", rotulo: "Representante", resposta: "Quero ser representante" },
     { id: "mimo_meta_duvida", rotulo: "Tirar uma dúvida" },
   ] },
+  // Owner 21/12/2026: the first question. Only resale with a business and distributors are qualified; the
+  // others leave at once with their destination (form, site, existing reply). One list message (9 options).
   { pergunta: PERGUNTA_ASSUNTO_AGENTE, opcoes: [
-    revendedor,
+    ...revendaComNegocio,
     distribuir,
-    { id: "mimo_representacao", rotulo: "Representante", resposta: "Quero ser representante" },
-    { ...influencia, rotulo: "Influenciador(a)" },
-    { id: "mimo_consumo", rotulo: "Consumidor(a) final", resposta: "Consumo próprio" },
+    representacao,
+    { id: "mimo_consumo", rotulo: "Comprar para mim", resposta: "Consumo próprio" },
+    { ...influencia, rotulo: "Parceria/influência" },
+    { id: "mimo_fornecedor", rotulo: "Fornecedor(a)", resposta: FORNECEDOR_AGENTE },
   ] },
   { pergunta: PERGUNTA_REVENDA_AGENTE, opcoes: [revenda, outro] },
   { pergunta: PERGUNTA_RAMO_AGENTE, opcoes: [
@@ -150,13 +173,14 @@ const menus: { pergunta: string; opcoes: { id: string; rotulo: string; resposta?
   { pergunta: PERGUNTA_NEGOCIO_AGENTE, opcoes: [
     { id: "mimo_negocio_proprio", rotulo: "Já tenho um negócio" },
     { id: "mimo_conta_propria", rotulo: "Por conta própria", resposta: REVENDE_POR_CONTA_PROPRIA_AGENTE },
+    { id: "mimo_sem_negocio", rotulo: "Ainda não vendo", resposta: AINDA_NAO_VENDO_AGENTE },
   ] },
   { pergunta: PERGUNTA_MARKETING_AGENTE, opcoes: [influencia, outro] },
   { pergunta: PERGUNTA_MARKETING_LEMBRETE_AGENTE, opcoes: [influencia, outro] },
   { pergunta: PERGUNTA_PARCERIA_AGENTE, opcoes: [influencia, outro] },
 ];
 
-const respostas = new Map([...menus, { opcoes: opcoesMinimo }].flatMap(({ opcoes }) =>
+const respostas = new Map([...menus, { opcoes: opcoesMinimo }, { opcoes: perfilAnterior }].flatMap(({ opcoes }) =>
   opcoes.map(opcao => [opcao.id, opcao.resposta ?? opcao.rotulo] as const),
 ));
 
@@ -194,9 +218,17 @@ const respondeOpcao = (opcao: { rotulo: string; resposta?: string }, texto: stri
   normalizarEscolha(opcao.resposta ?? opcao.rotulo) === normalizarEscolha(texto);
 const menuPerfil = menus.find(({ pergunta }) => pergunta === PERGUNTA_ASSUNTO_AGENTE)!;
 
-/** Button label of the profile-menu option this exact answer selects, if any. */
+/** Button label of the profile-menu option this exact answer selects, if any (also the options sent before). */
 export function escolhaPerfilAgente(texto: string) {
-  return menuPerfil.opcoes.find((opcao) => respondeOpcao(opcao, texto))?.rotulo;
+  return [...menuPerfil.opcoes, ...perfilAnterior].find((opcao) => respondeOpcao(opcao, texto))?.rotulo;
+}
+/** Profile-menu labels that mean resale or distribution (a business), now and before 21/12/2026. */
+const ROTULOS_REVENDA_PERFIL = new Set([...revendaComNegocio.map((o) => o.rotulo), distribuir.rotulo, perfilAnterior[0].rotulo]);
+export const rotuloRevendaPerfilAgente = (rotulo: string) => ROTULOS_REVENDA_PERFIL.has(rotulo);
+/** True when the text is the answer of a resale option of the profile menu. */
+export function escolhaRevendaPerfilAgente(texto: string) {
+  const rotulo = escolhaPerfilAgente(texto.trim());
+  return !!rotulo && rotuloRevendaPerfilAgente(rotulo);
 }
 
 /** True when the text answers the buttons of another menu (not the profile one) ending `pergunta`. */

@@ -88,11 +88,11 @@ it("causa das 06:26: o ramo 'Loja física' da ficha antiga reprovava a própria 
 it.each([
   ["oi + teste piloto", pilotoAbertura],
   ["abertura de anúncio", aberturaAnuncio],
-])("%s pede o nome, sem encaminhar, mesmo com timeout do modelo", async (_n, mensagens) => {
+])("%s pede o perfil, sem encaminhar, mesmo com timeout do modelo", async (_n, mensagens) => {
   gateway.mockRejectedValue(timeout());
   const r = await turnoWorker(mensagens, {});
   semEncaminhar(r);
-  expect(r.resposta).toContain(PERGUNTA_NOME_AGENTE);
+  expect(r.resposta).toContain(PERGUNTA_ASSUNTO_AGENTE);
 });
 
 it("oi + teste piloto com resposta válida do modelo pede o nome", async () => {
@@ -165,10 +165,10 @@ it("rede de segurança: rascunho e contingência reprovados viram a próxima per
   expect(r.motivo).not.toBe("resposta_requer_revisao");
 });
 
-it("abertura sem nome e sem assunto: rede de segurança pergunta o nome, depois o assunto", () => {
+it("abertura sem perfil: rede de segurança pergunta o perfil, também depois do nome", () => {
   const nula = respostaSeguraAgente(c, pilotoAbertura, {}, null);
   semEncaminhar(nula);
-  expect(nula.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
+  expect(nula.resposta).toBe("Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?");
   const comNome = respostaSeguraAgente(
     c,
     [

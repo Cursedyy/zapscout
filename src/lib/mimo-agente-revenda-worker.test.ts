@@ -42,7 +42,7 @@ const id = "00000000-0000-4000-8000-000000000001";
 const respostas = revendaSchema.parse({ envio_id: id, interesse: "revenda", canal: "internet", cidade: "Teste", uf: "SP", investimento: "sim", prazo: "agora", nome: "Cliente Teste", whatsapp: "11988887777", consentimento: true });
 const tarefa = { id, reserva: id, empresa: id, conversa: id, telefone: "5511988887777", vinculo: id, config: configInicialAgente, dados: {}, mensagens: [{ role: "user", content: mensagemRevenda(respostas) }] };
 beforeEach(() => { vi.resetAllMocks(); f.fila.mockResolvedValue(tarefa); f.ficha.mockResolvedValue({ id, preenchidoEm: new Date().toISOString(), minimoCentavos: 100000, respostas }); f.modelo.mockResolvedValue({resposta:"Qual sua maior dificuldade hoje?",dados:{},estado:"agente",encaminhar:false,motivo:"",resumo:"Sondagem"}); });
-it("envia as cinco opções da abertura em uma única mensagem interativa", async () => {
+it("envia as opções de perfil da abertura em uma única mensagem interativa", async () => {
   f.remetente.mockResolvedValue("token-sintetico");
   f.enviarBotoes.mockResolvedValue({ id: "menu-id" });
   f.processar.mockImplementation(async d => {
@@ -51,8 +51,9 @@ it("envia as cinco opções da abertura em uma única mensagem interativa", asyn
   });
   await executarAgenteMimo();
   expect(f.enviarBotoes).toHaveBeenCalledWith("token-sintetico", tarefa.telefone, PERGUNTA_ASSUNTO_AGENTE, [
-    "Revendedor(a)|mimo_revenda", "Distribuidor(a)|mimo_quero_distribuir",
-    "Representante|mimo_representacao", "Influenciador(a)|mimo_influencia", "Consumidor(a) final|mimo_consumo",
+    "Empório/naturais|mimo_perfil_emporio", "Mercado|mimo_perfil_mercado", "Farmácia/suplementos|mimo_perfil_farmacia",
+    "Outro negócio|mimo_perfil_outro_negocio", "Distribuidor(a)|mimo_quero_distribuir", "Representante|mimo_representacao",
+    "Comprar para mim|mimo_consumo", "Parceria/influência|mimo_influencia", "Fornecedor(a)|mimo_fornecedor",
   ]);
   expect(f.enviarTexto).not.toHaveBeenCalled();
 });
@@ -276,7 +277,7 @@ it("o lembrete em conversa com catálogo antigo retoma a revenda", async () => {
 // Since 03/12/2026 the reminder repeats the unanswered profile menu; since 04/12/2026 as text with the
 // options, without sending the button menu again.
 const OPCOES_PERFIL_TEXTO = "\n\nÉ só tocar em uma das opções da mensagem acima ou responder por escrito: " +
-  "Revendedor(a), Distribuidor(a), Representante, Influenciador(a) ou Consumidor(a) final.";
+  "Empório/naturais, Mercado, Farmácia/suplementos, Outro negócio, Distribuidor(a), Representante, Comprar para mim, Parceria/influência ou Fornecedor(a).";
 it.each([[1, `Olá, Raiane! Para seguir com o seu atendimento, só preciso desta resposta:\n\nO que melhor descreve você?${OPCOES_PERFIL_TEXTO}`],
   [2, `Olá, Raiane! Assim que puder, me responda para eu continuar te ajudando:\n\nO que melhor descreve você?${OPCOES_PERFIL_TEXTO}`]] as const)(
   "o lembrete %i de quem parou no menu de perfil repete o menu e não fala de revenda (caso real)", async (etapa, esperado) => {
@@ -448,7 +449,7 @@ it("os botões do menu descrevem o perfil e respondem com o texto que as regras 
   ]);
 });
 
-it("anúncio com assunto pronto começa pelo nome e segue para os botões, sem chamar o modelo", async () => {
+it("anúncio com assunto pronto começa pelo menu de perfil, sem chamar o modelo; conversa antiga segue para o menu", async () => {
   f.ficha.mockResolvedValue(null);
   const passo = async (mensagens: { role: string; content: string }[]) => {
     let r: any;
@@ -458,7 +459,7 @@ it("anúncio com assunto pronto começa pelo nome e segue para os botões, sem c
     return r.resposta;
   };
   const anuncio = { role: "user", content: "Quero ser representante" };
-  expect(await passo([anuncio])).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
+  expect(await passo([anuncio])).toBe("Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?");
   expect(await passo([anuncio, { role: "assistant", content: "Como você se chama?" }, { role: "user", content: "Ana" }]))
     .toBe("O que melhor descreve você?");
   expect(f.modelo).not.toHaveBeenCalled();

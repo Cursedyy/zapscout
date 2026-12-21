@@ -90,9 +90,9 @@ it("prompt usa o atendimento curto aprovado pelo responsável", () => {
   expect(p).toContain("até 180 caracteres");
   expect(p).toContain('Não use "Que ótimo seu interesse"');
 });
-it("abertura coleta o nome antes de perguntar o assunto", () => {
+it("abertura pergunta o perfil antes do nome (21/12/2026)", () => {
   const r = respostaDeterministicaAgente(c, msg("Bom dia tudo bem?"), {});
-  expect(r?.resposta).toBe("Olá! Aqui é o atendimento da MiMo. Como você se chama?");
+  expect(r?.resposta).toBe("Olá! Aqui é o atendimento da MiMo. O que melhor descreve você?");
   expect(r?.resposta.length).toBeLessThan(180);
 });
 it("não pergunta o interesse novamente se o lead já disse que quer revender", () => {

@@ -48,15 +48,15 @@ async function conversar(falas: string[]) {
 
 describe("lead de revenda completo chega à pré-qualificação", () => {
   it.each([
-    // Owner 14/12/2026: state, then the branch, then the state's minimum.
-    [["Oi", "Ana", "Quero revender", "SP Indaiatuba", "Mercado", "Sim"], "SP Indaiatuba", "Mercado"],
-    [["Oi", "Bruna", "Quero revender", "Anápolis goias", "Perfumes maquiagem", "Sim"], "Anápolis goias", "Perfumes maquiagem"],
-    [["Oi", "Carla", "Quero revender", "Jequiá da praia", "AL", "Mercado", "Sim"], "Jequiá da praia - AL", "Mercado"],
+    // Owner 21/12/2026: profile first, then name; owner 14/12/2026: state, then the branch, then the state's minimum.
+    [["Oi", "Quero revender", "Ana", "SP Indaiatuba", "Mercado", "Sim"], "SP Indaiatuba", "Mercado"],
+    [["Oi", "Quero revender", "Bruna", "Anápolis goias", "Perfumes maquiagem", "Sim"], "Anápolis goias", "Perfumes maquiagem"],
+    [["Oi", "Quero revender", "Carla", "Jequiá da praia", "AL", "Mercado", "Sim"], "Jequiá da praia - AL", "Mercado"],
     // A city alone never answers the state question: asked once, then kept as written.
-    [["Oi", "Dora", "Quero revender", "Santa Rita", "Santa Rita", "vendo roupas bolachas", "Sim"],
+    [["Oi", "Quero revender", "Dora", "Santa Rita", "Santa Rita", "vendo roupas bolachas", "Sim"],
       "Santa Rita (estado não informado)", "vendo roupas bolachas"],
     // Owner 10/12/2026: the state is asked, never deduced from the city, even one with a single state.
-    [["Oi", "Dora", "Quero revender", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas", "Sim"],
+    [["Oi", "Quero revender", "Dora", "Cachoeiras de Macacu", "Cachoeiras de Macacu", "vendo roupas bolachas", "Sim"],
       "Cachoeiras de Macacu (estado não informado)", "vendo roupas bolachas"],
     [["Olá, quero revender", "Eva", "Goiás", "Distribuição", "Sim"], "Goiás", "Distribuição"],
   ])("%j", async (falas, local, ramo) => {
@@ -82,7 +82,7 @@ it("a escolha do lead no menu de perfil segue no fluxo do agente", async () => {
 
 describe("cidade sem estado", () => {
   it("pede o estado uma vez citando a cidade, sem gravar a cidade como estado", async () => {
-    const { ultimo, mensagens } = await conversar(["Oi", "Ana", "Quero revender", "Jequiá da praia"]);
+    const { ultimo, mensagens } = await conversar(["Oi", "Quero revender", "Ana", "Jequiá da praia"]);
     expect(ultimo.resposta).toBe("Não identifiquei o estado de Jequiá da praia. Pode me dizer a sigla do estado?");
     expect(ultimo.estado).toBe("agente");
     expect(memoriaClienteAgente(mensagens, {}).cidade_uf).toBeUndefined();
