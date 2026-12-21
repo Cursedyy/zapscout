@@ -7,15 +7,18 @@ export const Route=createFileRoute('/api/public/hooks/process-mimo-quentes')({se
   const {executarObservacaoMimo}=await import('@/lib/mimo-agente-quentes-worker.server');
   const {sincronizarReacoesMimo}=await import('@/lib/mimo-agente-reacoes.server');
   const {processarConversoesMetaMimo}=await import('@/lib/mimo-meta-conversoes.server');
+  const {avisarSemRespostaMimo}=await import('@/lib/mimo-agente-sem-resposta.server');
   await agendarFollowupMimo();
   const followups = await agendarFollowupsPainelMimo().catch(() => 'indisponivel');
-  const [resultado, reacoes, conversoesMeta] = await Promise.all([
+  const [resultado, reacoes, conversoesMeta, semResposta] = await Promise.all([
    executarObservacaoMimo(),
    sincronizarReacoesMimo().catch(() => 'indisponivel'),
    // Funil (lead qualificado, pedido, faturamento) para o Meta aprender; uma falha nunca derruba o job.
    processarConversoesMetaMimo().catch(() => ({situacao:'indisponivel'})),
+   // Lead qualificado sem resposta humana em 1 hora útil: segundo aviso no grupo, uma vez por lead.
+   avisarSemRespostaMimo().catch(() => 'indisponivel'),
   ]);
-  return Response.json({resultado, followups, reacoes, conversoesMeta, release:'mimo-followups-painel-1'},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({resultado, followups, reacoes, conversoesMeta, semResposta, release:'mimo-followups-painel-1'},{headers:{'Cache-Control':'no-store'}});
  }
  catch{return Response.json({erro:'observacao_processamento_indisponivel'},{status:503,headers:{'Cache-Control':'no-store'}});}
 }}}});

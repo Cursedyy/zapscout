@@ -71,7 +71,7 @@ const trabalharEmCasa = /\b(?:vend\w*|revend\w*|trabalh\w*|fazer) (?:em|de|a par
 const sinalDesconfianca = /\b(?:caloteir\w*|golpe|fraude|desconfi\w*|enganad\w*)\b/;
 const desinteresse = /\b(?:sem interesse|nao (?:tenho interesse|quero revender|vou revender)|consumo proprio)\b/;
 
-function trechoDoAviso(texto: string | undefined, limite: number) {
+export function trechoDoAviso(texto: string | undefined, limite: number) {
   const limpo = limpar(retirarMarcadorDeAudioAgente(texto ?? ""))
     .replace(/www\.\S+|\b\w+(?:[.-]\w+)*@[\w.-]+\.[a-z]{2,}\b/gi, "[link]")
     .replace(/[~*_\x60\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
