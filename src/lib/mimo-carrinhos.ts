@@ -23,7 +23,9 @@ export function linkCarrinhoSeguro(valor: unknown, hosts: readonly string[]): st
       !url.password &&
       !url.port &&
       hosts.includes(url.hostname.toLowerCase()) &&
-      url.pathname.startsWith("/checkout/")
+      // Nuvemshop: /checkout/...; Shopify: /<loja>/checkouts/ac/<token>/recover?key=...
+      (url.pathname.startsWith("/checkout/") ||
+        /^\/\d{1,19}\/checkouts\/[a-z]{1,4}\/[a-z0-9]{16,128}\/recover$/i.test(url.pathname))
       ? url.href
       : null;
   } catch {

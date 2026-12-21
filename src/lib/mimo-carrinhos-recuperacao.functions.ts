@@ -90,8 +90,8 @@ export const configurarRecuperacaoMimo = createServerFn({ method: "POST" })
       if (p.error) throw Error("Não foi possível pausar os lembretes.");
       return { ativo: false };
     }
-    const { configOAuthNuvem, obterConfigNuvem } = await import("./mimo-nuvemshop-oauth.server");
-    const cfg = configOAuthNuvem();
+    const { lojaRecuperacaoMimo } = await import("./mimo-loja-recuperacao.server");
+    const cfg = await lojaRecuperacaoMimo(a.empresaId, context.userId);
     if (!cfg || cfg.empresa !== a.empresaId) throw Error("A loja precisa ser configurada.");
     const { remetentesRecuperacao, tokenRemetenteRecuperacao } =
       await import("./mimo-recuperacao-remetente.server");
@@ -99,10 +99,6 @@ export const configurarRecuperacaoMimo = createServerFn({ method: "POST" })
     const id = data.vinculoId ?? opcoes.selecionado;
     if (!id) throw Error("Selecione o número da recuperação de carrinhos.");
     await tokenRemetenteRecuperacao(a.db, a.empresaId, id);
-    if (data.ativo) {
-      const loja = await obterConfigNuvem(a.empresaId, context.userId);
-      if (!loja || loja.loja !== cfg.loja) throw Error("Reautorize a loja antes de ativar.");
-    }
     const r = await a.db.rpc("mimo_recuperacao_configurar", {
       _empresa: a.empresaId,
       _loja: cfg.loja,

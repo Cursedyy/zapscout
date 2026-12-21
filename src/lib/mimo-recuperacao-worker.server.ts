@@ -5,8 +5,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { configOAuthNuvem, obterConfigNuvem } from "./mimo-nuvemshop-oauth.server";
-import { coletarNuvem, conferirCompraNuvem } from "./mimo-nuvemshop.server";
+import { lojaRecuperacaoMimo } from "./mimo-loja-recuperacao.server";
 import { mensagensRecuperacaoMimo } from "./mimo-carrinhos-mensagens";
 import { numeroConectadoMimo } from "./mimo-whatsapp";
 import { uazSendText } from "./uazapi.server";
@@ -62,23 +61,25 @@ export async function executarRecuperacaoMimo(manual?: {
   ator: string;
   checkout: string;
 }) {
-  const ambiente = configOAuthNuvem();
-  if (!ambiente) return "sem_configuracao";
-  if (manual && manual.empresa !== ambiente.empresa) throw Error("recuperacao_empresa_divergente");
-  const r = await db
-    .from("mimo_recuperacao_config")
-    .select("*")
-    .eq("empresa_id", ambiente.empresa)
-    .maybeSingle();
+  // Só a MiMo usa a recuperação: no automático, a única configuração ativa diz a empresa.
+  const base = db.from("mimo_recuperacao_config").select("*");
+  const r = await (
+    manual ? base.eq("empresa_id", manual.empresa) : base.eq("ativo", true)
+  ).maybeSingle();
   if (r.error) throw Error("recuperacao_config_indisponivel");
   const cfg = r.data;
-  if (!cfg || cfg.loja_id !== ambiente.loja || (!manual && !cfg.ativo)) return "desativada";
+  if (!cfg) return "sem_configuracao";
+  if (!manual && !cfg.ativo) return "desativada";
   await validarRemetenteRecuperacao(db, cfg.empresa_id, cfg.vinculo_id, true);
   const ator = manual?.ator ?? cfg.ator_id;
-  const nuvem = await obterConfigNuvem(cfg.empresa_id, ator);
-  if (!nuvem || nuvem.loja !== cfg.loja_id) throw Error("recuperacao_loja_indisponivel");
+  const nuvem = await lojaRecuperacaoMimo(cfg.empresa_id, ator);
+  // Loja trocada (ex.: Nuvemshop → Shopify): só volta a enviar depois de reativar na tela.
+  if (!nuvem || nuvem.loja !== cfg.loja_id) {
+    if (!manual) return "desativada";
+    throw Error("recuperacao_loja_indisponivel");
+  }
   // Só uma sincronização integral bem-sucedida fornece novos candidatos.
-  const lote = await coletarNuvem(nuvem);
+  const lote = await nuvem.coletar();
   const sync = await db.rpc("mimo_nuvem_sincronizar", {
     _empresa: cfg.empresa_id,
     _loja: cfg.loja_id,
@@ -155,7 +156,7 @@ export async function executarRecuperacaoMimo(manual?: {
     },
     conferirCompra: async () => {
       if (!atual) throw Error("recuperacao_reserva_ausente");
-      return conferirCompraNuvem(nuvem, atual.token_hash);
+      return nuvem.conferirCompra(atual.token_hash);
     },
     autorizar: async (t) => {
       await validarRemetenteRecuperacao(db, cfg.empresa_id, cfg.vinculo_id, true);

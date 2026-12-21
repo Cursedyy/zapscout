@@ -21,10 +21,7 @@ vi.mock("@tanstack/react-start", () => ({
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: f.rpc } }));
 vi.mock("./mimo-leads.server", () => ({ exigirMimo: f.exigir }));
-vi.mock("./mimo-nuvemshop-oauth.server", () => ({
-  configOAuthNuvem: f.config,
-  obterConfigNuvem: vi.fn(),
-}));
+vi.mock("./mimo-loja-recuperacao.server", () => ({ lojaRecuperacaoMimo: f.config }));
 import {
   configurarRecuperacaoMimo,
   obterIndicadoresRecuperacaoMimo,
@@ -94,14 +91,14 @@ it("não expõe corpo do banco em falhas de consulta", async () => {
   );
 });
 it("ativação exige configuração de loja válida", async () => {
-  f.config.mockReturnValue(null);
+  f.config.mockResolvedValue(null);
   await expect(executar(configurarRecuperacaoMimo, { ativo: true })).rejects.toThrow(
     "loja precisa ser configurada",
   );
   expect(f.rpc).not.toHaveBeenCalled();
 });
 it("salva vínculo explícito com ator autenticado e envios pausados", async () => {
-  f.config.mockReturnValue({ empresa: "empresa", loja: "123" });
+  f.config.mockResolvedValue({ empresa: "empresa", loja: "123" });
   f.remetentes.mockResolvedValue({ selecionado: "ia", linhas: [] });
   f.token.mockResolvedValue("privado");
   expect(
@@ -117,7 +114,7 @@ it("salva vínculo explícito com ator autenticado e envios pausados", async () 
   });
 });
 it("bloqueio de identidade não grava configuração nem ativa", async () => {
-  f.config.mockReturnValue({ empresa: "empresa", loja: "123" });
+  f.config.mockResolvedValue({ empresa: "empresa", loja: "123" });
   f.remetentes.mockResolvedValue({ selecionado: "ia", linhas: [] });
   f.token.mockRejectedValue(Error("Selecione um número diferente"));
   await expect(executar(configurarRecuperacaoMimo, { ativo: true })).rejects.toThrow("diferente");

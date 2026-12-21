@@ -45,25 +45,32 @@ async function acesso(context: { supabase: SupabaseClient<Database>; userId: str
     throw Error("Acesso exclusivo à administração e gestão.");
   return { ...a, db: client(context.supabase) };
 }
+async function lojaAtiva(empresa: string, ator: string) {
+  const { lojaRecuperacaoMimo } = await import("./mimo-loja-recuperacao.server");
+  return lojaRecuperacaoMimo(empresa, ator);
+}
 export const listarCarrinhosMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v) => z.object({ pagina: z.number().int().min(0).max(100000).default(0) }).parse(v))
   .handler(async ({ context, data }) => {
     const a = await acesso(context);
-    const { obterConfigNuvem, configOAuthNuvem } = await import("./mimo-nuvemshop-oauth.server");
-    const cfg = await obterConfigNuvem(a.empresaId, context.userId);
+    const { configOAuthNuvem } = await import("./mimo-nuvemshop-oauth.server");
+    const cfg = await lojaAtiva(a.empresaId, context.userId);
     const oauth = configOAuthNuvem();
-    const podeConectar = !!oauth && oauth.empresa === a.empresaId;
+    const plataforma = cfg?.plataforma ?? null;
+    const podeConectar = plataforma !== "shopify" && !!oauth && oauth.empresa === a.empresaId;
     const configurada = !!cfg && cfg.empresa === a.empresaId;
     const loja = await a.db
       .from("mimo_nuvem_lojas")
       .select("loja_id,sincronizado_em")
       .eq("empresa_id", a.empresaId)
+      .eq("loja_id", cfg?.loja ?? "")
       .maybeSingle();
     if (loja.error) {
       if (["42P01", "PGRST205"].includes(loja.error.code))
         return {
           disponivel: false,
+          plataforma,
           configurada,
           podeConectar,
           sincronizadoEm: null,
@@ -76,6 +83,7 @@ export const listarCarrinhosMimo = createServerFn({ method: "POST" })
       .from("mimo_nuvem_carrinhos")
       .select("*", { count: "exact" })
       .eq("empresa_id", a.empresaId)
+      .eq("loja_id", cfg?.loja ?? "")
       .order("origem_updated_at", { ascending: false })
       .order("checkout_id")
       .range(data.pagina * 30, data.pagina * 30 + 29);
@@ -118,6 +126,7 @@ export const listarCarrinhosMimo = createServerFn({ method: "POST" })
     }
     return {
       disponivel: true,
+      plataforma,
       podeConectar,
       configurada: configurada && (!loja.data || loja.data.loja_id === cfg?.loja),
       sincronizadoEm: loja.data?.sincronizado_em ?? null,
@@ -152,12 +161,10 @@ export const sincronizarCarrinhosMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const a = await acesso(context);
-    const { coletarNuvem } = await import("./mimo-nuvemshop.server");
-    const { obterConfigNuvem } = await import("./mimo-nuvemshop-oauth.server");
-    const cfg = await obterConfigNuvem(a.empresaId, context.userId);
+    const cfg = await lojaAtiva(a.empresaId, context.userId);
     if (!cfg || cfg.empresa !== a.empresaId)
-      throw Error("A conexão da Nuvemshop ainda não foi configurada.");
-    const lote = await coletarNuvem(cfg);
+      throw Error("A conexão da loja ainda não foi configurada.");
+    const lote = await cfg.coletar();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const r = await client(supabaseAdmin).rpc("mimo_nuvem_sincronizar", {
       _empresa: a.empresaId,

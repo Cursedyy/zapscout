@@ -82,13 +82,15 @@ export function MimoCarrinhosPage() {
       await qc.invalidateQueries({ queryKey: ["mimo-carrinhos"] });
     },
   });
+  const shopify = q.data?.plataforma === "shopify";
+  const nomeLoja = shopify ? "Shopify" : "Nuvemshop";
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       <MimoCabecalho
         faixa="Marketing · Automações"
         titulo="Recuperação de carrinhos"
         icon={ShoppingCart}
-        descricao="Acompanhe os carrinhos da Nuvemshop e as compras identificadas."
+        descricao="Acompanhe os carrinhos da loja virtual e as compras identificadas."
       />
       <ol aria-label="Como funciona" className="grid gap-2 sm:grid-cols-3">
         {COMO_FUNCIONA.map((texto, i) => (
@@ -142,28 +144,30 @@ export function MimoCarrinhosPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Store aria-hidden="true" className="size-5 text-primary" />
-                <h2 className="text-lg">Loja Nuvemshop</h2>
+                <h2 className="text-lg">Loja {nomeLoja}</h2>
                 <MimoSelo tom={q.data.configurada ? "ativo" : "atencao"}>
                   {q.data.configurada ? "Conectada" : "Não conectada"}
                 </MimoSelo>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  disabled={
-                    !q.data.disponivel ||
-                    !q.data.podeConectar ||
-                    conexao.isPending ||
-                    sync.isPending
-                  }
-                  onClick={() => conexao.mutate()}
-                >
-                  {conexao.isPending
-                    ? "Abrindo autorização…"
-                    : q.data.configurada
-                      ? "Reautorizar Nuvemshop"
-                      : "Conectar Nuvemshop"}
-                </Button>
+                {!shopify && (
+                  <Button
+                    variant="outline"
+                    disabled={
+                      !q.data.disponivel ||
+                      !q.data.podeConectar ||
+                      conexao.isPending ||
+                      sync.isPending
+                    }
+                    onClick={() => conexao.mutate()}
+                  >
+                    {conexao.isPending
+                      ? "Abrindo autorização…"
+                      : q.data.configurada
+                        ? "Reautorizar Nuvemshop"
+                        : "Conectar Nuvemshop"}
+                  </Button>
+                )}
                 <Button
                   disabled={
                     !q.data.disponivel || !q.data.configurada || sync.isPending || q.isFetching
@@ -184,14 +188,21 @@ export function MimoCarrinhosPage() {
               <MimoAviso tom="atencao">
                 {!q.data.disponivel
                   ? "A recuperação de carrinhos está em preparação."
-                  : "A conexão da Nuvemshop ainda não foi configurada."}
+                  : `A conexão da ${nomeLoja} ainda não foi configurada.`}
               </MimoAviso>
             ) : null}
-            <p className="text-muted-foreground">
-              Quem administra a loja na Nuvemshop precisa autorizar a conexão no mesmo navegador.
-              Use a conta do marketing nessa etapa.
-            </p>
-            {!q.data.podeConectar && (
+            {shopify ? (
+              <p className="text-muted-foreground">
+                A Shopify está conectada pelo app da loja (o mesmo de Vendas por canal). Os
+                carrinhos acumulados recebem lembrete um a um, pelo botão de cada carrinho.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                Quem administra a loja na Nuvemshop precisa autorizar a conexão no mesmo navegador.
+                Use a conta do marketing nessa etapa.
+              </p>
+            )}
+            {!shopify && !q.data.podeConectar && (
               <p className="text-muted-foreground">
                 O aplicativo da integração ainda precisa ser cadastrado e configurado.
               </p>
@@ -216,7 +227,7 @@ export function MimoCarrinhosPage() {
             <div>
               <h2 className="text-lg">Carrinhos</h2>
               <p className="text-sm text-muted-foreground">
-                {q.data.total} carrinhos registrados. A Nuvemshop pode levar até seis horas para
+                {q.data.total} carrinhos registrados. A {nomeLoja} pode levar algumas horas para
                 disponibilizar um carrinho abandonado.
               </p>
             </div>
@@ -362,8 +373,8 @@ export function MimoCarrinhosPage() {
             pelo cupom MIMOCONSULTOR.
           </p>
           <p>
-            A prévia conta duas horas da última atualização conhecida do carrinho. A Nuvemshop pode
-            disponibilizar o abandono com atraso de até seis horas.
+            A prévia conta duas horas da última atualização conhecida do carrinho. A loja pode
+            disponibilizar o abandono com algumas horas de atraso.
           </p>
           <p>
             Somente carrinhos criados após a ativação entram na fila. O histórico anterior fica fora
