@@ -71,4 +71,17 @@ describe('Tira-pedido · produto sem estoque', () => {
     expect(within(linha).getByText('Sem estoque')).toBeTruthy();
     expect(within(linha).queryByRole('checkbox')).toBeNull();
   });
+
+  it('o lápis abre o produto na edição e leva a tela até o formulário', async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    const contexto = {
+      papel: 'gestor', disponivel: true, configVersao: 'v1', catalogo: CATALOGO, modelos: [], taxas: Array(12).fill(0), brindes: [], caixas: CAIXAS_PADRAO,
+    } as unknown as ContextoTira;
+    render(<ConfigTira contexto={contexto} area="catalogo" refresh={vi.fn()} cadastroDireto />);
+    await userEvent.setup().click(screen.getByRole('button', { name: `Editar ${bolo.codigo}` }));
+    expect((screen.getByLabelText('Produto nome') as HTMLInputElement).value).toBe(bolo.nome);
+    await waitFor(() => expect(rolar).toHaveBeenCalled());
+    expect(rolar.mock.contexts[0]).toBe(screen.getByText('Produto em edição').closest('div')!.parentElement);
+  });
 });

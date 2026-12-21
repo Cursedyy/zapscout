@@ -1,5 +1,5 @@
 import { CadastrosTira } from "@/components/mimo-tira-cadastros";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, Copy, Save, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,16 @@ export function ConfigTira({
     cadastroDireto && ehGestao(contexto.papel) ? PRODUTO_NOVO(true) : null,
   );
   const [mod, setMod] = useState<Modelo | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  // The editor sits above the list: a click far down the list opened it out of view (owner 21/12/2026:
+  // "não dá pra editar nenhum dos produtos"). Scroll to it and focus the first field.
+  const abrirEdicao = (p: Produto) => {
+    setEdit(p);
+    requestAnimationFrame(() => {
+      editor.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      editor.current?.querySelector("input")?.focus({ preventScroll: true });
+    });
+  };
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const gravar = useServerFn(configurarTiraMimo);
@@ -129,14 +139,14 @@ export function ConfigTira({
         <>
           <div className="flex justify-end">
             {permitido && (
-              <Button variant="outline" onClick={() => setEdit(PRODUTO_NOVO(cadastroDireto))}>
+              <Button variant="outline" onClick={() => abrirEdicao(PRODUTO_NOVO(cadastroDireto))}>
                 <Plus />
                 Cadastrar produto
               </Button>
             )}
           </div>
           {edit && (
-            <div className={cn(mimoCartao, "space-y-4")}>
+            <div ref={editor} className={cn(mimoCartao, "scroll-mt-4 space-y-4")}>
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-base">Produto em edição</h3>
                 <Button
@@ -298,7 +308,7 @@ export function ConfigTira({
                           variant="ghost"
                           size="icon"
                           aria-label={`Editar ${p.codigo}`}
-                          onClick={() => setEdit({ ...p })}
+                          onClick={() => abrirEdicao({ ...p })}
                         >
                           <Pencil />
                         </Button>
