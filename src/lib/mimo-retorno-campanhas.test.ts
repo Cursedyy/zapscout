@@ -80,7 +80,7 @@ it("atribui Meta → lead → pedido apenas pelo ID exato autenticado", () => {
 it("leadsComPedido conta cada lead uma vez, mesmo com mais de um pedido", () => {
   const outro = { ...pedido, id: "p2", status: "confirmado" };
   const r = calcular([meta], [lead], [pedido, outro], [evento]);
-  expect(r.campanhas[0]).toMatchObject({ pedidosFechados: 2, leadsComPedido: 1, receitaAtribuida: 12345 });
+  expect(r.campanhas[0]).toMatchObject({ pedidosFechados: 2, leadsComPedido: 1, receitaAtribuida: 24690 });
   expect(calcular([meta], [lead], [], [evento]).campanhas[0].leadsComPedido).toBe(0);
   expect(calcular([meta], [lead], null, [evento]).campanhas[0].leadsComPedido).toBeNull();
   const semChave = { ...meta, campanha_id: "", anuncio_id: "" };
@@ -149,7 +149,7 @@ it("não mistura empresa ou soma cancelamentos, rascunhos e legado", () => {
       { ...pedido, id: "confirmado", status: "confirmado" },
     ],
   );
-  expect(r.naoAtribuidos).toMatchObject({ leads: 1, pedidos: 2, receitaFaturada: 12345 });
+  expect(r.naoAtribuidos).toMatchObject({ leads: 1, pedidos: 2, receitaFaturada: 24690 });
   expect(r.campanhas[0].investimento).toBe(1234);
 });
 it("recusa totais sobrepostos do mesmo anúncio e de agregado com detalhe", () => {
