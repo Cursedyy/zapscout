@@ -16,15 +16,16 @@ export const LIMITES_ESTOQUE_OMIE = {
 };
 
 /**
- * Local de estoque lido no Omie: EXPEDIÇÃO PELOTAS. O local padrão do Omie (código 0) é a
+ * Local de estoque lido no Omie: EXPEDIÇÃO BMK - SÃO PAULO (Itapevi), desde 21/12/2026; antes
+ * era a EXPEDIÇÃO PELOTAS (3997323602). O local padrão do Omie (código 0) é a
  * EXPEDIÇÃO TRIADLOG CURITIBA, inativa desde 18/10/2026 e sem uso pela MiMo.
  * Pode ser trocado pelo segredo MIMO_OMIE_LOCAL_ESTOQUE (código numérico do local).
  */
-export const LOCAL_ESTOQUE_PELOTAS = 3997323602;
+export const LOCAL_ESTOQUE_SAO_PAULO = 4154945603;
 
 export function localEstoqueOmie(valor = process.env.MIMO_OMIE_LOCAL_ESTOQUE) {
   const n = Number(valor?.trim());
-  return Number.isSafeInteger(n) && n > 0 ? n : LOCAL_ESTOQUE_PELOTAS;
+  return Number.isSafeInteger(n) && n > 0 ? n : LOCAL_ESTOQUE_SAO_PAULO;
 }
 
 const pagina = z.object({

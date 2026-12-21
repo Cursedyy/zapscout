@@ -10,7 +10,7 @@ import {
 import {
   consultarEstoqueOmie,
   localEstoqueOmie,
-  LOCAL_ESTOQUE_PELOTAS,
+  LOCAL_ESTOQUE_SAO_PAULO,
 } from "./mimo-estoque.server";
 import { CHAMADAS_PERMITIDAS } from "./mimo-inadimplencia.server";
 
@@ -280,14 +280,14 @@ describe("consulta ao Omie (somente leitura)", () => {
         nRegPorPagina: 500,
         dDataPosicao: "01/12/2026",
         cExibeTodos: "S",
-        codigo_local_estoque: 3997323602,
+        codigo_local_estoque: 4154945603,
       },
       {
         nPagina: 2,
         nRegPorPagina: 500,
         dDataPosicao: "01/12/2026",
         cExibeTodos: "S",
-        codigo_local_estoque: 3997323602,
+        codigo_local_estoque: 4154945603,
       },
     ]);
     expect(fetcher.mock.calls[0][0]).toBe("https://app.omie.com.br/api/v1/estoque/consulta/");
@@ -376,11 +376,11 @@ describe("consulta ao Omie (somente leitura)", () => {
 });
 
 describe("local de estoque consultado", () => {
-  it("usa a Expedição Pelotas por padrão e aceita outro código pelo segredo", () => {
-    expect(localEstoqueOmie(undefined)).toBe(LOCAL_ESTOQUE_PELOTAS);
-    expect(localEstoqueOmie("")).toBe(LOCAL_ESTOQUE_PELOTAS);
-    expect(localEstoqueOmie("abc")).toBe(LOCAL_ESTOQUE_PELOTAS);
-    expect(localEstoqueOmie("0")).toBe(LOCAL_ESTOQUE_PELOTAS);
+  it("usa a Expedição BMK São Paulo por padrão e aceita outro código pelo segredo", () => {
+    expect(localEstoqueOmie(undefined)).toBe(LOCAL_ESTOQUE_SAO_PAULO);
+    expect(localEstoqueOmie("")).toBe(LOCAL_ESTOQUE_SAO_PAULO);
+    expect(localEstoqueOmie("abc")).toBe(LOCAL_ESTOQUE_SAO_PAULO);
+    expect(localEstoqueOmie("0")).toBe(LOCAL_ESTOQUE_SAO_PAULO);
     expect(localEstoqueOmie(" 4154945603 ")).toBe(4154945603);
   });
 });
