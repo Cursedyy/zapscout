@@ -37,7 +37,9 @@ it("mostra as condições de pagamento vigentes", () => {
   expect(parcelamento.getByText("Tratadas como exceção, com validação interna.")).toBeTruthy();
   expect(parcelamento.getByText("Respeitar o prazo médio máximo de 60 dias.")).toBeTruthy();
   const primeira = secao("Primeira compra");
-  expect(primeira.getByText("R$ 1.500,00 na primeira compra.")).toBeTruthy();
+  expect(primeira.getByText("R$ 800,00 na primeira compra.")).toBeTruthy();
+  expect(primeira.getByText("R$ 800,00 a R$ 1.499,99")).toBeTruthy();
+  expect(primeira.getByText("R$ 1.500,00 a R$ 5.000,00")).toBeTruthy();
   expect(primeira.getByText("Pagamento integral via Pix ou cartão.")).toBeTruthy();
   expect(
     primeira.getByText(

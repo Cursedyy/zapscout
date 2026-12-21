@@ -21,7 +21,7 @@ it("explica como começar, entende o nome e segue com o estado mesmo sem modelo"
   expect(ramo.resposta).toBe("Qual é o seu ramo de atuação?");
   mensagens.push(a(ramo.resposta), u("Mercado"));
   expect((await gerarRespostaAgente(configInicialAgente, mensagens, ramo.dados)).resposta)
-    .toBe("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?");
+    .toBe("Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?");
 });
 
 it("recupera o objetivo e o nome da conversa antiga e responde à dúvida e ao pedido de áudio", async () => {

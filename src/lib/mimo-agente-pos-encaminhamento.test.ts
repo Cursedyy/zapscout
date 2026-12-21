@@ -14,7 +14,7 @@ const encaminhada: MensagemAgente[] = [
   u("Quero revender"),
   a("Em qual estado você pretende revender?"),
   u("Rio de janeiro"),
-  a("Nosso pedido mínimo para revender é de R$ 1.000,00. Você concorda com esse valor?"),
+  a("Nosso pedido mínimo para revender é de R$ 800,00. Você concorda com esse valor?"),
   u("Sim, concordo"),
   a("Qual é o seu ramo de atuação?"),
   u("Revendo por conta própria"),
@@ -27,7 +27,7 @@ describe("depois do encaminhamento, só respostas fixas", () => {
   it("a pergunta real é respondida e a conversa continua com a equipe", () => {
     expect(responder(u("A gente paga os 1000 e você s trazem a mercadoria"))).toEqual({
       resposta:
-        "Isso mesmo! Você faz o pedido a partir de R$ 1.000,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
+        "Isso mesmo! Você faz o pedido a partir de R$ 800,00 e a MiMo envia a mercadoria até você. O frete fica por conta do cliente.",
       dados: {},
       estado: "humano",
       encaminhar: false,

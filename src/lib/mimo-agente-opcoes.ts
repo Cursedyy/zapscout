@@ -30,9 +30,9 @@ export function transicaoPilotoBNoTexto(texto: string | null | undefined) {
   return !!texto && texto.includes(TRANSICAO_PILOTO_B);
 }
 export const PERGUNTA_UF_REVENDA_AGENTE = "Em qual estado você pretende revender?";
-/** Resale minimum by state (owner 10/12/2026): R$ 800,00 in SC, R$ 1.000,00 elsewhere, unless the
- * reviewed commercial policy says otherwise. The amount is part of the text, so any amount asked
- * before (R$ 1.500,00 in early December, R$ 1.000,00 in November) is still read back from the history. */
+/** Resale minimum (owner 21/12/2026): R$ 800,00 in every state, unless the reviewed commercial policy
+ * says otherwise. The amount is part of the text, so any amount asked
+ * before (R$ 1.500,00 in early December, R$ 1.000,00 in November and from 10 to 21/12) is still read back from the history. */
 export const MODELO_PERGUNTA_MINIMO_AGENTE = "Nosso pedido mínimo para revender é de {valor}. Você concorda com esse valor?";
 /** Asked once, in other words, after an unclear reply to the minimum question; never a third time. */
 export const MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE =
@@ -40,10 +40,10 @@ export const MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE =
 export const perguntaMinimoRevendaAgente = (valor: string) => MODELO_PERGUNTA_MINIMO_AGENTE.replace("{valor}", valor);
 export const perguntaMinimoReformuladaAgente = (valor: string) =>
   MODELO_PERGUNTA_MINIMO_REFORMULADA_AGENTE.replace("{valor}", valor);
-/** The minimum questions as asked outside SC (R$ 1.000,00) and in SC (R$ 800,00), with the default policy. */
-export const PERGUNTA_MINIMO_REVENDA_AGENTE = perguntaMinimoRevendaAgente("R$ 1.000,00");
-export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.000,00");
-export const PERGUNTA_MINIMO_REVENDA_SC_AGENTE = perguntaMinimoRevendaAgente("R$ 800,00");
+/** The minimum questions as asked with the default policy (R$ 800,00 in every state since 21/12/2026). */
+export const PERGUNTA_MINIMO_REVENDA_AGENTE = perguntaMinimoRevendaAgente("R$ 800,00");
+export const PERGUNTA_MINIMO_REFORMULADA_AGENTE = perguntaMinimoReformuladaAgente("R$ 800,00");
+export const PERGUNTA_MINIMO_REVENDA_SC_AGENTE = PERGUNTA_MINIMO_REVENDA_AGENTE;
 /** Asked from 02 to 10/12/2026 (R$ 1.500,00): conversations in progress may still end with them. */
 export const PERGUNTA_MINIMO_REVENDA_LEGADO_AGENTE = perguntaMinimoRevendaAgente("R$ 1.500,00");
 export const PERGUNTA_MINIMO_REFORMULADA_LEGADO_AGENTE = perguntaMinimoReformuladaAgente("R$ 1.500,00");
