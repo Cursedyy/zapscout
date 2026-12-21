@@ -21,11 +21,17 @@ const linha = {
   identidade: "id:1001", campanha: "Campanha A", alcance: 800, impressoes: 1000, investimento: 1234,
   receitaAtribuida: 12345, leadsCrm: 4, qualificados: 2, leadsComPedido: 1, pedidosFechados: 3, roas: 10,
 };
-const executar = (competencia = "2026-12-01") =>
+const chamar = (data: unknown) =>
   (performanceMetaAdsMimo as unknown as (v: unknown) => Promise<Record<string, unknown>>)({
     context: { supabase, userId: "u1" },
-    data: { competencia },
+    data,
   });
+const executar = (competencia = "2026-12-01") => chamar({ competencia });
+const total = {
+  alcance: 800, impressoes: 1000, faturamento: 12345, investimento: 1234, capturados: 4, qualificados: 2,
+  convertidos: 1, cpl: 308.5, cpql: 617, roas: 12345 / 1234, roi: (12345 - 1234) / 1234, txCapturado: 0.005,
+  txQualificado: 0.5, txConvertido: 0.25,
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,6 +54,13 @@ it("lê o retorno por campanha do dia 1 até ontem e leva só as colunas do pain
     { inicio: "2026-12-01", fim: "2026-12-07", campanha: "", origem: "" },
     "2026-12-01T00:00:00-03:00", "2026-12-07T23:59:59.999-03:00", eventosDb,
   );
+  // Histórico: os 60 dias antes do período.
+  expect(f.retorno).toHaveBeenCalledWith(
+    supabase, db, acesso,
+    { inicio: "2026-10-02", fim: "2026-11-30", campanha: "", origem: "" },
+    "2026-10-02T00:00:00-03:00", "2026-11-30T23:59:59.999-03:00", eventosDb,
+  );
+  expect(f.retorno).toHaveBeenCalledTimes(2);
   expect(f.metas).toHaveBeenCalledWith({ supabase, userId: "u1" }, "2026-12-01");
   expect(r).toEqual({
     permitido: true,
@@ -58,6 +71,7 @@ it("lê o retorno por campanha do dia 1 até ontem e leva só as colunas do pain
       identidade: "id:1001", campanha: "Campanha A", alcance: 800, impressoes: 1000, faturamento: 12345,
       investimento: 1234, capturados: 4, qualificados: 2, convertidos: 1,
     }],
+    historico: total,
     pedidosDisponiveis: true,
     linhasParciais: 2,
     leadsSemCampanha: 7,
@@ -70,6 +84,30 @@ it("mês fechado usa o mês inteiro; a virada do dia segue o horário de São Pa
   // 02h UTC do dia 9 ainda é dia 8 em São Paulo.
   vi.setSystemTime(new Date("2026-12-09T02:00:00Z"));
   expect((await executar()).periodo).toMatchObject({ fim: "2026-12-07" });
+});
+
+it("atalhos do Tele-venda: período até ontem e metas do mês em que ele termina", async () => {
+  // 08/12/2026 é terça: o último dia útil é a segunda, 07/12.
+  expect(await chamar({ periodo: "ontem" })).toMatchObject({
+    periodo: { inicio: "2026-12-07", fim: "2026-12-07", fechado: false },
+    competencia: "2026-12-01",
+  });
+  expect((await chamar({ periodo: "semana" })).periodo).toMatchObject({ inicio: "2026-12-01", fim: "2026-12-07" });
+  // No dia 1 o "mês até ontem" é o mês anterior, com as metas dele.
+  vi.setSystemTime(new Date("2026-12-01T15:00:00Z"));
+  expect(await chamar({ periodo: "mes" })).toMatchObject({
+    periodo: { inicio: "2026-11-01", fim: "2026-11-30" },
+    competencia: "2026-11-01",
+  });
+  expect(f.metas).toHaveBeenLastCalledWith({ supabase, userId: "u1" }, "2026-11-01");
+});
+
+it("falha só no histórico deixa a coluna em branco e mantém o período", async () => {
+  f.retorno.mockImplementation(async (_s, _d, _a, filtro: { fim: string }) => {
+    if (filtro.fim === "2026-11-30") throw new Error("histórico");
+    return { campanhas: [linha], naoAtribuidos: { leads: 7 }, avisos: { parciais: 2, pedidosDisponiveis: true } };
+  });
+  expect(await executar()).toMatchObject({ historico: null, aviso: null, campanhas: [{ identidade: "id:1001" }] });
 });
 
 it("no dia 1 não há dia fechado: não consulta o retorno", async () => {

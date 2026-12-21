@@ -1,9 +1,16 @@
 import type { CampoMeta, MetasIndicadores } from "./mimo-metas-indicadores";
 import { limitesMes } from "./mimo-periodo";
+import {
+  contarDias,
+  DIAS_HISTORICO,
+  statusDoAtingimento,
+  type Intervalo,
+  type PeriodoFunil,
+} from "./mimo-sales-performance";
 
 /**
  * Painel "Performance Meta Ads - Televendas" no formato da planilha modelo do dono (dez/2026): Meta,
- * Realizado e Cobertura% no Painel Geral e uma linha por campanha com TOTAL. Cálculo puro. Dinheiro em
+ * Realizado e atingimento no funil (formato do Tele-venda desde 21/12/2026) e uma linha por campanha com TOTAL. Cálculo puro. Dinheiro em
  * centavos; `null` é dado indisponível e nunca vira zero.
  */
 const BASE = [
@@ -83,7 +90,7 @@ export type PeriodoAds = ReturnType<typeof periodoAds>;
  * todas as campanhas têm o dado: soma parcial passaria por total. As razões do total e da meta são
  * recalculadas das colunas base, nunca somadas.
  */
-export function montarPerformanceAds(campanhas: CampanhaAds[], metas: MetasIndicadores) {
+export function montarPerformanceAds(campanhas: CampanhaAds[], metas: MetasIndicadores, fracao = 1) {
   const base = (valor: (coluna: Base) => number | null) =>
     derivarAds(Object.fromEntries(BASE.map((c) => [c, valor(c)])) as BaseAds);
   const total = base((c) =>
@@ -91,7 +98,8 @@ export function montarPerformanceAds(campanhas: CampanhaAds[], metas: MetasIndic
       ? campanhas.reduce((s, l) => s + l[c]!, 0)
       : null,
   );
-  const meta = base((c) => (typeof metas[`ads_${c}`] === "number" ? metas[`ads_${c}`] : null));
+  // A meta é do mês: num período menor vale a parte proporcional (as razões não mudam).
+  const meta = base((c) => (typeof metas[`ads_${c}`] === "number" ? metas[`ads_${c}`] * fracao : null));
   const cobertura = Object.fromEntries(
     (Object.keys(total) as ColunaAds[]).map((c) => [c, dividir(total[c], meta[c])]),
   ) as LinhaAds;
@@ -110,12 +118,44 @@ export function montarPerformanceAds(campanhas: CampanhaAds[], metas: MetasIndic
 }
 export type PerformanceAds = ReturnType<typeof montarPerformanceAds>;
 
+/** Atalhos de período do funil: os do Tele-venda menos "Hoje", porque o Meta Ads é D-1. */
+export const ATALHOS_ADS = ["ontem", "semana", "mes"] as const satisfies readonly PeriodoFunil[];
+export type AtalhoAds = (typeof ATALHOS_ADS)[number];
+
+/** Parte da meta do mês que cabe no período: dias do período ÷ dias do mês em que ele termina. */
+export function fracaoDoMes(periodo: Intervalo) {
+  const mes = limitesMes(`${periodo.fim.slice(0, 7)}-01`);
+  return Math.min(1, contarDias(periodo).corridos / contarDias(mes).corridos);
+}
+
 // Gastar mais ou menos que o orçado e custo por lead (quanto menor, melhor) não se leem como "bateu a meta".
 const NEUTRAS: ColunaAds[] = ["investimento", "cpl", "cpql"];
+/** Régua do Tele-venda (OK, atenção, crítico) sobre realizado ÷ meta; sem status nas colunas neutras. */
+export const statusAds = (coluna: ColunaAds, atingimento: number | null) =>
+  NEUTRAS.includes(coluna) ? null : statusDoAtingimento(atingimento);
 
-/** Cor da cobertura: boa a partir de 100%; ruim abaixo, menos nos volumes de um mês ainda em andamento. */
-export function tomCobertura(coluna: ColunaAds, cobertura: number | null, mesFechado: boolean) {
-  if (cobertura === null || NEUTRAS.includes(coluna)) return null;
-  if (cobertura >= 1) return "bom" as const;
-  return mesFechado || !(BASE as readonly string[]).includes(coluna) ? ("ruim" as const) : null;
+const FUNIL: { chave: Base; rotulo: string }[] = [
+  { chave: "alcance", rotulo: "Alcance" },
+  { chave: "impressoes", rotulo: "Impressões" },
+  { chave: "capturados", rotulo: "Leads capturados" },
+  { chave: "qualificados", rotulo: "Leads qualificados" },
+  { chave: "convertidos", rotulo: "Leads convertidos" },
+];
+/** Linhas do funil no formato do Tele-venda. `historico` é o total dos 60 dias antes do período. */
+export function linhasFunilAds(p: PerformanceAds, historico: BaseAds | null, periodo: Intervalo | null) {
+  const dias = periodo ? contarDias(periodo).corridos : 0;
+  return FUNIL.map((i) => {
+    const realizado = p.total[i.chave];
+    const antes = historico?.[i.chave] ?? null;
+    return {
+      ...i,
+      historicoDia: antes === null ? null : antes / DIAS_HISTORICO,
+      metaPeriodo: p.meta[i.chave],
+      realizado,
+      realizadoDia: realizado === null || dias < 2 ? null : realizado / dias,
+      atingimento: p.cobertura[i.chave],
+      status: statusAds(i.chave, p.cobertura[i.chave]),
+    };
+  });
 }
+export type LinhaFunilAds = ReturnType<typeof linhasFunilAds>[number];

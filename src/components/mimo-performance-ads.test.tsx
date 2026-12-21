@@ -39,6 +39,7 @@ const resposta = (extra: Record<string, unknown> = {}, metas: Record<string, num
   periodo: { inicio: "2026-12-01", fim: "2026-12-07", fechado: false },
   metas: { competencia: `${mesAtual}-01`, metas, versao: 3, herdadaDe: null, migracaoPendente: false, podeEditar: true },
   campanhas,
+  historico: null,
   pedidosDisponiveis: true,
   linhasParciais: 0,
   leadsSemCampanha: 0,
@@ -48,40 +49,57 @@ const resposta = (extra: Record<string, unknown> = {}, metas: Record<string, num
 const celulas = (linha: HTMLElement) => within(linha).getAllByRole("cell").map((c) => c.textContent);
 const linhaDe = (tabela: HTMLElement, nome: string) => within(tabela).getByRole("rowheader", { name: nome }).closest("tr")!;
 
-it("mostra o Painel Geral com Meta, Realizado e Cobertura%", async () => {
+const historico = {
+  alcance: 120000, impressoes: 180000, faturamento: 6000000, investimento: 3000000, capturados: 300,
+  qualificados: 90, convertidos: 30, cpl: 10000, cpql: 33333, roas: 2, roi: 1, txCapturado: 0.0025,
+  txQualificado: 0.3, txConvertido: 0.1,
+};
+
+it("mostra o funil com Histórico, Meta proporcional, Realizado, Atingimento e Status", async () => {
+  // Metas do mês; o período tem 7 dos 31 dias de dezembro.
   api.consultar.mockResolvedValue(
-    resposta({}, {
-      ads_faturamento: 800000, ads_investimento: 200000, ads_capturados: 100, ads_qualificados: 50,
+    resposta({ historico }, {
+      ads_faturamento: 3100000, ads_investimento: 3100000, ads_capturados: 310, ads_qualificados: 155,
     }),
   );
   montar(<MimoPerformanceAds />);
-  expect(screen.getByRole("heading", { name: "MiMo | Performance Meta Ads - Televendas" })).toBeTruthy();
-  expect(await screen.findByText("Visão acumulada D-1 (dia anterior) · 01/12 a 07/12/2026")).toBeTruthy();
-  expect(api.consultar).toHaveBeenCalledWith({ data: { competencia: `${mesAtual}-01` } });
+  expect(screen.getByRole("heading", { name: "Funil do tráfego pago" })).toBeTruthy();
+  expect(await screen.findByText("01/12 a 07/12/2026 · 7 dias · até ontem (D-1)")).toBeTruthy();
+  expect(api.consultar).toHaveBeenCalledWith({ data: { periodo: "ontem" } });
 
-  const geral = screen.getByRole("table", { name: /Painel Geral/ });
-  expect(within(geral).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-    "Painel Geral", "Alcance", "Impressões", "Faturamento", "Investimento", "Leads capturado",
-    "Leads qualificado", "Leads convertido", "CPL", "CPQL", "ROAS", "ROI", "Tx capturado", "Tx qualificado",
-    "Tx convertido",
+  const funil = screen.getByRole("table", { name: /Funil do tráfego pago/ });
+  expect(within(funil).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+    "Indicador", "Histórico", "Meta", "Realizado", "Atingimento", "Status",
   ]);
-  expect(celulas(linhaDe(geral, "Meta"))).toEqual([
-    "—", "—", "R$ 8.000,00", "R$ 2.000,00", "100", "50", "—", "R$ 20,00", "R$ 40,00", "4,00", "300%", "—", "50%", "—",
+  expect(within(funil).getAllByRole("rowheader").map((c) => c.textContent)).toEqual([
+    "Alcance", "Impressões", "Leads capturados", "Leads qualificados", "Leads convertidos",
   ]);
-  expect(celulas(linhaDe(geral, "Realizado"))).toEqual([
-    "40.000", "60.000", "R$ 4.000,00", "R$ 4.000,00", "80", "25", "6", "R$ 50,00", "R$ 160,00", "1,00", "0%",
-    "0,2%", "31,25%", "7,5%",
-  ]);
-  const cobertura = linhaDe(geral, "Cobertura%");
-  expect(celulas(cobertura)).toEqual([
-    "—", "—", "50%", "200%", "80%", "50%", "—", "250%", "400%", "25%", "0%", "—", "62,5%", "—",
-  ]);
-  // Investimento, CPL e CPQL sem cor; ROAS abaixo da meta em vermelho; volume do mês em andamento sem vermelho.
-  const cor = (texto: string) => within(cobertura).getByText(texto).className;
-  expect(cor("200%")).not.toMatch(/text-(success|destructive)/);
-  expect(cor("250%")).not.toMatch(/text-(success|destructive)/);
-  expect(cor("25%")).toMatch(/text-destructive/);
-  expect(cor("80%")).not.toMatch(/text-(success|destructive)/);
+  expect(celulas(linhaDe(funil, "Alcance"))).toEqual(["2.000/dia", "—", "40.0005.714,3/dia", "—", "Sem meta"]);
+  // 80 capturados contra 310 × 7 ÷ 31 = 70.
+  expect(celulas(linhaDe(funil, "Leads capturados"))).toEqual(["5/dia", "70", "8011,4/dia", "114,3%", "OK"]);
+  // 25 qualificados contra 35.
+  expect(celulas(linhaDe(funil, "Leads qualificados"))).toEqual(["1,5/dia", "35", "253,6/dia", "71,4%", "Crítico"]);
+
+  const cartao = (rotulo: string) => screen.getByText(rotulo, { selector: "dt" }).parentElement!.textContent;
+  // Investimento, CPL e CPQL sem status.
+  expect(cartao("Investimento")).toBe("InvestimentoR$ 4.000,00meta: R$ 7.000,00 · antes: R$ 500,00/dia");
+  expect(cartao("Faturamento")).toBe("FaturamentoR$ 4.000,00Críticometa: R$ 7.000,00 · antes: R$ 1.000,00/dia");
+  expect(cartao("CPL")).toBe("CPLR$ 50,00meta: R$ 100,00 · antes: R$ 100,00");
+  expect(cartao("ROAS")).toBe("ROAS1,00OKmeta: 1,00 · antes: 2,00");
+  expect(cartao("Tx qualificado")).toBe("Tx qualificado31,25%Críticometa: 50% · antes: 30%");
+  expect(cartao("Tx convertido")).toBe("Tx convertido7,5%meta: — · antes: 10%");
+});
+
+it("troca o período pelos atalhos e pelo mês", async () => {
+  api.consultar.mockResolvedValue(resposta());
+  montar(<MimoPerformanceAds />);
+  await screen.findByRole("table", { name: /Funil/ });
+  expect(screen.queryByRole("button", { name: "Hoje" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Últimos 7 dias" }));
+  await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { periodo: "semana" } }));
+  fireEvent.change(screen.getByLabelText("Escolher um mês"), { target: { value: "2026-11" } });
+  await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { competencia: "2026-11-01" } }));
+  expect(screen.getByRole("button", { name: "Últimos 7 dias" }).getAttribute("aria-pressed")).toBe("false");
 });
 
 it("lista uma linha por campanha com o período e o TOTAL recalculado", async () => {
@@ -135,8 +153,8 @@ it("avisa em vez de mostrar zeros quando a leitura falha, vem vazia ou o mês n�
   api.consultar.mockResolvedValue(resposta({ campanhas: null, aviso: "Consulta incompleta. Atualize os indicadores." }));
   montar(<MimoPerformanceAds />);
   expect((await screen.findByRole("alert")).textContent).toMatch(/Consulta incompleta/);
-  const geral = screen.getByRole("table", { name: /Painel Geral/ });
-  expect(new Set(celulas(linhaDe(geral, "Realizado")))).toEqual(new Set(["—"]));
+  const funil = screen.getByRole("table", { name: /Funil/ });
+  expect(celulas(linhaDe(funil, "Leads capturados"))[2]).toBe("—");
   expect(screen.queryByRole("table", { name: /por campanha/ })).toBeNull();
   cleanup();
 
@@ -148,7 +166,7 @@ it("avisa em vez de mostrar zeros quando a leitura falha, vem vazia ou o mês n�
 
   api.consultar.mockResolvedValue(resposta({ campanhas: null, periodo: null }));
   montar(<MimoPerformanceAds />);
-  expect(await screen.findByText(/· sem dias fechados neste mês/)).toBeTruthy();
+  expect(await screen.findByText("Sem dias fechados neste mês")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Metas" })).toBeTruthy();
   expect(screen.queryByText("TOTAL")).toBeNull();
 });
@@ -189,5 +207,5 @@ it("não aparece sem permissão; mostra erro com nova tentativa; avisa a migraç
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(await screen.findByText(/falta aplicar a migração de metas/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Metas" })).toBeNull();
-  expect(screen.getByRole("table", { name: /Painel Geral/ })).toBeTruthy();
+  expect(screen.getByRole("table", { name: /Funil/ })).toBeTruthy();
 });

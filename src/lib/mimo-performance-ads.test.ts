@@ -4,7 +4,9 @@ import {
   derivarAds,
   montarPerformanceAds,
   periodoAds,
-  tomCobertura,
+  fracaoDoMes,
+  linhasFunilAds,
+  statusAds,
   type CampanhaAds,
 } from "./mimo-performance-ads";
 
@@ -115,17 +117,47 @@ it("cobertura = realizado ÷ meta; sem meta ou com meta zero fica sem valor", ()
   });
 });
 
-it("cobertura não é colorida em investimento, CPL e CPQL; volume só fica ruim com o mês fechado", () => {
-  expect(tomCobertura("faturamento", 1, false)).toBe("bom");
-  expect(tomCobertura("faturamento", 0.4, false)).toBeNull();
-  expect(tomCobertura("faturamento", 0.4, true)).toBe("ruim");
-  expect(tomCobertura("roas", 0.4, false)).toBe("ruim");
-  expect(tomCobertura("txQualificado", 1.2, false)).toBe("bom");
+it("status na régua do Tele-venda; investimento, CPL e CPQL ficam sem status", () => {
+  expect(statusAds("faturamento", 1)).toBe("ok");
+  expect(statusAds("roas", 0.85)).toBe("atencao");
+  expect(statusAds("txQualificado", 0.4)).toBe("critico");
+  expect(statusAds("roas", null)).toBeNull();
   for (const coluna of ["investimento", "cpl", "cpql"] as const) {
-    expect(tomCobertura(coluna, 0.4, true)).toBeNull();
-    expect(tomCobertura(coluna, 1.4, true)).toBeNull();
+    expect(statusAds(coluna, 0.4)).toBeNull();
+    expect(statusAds(coluna, 1.4)).toBeNull();
   }
-  expect(tomCobertura("roas", null, true)).toBeNull();
+});
+
+it("a meta do mês vale proporcional aos dias do período, no mês em que ele termina", () => {
+  expect(fracaoDoMes({ inicio: "2026-12-01", fim: "2026-12-31" })).toBe(1);
+  expect(fracaoDoMes({ inicio: "2026-12-18", fim: "2026-12-20" })).toBe(3 / 31);
+  // Semana entre dois meses: 7 dias sobre os 31 de janeiro.
+  expect(fracaoDoMes({ inicio: "2026-12-28", fim: "2027-01-03" })).toBe(7 / 31);
+  expect(fracaoDoMes({ inicio: "2028-02-01", fim: "2028-02-29" })).toBe(1);
+  const { meta, cobertura } = montarPerformanceAds(
+    [campanha("a")],
+    { ads_capturados: 310, ads_investimento: 3100000 },
+    7 / 31,
+  );
+  expect(meta.capturados).toBeCloseTo(70);
+  expect(cobertura.capturados).toBeCloseTo(50 / 70);
+  expect(meta.cpl).toBeCloseTo(10000); // a razão não muda com a proporção
+});
+
+it("funil: histórico por dia dos 60 dias, média por dia só em período de mais de um dia", () => {
+  const p = montarPerformanceAds([campanha("a")], { ads_capturados: 40, ads_qualificados: 25 });
+  const antes = montarPerformanceAds([campanha("h", { capturados: 120, convertidos: null })], {}).total;
+  const linhas = linhasFunilAds(p, antes, { inicio: "2026-12-01", fim: "2026-12-10" });
+  expect(linhas.map((l) => l.rotulo)).toEqual([
+    "Alcance", "Impressões", "Leads capturados", "Leads qualificados", "Leads convertidos",
+  ]);
+  expect(linhas[2]).toMatchObject({
+    historicoDia: 2, metaPeriodo: 40, realizado: 50, realizadoDia: 5, atingimento: 1.25, status: "ok",
+  });
+  expect(linhas[3]).toMatchObject({ atingimento: 0.8, status: "atencao" });
+  expect(linhas[4]).toMatchObject({ historicoDia: null, metaPeriodo: null, atingimento: null, status: null });
+  const umDia = linhasFunilAds(p, null, { inicio: "2026-12-10", fim: "2026-12-10" });
+  expect(umDia[2]).toMatchObject({ historicoDia: null, realizadoDia: null, realizado: 50 });
 });
 
 it("período: dia 1 até ontem no mês atual, mês inteiro nos fechados, nada sem dia fechado", () => {
