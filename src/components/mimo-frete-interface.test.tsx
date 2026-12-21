@@ -83,6 +83,12 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 describe("frete automático na entrega", () => {
+  it("troca sozinho a origem antiga de um pedido salvo antes da mudança", async () => {
+    calls.cotar.mockImplementation(async ({ data }) => resposta(data.pedido));
+    montar(true, false, () => ({ ...base(), origemCep: "96085440" }));
+    await waitFor(() => expect(calls.cotar).toHaveBeenCalled());
+    expect(calls.cotar.mock.calls[0][0].data.pedido.origemCep).toBe(novoPedido().origemCep);
+  });
   it("compara a remessa inteira e deixa trocar a mais barata pela mais rápida", async () => {
     calls.cotar.mockImplementation(async ({ data }) => {
       const criar = (id: string, valor: number, prazoDias: number) => ({
@@ -93,7 +99,7 @@ describe("frete automático na entrega", () => {
         prazo: `Até ${prazoDias} dias úteis`,
         prazoDias,
         comprovante: `${Date.now() + 15 * 60_000}.assinatura-sintetica`,
-        postagem: { tipo: "postagem", descricao: "Ponto sintético SP", origemCep: "06696100" },
+        postagem: { tipo: "postagem", descricao: "Ponto sintético SP", origemCep: "09751251" },
       });
       return { cotacoes: [criar("economica", 4000, 8), criar("expressa", 6000, 3)] };
     });
@@ -292,7 +298,7 @@ it("descarta a confirmacao quando o CEP muda durante a chamada", async () => {
     cotacao: {
       ...pedidoInicial.cotacoes[0],
       id: "confirmacao-antiga",
-      postagem: { tipo: "postagem", descricao: "Local confirmado", origemCep: "06696100" },
+      postagem: { tipo: "postagem", descricao: "Local confirmado", origemCep: "09751251" },
     },
   });
   await waitFor(() => expect(calls.cotar).toHaveBeenCalledTimes(2), { timeout: 4000 });

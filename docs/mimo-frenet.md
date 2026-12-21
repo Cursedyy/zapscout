@@ -26,7 +26,7 @@ Vendedor e administrativo podem selecionar uma cotação já confirmada, mas nã
 
 ## Ativação após criar a conta
 
-1. Origem fixa no código (`ORIGEM_CEP_MIMO`): **06696-100, Itapevi/SP** (BMK Logística, "EXPEDIÇÃO BMK - SÃO PAULO" no Omie), desde 21/12/2026. Antes era 96085-440, Pelotas/RS. Habilitar na Frenet os serviços desejados para essa origem.
+1. Origem fixa no código (`ORIGEM_CEP_MIMO`): **09751-251, São Bernardo do Campo/SP**, o mesmo endereço de remetente cadastrado no painel da Frenet, desde 21/12/2026. Antes era 96085-440, Pelotas/RS. Habilitar na Frenet os serviços desejados para essa origem.
 2. Conferir na conta os pontos de postagem ou disponibilidade de coleta para cada serviço, incluindo a aceitação dos alimentos comercializados. Uma resposta com preço não comprova que existe base ou postagem na origem.
 3. Cadastrar nos segredos do servidor, sem prefixo `VITE_` e sem enviar credenciais por chat:
 
@@ -44,9 +44,9 @@ Exemplo **sintético**, a substituir pelos códigos retornados pela API e pela d
   {
     "transportadoraCodigo": "CODIGO_REAL_DA_TRANSPORTADORA",
     "servicoCodigo": "CODIGO_REAL_DO_SERVICO",
-    "origemCep": "06696100",
+    "origemCep": "09751251",
     "tipo": "postagem",
-    "descricao": "Substituir pelo ponto confirmado em Itapevi/SP e suas condições"
+    "descricao": "Substituir pelo ponto confirmado em São Bernardo do Campo/SP e suas condições"
   }
 ]
 ```
