@@ -14,21 +14,21 @@ const agora = Date.parse("2026-11-12T12:00:00Z");
 const cfg: ConfigFrenet = {
   token: "token-sintetico",
   chaveAssinatura: "segredo-sintetico",
-  origemCep: "96085440",
+  origemCep: "06696100",
   postagens: [
     {
       transportadoraCodigo: "TESTE",
       servicoCodigo: "ECO",
       tipo: "postagem",
-      descricao: "Ponto sintético em Pelotas",
-      origemCep: "96085440",
+      descricao: "Ponto sintético em SP",
+      origemCep: "06696100",
     },
     {
       transportadoraCodigo: "TESTE",
       servicoCodigo: "EXP",
       tipo: "coleta",
       descricao: "Coleta sintética confirmada",
-      origemCep: "96085440",
+      origemCep: "06696100",
     },
   ],
 };
@@ -91,7 +91,7 @@ describe("multicotação Frenet", () => {
     expect(consultas).toHaveLength(4);
     expect(consultas.reduce((s, c) => s + c.body.ShipmentInvoiceValue, 0)).toBe(1500);
     expect(consultas[0].body).toEqual({
-      SellerCEP: "96085440",
+      SellerCEP: "06696100",
       RecipientCEP: "66010000",
       RecipientCountry: "BR",
       ShipmentInvoiceValue: 375,
@@ -319,7 +319,7 @@ describe("confirmacao da origem pela gestao", () => {
       valoresVolumes: original.valoresVolumes,
       registradaEm: original.registradaEm,
       postagem: {
-        origemCep: "96085440",
+        origemCep: "06696100",
         tipo: "postagem",
         descricao: "Ponto padrao confirmado",
         confirmadaPor: "ator",

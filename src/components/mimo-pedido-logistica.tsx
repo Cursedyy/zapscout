@@ -862,7 +862,7 @@ export function LogisticaPedido({
                 {atuais.some((c) => c.provedor === "frenet" && !c.postagem) && (
                   <p role="status" className="text-sm text-amber-700">
                     Os preços abaixo já foram recebidos da Frenet. Para liberar a seleção, a gestão
-                    precisa registrar no MiMo o ponto de postagem ou a coleta confirmada em Pelotas.
+                    precisa registrar no MiMo o ponto de postagem ou a coleta confirmada na origem (São Paulo).
                     {gerenciarOrigem &&
                       " Use Confirmar origem no serviço que você já configurou na Frenet."}
                   </p>

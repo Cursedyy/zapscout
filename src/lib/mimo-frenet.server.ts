@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { assinaturaFrete, cotacaoSchema, type Cotacao, type Pedido } from "./mimo-pedido";
+import { ORIGEM_CEP_MIMO, assinaturaFrete, cotacaoSchema, type Cotacao, type Pedido } from "./mimo-pedido";
 import { prepararRemessaFrete } from "./mimo-frete-remessa";
 
 // Fixed HTTPS endpoint: credentials are never accepted from the browser or sent on redirects.
@@ -21,7 +21,7 @@ export type ConfigFrenet = {
 export function configFrenet(): ConfigFrenet | null {
   const token = process.env.MIMO_FRENET_TOKEN?.trim();
   const chave = process.env.MIMO_FRENET_SIGNING_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const origemCep = process.env.MIMO_FRENET_ORIGEM_CEP?.trim() || "96085440";
+  const origemCep = ORIGEM_CEP_MIMO;
   if (!token || !chave || !/^\d{8}$/.test(origemCep) || /[\r\n]/.test(token)) return null;
   try {
     const postagens = z
@@ -41,7 +41,7 @@ export function configFrenet(): ConfigFrenet | null {
 
 export function montarConsultasFrenet(p: Pedido, cfg: ConfigFrenet) {
   if (p.origemCep !== cfg.origemCep)
-    throw Error("O CEP de origem deve ser o da conta Frenet configurada para a MiMo.");
+    throw Error(`O CEP de origem deve ser ${cfg.origemCep} (expedição da MiMo em São Paulo).`);
   return prepararRemessaFrete(p).map((v) => ({
     id: v.id,
     body: {
@@ -122,7 +122,7 @@ export function validarComprovantesFrenet(
     // Already persisted, byte-identical quotes remain immutable historical records.
     if (c.id === p.cotacaoId && !c.postagem)
       throw Error(
-        "Confirme o ponto de postagem ou coleta em Pelotas antes de escolher esse frete.",
+        "Confirme o ponto de postagem ou coleta na origem antes de escolher esse frete.",
       );
     if (
       (c.id !== p.cotacaoId || anterior?.cotacaoId === c.id) &&
