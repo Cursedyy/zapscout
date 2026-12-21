@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const f=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("./mimo-email-db.server",()=>({rpcEmail:f.rpc}));
-vi.mock("./mimo-nuvemshop-oauth.server",()=>({configOAuthNuvem:()=>({empresa:"10000000-0000-4000-8000-000000000001",loja:"123"})}));
+vi.mock("./mimo-loja-recuperacao.server",()=>({lojaRecuperacaoMimo:async()=>({empresa:"10000000-0000-4000-8000-000000000001",loja:"123"})}));
 import {callbackGmail,configGmail,cifrarGmail,hashGmail,COOKIE_GMAIL,ESCOPO_GMAIL} from "./mimo-gmail.server";
 const empresa="10000000-0000-4000-8000-000000000001",ator="20000000-0000-4000-8000-000000000001";
 const env={MIMO_GMAIL_EMPRESA_ID:empresa,MIMO_GMAIL_ORIGIN:"https://app.example.invalid",MIMO_GMAIL_SENDER:"remetente@example.invalid",MIMO_GMAIL_CLIENT_ID:"sintetico.apps.googleusercontent.com",MIMO_GMAIL_CLIENT_SECRET:"segredo-sintetico",MIMO_GMAIL_TOKEN_KEY:"a".repeat(64),MIMO_GMAIL_UNSUBSCRIBE_KEY:"b".repeat(64)};

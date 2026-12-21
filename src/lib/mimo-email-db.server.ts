@@ -17,7 +17,8 @@ type NomeRpc =
   | "mimo_email_descadastrar"
   | "mimo_email_teste_reservar"
   | "mimo_email_teste_concluir"
-  | "mimo_email_diagnostico";
+  | "mimo_email_diagnostico"
+  | "mimo_email_definir_loja";
 type DB = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Functions"> & {
     Functions: Omit<Database["public"]["Functions"], NomeRpc> &

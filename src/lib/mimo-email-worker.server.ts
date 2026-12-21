@@ -13,8 +13,7 @@ import {
   linkDescadastroGmail,
   mimeGmail,
 } from "./mimo-gmail.server";
-import { configOAuthNuvem, obterConfigNuvem } from "./mimo-nuvemshop-oauth.server";
-import { coletarNuvem, conferirCompraNuvem } from "./mimo-nuvemshop.server";
+import { lojaRecuperacaoMimo } from "./mimo-loja-recuperacao.server";
 import { mensagensRecuperacaoMimo, emailRecuperacaoMimo } from "./mimo-carrinhos-mensagens";
 type DB = Omit<Database, "public"> & {
   public: Omit<Database["public"], "Tables" | "Functions"> & {
@@ -58,23 +57,22 @@ export async function executarEmailMimo(manual?: {
   ator: string;
   checkout: string;
 }) {
-  const ambiente = configOAuthNuvem(),
-    gmailCfg = configGmail();
-  if (!ambiente || !gmailCfg || ambiente.empresa !== gmailCfg.empresa) return "sem_configuracao";
+  const gmailCfg = configGmail();
+  if (!gmailCfg) return "sem_configuracao";
+  const ambiente = { empresa: gmailCfg.empresa };
   if (manual && manual.empresa !== ambiente.empresa) throw Error("Empresa divergente.");
   const processamento = manual
-    ? { ator: manual.ator, loja: ambiente.loja }
+    ? { ator: manual.ator }
     : z
         .object({ ator: z.string().uuid(), loja: z.string() })
         .nullable()
         .parse(await rpcEmail("mimo_email_processamento", { _empresa: ambiente.empresa }));
-  if (!processamento || processamento.loja !== ambiente.loja) return "desativada";
-  const nuvem = await obterConfigNuvem(ambiente.empresa, processamento.ator);
-  if (!nuvem || nuvem.empresa !== ambiente.empresa || nuvem.loja !== ambiente.loja)
-    throw Error("Conexão da loja indisponível.");
+  if (!processamento) return "desativada";
+  const nuvem = await lojaRecuperacaoMimo(ambiente.empresa, processamento.ator);
+  if (!nuvem || nuvem.empresa !== ambiente.empresa) throw Error("Conexão da loja indisponível.");
   // Uma coleta integral bem-sucedida precede a reserva em ambos os modos.
   {
-    const lote = await coletarNuvem(nuvem);
+    const lote = await nuvem.coletar();
     const r = await db.rpc("mimo_nuvem_sincronizar", {
       _empresa: ambiente.empresa,
       _loja: nuvem.loja,
@@ -83,6 +81,12 @@ export async function executarEmailMimo(manual?: {
       _pedidos: lote.pedidos as unknown as Json,
     });
     if (r.error) throw Error("Não foi possível atualizar a loja.");
+    // Loja trocada (Nuvemshop → Shopify): o e-mail passa a ler a loja ativa e o corte reinicia.
+    await rpcEmail("mimo_email_definir_loja", {
+      _empresa: ambiente.empresa,
+      _ator: processamento.ator,
+      _loja: nuvem.loja,
+    });
   }
   const raw = await rpcEmail("mimo_email_reservar", {
     _empresa: ambiente.empresa,
@@ -127,7 +131,7 @@ export async function executarEmailMimo(manual?: {
     html: emailRecuperacaoMimo(modelo, { url: descadastro, origem: gmail.cfg.origem }),
     descadastro,
   });
-  if (await conferirCompraNuvem(nuvem, f.token_hash)) {
+  if (await nuvem.conferirCompra(f.token_hash)) {
     await concluir("bloqueada", null, "compra_identificada");
     return "bloqueada";
   }
@@ -153,7 +157,7 @@ export async function testarEmailMimo(
   ator: string,
   data: { email: string; checkout: string; id: string },
 ) {
-  const nuvem = await obterConfigNuvem(empresa, ator);
+  const nuvem = await lojaRecuperacaoMimo(empresa, ator);
   if (!nuvem || nuvem.empresa !== empresa) throw Error("Conecte a loja antes do teste.");
   const [gmail, c] = await Promise.all([
     acessoGmail(empresa, ator),
