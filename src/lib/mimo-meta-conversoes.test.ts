@@ -5,12 +5,14 @@ import {
   eventoCasavel,
   lerConfigConversoesMeta,
   montarEventoMeta,
+  qualificadosPorEscalacao,
   primeiroNomeMeta,
   sha256Meta,
   ufMeta,
   variantesTelefoneMeta,
 } from "./mimo-meta-conversoes";
 import { referenciaAnuncioMimo } from "./mimo-whatsapp";
+import { escalacaoQualificada } from "./mimo-agente-escalacoes.server";
 
 const env = {
   MIMO_META_CAPI_TOKEN: "tok_sintetico",
@@ -152,5 +154,37 @@ describe("click ID do anúncio no WhatsApp", () => {
     const r = referenciaAnuncioMimo(msg({ ...base, ctwaClid: "<script>" }));
     expect(r).toMatchObject({ id: "ad_1" });
     expect(r).not.toHaveProperty("ctwa_clid");
+  });
+});
+
+describe("lead qualificado no momento da escalação", () => {
+  const entrada = (lead_id: string, ctwa_clid: string | null = null) =>
+    ({ lead_id, evento: "LeadSubmitted", ctwa_clid, anuncio_id: ctwa_clid ? "ad_1" : null });
+  it("sai uma vez por lead, na hora do primeiro aviso, com o click ID da entrada", () => {
+    const novos = qualificadosPorEscalacao(
+      [
+        { lead_id: "a", enviado_em: "2026-12-21T15:00:00.000Z" },
+        { lead_id: "a", enviado_em: "2026-12-20T15:00:00.000Z" },
+        { lead_id: "b", enviado_em: "2026-12-21T16:00:00.000Z" },
+      ],
+      [entrada("a", "clid_a"), entrada("b")],
+    );
+    expect(novos).toEqual([
+      { lead_id: "a", evento: "QualifiedLead", chave: "QualifiedLead:a", ocorrido_em: "2026-12-20T15:00:00.000Z", ctwa_clid: "clid_a", anuncio_id: "ad_1" },
+      { lead_id: "b", evento: "QualifiedLead", chave: "QualifiedLead:b", ocorrido_em: "2026-12-21T16:00:00.000Z", ctwa_clid: null, anuncio_id: null },
+    ]);
+  });
+  it("lead fora do número dos anúncios (sem LeadSubmitted) ou já qualificado não entra", () => {
+    expect(qualificadosPorEscalacao(
+      [{ lead_id: "a", enviado_em: "2026-12-21T15:00:00Z" }, { lead_id: "c", enviado_em: "2026-12-21T15:00:00Z" }],
+      [entrada("a"), { lead_id: "a", evento: "QualifiedLead", ctwa_clid: null, anuncio_id: null }],
+    )).toEqual([]);
+  });
+  it("representante que voltou e encaminhamento de suporte não são lead qualificado", () => {
+    expect(escalacaoQualificada({ quente: true, motivos: ["revenda_confirmada"], evidencias: [] }, undefined)).toBe(true);
+    expect(escalacaoQualificada({ quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] }, "pre_qualificacao_pendente_revisao")).toBe(true);
+    expect(escalacaoQualificada(null, null)).toBe(true);
+    expect(escalacaoQualificada({ quente: false, motivos: ["representante_retorno"], evidencias: [] }, "representacao")).toBe(false);
+    expect(escalacaoQualificada({ quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] }, "suporte")).toBe(false);
   });
 });

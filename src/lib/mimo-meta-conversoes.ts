@@ -143,6 +143,34 @@ export async function montarEventoMeta(
   };
 }
 
+/**
+ * QualifiedLead no momento em que o lead chegou ao grupo de vendas como qualificado (nome, estado e
+ * ramo), uma vez por lead. Só lead com LeadSubmitted na fila (a mesma elegibilidade: conversa no número
+ * dos anúncios), de quem copia o click ID. Nada até 21/12/2026 marcava `qualificacao`, então a fila
+ * nunca recebeu um QualifiedLead.
+ */
+export function qualificadosPorEscalacao(
+  escalacoes: { lead_id: string; enviado_em: string }[],
+  fila: { lead_id: string; evento: string; ctwa_clid: string | null; anuncio_id: string | null }[],
+) {
+  const entrada = new Map(fila.filter((f) => f.evento === "LeadSubmitted").map((f) => [f.lead_id, f]));
+  const feitos = new Set(fila.filter((f) => f.evento === "QualifiedLead").map((f) => f.lead_id));
+  const novos = new Map<string, { lead_id: string; evento: "QualifiedLead"; chave: string; ocorrido_em: string; ctwa_clid: string | null; anuncio_id: string | null }>();
+  for (const e of [...escalacoes].sort((a, b) => Date.parse(a.enviado_em) - Date.parse(b.enviado_em))) {
+    const l = entrada.get(e.lead_id);
+    if (!l || feitos.has(e.lead_id) || novos.has(e.lead_id)) continue;
+    novos.set(e.lead_id, {
+      lead_id: e.lead_id,
+      evento: "QualifiedLead",
+      chave: `QualifiedLead:${e.lead_id}`,
+      ocorrido_em: e.enviado_em,
+      ctwa_clid: l.ctwa_clid,
+      anuncio_id: l.anuncio_id,
+    });
+  }
+  return [...novos.values()];
+}
+
 /** Sem ctwa_clid nem telefone o Meta não tem como casar o evento com quem clicou. */
 export function eventoCasavel(
   linha: Pick<LinhaConversaoMeta, "ctwa_clid">,
