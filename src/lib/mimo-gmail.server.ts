@@ -313,9 +313,9 @@ export async function callbackGmail(request: Request) {
     tentativa = { empresa: c.empresa, ator: c.ator, hash };
     etapa = "empresa";
     if (c.empresa !== cfg.empresa) throw Error("Empresa divergente.");
-    const { configOAuthNuvem } = await import("./mimo-nuvemshop-oauth.server");
-    const loja = configOAuthNuvem();
+    const { lojaRecuperacaoMimo } = await import("./mimo-loja-recuperacao.server");
     etapa = "loja";
+    const loja = await lojaRecuperacaoMimo(c.empresa, c.ator);
     if (!loja || loja.empresa !== c.empresa) throw Error("Loja indisponível.");
     etapa = "verificador";
     const verificador = await decifrarGmail(c.verificador, cfg, `pkce:${hash}`);

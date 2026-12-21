@@ -111,6 +111,18 @@ it("manual reserva somente o carrinho e ator selecionados", async () => {
     _checkout: "42",
   });
 });
+it("passa o e-mail para a loja ativa antes de reservar", async () => {
+  expect(await executarEmailMimo()).toBe("enviada");
+  const nomes = f.rpc.mock.calls.map(([n]) => n);
+  expect(f.rpc).toHaveBeenCalledWith("mimo_email_definir_loja", {
+    _empresa: empresa,
+    _ator: ator,
+    _loja: "123",
+  });
+  expect(nomes.indexOf("mimo_email_definir_loja")).toBeLessThan(
+    nomes.indexOf("mimo_email_reservar"),
+  );
+});
 it("compra canônica bloqueia o e-mail", async () => {
   f.compra.mockResolvedValue(true);
   expect(await executarEmailMimo()).toBe("bloqueada");
