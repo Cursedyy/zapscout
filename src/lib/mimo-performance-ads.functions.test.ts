@@ -26,6 +26,7 @@ const chamar = (data: unknown) =>
     context: { supabase, userId: "u1" },
     data,
   });
+const semMeta = { leads: 0, qualificados: 0, clientes: 0, receita: 0 };
 const executar = (competencia = "2026-12-01") => chamar({ competencia });
 
 beforeEach(() => {
@@ -36,7 +37,7 @@ beforeEach(() => {
   f.metas.mockResolvedValue(metas);
   f.retorno.mockResolvedValue({
     campanhas: [linha],
-    naoAtribuidos: { leads: 7 },
+    naoAtribuidos: { leads: 7 }, metaSemCampanha: semMeta,
     avisos: { parciais: 2, pedidosDisponiveis: true },
   });
 });
@@ -103,7 +104,7 @@ it("atalhos do Tele-venda: período até ontem e metas do mês em que ele termin
 it("falha só no histórico deixa a coluna em branco e mantém o período", async () => {
   f.retorno.mockImplementation(async (_s, _d, _a, filtro: { fim: string }) => {
     if (filtro.fim === "2026-11-30") throw new Error("histórico");
-    return { campanhas: [linha], naoAtribuidos: { leads: 7 }, avisos: { parciais: 2, pedidosDisponiveis: true } };
+    return { campanhas: [linha], naoAtribuidos: { leads: 7 }, metaSemCampanha: semMeta, avisos: { parciais: 2, pedidosDisponiveis: true } };
   });
   expect(await executar()).toMatchObject({ historico: null, aviso: null, campanhas: [{ identidade: "id:1001" }] });
 });
@@ -132,4 +133,19 @@ it("vendedor e cargos sem o painel geral não recebem nada", async () => {
   expect(await executar()).toEqual({ permitido: false });
   expect(f.retorno).not.toHaveBeenCalled();
   expect(f.metas).not.toHaveBeenCalled();
+});
+
+it("leads marcados Meta Ads sem campanha viram uma linha própria e saem do aviso de sem campanha", async () => {
+  f.retorno.mockResolvedValue({
+    campanhas: [linha],
+    naoAtribuidos: { leads: 7 },
+    metaSemCampanha: { leads: 2, qualificados: 1, clientes: 1, receita: 1029992 },
+    avisos: { parciais: 0, pedidosDisponiveis: true },
+  });
+  const r = await executar();
+  expect(r.campanhas).toContainEqual({
+    identidade: "meta-sem-campanha", campanha: "Meta Ads sem campanha identificada", alcance: 0, impressoes: 0,
+    investimento: 0, faturamento: 1029992, capturados: 2, qualificados: 1, convertidos: 1,
+  });
+  expect(r.leadsSemCampanha).toBe(5);
 });
