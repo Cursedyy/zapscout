@@ -17,6 +17,13 @@ export function normalizarTelefoneMimo(valor: string) {
   if (n.length < 12 || n.length > 15 || /^(\d)\1+$/.test(n)) throw new Error('Telefone inválido.');
   return n;
 }
+/** 5500912345678 → +55 (00) 91234-5678; outros números só ganham o +; sem dígitos, nada muda. */
+export function telefoneLegivel(numero: string) {
+  const d = numero.replace(/\D/g, '');
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
+  if (m) return `+55 (${m[1]}) ${m[2]}-${m[3]}`;
+  return d ? `+${d}` : numero;
+}
 // O banco devolve datas com fuso ("+00:00") e microssegundos; o editor reenvia esses valores sem
 // conversão, então eles precisam ser aceitos como vieram (updated_at também serve à checagem de versão).
 const dataHoraMimo = z.string().datetime({ offset: true });
