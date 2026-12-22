@@ -31,6 +31,7 @@ vi.mock("./uazapi.server", () => ({
   uazBuscarMensagemRecebida: vi.fn(), uazBaixarImagem: vi.fn(),
 }));
 import { executarAgenteMimo } from "./mimo-agente-worker.server";
+import type { DependenciasAgente } from "./mimo-agente-processador.server";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const config = { ...configInicialAgente, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", cupomAutoaplicado: false, revisado: true } };
@@ -45,21 +46,22 @@ const nosDois = <T,>(casos: T[]) => canais.flatMap((canal) => casos.map((caso) =
 async function conversar(canal: Canal, falas: string[], inicio: MensagemAgente[] = [u("Oi"), a(ABERTURA_AGENTE)], dados: DadosAgente = {}) {
   const mensagens = [...inicio];
   const enviadas: (ResultadoAgente | null)[] = [];
+  const cancelamentos: unknown[] = [];
   let resumo = canal === "Meta" ? RESUMO_META_AGENTE : "";
   for (const fala of falas) {
     mensagens.push(u(fala));
-    f.fila.mockImplementation(async (acao: string) => acao === "reservar" ? {
+    f.fila.mockImplementation(async (acao: string, p?: { motivo?: string }) => acao === "cancelar" ? cancelamentos.push(p?.motivo ?? "") : acao === "reservar" ? {
       id, reserva: id, empresa: id, conversa: id, telefone: "5511988887777", vinculo: id, config, dados, resumo, mensagens: [...mensagens],
       encerramentoRevenda: true, parceriaInfluencia: true, representacao: true,
     } : true);
     let r: ResultadoAgente | null = null;
-    f.processar.mockImplementation(async (d: { gerar: () => Promise<ResultadoAgente | null> }) => { r = await d.gerar(); });
+    f.processar.mockImplementation(async (d: DependenciasAgente) => { r = await d.gerar(); if (!r) await d.concluir("cancelar"); });
     await executarAgenteMimo();
     r = r as ResultadoAgente | null;
     enviadas.push(r);
     if (r) { mensagens.push(a(r.resposta)); dados = r.dados; resumo = r.resumo; }
   }
-  return { enviadas, ultima: enviadas.at(-1) ?? null, dados, mensagens };
+  return { enviadas, ultima: enviadas.at(-1) ?? null, dados, mensagens, cancelamentos };
 }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -178,4 +180,29 @@ it("Meta: na pergunta de estado e ramo, a cidade sozinha não encerra nem se rep
   expect(enviadas[3]).toMatchObject({ encaminhar: false });
   expect(respostas[4]).toBe(PERGUNTA_RAMO_AGENTE);
   expect(dados.cidade_uf?.valor).toContain("PR");
+});
+
+const passos: { passo: string; falas: string[] }[] = [
+  { passo: "menu", falas: [] },
+  { passo: "nome", falas: [toque("mimo_perfil_mercado")] },
+  { passo: "estado", falas: [toque("mimo_perfil_mercado"), "Ana"] },
+  { passo: "ramo", falas: [toque("mimo_quero_distribuir"), "Ana", "SP"] },
+];
+it.each(nosDois(passos))("$canal: texto que o robô não entende nunca fica sem resposta: $caso.passo", async ({ canal, caso }) => {
+  for (const texto of ["ok", "👍", "aham", "vou ver aqui"]) {
+    const { enviadas, cancelamentos } = await conversar(canal, [...caso.falas, texto, texto, texto]);
+    expect(enviadas.every((r) => !!r?.resposta), `${texto}: ${JSON.stringify(enviadas.map((r) => r?.resposta))}`).toBe(true);
+    expect(cancelamentos).toEqual([]);
+  }
+});
+it.each(nosDois(["Oi", "Agradecemos sua mensagem. Não estamos disponíveis no momento, mas responderemos assim que possível."]))(
+  "$canal: o que fica sem resposta diz o motivo na fila, para o lembrete contar: $caso", async ({ canal, caso }) => {
+    const { enviadas, cancelamentos } = await conversar(canal, [caso]);
+    expect(enviadas).toEqual([null]);
+    expect(cancelamentos).toEqual(["repeticao"]);
+  });
+it.each(canais)("%s: a segunda saudação sem resposta recebe a pergunta de novo", async (canal) => {
+  const { enviadas } = await conversar(canal, ["Oi", "Boa tarde"]);
+  expect(enviadas[0]).toBeNull();
+  expect(enviadas[1]?.resposta).toBe(PERGUNTA_ASSUNTO_AGENTE);
 });

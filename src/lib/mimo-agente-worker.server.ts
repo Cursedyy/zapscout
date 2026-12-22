@@ -163,6 +163,8 @@ export async function executarAgenteMimo() {
   let material: z.infer<typeof materiaisSchema>[number] | undefined,
     url: string | null = null;
   let token: string | null = null;
+  // Nothing goes out for this turn: the queue keeps the reason, and the 1h reminder still counts (migration 0110).
+  let semResposta = false;
   const buscarMaterial = (tipo: "catalogo" | "apresentacao") => materiais
     .filter((m) => m.tipo === tipo && m.empresa_id === t.empresa &&
       (tipo === "catalogo" || t.config.materiais.includes(m.id)) && m.path.startsWith(`${t.empresa}/${m.id}.`))
@@ -225,7 +227,7 @@ export async function executarAgenteMimo() {
       }
       // The away message of the lead's business WhatsApp is not an answer (05/12/2026): nothing is sent and the
       // silence reminders repeat the pending question; the next real message is read without it.
-      if (respostaAutomaticaAgente(ultimoBlocoAgente(t.mensagens))) return null;
+      if (respostaAutomaticaAgente(ultimoBlocoAgente(t.mensagens))) { semResposta = true; return null; }
       // A representative who already got the form is answered, never qualified or escalated (migration 0085).
       if (t.mensagens.some((m) => m.role === "assistant" && m.content.includes(FORMULARIO_REPRESENTANTE_AGENTE)) &&
         await duvidaRepresentanteAgente(t.empresa, t.conversa)) {
@@ -366,7 +368,9 @@ export async function executarAgenteMimo() {
       return r;
       })();
       // Never the same question twice in a row (reminders and post-handoff replies have their own rules).
-      return !t.followup && !t.posEncaminhamento && repeticaoImediataAgente(t.mensagens, resposta) ? null : resposta;
+      if (t.followup || t.posEncaminhamento || !repeticaoImediataAgente(t.mensagens, resposta)) return resposta;
+      semResposta = true;
+      return null;
     },
     validar,
     presenca: async (ativa) => {
@@ -405,6 +409,7 @@ export async function executarAgenteMimo() {
         : await uazSendText(token, t.telefone, texto)).id ?? null;
     },
     concluir: async (estado, messageId, motivo) => {
+      if (estado === "cancelar" && semResposta) motivo ??= "repeticao";
       await workerAgente(estado, { ...chave, messageId: messageId ?? null, ...(motivo ? { motivo } : {}) });
     },
   });

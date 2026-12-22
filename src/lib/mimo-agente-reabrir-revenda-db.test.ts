@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
+import { escolhaRevendaPerfilAgente, opcoesPerguntaAgente, PERGUNTA_ASSUNTO_AGENTE, textoOpcaoAgente } from "./mimo-agente-opcoes";
+
+/** The answer each option of the current profile menu stores as the lead's message. */
+const respostasDoMenu = opcoesPerguntaAgente(PERGUNTA_ASSUNTO_AGENTE)!.map((opcao) => textoOpcaoAgente(opcao.split("|")[1])!);
 
 // Migration 0083 on minimal synthetic tables (only the columns the trigger reads and writes).
 async function banco(motivo = "representacao", lead: [string, string, string] = ["perdido", "nao_qualificado", "sem_perfil"]) {
@@ -12,6 +16,7 @@ async function banco(motivo = "representacao", lead: [string, string, string] = 
     CREATE TABLE mimo_leads(id uuid,empresa_id uuid,etapa text,qualificacao text,motivo_perda_codigo text);
     CREATE TABLE mimo_agente_historico(empresa_id uuid,conversa_id uuid,acao text,dados jsonb);`);
   await db.exec(readFileSync("drizzle/migrations/0083_mimo_agente_reabrir_revenda_apos_formulario.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0111_mimo_botoes_revenda_reabrem.sql", "utf8"));
   // The live table has this trigger: without 0106 it put the reminder block back on reopening.
   await db.exec(readFileSync("drizzle/migrations/0106_mimo_followup_lead_reaberto.sql", "utf8"));
   await db.exec("CREATE TRIGGER mimo_agente_followup_bloquear BEFORE INSERT OR UPDATE ON mimo_agente_conversas FOR EACH ROW EXECUTE FUNCTION mimo_agente_followup_bloquear()");
@@ -41,6 +46,19 @@ describe("0083: revenda depois do formulário de representante/influenciador", (
       lead: { etapa: "contato_realizado", qualificacao: "pendente", motivo_perda_codigo: null },
       historico: [{ acao: "reabrir_revenda", anterior: "representacao" }],
     });
+  });
+
+  it.each(["representacao", "parceria_influencia"])("0111: só as opções de revenda do menu atual reabrem depois do formulário (%s)", async (motivo) => {
+    expect(respostasDoMenu.filter(escolhaRevendaPerfilAgente)).toHaveLength(5);
+    for (const texto of respostasDoMenu) {
+      const b = await banco(motivo);
+      await b.recebida(texto);
+      const revenda = escolhaRevendaPerfilAgente(texto);
+      expect(await b.estado(), texto).toMatchObject(revenda
+        ? { conversa: { estado: "agente", motivo: "retomada_lead" }, lead: { qualificacao: "pendente" } }
+        : { conversa: { estado: "pausada", motivo }, lead: { qualificacao: "nao_qualificado" } });
+      await b.db.close();
+    }
   });
 
   it("devolvida pela equipe continua sem lembretes", async () => {

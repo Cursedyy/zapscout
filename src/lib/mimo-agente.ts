@@ -2355,7 +2355,8 @@ export function followupNoPrazoAgente(etapa: unknown, silencioEm: unknown, agora
  * The reply is the very question the agent just sent and the lead's new turn asks nothing (case 07/12/2026:
  * "Rio Grande do Sul" and, seconds later, "Três palmeiras RS" got "Qual é o ramo de atuação da sua
  * distribuidora?" twice in a row). The question is still on the lead's screen: nothing is sent and the
- * silence reminders repeat it if needed. A handoff, a material or a lead question always gets its reply.
+ * reminder repeats it after 1 hour (migration 0110). Only a greeting, or a place after the branch question, is
+ * silenced, and only once: any other text the agent did not understand gets the question again (22/12/2026).
  */
 export function repeticaoImediataAgente(mensagens: MensagemAgente[], r: ResultadoAgente | null) {
   if (!r || r.estado !== "agente" || r.encaminhar || r.materialSolicitado) return false;
@@ -2365,8 +2366,10 @@ export function repeticaoImediataAgente(mensagens: MensagemAgente[], r: Resultad
   // Also the question the last message ended with, asked alone (21/12/2026: the opening ended with "Como você se
   // chama?" and, seconds later, after a second message of the lead, "Como você se chama?" went out again).
   if (enviada !== nova && !(nova.endsWith("?") && enviada.endsWith(nova))) return false;
-  const turno = mensagens.slice(ultima + 1).filter((m) => m.role === "user").map((m) => m.content).join("\n");
-  // "Tudo bem?" right after the question is a greeting, not a question that needs an answer.
-  return !!turno.trim() && (!turno.includes("?") ||
-    turno.split("\n").every((linha) => !linha.trim() || SAUDACAO_ABERTURA_AGENTE.test(normal(linha).trim())));
+  const falas = mensagens.slice(ultima + 1).filter((m) => m.role === "user");
+  // Something was already left without an answer: the question goes out again.
+  if (falas.length !== 1) return false;
+  const linhas = falas[0].content.split("\n").map((linha) => linha.trim()).filter(Boolean);
+  return linhas.length > 0 && linhas.every((linha) => SAUDACAO_ABERTURA_AGENTE.test(normal(linha)) ||
+    (!!perguntasDeCadastro.estabelecimento?.test(nova) && localNoRamoAgente(linha)));
 }

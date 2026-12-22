@@ -103,6 +103,13 @@ describe("lembretes até o desfecho (texto)", () => {
     );
   });
 
+  it("resposta não enviada por repetição: a pergunta anterior continua pendente", () => {
+    const mensagens = [u("Quero revender"), a("Certo! Como você se chama?"), u("Bom dia")];
+    expect(perguntaPendenteAgente(mensagens)).toBe("Como você se chama?");
+    expect(textoLembreteAgente({ etapa: 1, mensagens, revenda: true })).toContain("\n\nComo você se chama?");
+    expect(perguntaPendenteAgente([u("Oi")])).toBeUndefined();
+  });
+
   it("prazos de 4 e 7 dias", () => {
     const ancora = "2026-12-01T12:00:00.000Z";
     const em = (h: number) => new Date(Date.parse(ancora) + h * 3_600_000);
@@ -117,7 +124,7 @@ describe("lembretes até o desfecho (texto)", () => {
 const ancora = "2026-12-04T12:00:00.000Z";
 const LIMITE = `(SELECT coalesce(sum(geracoes),0) FROM public.mimo_agente_fila WHERE conversa_id=c.id)>=coalesce((v->>'maxMensagens')::int,16)`;
 
-async function banco() {
+async function banco(ultimas = ["0107_mimo_um_lembrete", "0110_mimo_lembrete_apos_repeticao"]) {
   const db = new PGlite();
   await db.exec(`CREATE TABLE teste_relogio(t timestamptz);INSERT INTO teste_relogio VALUES('${ancora}');
     CREATE FUNCTION teste_agora() RETURNS timestamptz LANGUAGE sql AS $$SELECT t FROM teste_relogio$$;`);
@@ -152,7 +159,7 @@ async function banco() {
       "public.teste_agora()",
     ),
   );
-  await db.exec(readFileSync("drizzle/migrations/0107_mimo_um_lembrete.sql", "utf8"));
+  for (const nome of ultimas) await db.exec(readFileSync(`drizzle/migrations/${nome}.sql`, "utf8"));
   // Same trigger as the live table (block survives every update except the lead reopening).
   await db.exec(readFileSync("drizzle/migrations/0106_mimo_followup_lead_reaberto.sql", "utf8"));
   await db.exec("CREATE TRIGGER mimo_agente_followup_bloquear BEFORE INSERT OR UPDATE ON mimo_agente_conversas FOR EACH ROW EXECUTE FUNCTION mimo_agente_followup_bloquear()");
@@ -203,6 +210,14 @@ async function banco() {
       [e, l, v, id],
     );
   };
+  // The lead's message took the next queue row and nothing went out for it.
+  const semEnvio = async (estado: string, motivo: string) => {
+    await db.query("UPDATE mimo_agente_conversas SET sequencia=sequencia+1 WHERE id=$1", [c]);
+    await db.query(
+      "INSERT INTO mimo_agente_fila(empresa_id,conversa_id,sequencia,versao,estado,motivo) SELECT empresa_id,id,sequencia,1,$2,$3 FROM mimo_agente_conversas WHERE id=$1",
+      [c, estado, motivo],
+    );
+  };
   const agendar = async () =>
     (await db.query<{ n: number }>("SELECT mimo_agente_followup_agendar() n")).rows[0]!.n;
   const relogio = (x: string) =>
@@ -221,8 +236,75 @@ async function banco() {
         [c],
       )
     ).rows[0]!;
-  return { db, e, l, c, recebida, resposta, agendar, relogio, lead, conversa };
+  return { db, e, l, v, c, recebida, resposta, semEnvio, agendar, relogio, lead, conversa };
 }
+
+describe("0110: resposta suprimida por repetição não tira o lembrete do lead", () => {
+  const m0107 = "0107_mimo_um_lembrete", m0110 = "0110_mimo_lembrete_apos_repeticao";
+  it.each([
+    { ordem: [m0110], segundo: 1 },
+    { ordem: [m0107, m0110], segundo: 0 },
+    { ordem: [m0110, m0107], segundo: 0 },
+  ])("lembrete 1 h depois da mensagem sem resposta, com $ordem", async ({ ordem, segundo }) => {
+    const t = await banco(ordem);
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("10 minutes");
+    await t.recebida();
+    await t.semEnvio("cancelada", "repeticao");
+    // Two in a row: the last answer that went out is still the first one.
+    await t.relogio("20 minutes");
+    await t.recebida();
+    await t.semEnvio("cancelada", "repeticao");
+    await t.relogio("1 hour 19 minutes");
+    expect(await t.agendar()).toBe(0);
+    await t.relogio("1 hour 20 minutes 1 second");
+    expect(await t.agendar()).toBe(1);
+    expect(await t.agendar()).toBe(0);
+    const { rows } = await t.db.query<{ etapa: number; origem: number; fila: number }>(
+      `SELECT s.etapa,o.sequencia origem,q.sequencia fila FROM mimo_agente_followup_envios s
+       JOIN mimo_agente_fila o ON o.id=s.origem_id JOIN mimo_agente_fila q ON q.id=s.fila_id`,
+    );
+    expect(rows).toEqual([{ etapa: 1, origem: 1, fila: 4 }]);
+    await t.resposta(); // the worker sent the reminder
+    await t.relogio("3 hours 20 minutes 1 second");
+    expect(await t.agendar()).toBe(segundo);
+    await t.db.close();
+  });
+
+  it.each([
+    { caso: "outro cancelamento", estado: "cancelada", motivo: "" },
+    { caso: "mensagem nova no meio do preparo", estado: "cancelada", motivo: "nova_mensagem" },
+    { caso: "falha", estado: "falha", motivo: "repeticao" },
+    { caso: "resposta ainda na fila", estado: "pendente", motivo: "repeticao" },
+  ])("$caso continua sem lembrete", async ({ estado, motivo }) => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("10 minutes");
+    await t.recebida();
+    await t.semEnvio(estado, motivo);
+    await t.relogio("1 hour 20 minutes");
+    expect(await t.agendar()).toBe(0);
+    await t.db.close();
+  });
+
+  it("alguém da equipe escreveu depois: sem lembrete", async () => {
+    const t = await banco();
+    await t.recebida();
+    await t.resposta();
+    await t.relogio("10 minutes");
+    await t.recebida();
+    await t.semEnvio("cancelada", "repeticao");
+    await t.db.query(
+      "INSERT INTO mimo_whatsapp_eventos(empresa_id,lead_id,vinculo_id,direcao,message_id,created_at) VALUES($1,$2,$3,'enviada','humano',teste_agora()+interval '1 second')",
+      [t.e, t.l, t.v],
+    );
+    await t.relogio("1 hour 20 minutes");
+    expect(await t.agendar()).toBe(0);
+    await t.db.close();
+  });
+});
 
 describe("agendador 0081 + 0107: um lembrete por silêncio, depois o desfecho", () => {
   it("um lembrete em 1h, nenhum outro, e desqualificação aos 10 dias; volta se o lead escrever", async () => {
