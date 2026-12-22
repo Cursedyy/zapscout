@@ -7,6 +7,7 @@ import { MimoInadimplenciaPage } from "./mimo-inadimplencia-page";
 import {
   calcularInadimplencia,
   normalizarTitulos,
+  periodoPadrao,
   type ResultadoInadimplencia,
 } from "@/lib/mimo-inadimplencia";
 import {
@@ -64,6 +65,36 @@ it("mostra índices, faixas, ranking e vendedores calculados pelo servidor", asy
   expect(screen.getByText("Sem vendedor informado")).toBeTruthy();
   expect(screen.getByText(/sem campos obrigatórios/)).toBeTruthy();
   expect(api.consultar).toHaveBeenCalledTimes(1);
+});
+
+it("mostra todos os clientes, com nome, e volta aos 30 primeiros", async () => {
+  const { titulos } = normalizarTitulos(
+    Array.from({ length: 35 }, (_, i) => ({
+      codigo_lancamento_omie: i + 1,
+      codigo_cliente_fornecedor: i + 1,
+      data_vencimento: "01/11/2026",
+      valor_documento: 100 - i,
+      status_titulo: "ATRASADO",
+    })),
+  );
+  const r = {
+    ...resultado(),
+    ...calcularInadimplencia(titulos, periodoPadrao(), HOJE_FIXTURE),
+  };
+  api.consultar.mockResolvedValue({
+    disponivel: true,
+    resultado: r,
+    base: { ...r, titulos, hoje: HOJE_FIXTURE, nomes: { clientes: {}, vendedores: {} } },
+  });
+  api.nomes.mockResolvedValue({ "35": "Cliente Sintético Final" });
+  montar();
+  const botao = await screen.findByRole("button", { name: "Mostrar todos" });
+  expect(screen.queryByText("Cliente Sintético Final")).toBeNull();
+  await userEvent.click(botao);
+  expect(await screen.findByText("Cliente Sintético Final")).toBeTruthy();
+  expect(api.nomes.mock.calls[0][0].data.codigos).toHaveLength(35);
+  await userEvent.click(screen.getByRole("button", { name: "Mostrar só os 30 primeiros" }));
+  expect(screen.queryByText("Cliente Sintético Final")).toBeNull();
 });
 
 it("exporta CSV a partir do resultado já carregado", async () => {

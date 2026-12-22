@@ -56,6 +56,7 @@ const titulos = (n: number) => `${n.toLocaleString("pt-BR")} título${n === 1 ? 
 
 function Painel({ r }: { r: ResultadoInadimplencia }) {
   const semBase = r.baseVencida.quantidade === 0;
+  const [todos, setTodos] = useState(false);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -195,7 +196,7 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {r.clientes.slice(0, MAX_CLIENTES_TELA).map((c, i) => (
+                    {(todos ? r.clientes : r.clientes.slice(0, MAX_CLIENTES_TELA)).map((c, i) => (
                       <tr key={c.cliente} className="border-t border-border">
                         <td className="px-4 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
                         <td className={celula}>{nomeCliente(c)}</td>
@@ -209,10 +210,20 @@ function Painel({ r }: { r: ResultadoInadimplencia }) {
               </div>
             )}
             {r.clientes.length > MAX_CLIENTES_TELA && (
-              <p className="text-xs text-muted-foreground">
-                Exibindo {MAX_CLIENTES_TELA} de {r.clientes.length} clientes. A lista completa está
-                no CSV.
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Exibindo {todos ? r.clientes.length : MAX_CLIENTES_TELA} de {r.clientes.length}{" "}
+                  clientes.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={todos}
+                  onClick={() => setTodos(!todos)}
+                >
+                  {todos ? `Mostrar só os ${MAX_CLIENTES_TELA} primeiros` : "Mostrar todos"}
+                </Button>
+              </div>
             )}
           </section>
 
@@ -305,11 +316,17 @@ export function MimoInadimplenciaPage() {
     if (!consulta.data?.disponivel) return null;
     if (!base) return consulta.data.resultado;
     const servidor = consulta.data.resultado;
-    if (servidor.periodo.de === periodo.de && servidor.periodo.ate === periodo.ate) return servidor;
-    return resultadoDaBase({
-      ...base,
-      nomes: { ...base.nomes, clientes: { ...base.nomes.clientes, ...nomesExtras.data } },
-    }, periodo);
+    const r =
+      servidor.periodo.de === periodo.de && servidor.periodo.ate === periodo.ate
+        ? servidor
+        : resultadoDaBase(base, periodo);
+    return {
+      ...r,
+      clientes: r.clientes.map((c) => ({
+        ...c,
+        nome: c.nome ?? nomesExtras.data?.[String(c.cliente)] ?? null,
+      })),
+    };
   }, [consulta.data, base, periodo, nomesExtras.data]);
   return (
     <section className="mx-auto max-w-6xl space-y-6 p-4 md:p-8" aria-labelledby="inad-titulo">

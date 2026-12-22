@@ -318,7 +318,8 @@ export type BaseInadimplencia = {
   duplicados: number;
   nomes: NomesInadimplencia;
 };
-export const MAX_NOMES_CLIENTES = 15;
+/** Teto de clientes por pedido de nomes (o servidor lê em lotes). */
+export const MAX_NOMES_CLIENTES = 1000;
 
 /** Indicadores do período a partir da base lida, com os avisos e os nomes já conhecidos. */
 export function resultadoDaBase(
@@ -348,7 +349,7 @@ export function resultadoDaBase(
     avisos: [...avisos, ...avisosExtras],
   };
 }
-/** Clientes do topo do ranking ainda sem nome consultado. */
+/** Clientes do ranking ainda sem nome consultado, do maior valor para o menor. */
 export function clientesSemNome(r: ResultadoInadimplencia, nomes: NomesInadimplencia) {
   return r.clientes
     .slice(0, MAX_NOMES_CLIENTES)
