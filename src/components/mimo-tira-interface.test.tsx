@@ -590,7 +590,7 @@ describe('Editor do pedido · dentro do pop-up do lead', () => {
     await waitFor(() => expect(enviar).toHaveBeenCalledTimes(2));
     expect(salvos()).toMatchObject([{ id: p.id, versao: 1 }]);
     // Sem gravar, leva a versão da tela: a janela recusa se outra pessoa mudou o pedido.
-    expect(enviar.mock.calls).toEqual([[{ id: p.id, novo: false, versao: p.versao }], [{ id: p.id, novo: false }]]);
+    expect(enviar.mock.calls).toEqual([[{ id: p.id, novo: false, versao: 1 }], [{ id: p.id, novo: false }]]);
     expect(onSaved).not.toHaveBeenCalled();
 
     // O resumo, que acompanha a rolagem, repete o botão.
