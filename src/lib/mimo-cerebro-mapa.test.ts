@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { layoutCaderno, mapaCerebroSchema, nomeAreaCerebro } from "./mimo-cerebro-mapa";
+import {
+  layoutCaderno,
+  mapaCerebroSchema,
+  nomeAreaCerebro,
+  textoCerebroMimus,
+} from "./mimo-cerebro-mapa";
 
 // Same shape as the vault's _sistema/grafo/grafo.json, with the extra keys the upload must drop.
 const bruto = {
@@ -32,6 +37,19 @@ describe("mapa do cérebro", () => {
     expect(Object.keys(m).sort()).toEqual(["arestas", "gerado_em", "notas"]);
     expect(m.notas[0]).toEqual({ id: "Início", area: null, pasta: false });
     expect(JSON.stringify(m)).not.toContain("segredo");
+  });
+
+  it("entrega ao Mimus só as áreas que o cargo pode ler", () => {
+    const mapa = mapaCerebroSchema.parse({
+      notas: [
+        { id: "3 Regras", area: "3 Regras", pasta: true },
+        { id: "Alergias", area: "3 Regras", texto: "texto da regra" },
+        { id: "Meta de dezembro", area: "7 Decisões", texto: "texto da decisão" },
+      ],
+      arestas: [],
+    });
+    expect(textoCerebroMimus(mapa, "vendedor")).toBe("## Regras: Alergias\ntexto da regra");
+    expect(textoCerebroMimus(mapa, "gestor")).toContain("texto da decisão");
   });
 
   it("recusa arquivos que não são o grafo do cofre", () => {

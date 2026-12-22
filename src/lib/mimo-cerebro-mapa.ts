@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { atualizaMapaCerebro } from "./mimo-acesso";
 
 /**
  * Structure of the agent's brain (the Obsidian vault): note names, each note's area and the links.
  * Uploaded from the vault's `_sistema/grafo/grafo.json` and drawn as the "Caderno" map
- * (/mimo/mapa-cerebro). Unknown keys (summaries, texts) are dropped before upload.
+ * (/mimo/mapa-cerebro). Each note's `texto` feeds the Mimus only and never goes back to the browser;
+ * unknown keys (summaries, blocks) are dropped before upload.
  */
 export const mapaCerebroSchema = z.object({
   gerado_em: z.string().max(40).default(""),
@@ -13,6 +15,7 @@ export const mapaCerebroSchema = z.object({
         id: z.string().trim().min(1).max(200),
         area: z.string().trim().max(80).nullable(),
         pasta: z.boolean().default(false),
+        texto: z.string().max(20000).optional(),
       }),
     )
     .min(1)
@@ -20,6 +23,19 @@ export const mapaCerebroSchema = z.object({
   arestas: z.array(z.tuple([z.string().max(200), z.string().max(200)])).max(20000),
 });
 export type MapaCerebro = z.infer<typeof mapaCerebroSchema>;
+
+/** Areas any role reads through the Mimus; decisions, pending items, tests and sources are management only. */
+const AREAS_TODOS_OS_CARGOS = ["1 Produtos", "2 Respostas", "3 Regras", "4 Fluxo"];
+
+/** The brain's notes as one text for the Mimus prompt, limited to what the role may read. */
+export const textoCerebroMimus = (mapa: MapaCerebro, papel: string) =>
+  mapa.notas
+    .filter(
+      (n) =>
+        n.texto && n.area && (atualizaMapaCerebro(papel) || AREAS_TODOS_OS_CARGOS.includes(n.area)),
+    )
+    .map((n) => `## ${nomeAreaCerebro(n.area)}: ${n.id}\n${n.texto}`)
+    .join("\n\n");
 
 /** Area label without its sorting number: "3 Regras" → "Regras". */
 export const nomeAreaCerebro = (area: string | null) =>

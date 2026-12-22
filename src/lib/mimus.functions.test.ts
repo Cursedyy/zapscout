@@ -33,6 +33,15 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: "auth" }));
 vi.mock("@/lib/mimo-acesso.server", () => ({ consultarAcessoMimo: vi.fn() }));
+const mapaSalvo = vi.hoisted(() => ({ dados: null as unknown }));
+vi.mock("@/integrations/supabase/client.server", () => {
+  const consulta = {
+    select: () => consulta,
+    eq: () => consulta,
+    maybeSingle: async () => ({ data: { dados: mapaSalvo.dados }, error: null }),
+  };
+  return { supabaseAdmin: { from: () => consulta } };
+});
 vi.mock("@/lib/mimus.server", () => ({
   classificarErroMimus: vi.fn(() => "falha_transitoria_provedor"),
   consumirLimiteMimus: vi.fn(),
@@ -80,7 +89,29 @@ describe("endpoint do Mimus", () => {
       expect.anything(),
       expect.objectContaining({ papel: "vendedor", cargo: "Vendedor" }),
       "",
+      "",
     );
+  });
+
+  it("entrega o cérebro conforme o cargo de quem pergunta", async () => {
+    mapaSalvo.dados = {
+      notas: [
+        { id: "Regra", area: "3 Regras", texto: "vale para todos" },
+        { id: "Decisão", area: "7 Decisões", texto: "só gestão" },
+      ],
+      arestas: [],
+    };
+    vi.mocked(servidor.responderMimus).mockResolvedValue("Claro!");
+    const perguntar = async (papel: string) => {
+      vi.mocked(acesso.consultarAcessoMimo).mockResolvedValue({ autorizado: true, papel } as never);
+      await handler({
+        context: { ...contexto, supabase: supabase({}) },
+        data: { rota: "/mimo", pergunta: "Ajuda", historico: [] },
+      });
+      return vi.mocked(servidor.responderMimus).mock.lastCall![3];
+    };
+    expect(await perguntar("vendedor")).toBe("## Regras: Regra\nvale para todos");
+    expect(await perguntar("gestor")).toContain("só gestão");
   });
 
   it("esconde o erro interno da IA", async () => {
