@@ -195,14 +195,14 @@ export function PainelLeadMimo({
     <aside
       id={id}
       aria-label="Ficha do lead"
-      className={cn("min-w-0 space-y-4 text-sm", className)}
+      className={cn("min-w-0 space-y-4 text-base", className)}
     >
       <header>
         <h3 className="font-semibold">Ficha do lead</h3>
         <p className="font-medium [overflow-wrap:anywhere]">{lead.nome_empresa}</p>
       </header>
       <div className="rounded-xl bg-accent p-3 text-accent-foreground">
-        <h4 className="text-xs font-semibold">Próxima ação sugerida</h4>
+        <h4 className="text-sm font-semibold">Próxima ação sugerida</h4>
         <p className="mt-1 font-medium">
           {sugestao.tipo === "sugestao"
             ? sugestao.proximaAcao
@@ -256,18 +256,18 @@ export function PainelLeadMimo({
           Agendar retorno
         </h4>
         {followups.isPending ? (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-sm text-muted-foreground">
             Consultando retornos…
           </p>
         ) : followups.isError ? (
-          <MimoAviso tom="erro" role="alert" className="px-3 py-2 text-xs">
+          <MimoAviso tom="erro" role="alert" className="px-3 py-2 text-sm">
             Não foi possível consultar os retornos.{" "}
             <button type="button" className="underline" onClick={() => void followups.refetch()}>
               Tentar novamente
             </button>
           </MimoAviso>
         ) : !followups.data.disponivel ? (
-          <p className="text-xs text-muted-foreground">{followups.data.motivo}</p>
+          <p className="text-sm text-muted-foreground">{followups.data.motivo}</p>
         ) : pendente ? (
           <p>
             Retorno marcado para {exibirComercial(pendente.prazo)}.{" "}
@@ -303,7 +303,7 @@ export function PainelLeadMimo({
         <dl className="grid grid-cols-2 gap-x-2 gap-y-3">
           {dados.map(([rotulo, valor]) => (
             <div key={rotulo} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{rotulo}</dt>
+              <dt className="text-sm text-muted-foreground">{rotulo}</dt>
               <dd className="mt-0.5 font-medium [overflow-wrap:anywhere]">
                 {valor || "Não informado"}
               </dd>
@@ -312,10 +312,10 @@ export function PainelLeadMimo({
         </dl>
         {lead.observacoes?.trim() && (
           <details className="border-t border-border pt-3" open>
-            <summary className="cursor-pointer rounded text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <summary className="cursor-pointer rounded text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               Observações
             </summary>
-            <p className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">
+            <p className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
               {lead.observacoes}
             </p>
           </details>
