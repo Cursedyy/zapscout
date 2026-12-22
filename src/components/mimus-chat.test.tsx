@@ -11,6 +11,11 @@ vi.mock("@/lib/mimus.functions", () => ({ perguntarMimus: vi.fn() }));
 describe("MimusChat", () => {
   afterEach(cleanup);
   beforeEach(() => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (chave: string) => guardado.get(chave) ?? null,
+      setItem: (chave: string, valor: string) => guardado.set(chave, valor),
+    });
     perguntar.mockReset();
     Element.prototype.scrollIntoView = vi.fn();
     window.matchMedia = vi.fn().mockReturnValue({ matches: false });
@@ -69,6 +74,38 @@ describe("MimusChat", () => {
     await userEvent.click(screen.getByRole("button", { name: "Fechar conversa com o Mimus" }));
     expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
     expect(mascote.getAttribute("style")).toBe(estilo);
+  });
+
+  it("arrasta sem abrir a conversa, guarda o lugar e não sai da tela", async () => {
+    const { unmount } = render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    fireEvent.pointerDown(mascote, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(mascote, { clientX: 310, clientY: 5000 });
+    fireEvent.pointerUp(mascote);
+    fireEvent.click(mascote);
+    expect(screen.queryByLabelText("Pergunte ao Mimus")).toBeNull();
+    const salva = { x: 300, y: 800 - 76 - 12 };
+    expect(JSON.parse(localStorage.getItem("mimo:mimus-posicao")!)).toEqual(salva);
+
+    unmount();
+    render(<MimusChat rota="/mimo" />);
+    const outro = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    // O happy-dom não entende o max()/min() de left e top; right prova que a posição salva foi usada.
+    await waitFor(() => expect(outro.style.right).toBe("auto"));
+
+    // Tremida menor que o limiar continua sendo clique.
+    fireEvent.pointerDown(outro, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(outro, { clientX: 12, clientY: 11 });
+    fireEvent.pointerUp(outro);
+    fireEvent.click(outro);
+    expect(await screen.findByLabelText("Pergunte ao Mimus")).toBeTruthy();
+  });
+
+  it("move pelas setas do teclado", () => {
+    render(<MimusChat rota="/mimo" />);
+    const mascote = screen.getByRole("button", { name: "Abrir conversa com o Mimus" });
+    fireEvent.keyDown(mascote, { key: "ArrowRight" });
+    expect(JSON.parse(localStorage.getItem("mimo:mimus-posicao")!)).toEqual({ x: 24, y: 12 });
   });
 
   it("fecha pelo X e devolve foco ao mascote", async () => {
