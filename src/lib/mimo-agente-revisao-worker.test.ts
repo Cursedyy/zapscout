@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
-  configInicialAgente, INICIO_SEM_NEGOCIO_AGENTE, respostaDeterministicaAgente, RESUMO_META_AGENTE,
+  configInicialAgente, INICIO_SEM_NEGOCIO_AGENTE, respostaDeterministicaAgente, respostaMetaAgente, RESUMO_META_AGENTE,
+  RETORNO_VAREJO_AGENTE, revisaoRespostaAgente,
   type ConfigAgente, type DadosAgente, type MensagemAgente, type ResultadoAgente,
 } from "./mimo-agente";
 import { FORMULARIO_INFLUENCER_AGENTE, FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
@@ -65,11 +66,12 @@ async function conversar(canal: Canal, falas: string[], inicio: MensagemAgente[]
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  // Sem modelo: o orgânico fica só com as regras do servidor e a contingência; no Meta as regras fixas leem a resposta.
+  // Sem modelo: o orgânico fica só com as regras do servidor (com a mesma revisão de repetição do modelo real) e a
+  // contingência; no Meta as regras fixas leem a resposta.
   f.leitura.mockResolvedValue(null);
   f.modelo.mockImplementation(async (c: ConfigAgente, m: MensagemAgente[], d: DadosAgente) => {
     const r = respostaDeterministicaAgente(c, m, d);
-    if (!r) throw Error("gateway_indisponivel");
+    if (!r || (r.estado === "agente" && revisaoRespostaAgente(m, r))) throw Error("gateway_indisponivel");
     return r;
   });
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -219,4 +221,128 @@ it.each(canais)("%s: pedir vendedor para fechar o pedido continua sendo compra",
   const { ultima } = await conversar(canal, [toque("mimo_perfil_mercado"), "Quero falar com um vendedor para fechar meu pedido"]);
   expect(ultima?.motivo).not.toBe("suporte");
   expect(ultima?.resposta).not.toContain("Sinto muito");
+});
+
+// Conversas inteiras: cada fala do lead e um trecho da resposta esperada (null = nada é enviado).
+type Passo = [fala: string, esperado: string | null];
+const SAIDA = INICIO_SEM_NEGOCIO_AGENTE, SITE = "Para consumo próprio, você pode comprar direto no nosso site", LEMBRETE = RETORNO_VAREJO_AGENTE;
+const NOME = PERGUNTA_NOME_AGENTE, UF = "Em qual estado você", RAMO = PERGUNTA_RAMO_AGENTE, EXEMPLO = "Que tipo de produto ou serviço você vende";
+const NEGOCIO = "Você já tem um negócio ou vai revender por conta própria?", MENU = "Sem problemas! Vamos de novo.", EQUIPE = "Vou encaminhar sua conversa à equipe";
+const [mercado, emporio, outro, distribuir, consumo, fornecedor] = ["mimo_perfil_mercado", "mimo_perfil_emporio", "mimo_perfil_outro_negocio",
+  "mimo_quero_distribuir", "mimo_consumo", "mimo_fornecedor"].map(toque);
+const [jaTenho, contaPropria, naoVendo] = ["mimo_negocio_proprio", "mimo_conta_propria", "mimo_sem_negocio"].map(toque);
+function roteiros(canal: Canal): [string, Passo[]][] {
+  // Com nome, estado e ramo, o Meta passa ao consultor e o orgânico pergunta o pedido mínimo.
+  const FIM = canal === "Meta" ? "Seu atendimento seguirá com um consultor da MiMo." : "Nosso pedido mínimo para revender";
+  const ateRamo: Passo[] = [[outro, NOME], ["Ana", UF], ["SP", RAMO]];
+  return [
+    ...["Nenhum", "nada ainda", "vou começar agora", "Ainda não tenho"].map((x): [string, Passo[]] =>
+      [`"${x}" ao ramo é quem não vende nada`, [...ateRamo, [x, SAIDA]]]),
+    ...["to no aguardo", "obrigado", "pode ser", "espero resposta", "Estou começando agora", "to interessada", "Se puder me ajudar"].map((x): [string, Passo[]] =>
+      [`"${x}" não vira ramo`, [...ateRamo, [x, EXEMPLO], ["Loja de roupas", FIM]]]),
+    ["Outro negócio depois da saída volta à revenda", [["Estou desempregada", SAIDA], [outro, NOME], ["Ana", UF]]],
+    ["Distribuidor(a) depois da saída volta à revenda", [["Não tenho empresa", SAIDA], [distribuir, NOME], ["Ana", UF]]],
+    ["quem volta pelo Mercado e fala em representante segue na revenda", [["Estou desempregada", SAIDA], [mercado, NOME], ["Ana", UF],
+      ["Quero ser representante", "Não consegui identificar o estado"]]],
+    ["representante depois da saída recebe o formulário", [["Estou desempregada", SAIDA], ["Quero ser representante", FORMULARIO_REPRESENTANTE_AGENTE]]],
+    ["insistir depois da saída recebe a pergunta do negócio: conta própria", [["Estou desempregada", SAIDA], ["Quero revender", NEGOCIO], [contaPropria, NOME]]],
+    ["insistir depois da saída: já tem um negócio", [["Estou desempregada", SAIDA], ["Quero revender", NEGOCIO], [jaTenho, EXEMPLO], ["Loja de roupas", NOME]]],
+    ["insistir depois da saída: escreve o negócio e fala em representante", [["Estou desempregada", SAIDA], ["Quero revender", NEGOCIO], ["Loja de roupas", NOME],
+      ["Ana", UF], ["Quero ser representante", "Não consegui identificar o estado"]]],
+    ["insistir depois da saída: ainda não vende", [["Estou desempregada", SAIDA], ["Quero revender", NEGOCIO], [naoVendo, LEMBRETE]]],
+    ["consumidor que agradece não vai à equipe; problema no site vai", [[consumo, SITE], ["Ok", LEMBRETE], ["Obrigada", null], ["👍👍", null], ["Tentei abrir e não consegui", EQUIPE]]],
+    ["desempregado que pergunta o preço e agradece não vai à equipe", [["Estou desempregada", SAIDA], ["Quais os preços?", LEMBRETE], ["valeu", null]]],
+    ["consumidor que pergunta o preço recebe o site", [[consumo, SITE], ["Quanto custa a caixa?", LEMBRETE]]],
+    ["distribuidor sem empresa sai na hora", [[distribuir, NOME], ["Ana", UF], ["SP", canal === "Meta" ? RAMO : "Qual é o ramo de atuação da sua distribuidora?"], ["Não tenho empresa ainda", SAIDA]]],
+    ...["Sou professora", "do lar", "estudante", "aposentada"].map((x): [string, Passo[]] =>
+      [`"${x}" que já tem um negócio diz qual é`, [...ateRamo, [x, NEGOCIO], [jaTenho, EXEMPLO], ["Loja de roupas", FIM]]]),
+    ...["Quero ser representante, os produtos são sem lactose?", "Quero ser representante, vocês emitem boleto?", "Sou representante de produtos sem glúten e lactose"].map(
+      (x): [string, Passo[]] => [x, [[x, FORMULARIO_REPRESENTANTE_AGENTE]]]),
+    ...["tenho mercadinho", "tenho um mercado", "Tenho uma farmácia"].map((x): [string, Passo[]] =>
+      [`"${x}" escrito no menu segue sem pergunta a mais`, [[x, NOME], ["Ana", UF], ["SP", FIM]]]),
+    ["duas opções de revenda não são conflito", [["Quero revender", NOME], [mercado, "o seu primeiro nome"], ["Ana", UF]]],
+    ["Mercado e Empório não são conflito", [[mercado, NOME], [emporio, "o seu primeiro nome"], ["Ana", UF]]],
+    ["Mercado e parceria continuam pedindo uma escolha", [[mercado, NOME], ["Quero parceria como influenciador", "Recebi mais de uma resposta sua: Mercado e Parceria/influência"]]],
+    ["fornecedor que agradece encerra", [[fornecedor, "Seu assunto é com a equipe de compras"], ["Ok, obrigado", null], [mercado, "escolha só uma opção"], ["Mercado", NOME]]],
+    ["apertei errado recomeça e o representante recebe o formulário", [[mercado, NOME], ["Apertei errado", MENU], ["Quero ser representante", FORMULARIO_REPRESENTANTE_AGENTE]]],
+    ["me enganei recomeça e o consumidor recebe o site", [[mercado, NOME], ["Me enganei na opção", MENU], [consumo, SITE]]],
+    // No Meta a primeira saudação à pergunta do nome espera calada, como na abertura.
+    ...["ok", "Quero saber mais", "Mercado São José", ...(canal === "Meta" ? [] : ["Boa tarde"])].map((x): [string, Passo[]] =>
+      [`nome depois de "${x}" não vira cidade`, [[mercado, NOME], [x, "o seu primeiro nome"], ["Ana Paula", UF], ["SP", FIM]]]),
+  ];
+}
+it.each(canais.flatMap((canal) => roteiros(canal).map(([caso, passos]) => ({ canal, caso, passos }))))("$canal: $caso", async ({ canal, passos }) => {
+  const { enviadas } = await conversar(canal, passos.map(([fala]) => fala));
+  passos.forEach(([fala, esperado], i) => {
+    if (esperado === null) expect(enviadas[i], fala).toBeNull();
+    else expect(enviadas[i]?.resposta ?? "(nada enviado)", fala).toContain(esperado);
+    if (esperado === FORMULARIO_REPRESENTANTE_AGENTE) expect(enviadas[i], fala).toMatchObject({ estado: "pausada", motivo: "representacao" });
+  });
+});
+it.each(["não tenho distribuidora", "ainda não tenho", "Não sou distribuidor"])("distribuidor que responde %s recebe o menu de novo e nunca fica sem resposta", async (texto) => {
+  const { enviadas } = await conversar("orgânico", [distribuir, "Ana", "SP", texto, distribuir, texto]);
+  expect(enviadas[3]?.resposta).toContain(`${MENU} Não precisa ter distribuidora.`);
+  expect(enviadas.every((r) => !!r?.resposta)).toBe(true);
+});
+
+// "to", "se" e "pa" abrindo a frase não são Tocantins, Sergipe nem Pará, e nunca apagam o estado já informado.
+it.each(["to pensando", "Tô pensando", "to interessada sim", "to sem dinheiro agora", "se for possível parcelar"])("depois do mínimo, o estado informado continua valendo: %s", async (texto) => {
+  const { dados, enviadas } = await conversar("orgânico", [mercado, "Ana", "SP", texto, "Sim"]);
+  expect(dados.cidade_uf?.valor).toBe("SP");
+  expect(enviadas.slice(3).map((r) => r?.resposta).join(" ")).not.toContain("estado");
+});
+it.each(nosDois(["to interessada", "se puder me ajudar"]))("$canal: na pergunta do ramo, o estado informado continua valendo: $caso", async ({ canal, caso }) => {
+  const { dados } = await conversar(canal, [outro, "Ana", "SP", caso]);
+  expect(dados.cidade_uf?.valor).toBe("SP");
+  expect(dados.estabelecimento).toBeUndefined();
+});
+
+// O texto do anúncio nunca é o perfil: a primeira resposta é a saudação com o menu e ele não segura quem está fora do perfil.
+it.each(nosDois(["Olá! Tenho um empório e quero os produtos MiMo.", "Tenho uma farmácia e quero revender MiMo", "Sou dono de mercado e quero os produtos",
+  "Olá! Quero saber os preços", "Quanto custa?"]))("$canal: a 1ª mensagem recebe a saudação com o menu, sem promessa: $caso", async ({ canal, caso }) => {
+  for (const [resposta, esperado] of [[consumo, SITE], ["Estou desempregada", SAIDA], ["quero ser representante", FORMULARIO_REPRESENTANTE_AGENTE], [outro, NOME]]) {
+    const { enviadas, ultima } = await conversar(canal, [caso, resposta], []);
+    expect(enviadas[0]?.resposta).not.toContain("consultor");
+    expect(enviadas[0]?.resposta.endsWith(PERGUNTA_ASSUNTO_AGENTE)).toBe(true);
+    expect(enviadas[0]?.resposta).toContain("Aqui é o atendimento da MiMo.");
+    expect(ultima?.resposta).toContain(esperado);
+  }
+});
+it.each(nosDois(["Oi, me chamo Ana e quero revender", "Oi, meu nome é Ana e quero revender"]))("$canal: o nome da 1ª mensagem não é perguntado de novo: $caso", async ({ canal, caso }) => {
+  const { enviadas, dados } = await conversar(canal, [caso, mercado], []);
+  expect(enviadas[0]?.resposta).toBe(ABERTURA_AGENTE);
+  expect(enviadas[1]?.resposta).toBe(PERGUNTA_UF_REVENDA_AGENTE);
+  expect(dados.nome?.valor).toBe("Ana");
+});
+
+it.each(["Tem desconto no Pix?", "Quanto custa a caixa?"])("quem tem negócio, recusou o mínimo e pergunta o preço continua indo à equipe: %s", async (texto) => {
+  const { enviadas, ultima } = await conversar("orgânico", [mercado, "Ana", "SP", "Não", texto]);
+  expect(enviadas[3]?.resposta).toContain(SITE);
+  expect(ultima).toMatchObject({ encaminhar: true, estado: "humano", motivo: "condicao_comercial" });
+});
+it("o negócio salvo pelo modelo também segura a revenda de quem fala em representante", async () => {
+  const inicio = [u("Oi"), a(ABERTURA_AGENTE), u("Aqui é uma hamburgueria"), a(PERGUNTA_NOME_AGENTE)];
+  const hamburgueria = { estabelecimento: { valor: "hamburgueria", evidencia: "Aqui é uma hamburgueria" } };
+  expect((await conversar("orgânico", ["quero ser representante"], inicio)).ultima?.resposta).toContain(FORMULARIO_REPRESENTANTE_AGENTE);
+  expect((await conversar("orgânico", ["quero ser representante"], inicio, hamburgueria)).ultima?.resposta).not.toContain(FORMULARIO_REPRESENTANTE_AGENTE);
+});
+
+it.each([["Quero distribuir", distribuir], ["Tenho um mercado e quero revender", mercado]])("Meta: a escolha de revenda fica nos dados do lead: %s", async (valor, opcao) => {
+  const { ultima, dados } = await conversar("Meta", [opcao, "Ana", "SP, alimentos naturais"]);
+  expect(ultima).toMatchObject({ encaminhar: true, estado: "humano" });
+  expect(dados.revenda?.valor).toBe(valor);
+});
+// O modelo leu a resposta e não achou o ramo: a regra fixa não pode devolvê-lo pela memória do mesmo turno.
+it.each(["Curitiba", "cidade registro", "espero resposta", "Campinas e região", "Atendo todo o Brasil"])("Meta: o ramo que o modelo não leu não entra pela regra fixa: %s", async (texto) => {
+  f.leitura.mockResolvedValue({ dados: {}, ofertaTerceiros: false });
+  const { ultima, dados } = await conversar("Meta", [texto], [u("Oi"), a(ABERTURA_AGENTE), u(outro), a(PERGUNTA_NOME_AGENTE), u("Ana"),
+    a("Em qual estado você atua e qual é o seu ramo de atividade?")], { nome: { valor: "Ana", evidencia: "Ana" } });
+  expect(dados.estabelecimento).toBeUndefined();
+  expect(ultima).toMatchObject({ encaminhar: false, estado: "agente" });
+});
+it("Meta: o catálogo que o banco sabe que saiu não é enviado de novo", () => {
+  const historico = [u("Oi, quero o catálogo"), a(ABERTURA_AGENTE), u(mercado), a("[anexo indisponivel]"), u("Ana")];
+  const responder = (jaEnviado: boolean) => respostaMetaAgente(config, historico, {}, RESUMO_META_AGENTE, true, null, jaEnviado);
+  expect(responder(false)?.materialSolicitado).toBe("catalogo");
+  expect(responder(true)?.materialSolicitado).toBeUndefined();
 });

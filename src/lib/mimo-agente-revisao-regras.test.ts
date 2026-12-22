@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
-import { revendaOuNegocioAgente, semNegocioHojeAgente, type MensagemAgente } from "./mimo-agente";
+import {
+  configInicialAgente, cortesiaAgente, ofertaDeTerceirosOrientadaAgente, promptAgente, RESPOSTA_FORNECEDOR_AGENTE, revendaOuNegocioAgente,
+  semNegocioHojeAgente, type MensagemAgente,
+} from "./mimo-agente";
 import { formularioAgente, FORMULARIO_REPRESENTANTE_AGENTE } from "./mimo-agente-formularios";
+import { canonizarHistoricoAgente } from "./mimo-agente-historico";
 import { ABERTURA_AGENTE } from "./mimo-agente-opcoes";
+import { respostaAprovadaAgente, RESPOSTA_SEM_CNPJ_AGENTE } from "./mimo-agente-respostas-aprovadas";
 
 // Revisão de 21 e 22/12/2026: frases reais lidas pelas regras do servidor.
 const u = (content: string): MensagemAgente => ({ role: "user", content });
@@ -48,4 +53,20 @@ it.each([
   ["Tenho uma empresa de representação e quero ser representante", false], ["Tenho interesse em ser representante, não tenho loja", false],
 ])("o negócio dito na mesma mensagem conta contra o formulário: %s", (texto, esperado) => {
   expect(revendaOuNegocioAgente([u("Oi"), a(ABERTURA_AGENTE), u(texto)], {})).toBe(esperado);
+});
+
+it("a resposta sobre o CNPJ e o prompt não convidam quem ainda não vende", () => {
+  expect(respostaAprovadaAgente("Precisa ter CNPJ para revender?")).toBe(RESPOSTA_SEM_CNPJ_AGENTE);
+  expect(RESPOSTA_SEM_CNPJ_AGENTE + promptAgente(configInicialAgente, {})).not.toMatch(/está começando/);
+  // A resposta antiga que já saiu na conversa é lida como a atual.
+  expect(canonizarHistoricoAgente([a("Pode sim! Aceitamos revendedores sem CNPJ, inclusive quem está começando.")])).toEqual([a(RESPOSTA_SEM_CNPJ_AGENTE)]);
+});
+it("o fornecedor já orientado segue sem lembrete até falar da MiMo", () => {
+  const conversa = [u("Sou fornecedor"), a(RESPOSTA_FORNECEDOR_AGENTE)];
+  for (const texto of ["Ok, obrigado", "Vendemos embalagens"]) expect(ofertaDeTerceirosOrientadaAgente([...conversa, u(texto)])).toBe(true);
+  for (const texto of ["Quero revender", "Tenho um mercado e quero revender"]) expect(ofertaDeTerceirosOrientadaAgente([...conversa, u(texto)])).toBe(false);
+});
+it("cortesia é só agradecimento, confirmação ou emoji", () => {
+  for (const texto of ["Ok", "Obrigada!", "ok, muito obrigado", "👍👍", "Boa noite", "Valeu 😊", "[Transcrição de áudio] Obrigada"]) expect(cortesiaAgente(texto), texto).toBe(true);
+  for (const texto of ["Ok, quanto custa?", "Não consegui", "Obrigada, mas o site não abre", "Quero revender", "sim, tenho loja"]) expect(cortesiaAgente(texto), texto).toBe(false);
 });

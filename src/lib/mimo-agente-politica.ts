@@ -280,7 +280,8 @@ function estadoComCidadeAgente(linha: string) {
     for (let k = Math.min(4, partes.length - 1); k >= 1; k--) {
       const estado = lado === "inicio" ? partes.slice(0, k) : partes.slice(-k);
       const uf = ufDoTermoAgente(estado.join(" "));
-      if (!uf) continue;
+      // "Tô pensando", "se for possível", "cê pode": words opening a sentence, not Tocantins, Sergipe or Ceará.
+      if (!uf || (lado === "inicio" && /^(?:[Tt][oô]|[Ss]e|pa|ma|ce|[Cc]ê)$/.test(estado.join(" ")))) continue;
       const cidade = (lado === "inicio" ? partes.slice(k) : partes.slice(0, -k)).join(" ");
       // A sentence ending in a UF ("quero revender em SP") is not a city.
       if (/^[\p{L}\p{M}'’ ]{2,50}$/u.test(cidade) && cidade.split(" ").length <= 5 &&
