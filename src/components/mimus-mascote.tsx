@@ -143,7 +143,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
       hidden={ocultoMobile && !posicao}
       data-posicao-pronta={topoMobile !== null || undefined}
       className={cn(
-        "fixed touch-none select-none active:cursor-grabbing right-[max(0.75rem,env(safe-area-inset-right))] z-40 grid size-[6.25rem] place-items-center rounded-2xl border border-orange-500/35 bg-background/90 shadow-[0_10px_28px_-10px_rgba(234,88,12,0.75)] backdrop-blur-sm outline-none transition-[transform,opacity,box-shadow] duration-200 hover:scale-105 hover:shadow-[0_12px_32px_-8px_rgba(234,88,12,0.8)] focus-visible:scale-105 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 motion-reduce:transition-none md:top-[max(1rem,env(safe-area-inset-top))]",
+        "fixed touch-none select-none active:cursor-grabbing right-[max(0.75rem,env(safe-area-inset-right))] z-40 grid size-[4.75rem] place-items-center rounded-2xl border border-orange-500/35 bg-background/90 shadow-[0_10px_28px_-10px_rgba(234,88,12,0.75)] backdrop-blur-sm outline-none transition-[transform,opacity,box-shadow] duration-200 hover:scale-105 hover:shadow-[0_12px_32px_-8px_rgba(234,88,12,0.8)] focus-visible:scale-105 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 motion-reduce:transition-none md:top-[max(1rem,env(safe-area-inset-top))]",
         topoMobile === null && !posicao && "max-md:opacity-0",
         className,
       )}

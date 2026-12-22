@@ -305,7 +305,7 @@ export function MimoLeadsEspera({
   return (
     <section
       aria-label="Leads pré-qualificados pela IA"
-      className="fixed right-4 bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-40 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl sm:right-6"
+      className="fixed right-4 bottom-[max(8rem,calc(env(safe-area-inset-bottom)+8rem))] z-40 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl sm:right-6"
     >
       {fila}
     </section>
