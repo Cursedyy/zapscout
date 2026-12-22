@@ -110,7 +110,8 @@ export async function gerarPdfProposta(d: DadosProposta) {
     ['Produtos', dinheiro(r.negociado)], ['Descontos', r.descontos - r.descontoSuframa ? `- ${dinheiro(r.descontos - r.descontoSuframa)}` : dinheiro(0)],
     ...(p.suframa ? [[`Desconto SUFRAMA (${p.suframa.bps / 100}%)`, `- ${dinheiro(r.descontoSuframa)}`] as [string, string]] : []),
     ...(r.bonificacoes ? [['Bonificações (sem cobrança)', dinheiro(r.bonificacoes)] as [string, string]] : []),
-    ['Frete', p.fretePagador === 'cliente' ? dinheiro(r.frete) : p.fretePagador === 'mimo' ? 'Por conta da MiMo' : 'A definir'],
+    // Cliente paga, mas a cotação caiu (mudou pagamento, item ou desconto): R$ 0,00 diria frete grátis.
+    ['Frete', p.fretePagador === 'mimo' ? 'Por conta da MiMo' : p.fretePagador === 'cliente' && r.frete ? dinheiro(r.frete) : 'A definir'],
     ['Total', dinheiro(r.total), true],
   ];
   y += 4; if (y + resumo.length * 5.5 + 4 > LIMITE) novaPagina();

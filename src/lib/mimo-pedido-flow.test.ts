@@ -15,5 +15,9 @@ it('executa o cenário comercial completo em memória sem criar dados no banco',
   validarSalvar(p);const total=calcularPedido(p);expect(total.total).toBe(Math.ceil(83871*10000/9632)+3000);expect(total.parcelas.reduce((a,b)=>a+b,0)).toBe(total.total);
   const d={numero:'ISOLADO',versao:1,cliente:p.cliente,pedido:p};expect(total.total).toBe(90076);
   const pdf=await gerarPdfProposta(d);expect(pdf.size).toBeGreaterThan(1000);
+  // Cliente paga o frete: com cotação atual sai o valor; se ela cai (aqui, pelo desconto), sai "A definir", nunca R$ 0,00.
+  expect(await pdf.text()).not.toContain('A definir');
+  const semCotacao:Pedido={...p,descontoGeral:{modo:'percentual',valor:100}};expect(calcularPedido(semCotacao).frete).toBe(0);
+  expect(await (await gerarPdfProposta({...d,pedido:semCotacao})).text()).toContain('A definir');
   p={...p,status:'faturado',pagamento:{...p.pagamento,faturadoEm:'2026-10-30'}};expect(validarSalvar(p).status).toBe('faturado');
 });
