@@ -82,6 +82,10 @@ type WhatsAppLeadProps = {
   nomeEmpresa?: string | null;
   ativo?: boolean;
   incorporado?: boolean;
+  /** Com `incorporado`, no computador o histórico ocupa toda a altura disponível. */
+  alturaTotal?: boolean;
+  /** Botões extras no topo da conversa. */
+  acoes?: ReactNode;
 };
 
 export function WhatsAppLeadMimo(props: WhatsAppLeadProps) {
@@ -100,6 +104,8 @@ function ConversaWhatsAppMimo({
   nomeEmpresa,
   ativo = true,
   incorporado = false,
+  alturaTotal = false,
+  acoes,
 }: WhatsAppLeadProps) {
   const [pagina, setPagina] = useState(0);
   const [texto, setTexto] = useState("");
@@ -198,6 +204,16 @@ function ConversaWhatsAppMimo({
       historico.current.scrollTop = historico.current.scrollHeight;
     }
   }, [ativo, pagina, maisRecente, ultimaSaida, q.data, q.isPlaceholderData]);
+  // O histórico muda de tamanho com o texto digitado e com a ficha: a última mensagem continua à vista.
+  useEffect(() => {
+    const el = historico.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(() => {
+      if (seguirConversa.current && !paginaMostrada.current) el.scrollTop = el.scrollHeight;
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, []);
 
   function enfileirar(tipo: Saida["tipo"], texto: string, anterior?: Saida, passo = anterior?.passo) {
     if (!podeEnviar || (tipo === "catalogo" && envioCatalogo.current)) return;
@@ -238,14 +254,16 @@ function ConversaWhatsAppMimo({
   }
 
   return (
-    <section aria-label="Conversa no WhatsApp" className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card", !incorporado && "mt-4")}>
-      <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-3 py-3 sm:px-4">
+    <section aria-label="Conversa no WhatsApp" className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card", !incorporado && "mt-4",
+      alturaTotal && "lg:flex lg:min-h-0 lg:flex-col lg:rounded-none lg:border-0")}>
+      <header className={cn("@container flex items-center justify-between gap-3 border-b border-border bg-card px-3 py-3 sm:px-4", alturaTotal && "lg:shrink-0 lg:py-2")}>
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary lg:@max-[22rem]:hidden">
             <MessageCircle className="size-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold sm:text-base">{contato || "Conversa no WhatsApp"}</h3>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <p className="text-xs text-muted-foreground">{q.data?.numeroSaida ? `Respostas sairão por +${q.data.numeroSaida}.` : "Conecte seu WhatsApp próprio para responder leads."}</p>
             {q.data?.qualificacao === "qualificado" && (
               <span className="rounded border px-2 py-0.5 text-xs font-medium">Qualificado</span>
@@ -253,19 +271,23 @@ function ConversaWhatsAppMimo({
             {q.data?.qualificacao === "nao_qualificado" && (
               <span className="rounded border px-2 py-0.5 text-xs font-medium">Desqualificado</span>
             )}
-            {telefone && <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
+            {telefone && <p className="truncate text-xs tabular-nums text-muted-foreground">
               {contato && "WhatsApp · "}{telefone}
             </p>}
+            </div>
           </div>
         </div>
-        <Button type="button" variant="ghost" size="icon" aria-label="Atualizar conversa" title="Atualizar conversa"
-          className="shrink-0 text-muted-foreground" disabled={!ativo || q.isFetching} onClick={() => void q.refetch()}>
-          <RefreshCw className={cn("size-4", q.isFetching && "motion-safe:animate-spin")} aria-hidden="true" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button type="button" variant="ghost" size="icon" aria-label="Atualizar conversa" title="Atualizar conversa"
+            className="text-muted-foreground" disabled={!ativo || q.isFetching} onClick={() => void q.refetch()}>
+            <RefreshCw className={cn("size-4", q.isFetching && "motion-safe:animate-spin")} aria-hidden="true" />
+          </Button>
+          {acoes}
+        </div>
       </header>
-      <div className="relative bg-muted/45">
+      <div className={cn("relative bg-muted/45", alturaTotal && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col")}>
         {(pagina > 0 || q.data?.mais) && (
-          <nav aria-label="Páginas da conversa" className="flex flex-wrap items-center justify-center gap-1 border-b border-border/60 bg-card/80 px-3 py-1.5">
+          <nav aria-label="Páginas da conversa" className={cn("flex flex-wrap items-center justify-center gap-1 border-b border-border/60 bg-card/80 px-3 py-1.5", alturaTotal && "lg:py-0")}>
             {pagina > 0 && (
               <Button type="button" variant="ghost" size="sm" disabled={q.isPlaceholderData} onClick={() => setPagina(p => p - 1)}>
                 <ArrowDown aria-hidden="true" /> Mais recentes
@@ -283,8 +305,9 @@ function ConversaWhatsAppMimo({
             Não foi possível atualizar a conversa.
           </p>
         )}
-        <div ref={historico} className={cn("min-h-44 max-h-[min(48dvh,30rem)] overflow-y-auto overscroll-contain px-3 py-4 sm:px-5",
-          incorporado ? "h-[clamp(15rem,48dvh,28rem)] max-h-none" : "sm:min-h-60")}
+        <div ref={historico} className={cn("relative min-h-44 max-h-[min(48dvh,30rem)] overflow-y-auto overscroll-contain px-3 py-4 sm:px-5",
+          incorporado ? "h-[clamp(15rem,48dvh,28rem)] max-h-none" : "sm:min-h-60",
+          alturaTotal && "lg:h-auto lg:min-h-0 lg:flex-1")}
           aria-busy={q.isPending || q.isPlaceholderData}
           onScroll={(e) => {
             if (pagina !== 0 || q.isPlaceholderData) return;
@@ -339,7 +362,7 @@ function ConversaWhatsAppMimo({
           )}
         </div>
       </div>
-      <form onSubmit={enviarTexto} className="space-y-2 border-t border-border bg-card p-3 sm:p-4">
+      <form onSubmit={enviarTexto} className={cn("space-y-2 border-t border-border bg-card p-3 sm:p-4", alturaTotal && "lg:shrink-0 lg:px-4 lg:py-2.5")}>
         {roteiroPiloto && (
           <div role="group" aria-label="Roteiro do Piloto B"
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
@@ -394,9 +417,9 @@ function ConversaWhatsAppMimo({
         </div>
         {avisoResposta && <p role="status" className="text-xs text-muted-foreground">{avisoResposta}</p>}
         <Label htmlFor={mensagemId} className="sr-only">Sua mensagem</Label>
-        <div className="overflow-hidden rounded-xl border border-input bg-background focus-within:ring-1 focus-within:ring-ring">
+        <div className="overflow-hidden rounded-xl border border-input bg-background focus-within:ring-1 focus-within:ring-ring lg:flex lg:items-end lg:focus-within:ring-2">
           <Textarea id={mensagemId} ref={entrada} value={texto} rows={2} maxLength={2000} enterKeyHint="send"
-            className="min-h-16 resize-y rounded-none border-0 bg-transparent px-3 py-2.5 shadow-none focus-visible:ring-0"
+            className="min-h-16 resize-y rounded-none border-0 bg-transparent px-3 py-2.5 shadow-none focus-visible:ring-0 lg:max-h-40 lg:min-h-12 lg:flex-1 lg:outline-none! lg:[field-sizing:content]"
             disabled={!telefone} onChange={(e) => { textoAtual.current = e.target.value; if (!e.target.value.trim()) passoNaCaixa.current = undefined; setTexto(e.target.value); }}
             onKeyDown={e => {
               if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey ||
@@ -405,9 +428,9 @@ function ConversaWhatsAppMimo({
               if (!e.repeat) e.currentTarget.form?.requestSubmit();
             }}
             placeholder={telefone ? "Escreva uma mensagem…" : "Cadastre um telefone para enviar mensagens"} />
-          <div className="flex justify-end border-t border-border/60 p-2">
+          <div className="flex shrink-0 justify-end border-t border-border/60 p-2 lg:border-t-0">
             <Button type="submit" size="sm" disabled={!podeEnviar || !texto.trim()}>
-              <Send aria-hidden="true" /> Enviar mensagem
+              <Send aria-hidden="true" /> <span>Enviar<span className="lg:sr-only"> mensagem</span></span>
             </Button>
           </div>
         </div>

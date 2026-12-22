@@ -54,6 +54,22 @@ it("envia pelo pop-up e permite acessar o painel de feedbacks", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("vai para o menu em Leads com o mesmo nome, sem perder o texto digitado", async () => {
+  const vaga = document.body.appendChild(document.createElement("div"));
+  const client = new QueryClient();
+  const tela = (props: { vaga?: HTMLElement; soIcone?: boolean }) => (
+    <QueryClientProvider client={client}><MimoFeedbackButton {...props} /></QueryClientProvider>
+  );
+  const { rerender } = render(tela({}));
+  fireEvent.click(screen.getByRole("button", { name: "Dar feedback" }));
+  fireEvent.change(await screen.findByLabelText("Título"), { target: { value: "Rascunho" } });
+  rerender(tela({ vaga, soIcone: true }));
+  expect(vaga.contains(screen.getByRole("button", { name: "Dar feedback" }))).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>("Título").value).toBe("Rascunho");
+  cleanup();
+  vaga.remove();
+});
+
 it("envia um arquivo de qualquer tipo junto da sugestão", async () => {
   mocks.enviar.mockResolvedValue({ id });
   mocks.preparar.mockResolvedValue({ caminho: "c", token: "t" });

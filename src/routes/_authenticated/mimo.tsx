@@ -4,9 +4,11 @@ import { Suspense, useEffect, useState } from "react";
 import { MimoCarregando } from "@/components/mimo-carregando";
 import { MimoTelaCarregando } from "@/components/mimo-tela-carregando";
 import { NotificationBell } from "@/components/notification-bell";
+import { DicaMenu } from "@/components/mimo-dica-menu";
 import { MimoFeedbackButton } from "@/components/mimo-feedback-button";
 import { MimusChat } from "@/components/mimus-chat";
 import { MimoLeadsEspera } from "@/components/mimo-leads-espera";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useMimoPreload } from "@/lib/use-mimo-preload";
 import { limparRascunhosMemoria } from "@/lib/mimo-rascunho-memoria";
 import {
@@ -23,6 +25,8 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Workflow,
   ShieldAlert,
   ShieldCheck,
@@ -81,14 +85,21 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     icon: LayoutDashboard,
     itens: [
       { to: "/mimo", label: "Tele-venda", icon: Headset },
-      { to: "/mimo/trafego-pago", label: "Tráfego pago", icon: Megaphone, tambem: ["/mimo/relatorios"] },
+      {
+        to: "/mimo/trafego-pago",
+        label: "Tráfego pago",
+        icon: Megaphone,
+        tambem: ["/mimo/relatorios"],
+      },
       { to: "/mimo/canal-site", label: "Site", icon: ShoppingCart },
       // Canal sem integração não tem número: fica só na barra de canais até ser conectado.
       {
         to: "/mimo/vendas-por-canal",
         label: "Vendas por canal",
         icon: BarChart3,
-        tambem: CANAIS_DASHBOARD.filter((c) => CANAIS_SEM_INTEGRACAO.includes(c.id)).map((c) => c.to),
+        tambem: CANAIS_DASHBOARD.filter((c) => CANAIS_SEM_INTEGRACAO.includes(c.id)).map(
+          (c) => c.to,
+        ),
       },
       { to: "/mimo/dre", label: "DRE", icon: Calculator },
     ],
@@ -155,6 +166,12 @@ const nav: (LinkMenu | GrupoMenu)[] = [
   },
 ];
 
+/** Escolha de menu recolhido (true) ou aberto (false): Leads tem a dela, as outras páginas dividem outra. */
+const CHAVE_MENU = "mimo:menu-recolhido";
+/** Item só com o ícone; o aviso de novidade vai para o canto, sem tirar o ícone do centro. */
+const ITEM_RECOLHIDO =
+  "relative md:h-11 md:justify-center md:px-0 md:[&>[role=status]]:absolute md:[&>[role=status]]:right-1.5 md:[&>[role=status]]:top-1.5";
+
 const idGrupo = (grupo: string) =>
   `mimo-grupo-${grupo
     .normalize("NFD")
@@ -203,6 +220,11 @@ function MimoLayout() {
     caminho: string;
     grupo: string | null;
   } | null>(null);
+  const [menuRecolhido, setMenuRecolhido] = useState({ leads: true, demais: false });
+  const [vagaMenu, setVagaMenu] = useState<HTMLElement | null>(null);
+  const [vagaCelular, setVagaCelular] = useState<HTMLElement | null>(null);
+  const [dispensados, setDispensados] = useState<string[]>([]);
+  const celular = useIsMobile();
   const preload = useMimoPreload(
     mimoAcesso.autorizado ? PAGINAS_POR_PAPEL[mimoAcesso.papel] : [],
     pathname.replace(/\/+$/, "") || "/mimo",
@@ -227,8 +249,30 @@ function MimoLayout() {
       if (TEMA_MIMO) delete el.dataset.theme;
     };
   }, []);
+  useEffect(() => {
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE_MENU) ?? "null");
+      if (salvo) setMenuRecolhido({ leads: salvo.leads !== false, demais: salvo.demais === true });
+    } catch {
+      // Sem armazenamento, vale o padrão de cada página.
+    }
+  }, []);
   const caminho = pathname.replace(/\/+$/, "") || "/mimo";
   useEffect(() => setGrupoAbertoManual(null), [caminho]);
+  const emLeads = caminho === "/mimo/leads";
+  const pagina = emLeads ? "leads" : "demais";
+  // No menu recolhido, abrir um grupo expande o menu só até trocar de página.
+  const recolhido = !celular && menuRecolhido[pagina] && grupoAbertoManual?.caminho !== caminho;
+  function alternarMenu() {
+    const novo = { ...menuRecolhido, [pagina]: !recolhido };
+    setGrupoAbertoManual(null);
+    setMenuRecolhido(novo);
+    try {
+      localStorage.setItem(CHAVE_MENU, JSON.stringify(novo));
+    } catch {
+      // Sem armazenamento, a escolha vale até recarregar.
+    }
+  }
   const permitido = !mimoAcesso.autorizado || podeAbrirPagina(mimoAcesso.papel, caminho);
   useEffect(() => {
     if (mimoAcesso.autorizado && !permitido)
@@ -246,47 +290,49 @@ function MimoLayout() {
     if (itens.length === 0) return [];
     // Quem só abre a página inicial vê o dashboard completo, não a divisão por área.
     if (itens.length === 1)
-      return itens[0].to === "/mimo" ? [{ ...itens[0], label: item.grupo, icon: item.icon }] : itens;
+      return itens[0].to === "/mimo"
+        ? [{ ...itens[0], label: item.grupo, icon: item.icon }]
+        : itens;
     return [{ ...item, itens }];
   });
   const grupoAberto =
     grupoAbertoManual?.caminho === caminho
       ? grupoAbertoManual.grupo
-      : (menu.find(
-          (item): item is GrupoMenu =>
-            "grupo" in item && item.itens.some(paginaAtual),
-        )?.grupo ?? null);
+      : (menu.find((item): item is GrupoMenu => "grupo" in item && item.itens.some(paginaAtual))
+          ?.grupo ?? null);
 
   function renderLink(item: LinkMenu, filho = false) {
     const { to, label, icon: Icon } = item;
     const ativo = paginaAtual(item);
     return (
-      <Link
-        key={to}
-        to={to}
-        preload={false}
-        onPointerEnter={() => preload(to)}
-        onFocus={() => preload(to)}
-        onTouchStart={() => preload(to)}
-        data-ativo={ativo || undefined}
-        className={cn(
-          "flex shrink-0 items-center gap-3 rounded-lg text-sm transition-colors",
-          filho ? "px-2 py-2" : "px-3 py-2.5",
-          ativo
-            ? "bg-primary/15 font-medium text-sidebar-accent-foreground"
-            : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50",
-        )}
-      >
-        <Icon
-          aria-hidden="true"
+      <DicaMenu key={to} texto={recolhido && label}>
+        <Link
+          to={to}
+          preload={false}
+          onPointerEnter={() => preload(to)}
+          onFocus={() => preload(to)}
+          onTouchStart={() => preload(to)}
+          data-ativo={ativo || undefined}
           className={cn(
-            "size-[18px] shrink-0",
-            ativo ? "text-primary-glow" : "text-sidebar-foreground/55",
+            "flex shrink-0 items-center gap-3 rounded-lg text-sm transition-colors",
+            filho ? "px-2 py-2" : "px-3 py-2.5",
+            recolhido && ITEM_RECOLHIDO,
+            ativo
+              ? "bg-primary/15 font-medium text-sidebar-accent-foreground"
+              : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50",
           )}
-        />
-        {label}
-        {to === "/mimo/feedbacks" && veFeedbacks && <MimoFeedbackNavIndicator />}
-      </Link>
+        >
+          <Icon
+            aria-hidden="true"
+            className={cn(
+              "size-[18px] shrink-0",
+              ativo ? "text-primary-glow" : "text-sidebar-foreground/55",
+            )}
+          />
+          <span className={cn(recolhido && "md:sr-only")}>{label}</span>
+          {to === "/mimo/feedbacks" && veFeedbacks && <MimoFeedbackNavIndicator />}
+        </Link>
+      </DicaMenu>
     );
   }
 
@@ -295,32 +341,67 @@ function MimoLayout() {
       data-theme={TEMA_MIMO}
       className="mimo-app flex min-h-dvh flex-col bg-background md:flex-row"
     >
-      <aside className="border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:flex-col md:border-b-0 md:border-r">
-        <div data-mimo-toolbar className="border-b border-sidebar-border px-5 py-4">
-          <div className="flex items-center justify-between gap-2">
+      <aside
+        className={cn(
+          "border-b border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-b-0 md:border-r",
+          recolhido ? "md:w-16" : "md:w-64",
+        )}
+      >
+        <div
+          data-mimo-toolbar
+          className={cn("border-b border-sidebar-border px-5 py-4", recolhido && "md:px-2 md:py-3")}
+        >
+          <div
+            className={cn("flex items-center justify-between gap-2", recolhido && "md:flex-col")}
+          >
             {MIMO_TEMA_MARCA ? (
               <img
                 src="/mimo/logo-marca.png"
                 alt="MiMo. Esse Pode!"
                 width={172}
                 height={147}
-                className="h-16 w-auto"
+                className={cn("h-16 w-auto", recolhido && "md:h-9")}
               />
             ) : (
               <p className="font-display text-2xl leading-none tracking-tight text-secondary-foreground">
                 MiMo<span className="text-primary">.</span>
               </p>
             )}
-            {["administrador", "gestor", "administrativo"].includes(papel) && <NotificationBell />}
+            <div className={cn("flex items-center gap-1", recolhido && "md:flex-col")}>
+              {["administrador", "gestor", "administrativo"].includes(papel) && (
+                <NotificationBell />
+              )}
+              <DicaMenu texto={recolhido && "Expandir menu"}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="max-md:hidden"
+                  aria-expanded={!recolhido}
+                  aria-controls="mimo-navegacao"
+                  aria-label={recolhido ? "Expandir menu" : "Recolher menu"}
+                  onClick={alternarMenu}
+                >
+                  {recolhido ? (
+                    <PanelLeftOpen aria-hidden="true" />
+                  ) : (
+                    <PanelLeftClose aria-hidden="true" />
+                  )}
+                </Button>
+              </DicaMenu>
+            </div>
           </div>
-          {!MIMO_TEMA_MARCA && (
+          {!MIMO_TEMA_MARCA && !recolhido && (
             <p className="mt-1 font-display text-sm italic leading-tight text-primary">
               Esse Pode!
             </p>
           )}
-          <p className="mt-2 text-xs text-muted-foreground">{empresa} · Ambiente comercial</p>
+          <p className={cn("mt-2 text-xs text-muted-foreground", recolhido && "md:hidden")}>
+            {empresa} · Ambiente comercial
+          </p>
         </div>
         <nav
+          id="mimo-navegacao"
           data-mimo-toolbar
           aria-label="Navegação MiMo"
           className="flex items-start gap-1 overflow-x-auto px-3 py-3 md:flex-1 md:flex-col md:items-stretch"
@@ -329,41 +410,49 @@ function MimoLayout() {
             if (!("grupo" in item)) return renderLink(item);
             const { grupo, icon: Icon, itens } = item;
             const contemAtivo = itens.some(paginaAtual);
-            const aberto = grupoAberto === grupo;
+            const aberto = !recolhido && grupoAberto === grupo;
+            const destacado = recolhido && contemAtivo;
             const id = idGrupo(grupo);
             return (
               <div key={grupo} className="shrink-0">
-                <button
-                  type="button"
-                  aria-expanded={aberto}
-                  aria-controls={id}
-                  onClick={() => setGrupoAbertoManual({ caminho, grupo: aberto ? null : grupo })}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-sidebar-accent/50",
-                    contemAtivo && !aberto
-                      ? "font-medium text-sidebar-accent-foreground"
-                      : "text-sidebar-foreground/80",
-                  )}
-                >
-                  <Icon
-                    aria-hidden="true"
+                <DicaMenu texto={recolhido && grupo}>
+                  <button
+                    type="button"
+                    data-ativo={destacado || undefined}
+                    aria-current={destacado || undefined}
+                    aria-expanded={aberto}
+                    aria-controls={id}
+                    onClick={() => setGrupoAbertoManual({ caminho, grupo: aberto ? null : grupo })}
                     className={cn(
-                      "size-[18px] shrink-0",
-                      contemAtivo ? "text-primary-glow" : "text-sidebar-foreground/55",
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-sidebar-accent/50",
+                      contemAtivo && !aberto
+                        ? "font-medium text-sidebar-accent-foreground"
+                        : "text-sidebar-foreground/80",
+                      destacado && "bg-primary/15",
+                      recolhido && ITEM_RECOLHIDO,
                     )}
-                  />
-                  <span className="flex-1">{grupo}</span>
-                  {!aberto && veFeedbacks && itens.some((i) => i.to === "/mimo/feedbacks") && (
-                    <MimoFeedbackNavIndicator />
-                  )}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      "size-4 shrink-0 text-sidebar-foreground/55 transition-transform",
-                      aberto && "rotate-180",
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-[18px] shrink-0",
+                        contemAtivo ? "text-primary-glow" : "text-sidebar-foreground/55",
+                      )}
+                    />
+                    <span className={cn("flex-1", recolhido && "md:sr-only")}>{grupo}</span>
+                    {!aberto && veFeedbacks && itens.some((i) => i.to === "/mimo/feedbacks") && (
+                      <MimoFeedbackNavIndicator />
                     )}
-                  />
-                </button>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0 text-sidebar-foreground/55 transition-transform",
+                        aberto && "rotate-180",
+                        recolhido && "md:hidden",
+                      )}
+                    />
+                  </button>
+                </DicaMenu>
                 <ul
                   id={id}
                   hidden={!aberto}
@@ -378,13 +467,23 @@ function MimoLayout() {
           })}
         </nav>
         <div className="hidden border-t border-sidebar-border p-3 md:block">
-          <div className="rounded-lg border border-border bg-card/60 p-3">
-            <p className="truncate text-sm font-medium">{nome}</p>
-            <p className="mt-1 text-xs text-primary-glow">{cargo}</p>
-          </div>
-          <Button variant="ghost" className="mt-2 w-full justify-start" onClick={sair}>
-            <LogOut /> Sair
-          </Button>
+          {!recolhido && (
+            <div className="mb-2 rounded-lg border border-border bg-card/60 p-3">
+              <p className="truncate text-sm font-medium">{nome}</p>
+              <p className="mt-1 text-xs text-primary-glow">{cargo}</p>
+            </div>
+          )}
+          <div ref={setVagaMenu} />
+          <DicaMenu texto={recolhido && "Sair"}>
+            <Button
+              variant="ghost"
+              className={cn("w-full justify-start", recolhido && "justify-center px-0")}
+              onClick={sair}
+            >
+              <LogOut aria-hidden="true" />
+              <span className={cn(recolhido && "sr-only")}>Sair</span>
+            </Button>
+          </DicaMenu>
         </div>
       </aside>
       <main className="min-w-0 flex-1">
@@ -392,7 +491,7 @@ function MimoLayout() {
           <div
             role="progressbar"
             aria-label="Abrindo menu MiMo"
-            className="sticky top-0 z-20 h-1 bg-primary motion-safe:animate-pulse"
+            className="sticky top-0 z-20 -mb-1 h-1 bg-primary motion-safe:animate-pulse"
           />
         )}
         <div
@@ -403,9 +502,12 @@ function MimoLayout() {
             <p className="truncate text-sm font-medium">{nome}</p>
             <p className="text-xs text-primary-glow">{cargo}</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={sair} aria-label="Sair">
-            <LogOut />
-          </Button>
+          <div className="flex items-center">
+            <div ref={setVagaCelular} />
+            <Button variant="ghost" size="icon" onClick={sair} aria-label="Sair">
+              <LogOut />
+            </Button>
+          </div>
         </div>
         {permitido ? (
           <Suspense fallback={<MimoCarregando />}>
@@ -415,8 +517,14 @@ function MimoLayout() {
           <p className="p-6 text-muted-foreground">Abrindo uma página do seu cargo…</p>
         )}
       </main>
-      {podeAbrirPagina(papel, "/mimo/leads") && <MimoLeadsEspera />}
-      <MimoFeedbackButton />
+      {/* Em Leads, a fila fica no cabeçalho da página e o feedback no menu: nada cobre a conversa. */}
+      {!emLeads && podeAbrirPagina(papel, "/mimo/leads") && (
+        <MimoLeadsEspera dispensados={dispensados} onDispensar={setDispensados} />
+      )}
+      <MimoFeedbackButton
+        vaga={emLeads ? (celular ? vagaCelular : vagaMenu) : null}
+        soIcone={emLeads && (celular || recolhido)}
+      />
       <MimusChat rota={caminho} />
     </div>
   );

@@ -20,6 +20,7 @@ vi.mock('./mimo-lead-followups', () => ({ FollowupsLeadMimo: () => null }));
 vi.mock('./mimo-revenda-fichas', () => ({ FichasRevenda: () => null }));
 vi.mock('./mimo-comercial-numeros', () => ({ MimoComercialNumeros: () => null }));
 vi.mock('./mimo-aquecimento-chips', () => ({ MimoAquecimentoChips: () => null }));
+vi.mock('./mimo-leads-espera', () => ({ MimoLeadsEspera: () => null }));
 vi.mock('@/lib/mimo-comercial.functions', () => ({ abrirLeadComercialMimo: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({}) }));
 vi.mock('@/lib/mimo-dashboard.functions', () => ({ dashboardMimo: s.dashboard, historicoMensalMimo: async () => ({ permitido: false }) }));

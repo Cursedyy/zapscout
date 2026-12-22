@@ -13,7 +13,7 @@ import { gravarLeadMimo, historicoLeadMimo, verificarDuplicadosMimo } from '@/li
 import { conversaLeadOptions } from '@/lib/mimo-conversa.queries';
 import { MOTIVOS_PERDA, PRIORIDADES, sugerirPrioridade, type MotivoPerda, type Prioridade } from '@/lib/mimo-qualidade';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ETAPAS, QUALIFICACOES, PERFIS, ORIGENS, leadMimoSchema, type LeadMimoInput, type MimoLead } from '@/lib/mimo-leads';
+import { ETAPAS, QUALIFICACOES, PERFIS, ORIGENS, leadMimoSchema, leadParaInput, type LeadMimoInput, type MimoLead } from '@/lib/mimo-leads';
 import type { Json } from '@/integrations/supabase/types';
 import { Loader2, Save, Lightbulb, AlertTriangle } from 'lucide-react';
 import { ContextoComercialLead } from './mimo-lead-contexto-comercial';
@@ -45,20 +45,10 @@ function valorHistorico(key:string,v:Json|undefined,membros:Record<string,string
   if(key==='entrada_em'||key==='conversao_em')return dataExibida(String(v));
   const rotulos:Record<string,string>={...MOTIVOS_PERDA,...PRIORIDADES,...ETAPAS,...QUALIFICACOES,...ORIGENS,...PERFIS};return rotulos[String(v)] || String(v);
 }
-export function MimoLeadEditor({lead,abaInicial,podeEditar,usuarioId,vendedor,membros,membrosComerciais,onClose,onSaved}: {lead:MimoLead|null;abaInicial?:'contexto'|'followups';podeEditar:boolean;usuarioId:string;vendedor:boolean;membros:Record<string,string>;membrosComerciais?:Record<string,string>;onClose:()=>void;onSaved:()=>void}) {
-  const [form,setForm]=useState<LeadMimoInput>(()=>lead?{
-    id:lead.id,updated_at:lead.updated_at,nome_empresa:lead.nome_empresa,nome_contato:lead.nome_contato,telefone:lead.telefone,
-    perfil:lead.perfil as LeadMimoInput['perfil'],origem:lead.origem as LeadMimoInput['origem'],campanha_origem:lead.campanha_origem,anuncio_origem:lead.anuncio_origem,
-    entrada_em:lead.entrada_em,etapa:lead.etapa as LeadMimoInput['etapa'],qualificacao:lead.qualificacao as LeadMimoInput['qualificacao'],responsavel_id:lead.responsavel_id,
-    valor_pedido:lead.valor_pedido,conversao_em:lead.conversao_em,motivo_perda:lead.motivo_perda,observacoes:lead.observacoes,
-    email:lead.email,motivo_perda_codigo:(lead.motivo_perda_codigo as MotivoPerda|null),orcamento_estimado:lead.orcamento_estimado,prioridade_revisada:(lead.prioridade_revisada as Prioridade|null),
-    // Ausente antes da migração de códigos: undefined não é enviado ao servidor.
-    campanha_codigo_id:(lead as LeadComCodigo).campanha_codigo_id,
-    // Ausentes antes da migração 0071: undefined não é enviado e os campos ficam ocultos.
-    estado:(lead as Partial<MimoLead>).estado,ramo:(lead as Partial<MimoLead>).ramo,
-  }:{nome_empresa:'',nome_contato:'',telefone:'',perfil:'outro',origem:'outra',campanha_origem:'',anuncio_origem:'',entrada_em:new Date().toISOString(),etapa:'novo',qualificacao:'pendente',responsavel_id:vendedor?usuarioId:null,valor_pedido:null,conversao_em:null,motivo_perda:'',observacoes:'',email:'',motivo_perda_codigo:null,orcamento_estimado:null,prioridade_revisada:null});
+export function MimoLeadEditor({lead,abaInicial,etapaInicial,podeEditar,usuarioId,vendedor,membros,membrosComerciais,onClose,onSaved}: {lead:MimoLead|null;abaInicial?:'cadastro'|'contexto'|'followups';/** Etapa já escolhida fora do cadastro, ainda não gravada. */etapaInicial?:LeadMimoInput['etapa'];podeEditar:boolean;usuarioId:string;vendedor:boolean;membros:Record<string,string>;membrosComerciais?:Record<string,string>;onClose:()=>void;onSaved:()=>void}) {
+  const [form,setForm]=useState<LeadMimoInput>(()=>lead?{...leadParaInput(lead),...(etapaInicial&&{etapa:etapaInicial})}:{nome_empresa:'',nome_contato:'',telefone:'',perfil:'outro',origem:'outra',campanha_origem:'',anuncio_origem:'',entrada_em:new Date().toISOString(),etapa:'novo',qualificacao:'pendente',responsavel_id:vendedor?usuarioId:null,valor_pedido:null,conversao_em:null,motivo_perda:'',observacoes:'',email:'',motivo_perda_codigo:null,orcamento_estimado:null,prioridade_revisada:null});
   const [erro,setErro]=useState('');
-  const [aba,setAba]=useState(lead?(abaInicial??'contexto'):'cadastro');
+  const [aba,setAba]=useState<string>(lead?(abaInicial??'contexto'):'cadastro');
   const [conversaAberta,setConversaAberta]=useState(false);
   const consultas=useQueryClient();
   function prepararConversa() {

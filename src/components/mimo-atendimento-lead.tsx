@@ -1,11 +1,11 @@
-import { lazy, Suspense } from "react";
-import { ArrowUpRight, CalendarClock, MessageCircle, Users } from "lucide-react";
+import { lazy, Suspense, useId, useState } from "react";
+import { MessageCircle, PanelRight, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ETAPAS, ORIGENS, PERFIS, QUALIFICACOES, type MimoLead } from "@/lib/mimo-leads";
-import { PRIORIDADES, sugerirPrioridade, type Prioridade } from "@/lib/mimo-qualidade";
-import { exibirComercial } from "@/lib/mimo-comercial";
+import type { PapelMimo } from "@/lib/mimo-acesso";
+import { ETAPAS, type MimoLead } from "@/lib/mimo-leads";
 import { cn } from "@/lib/utils";
+import { PainelLeadMimo, responsavelDoLead, type EtapaLead } from "./mimo-lead-painel";
 import { MimoAviso, MimoSelo, type MimoTom } from "./mimo-ui";
 
 export const carregarChatAtendimento = () => import("./mimo-whatsapp-lead");
@@ -25,8 +25,6 @@ const etiquetasQualificacao: Record<string, { texto: string; tom: MimoTom } | nu
   nao_qualificado: { texto: "Desqualificado", tom: "erro" },
   pendente: null,
 };
-const tomEtapa = (etapa: string): MimoTom =>
-  etapa === "pedido_fechado" ? "ativo" : etapa === "perdido" ? "erro" : "atencao";
 const gruposEntrada = [
   {
     titulo: "Novos qualificados",
@@ -43,12 +41,6 @@ const gruposEntrada = [
   { titulo: "Em atendimento", inclui: (lead: MimoLead) => etapasAtivas.has(lead.etapa) },
   { titulo: "Encerrados", inclui: (lead: MimoLead) => etapasFinais.has(lead.etapa) },
 ];
-
-function responsavelDoLead(lead: MimoLead, membros: Record<string, string>) {
-  return lead.responsavel_id
-    ? (membros[lead.responsavel_id] ?? "Membro inativo")
-    : "Sem responsável";
-}
 
 export function ListaAtendimentoMimo({
   leads,
@@ -88,7 +80,7 @@ export function ListaAtendimentoMimo({
         "min-w-0",
         funil
           ? "grid grid-cols-[repeat(5,minmax(10.5rem,1fr))] gap-2.5 overflow-x-auto px-3 pb-4"
-          : "max-h-[min(65dvh,38rem)] space-y-4 overflow-y-auto overscroll-contain p-3",
+          : "max-h-[min(65dvh,38rem)] overflow-y-auto overscroll-contain lg:max-h-none lg:min-h-0 lg:flex-1",
       )}
     >
       {grupos.map(({ titulo, inclui }) => {
@@ -100,7 +92,12 @@ export function ListaAtendimentoMimo({
             aria-label={titulo}
             className={cn("min-w-0", funil && "rounded-xl border border-border bg-muted/40 p-2")}
           >
-            <h3 className="mb-2 flex items-center justify-between gap-1 px-1 text-xs font-semibold text-foreground">
+            <h3
+              className={cn(
+                "flex items-center justify-between gap-1 text-xs font-semibold text-foreground",
+                funil ? "mb-2 px-1" : "px-4 pb-1.5 pt-3",
+              )}
+            >
               {titulo}
               <span className="rounded-full bg-card px-1.5 py-0.5 tabular-nums text-muted-foreground">
                 {itens.length}
@@ -108,10 +105,11 @@ export function ListaAtendimentoMimo({
             </h3>
             {itens.length ? (
               <ul
-                className={cn(
-                  "space-y-1.5",
-                  funil && "max-h-56 overflow-y-auto overscroll-contain",
-                )}
+                className={
+                  funil
+                    ? "max-h-56 space-y-1.5 overflow-y-auto overscroll-contain"
+                    : "divide-y divide-border/60 border-y border-border/60"
+                }
               >
                 {itens.map((lead) => {
                   const atual = selecionado === lead.id;
@@ -127,39 +125,58 @@ export function ListaAtendimentoMimo({
                         }}
                         onFocus={() => onPrepare(lead.id)}
                         className={cn(
-                          "group w-full rounded-xl border px-2.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                          "w-full px-2.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                          funil ? "rounded-xl border" : "flex items-center gap-3 px-4 ring-inset",
                           atual
                             ? "border-primary/50 bg-accent text-accent-foreground"
-                            : "border-transparent bg-card hover:border-border hover:bg-muted/55",
-                          funil && !atual && "border-border",
+                            : "border-border bg-card hover:bg-muted/55",
                         )}
                       >
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 truncate text-sm font-semibold">
-                            {lead.nome_empresa}
+                        {!funil && (
+                          <span
+                            aria-hidden="true"
+                            className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary font-display text-secondary-foreground"
+                          >
+                            {[...(lead.nome_contato || lead.nome_empresa).trim()][0]?.toUpperCase()}
                           </span>
-                          {!funil && lead.ultimo_contato_whatsapp_em && (
-                            <time
-                              className="shrink-0 text-[0.6875rem] text-muted-foreground"
-                              dateTime={lead.ultimo_contato_whatsapp_em}
-                            >
-                              {diaContato.format(new Date(lead.ultimo_contato_whatsapp_em))}
-                            </time>
+                        )}
+                        <span className="block min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm font-semibold">
+                              {lead.nome_empresa}
+                            </span>
+                            {!funil && lead.ultimo_contato_whatsapp_em && (
+                              <time
+                                className="shrink-0 text-[0.6875rem] text-muted-foreground"
+                                dateTime={lead.ultimo_contato_whatsapp_em}
+                              >
+                                {diaContato.format(new Date(lead.ultimo_contato_whatsapp_em))}
+                              </time>
+                            )}
+                          </span>
+                          <span
+                            className={cn(
+                              "mt-0.5 flex items-center justify-between gap-2",
+                              funil && "flex-wrap",
+                            )}
+                          >
+                            <span className="min-w-0 truncate text-xs text-muted-foreground">
+                              {lead.nome_contato ||
+                                lead.telefone ||
+                                responsavelDoLead(lead, membros)}
+                            </span>
+                            {etiqueta && (
+                              <MimoSelo tom={etiqueta.tom} className="shrink-0 px-2 py-0.5">
+                                {etiqueta.texto}
+                              </MimoSelo>
+                            )}
+                          </span>
+                          {funil && (
+                            <span className="mt-2 block truncate text-xs text-muted-foreground">
+                              {responsavelDoLead(lead, membros)}
+                            </span>
                           )}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                          {lead.nome_contato || lead.telefone || responsavelDoLead(lead, membros)}
-                        </span>
-                        {etiqueta && (
-                          <MimoSelo tom={etiqueta.tom} className="mt-1.5 px-2 py-0.5">
-                            {etiqueta.texto}
-                          </MimoSelo>
-                        )}
-                        {funil && (
-                          <span className="mt-2 block truncate text-xs text-muted-foreground">
-                            {responsavelDoLead(lead, membros)}
-                          </span>
-                        )}
                       </button>
                     </li>
                   );
@@ -178,22 +195,31 @@ export function ListaAtendimentoMimo({
 export function EspacoConversaMimo({
   lead,
   usuarioId,
+  papel,
   membros,
   carregando,
   erro,
+  alturaTotal,
   onRetry,
+  onCadastro,
   onFicha,
   onFollowups,
 }: {
   lead?: MimoLead;
   usuarioId: string;
+  papel: PapelMimo;
   membros: Record<string, string>;
   carregando: boolean;
   erro: boolean;
+  /** No computador, ocupa a altura do espaço em volta em vez da altura fixa. */
+  alturaTotal: boolean;
   onRetry: () => void;
+  onCadastro: (lead: MimoLead, etapa: EtapaLead) => void;
   onFicha: () => void;
   onFollowups: () => void;
 }) {
+  const [fichaAberta, setFichaAberta] = useState(true);
+  const fichaId = useId();
   if (!lead) {
     return (
       <div className="grid min-h-56 place-content-center justify-items-center gap-3 p-5 text-center text-sm text-muted-foreground lg:min-h-96">
@@ -219,31 +245,24 @@ export function EspacoConversaMimo({
       </div>
     );
   }
-  const sugestao = sugerirPrioridade(lead);
-  const prioridade = lead.prioridade_revisada
-    ? PRIORIDADES[lead.prioridade_revisada as Prioridade]
-    : sugestao.tipo === "sugestao"
-      ? PRIORIDADES[sugestao.nivel]
-      : undefined;
-  const dados = [
-    ["Responsável", responsavelDoLead(lead, membros)],
-    ["Perfil", PERFIS[lead.perfil as keyof typeof PERFIS]],
-    ["Origem", ORIGENS[lead.origem as keyof typeof ORIGENS]],
-    ["Qualificação", QUALIFICACOES[lead.qualificacao as keyof typeof QUALIFICACOES]],
-    ["Prioridade", prioridade],
-    [
-      "Último contato",
-      lead.ultimo_contato_whatsapp_em && exibirComercial(lead.ultimo_contato_whatsapp_em),
-    ],
-  ];
   return (
-    <div className="grid min-w-0 content-start gap-3 p-3 @min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(11rem,0.53fr)]">
+    <div
+      className={cn(
+        "grid min-w-0 content-start items-start gap-3 p-3",
+        alturaTotal || !fichaAberta
+          ? "max-lg:@min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(11rem,0.53fr)]"
+          : "@min-[38rem]:grid-cols-[minmax(0,1fr)_minmax(11rem,0.53fr)]",
+        alturaTotal &&
+          "lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:content-stretch lg:items-stretch lg:gap-0 lg:p-0",
+        alturaTotal && fichaAberta && "lg:grid-cols-[minmax(0,1fr)_clamp(14rem,36%,21.875rem)]",
+      )}
+    >
       <Suspense
         fallback={
           <Skeleton
             role="status"
             aria-label="Carregando conversa"
-            className="min-h-80 w-full rounded-xl"
+            className={cn("min-h-80 w-full rounded-xl", alturaTotal && "lg:h-full lg:rounded-none")}
           />
         }
       >
@@ -257,64 +276,43 @@ export function EspacoConversaMimo({
           nomeContato={lead.nome_contato}
           nomeEmpresa={lead.nome_empresa}
           incorporado
+          alturaTotal={alturaTotal}
+          acoes={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="max-lg:hidden"
+              aria-expanded={fichaAberta}
+              aria-controls={fichaId}
+              title={fichaAberta ? "Fechar ficha" : "Ver ficha"}
+              onClick={() => setFichaAberta((aberta) => !aberta)}
+            >
+              <PanelRight aria-hidden="true" />
+              <span className="@max-[30rem]:sr-only">
+                {fichaAberta ? "Fechar ficha" : "Ver ficha"}
+              </span>
+            </Button>
+          }
         />
       </Suspense>
-      <aside
-        aria-label="Ficha do lead"
-        className="min-w-0 space-y-4 self-start rounded-2xl border border-border bg-background p-3.5 text-sm"
-      >
-        <header className="space-y-1.5">
-          <h3 className="font-semibold">Ficha do lead</h3>
-          <p className="font-medium [overflow-wrap:anywhere]">{lead.nome_empresa}</p>
-          <MimoSelo tom={tomEtapa(lead.etapa)} className="rounded-xl">
-            {ETAPAS[lead.etapa as keyof typeof ETAPAS] ?? lead.etapa}
-          </MimoSelo>
-        </header>
-        <dl className="grid grid-cols-2 gap-x-2 gap-y-3 @min-[38rem]:grid-cols-1">
-          {dados.map(([rotulo, valor]) => (
-            <div key={rotulo} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{rotulo}</dt>
-              <dd className="mt-0.5 font-medium [overflow-wrap:anywhere]">
-                {valor || "Não informado"}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {lead.observacoes?.trim() && (
-          <details className="border-t border-border pt-3" open>
-            <summary className="cursor-pointer rounded text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Observações
-            </summary>
-            <p className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">
-              {lead.observacoes}
-            </p>
-          </details>
+      <PainelLeadMimo
+        key={lead.id}
+        id={fichaId}
+        className={cn(
+          "self-start rounded-2xl border border-border bg-background p-3.5",
+          alturaTotal &&
+            "lg:min-h-0 lg:self-stretch lg:overflow-y-auto lg:overscroll-contain lg:rounded-none lg:border-0 lg:border-l",
+          !fichaAberta && "lg:hidden",
         )}
-        {sugestao.tipo === "sugestao" && (
-          <div className="rounded-xl bg-secondary/70 p-2.5">
-            <h4 className="text-xs font-semibold">Próxima ação sugerida</h4>
-            <p className="mt-1 text-xs">{sugestao.proximaAcao}</p>
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-auto min-h-8 whitespace-normal text-left"
-            onClick={onFicha}
-          >
-            Abrir ficha <ArrowUpRight aria-hidden="true" />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-auto min-h-8 whitespace-normal text-left"
-            onClick={onFollowups}
-          >
-            <CalendarClock aria-hidden="true" /> Follow-ups
-          </Button>
-        </div>
-      </aside>
+        lead={lead}
+        usuarioId={usuarioId}
+        papel={papel}
+        membros={membros}
+        onCadastro={onCadastro}
+        onFicha={onFicha}
+        onFollowups={onFollowups}
+      />
     </div>
   );
 }

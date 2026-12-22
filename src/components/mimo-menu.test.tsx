@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { createPortal } from "react-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { atualizaMapaCerebro, PAPEIS_MIMO, type PapelMimo } from "@/lib/mimo-acesso";
 import { Route } from "@/routes/_authenticated/mimo";
 
@@ -45,9 +46,20 @@ vi.mock("@/lib/use-mimo-preload", () => ({
   useMimoPreload: () => Object.assign(vi.fn(), { cancelar: vi.fn() }),
 }));
 vi.mock("@/lib/mimo.functions", () => ({ obterAcessoMimo: vi.fn() }));
-vi.mock("@/components/mimo-feedback-button", () => ({ MimoFeedbackButton: () => null }));
+vi.mock("@/components/mimo-feedback-button", () => ({
+  MimoFeedbackButton: ({ vaga }: { vaga?: HTMLElement | null }) => {
+    const botao = <button type="button">Dar feedback</button>;
+    return vaga ? createPortal(botao, vaga) : botao;
+  },
+}));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: () => null }));
-vi.mock("@/components/mimo-leads-espera", () => ({ MimoLeadsEspera: () => null }));
+vi.mock("@/components/mimo-leads-espera", () => ({
+  MimoLeadsEspera: (p: { dispensados: string[]; onDispensar: (ids: string[]) => void }) => (
+    <button type="button" onClick={() => p.onDispensar([...p.dispensados, "lead"])}>
+      Fila flutuante, {p.dispensados.length} dispensados
+    </button>
+  ),
+}));
 vi.mock("@/components/mimo-feedback-nav-indicator", () => ({
   MimoFeedbackNavIndicator: () => null,
 }));
@@ -64,8 +76,17 @@ function renderMenu(papel: PapelMimo, caminho: string) {
   return within(screen.getByRole("navigation", { name: "Navegação MiMo" }));
 }
 
+const guardado = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (chave: string) => guardado.get(chave) ?? null,
+  setItem: (chave: string, valor: string) => guardado.set(chave, valor),
+  clear: () => guardado.clear(),
+});
+// Leads abre com o menu recolhido; os testes dos grupos usam o menu aberto.
+beforeEach(() => localStorage.setItem("mimo:menu-recolhido", '{"leads":false}'));
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   estado.tema = true;
 });
 
@@ -269,4 +290,100 @@ it("mostra Mapa do cérebro em Atendimento para todos os cargos; só a gestão a
     cleanup();
   }
   expect(PAPEIS_MIMO.filter(atualizaMapaCerebro)).toEqual(["administrador", "gestor"]);
+});
+
+const botaoMenu = () => screen.getByRole("button", { name: /^(Recolher|Expandir) menu$/ });
+
+it("em Leads o menu começa recolhido, com nome acessível e grupo atual marcado; nas outras páginas, aberto", () => {
+  localStorage.clear();
+  const leads = renderMenu("vendedor", "/mimo/leads");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("false");
+  expect(botaoMenu().getAttribute("aria-controls")).toBe(screen.getByRole("navigation").id);
+  expect(grupo(leads, "Comercial").getAttribute("aria-expanded")).toBe("false");
+  expect(grupo(leads, "Comercial").getAttribute("aria-current")).toBe("true");
+  expect(grupo(leads, "Gestão").getAttribute("aria-current")).toBeNull();
+  expect(leads.queryByRole("link", { name: "Leads" })).toBeNull();
+  // Um no menu, outro na barra do celular.
+  expect(screen.getAllByRole("button", { name: "Sair" })).toHaveLength(2);
+  cleanup();
+  renderMenu("vendedor", "/mimo/carteira");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("true");
+});
+
+it("recolhe, expande e lembra a escolha de Leads sem mudar a das outras páginas", () => {
+  localStorage.clear();
+  renderMenu("vendedor", "/mimo/leads");
+  fireEvent.click(botaoMenu());
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("true");
+  cleanup();
+  const menu = renderMenu("vendedor", "/mimo/leads");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("true");
+  expect(menu.getByRole("link", { name: "Leads" })).toBeTruthy();
+  cleanup();
+  renderMenu("vendedor", "/mimo/carteira");
+  fireEvent.click(botaoMenu());
+  cleanup();
+  renderMenu("vendedor", "/mimo/pedidos");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("false");
+  cleanup();
+  renderMenu("vendedor", "/mimo/leads");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("true");
+});
+
+it("clicar num grupo recolhido abre o menu nele, sem gravar como escolha", () => {
+  localStorage.clear();
+  const menu = renderMenu("vendedor", "/mimo/leads");
+  fireEvent.click(grupo(menu, "Comercial"));
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("true");
+  expect(grupo(menu, "Comercial").getAttribute("aria-expanded")).toBe("true");
+  expect(menu.getByRole("link", { name: "Carteira" })).toBeTruthy();
+  expect(localStorage.getItem("mimo:menu-recolhido")).toBeNull();
+  fireEvent.click(botaoMenu());
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("false");
+});
+
+it("no celular o menu segue como sempre, sem recolher", () => {
+  localStorage.clear();
+  const largura = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    const menu = renderMenu("vendedor", "/mimo/leads");
+    expect(grupo(menu, "Comercial").getAttribute("aria-expanded")).toBe("true");
+    expect(menu.getByRole("link", { name: "Leads" })).toBeTruthy();
+  } finally {
+    window.innerWidth = largura;
+  }
+});
+
+it.each(["não é json", "null", "7"])("ignora escolha inválida guardada no navegador (%s)", (valor) => {
+  localStorage.setItem("mimo:menu-recolhido", valor);
+  renderMenu("vendedor", "/mimo/leads");
+  expect(botaoMenu().getAttribute("aria-expanded")).toBe("false");
+});
+
+it("em Leads nada flutua: o feedback vai para o menu, e a fila fechada continua fechada na volta", () => {
+  estado.papel = "vendedor";
+  const Layout = Route.options.component!;
+  const client = new QueryClient();
+  const abrir = (caminho: string) => {
+    estado.caminho = caminho;
+    return (
+      <QueryClientProvider client={client}>
+        <Layout />
+      </QueryClientProvider>
+    );
+  };
+  const feedbackNoMenu = () =>
+    !!screen.getByRole("button", { name: "Dar feedback" }).closest("aside");
+  const { rerender } = render(abrir("/mimo/carteira"));
+  expect(feedbackNoMenu()).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Fila flutuante, 0 dispensados" }));
+
+  rerender(abrir("/mimo/leads"));
+  expect(feedbackNoMenu()).toBe(true);
+  expect(screen.queryByRole("button", { name: /^Fila flutuante/ })).toBeNull();
+
+  rerender(abrir("/mimo/carteira"));
+  expect(feedbackNoMenu()).toBe(false);
+  expect(screen.getByRole("button", { name: "Fila flutuante, 1 dispensados" })).toBeTruthy();
 });

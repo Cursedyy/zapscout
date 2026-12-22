@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MimoLeadsPage } from './mimo-leads-page';
 
@@ -9,11 +9,16 @@ const api = vi.hoisted(() => ({
   parametro: undefined as string | undefined,
   listar: vi.fn(), abrir: vi.fn(), followups: vi.fn(), mensagens: vi.fn(), enviar: vi.fn(),
 }));
-vi.mock('@tanstack/react-router', () => ({ useSearch: () => ({ lead: api.parametro }) }));
+vi.mock('@tanstack/react-router', () => ({
+  useSearch: () => ({ lead: api.parametro }),
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/mimo/tira-pedido">{children}</a>,
+}));
+vi.mock('./mimo-leads-espera', () => ({ MimoLeadsEspera: () => null }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/mimo-leads.functions', () => ({
   contextoLeadsMimo: async () => ({ usuarioId: 'equipe-teste', papel: 'vendedor', membros: [] }),
   listarLeadsMimo: api.listar,
+  gravarLeadMimo: vi.fn(),
 }));
 vi.mock('@/lib/mimo-comercial.functions', () => ({
   abrirLeadComercialMimo: api.abrir,
@@ -26,7 +31,9 @@ vi.mock('@/lib/mimo-whatsapp.functions', () => ({
 }));
 vi.mock('./mimo-lead-editor', () => ({
   Escolha: () => null,
-  MimoLeadEditor: ({ abaInicial }: { abaInicial?: string }) => <div role="dialog">{abaInicial}</div>,
+  MimoLeadEditor: ({ abaInicial, etapaInicial }: { abaInicial?: string; etapaInicial?: string }) => (
+    <div role="dialog">{[abaInicial, etapaInicial].filter(Boolean).join(' ')}</div>
+  ),
 }));
 
 const primeiro = {
@@ -102,4 +109,34 @@ it('abre o chat a partir do link da fila de leads', async () => {
   montar();
   expect(await screen.findByText('Mensagem de lead-3')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Cliente C' })).toBeTruthy();
+});
+
+it('fecha e reabre a ficha sem perder a conversa e leva a etapa escolhida ao cadastro', async () => {
+  montar();
+  fireEvent.click(await screen.findByRole('button', { name: /Empório Teste/ }));
+  await screen.findByText('Mensagem de lead-1');
+  fireEvent.change(screen.getByLabelText('Sua mensagem'), { target: { value: 'Rascunho' } });
+  const alternar = screen.getByRole('button', { name: 'Fechar ficha' });
+  expect(alternar.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(alternar);
+  expect(screen.getByRole('button', { name: 'Ver ficha' }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Ver ficha' }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Sua mensagem').value).toBe('Rascunho');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Perdido' }));
+  expect((await screen.findByRole('dialog')).textContent).toBe('cadastro perdido');
+});
+
+it('a etapa que demora a responder não troca um cadastro aberto nesse meio tempo', async () => {
+  montar();
+  fireEvent.click(await screen.findByRole('button', { name: /Empório Teste/ }));
+  await screen.findByText('Mensagem de lead-1');
+  let responder!: (lead: typeof primeiro) => void;
+  api.abrir.mockImplementation(() => new Promise(resolve => { responder = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Perdido' }));
+  await waitFor(() => expect(responder).toBeDefined());
+  fireEvent.click(screen.getByRole('button', { name: 'Novo lead' }));
+  expect(screen.getByRole('dialog').textContent).toBe('');
+  await act(async () => responder(primeiro));
+  expect(screen.getByRole('dialog').textContent).toBe('');
 });

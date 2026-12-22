@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assumirLeadEmEsperaMimo, qualificarLeadMimo } from "@/lib/mimo-leads.functions";
 import { leadsEmEsperaMimoOptions, leadsPendentesMimoOptions } from "@/lib/mimo-leads.queries";
 import { atualizarConsultasMimo } from "@/lib/mimo-cache";
@@ -30,13 +31,26 @@ function tempoDeEspera(entrada: string) {
   return horas < 24 ? `há ${horas} h` : `há ${Math.floor(horas / 24)} d`;
 }
 
-/** Fila visível enquanto o lead não tem responsável; ao atender, ele passa a ser do vendedor. */
-export function MimoLeadsEspera() {
+const NENHUM: string[] = [];
+
+/**
+ * Fila visível enquanto o lead não tem responsável; ao atender, ele passa a ser do vendedor.
+ * `compacto`: em Leads, vira um botão no cabeçalho que abre a fila, sem cobrir a conversa.
+ */
+export function MimoLeadsEspera({
+  compacto = false,
+  dispensados = NENHUM,
+  onDispensar,
+}: {
+  compacto?: boolean;
+  /** Leads fechados no X; ficam no layout porque a fila flutuante sai da tela em Leads. */
+  dispensados?: string[];
+  onDispensar?: (ids: string[]) => void;
+}) {
   const cliente = useQueryClient();
   const navegar = useNavigate();
   const { data } = useQuery(leadsEmEsperaMimoOptions);
   const { data: pendentesData } = useQuery(leadsPendentesMimoOptions);
-  const [dispensados, setDispensados] = useState<string[]>([]);
   const [alertasAtivos, setAlertasAtivos] = useState(false);
   const filaConhecida = useRef<Set<string> | null>(null);
   const pendentesConhecidos = useRef<Set<string> | null>(null);
@@ -56,10 +70,7 @@ export function MimoLeadsEspera() {
   }, [data, alertasAtivos, navegar]);
   useEffect(() => {
     if (!pendentesData) return;
-    const { novos, conhecidos } = novosLeads(
-      pendentesConhecidos.current,
-      pendentesData.leads,
-    );
+    const { novos, conhecidos } = novosLeads(pendentesConhecidos.current, pendentesData.leads);
     pendentesConhecidos.current = conhecidos;
     if (!novos.length || !alertasAtivos) return;
     tocarAlertaNovoLead();
@@ -120,18 +131,22 @@ export function MimoLeadsEspera() {
   const total = emEspera.length + pendentes.length;
   // As duas consultas têm teto (20 em espera e 10 do vendedor): no teto, pode haver mais leads do que os listados.
   const temMais = (data?.leads.length ?? 0) >= 20 || (pendentesData?.leads.length ?? 0) >= 10;
-  return (
-    <section
-      aria-label="Leads pré-qualificados pela IA"
-      className="fixed right-4 bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-40 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl sm:right-6"
-    >
+  const contagem = (
+    <>
+      <span aria-hidden="true" className="relative flex size-2">
+        <span className="absolute inline-flex size-2 rounded-full bg-primary/60 motion-safe:animate-ping" />
+        <span className="relative inline-flex size-2 rounded-full bg-primary" />
+      </span>
+      {total === 1
+        ? "1 lead pré-qualificado"
+        : `${total}${temMais ? "+" : ""} leads pré-qualificados`}
+    </>
+  );
+  const fila = (
+    <>
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <p aria-live="polite" className="flex items-center gap-2 text-sm font-semibold">
-          <span aria-hidden="true" className="relative flex size-2">
-            <span className="absolute inline-flex size-2 rounded-full bg-primary/60 motion-safe:animate-ping" />
-            <span className="relative inline-flex size-2 rounded-full bg-primary" />
-          </span>
-          {total === 1 ? "1 lead pré-qualificado" : `${total}${temMais ? "+" : ""} leads pré-qualificados`}
+          {contagem}
         </p>
         <div className="flex items-center gap-1">
           <Button
@@ -152,20 +167,22 @@ export function MimoLeadsEspera() {
               <BellOff aria-hidden="true" className="size-4 text-muted-foreground" />
             )}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Fechar fila de espera"
-            onClick={() =>
-              setDispensados((atuais) => [
-                ...atuais,
-                ...emEspera.map((lead) => lead.id),
-                ...pendentes.map((lead) => lead.id),
-              ])
-            }
-          >
-            <X aria-hidden="true" className="size-4" />
-          </Button>
+          {onDispensar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Fechar fila de espera"
+              onClick={() =>
+                onDispensar([
+                  ...dispensados,
+                  ...emEspera.map((lead) => lead.id),
+                  ...pendentes.map((lead) => lead.id),
+                ])
+              }
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          )}
         </div>
       </header>
       <div className="max-h-72 overflow-y-auto">
@@ -254,13 +271,43 @@ export function MimoLeadsEspera() {
           </div>
         )}
       </div>
-      <footer className="border-t border-border px-4 py-2">
-        <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
-          <Link to="/mimo/leads" search={{}}>
-            Ver todos os leads
-          </Link>
-        </Button>
-      </footer>
+      {!compacto && (
+        <footer className="border-t border-border px-4 py-2">
+          <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
+            <Link to="/mimo/leads" search={{}}>
+              Ver todos os leads
+            </Link>
+          </Button>
+        </footer>
+      )}
+    </>
+  );
+  if (compacto)
+    return (
+      <Popover>
+        <div aria-live="polite" className="contents">
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="max-md:order-2 max-md:w-full">
+              {contagem}
+            </Button>
+          </PopoverTrigger>
+        </div>
+        <PopoverContent
+          align="end"
+          collisionPadding={12}
+          aria-label="Leads pré-qualificados pela IA"
+          className="w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl p-0"
+        >
+          {fila}
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <section
+      aria-label="Leads pré-qualificados pela IA"
+      className="fixed right-4 bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] z-40 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl sm:right-6"
+    >
+      {fila}
     </section>
   );
 }

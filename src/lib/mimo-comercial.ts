@@ -37,6 +37,12 @@ export function isoComercial(local: string) {
   if (localComercial(iso) !== local) throw Error('Data e hora inválidas neste fuso.');
   return iso;
 }
+/** Retorno às 9h do fuso comercial, daqui a tantos dias. */
+export function prazoRetorno(dias: number, agora = new Date()) {
+  const dia = new Date(`${diaComercial(agora.toISOString())}T00:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() + dias);
+  return isoComercial(`${dia.toISOString().slice(0,10)}T09:00`);
+}
 export const exibirComercial = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: FUSO_COMERCIAL });
 export function categoriaFollow(f: Pick<Follow,'estado'|'prazo'>, agora: string) {
   if (f.estado !== 'pendente') return f.estado;
