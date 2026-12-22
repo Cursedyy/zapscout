@@ -6,6 +6,8 @@ import {
   normalizarCarrinhoShopify,
   type ConfigShopify,
 } from "./mimo-shopify.server";
+import { linkCarrinhoSeguro } from "./mimo-carrinhos";
+import { mensagensRecuperacaoMimo } from "./mimo-carrinhos-mensagens";
 import { normalizarPedidosNuvem } from "./mimo-vendas-ecommerce";
 import { lojaRecuperacaoMimo } from "./mimo-loja-recuperacao.server";
 
@@ -67,12 +69,29 @@ describe("carrinho Shopify", () => {
     expect(carrinho.token_hash).toMatch(/^[a-f0-9]{64}$/);
     expect(pedido).toBeNull();
   });
-  it("recusa link de outro domínio", async () => {
+  it("link de outro domínio nunca sai: vai para o permanente da loja", async () => {
     const { carrinho } = await normalizarCarrinhoShopify(
       checkout({ abandonedCheckoutUrl: url.replace("loja.example.com", "golpe.example.net") }),
       loja,
     );
-    expect(carrinho.url).toBeNull();
+    expect(carrinho.url).toBe(url.replace("loja.example.com", "loja-teste.myshopify.com"));
+  });
+  // 22/12/2026: a loja passou a usar checkout.<site> e todos os envios travaram em silêncio.
+  it("link já gravado continua valendo quando a loja troca o domínio do checkout", () => {
+    const hosts = ["loja-teste.myshopify.com", "checkout.example.com"];
+    const antigo = url.replace("loja.example.com", "loja-antiga.myshopify.com");
+    expect(linkCarrinhoSeguro(antigo, hosts)).toBe(antigo);
+    expect(mensagensRecuperacaoMimo("Ana", antigo, hosts).whatsapp).toContain(antigo);
+    expect(linkCarrinhoSeguro(url, hosts)).toBe(
+      url.replace("loja.example.com", "loja-teste.myshopify.com"),
+    );
+    for (const recusado of [
+      "https://loja-antiga.myshopify.com/cart",
+      antigo.replace("https:", "http:"),
+      antigo.replace("https://", "https://a:b@"),
+      antigo.replace(".com/", ".com:8443/"),
+    ])
+      expect(linkCarrinhoSeguro(recusado, hosts)).toBeNull();
   });
   it("concluído vira compra do mesmo checkout, que nunca soma como venda", async () => {
     const { carrinho, pedido } = await normalizarCarrinhoShopify(
