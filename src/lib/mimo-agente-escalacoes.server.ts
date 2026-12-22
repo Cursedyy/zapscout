@@ -3,13 +3,14 @@ import type { Database, Json } from "@/integrations/supabase/types";
 
 /**
  * Lead qualificado escalado ao vendedor: aviso de lead quente ou encaminhamento do agente que chegou ao
- * grupo de vendas (desde o #409 só sai com nome, estado e ramo). Representante que voltou a escrever e
- * encaminhamento de suporte também passam pelo grupo, mas não são lead de venda.
+ * grupo de vendas (desde o #409 só sai com nome, estado e ramo). Representante que voltou a escrever,
+ * suporte, consumo próprio e patrocínio também passam pelo grupo, mas não são lead de venda.
  */
 export function escalacaoQualificada(encaminhamento: Json | null, motivoFila: string | null | undefined) {
   const motivos = encaminhamento && typeof encaminhamento === "object" && !Array.isArray(encaminhamento)
     ? encaminhamento.motivos : null;
-  return !(Array.isArray(motivos) && motivos.includes("representante_retorno")) && motivoFila !== "suporte";
+  return !(Array.isArray(motivos) && motivos.includes("representante_retorno")) &&
+    !["suporte", "consumo_proprio", "patrocinio"].includes(motivoFila ?? "");
 }
 
 export type EscalacaoQualificada = {

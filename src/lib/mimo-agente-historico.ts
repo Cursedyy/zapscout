@@ -15,6 +15,10 @@ export const TEXTOS_ANTERIORES_AGENTE: readonly (readonly [string, string])[] = 
     "Você quer tirar alguma dúvida sobre a MiMo ou prefere que um consultor fale com você sobre as condições comerciais?",
     "O que você procura na MiMo?",
   ],
+  [
+    "Pode sim! Aceitamos revendedores sem CNPJ, inclusive quem está começando.",
+    "Pode sim! Aceitamos revendedores sem CNPJ, desde que já vendam ou tenham um negócio.",
+  ],
   // cérebro: novos pares entram acima desta linha
 ];
 

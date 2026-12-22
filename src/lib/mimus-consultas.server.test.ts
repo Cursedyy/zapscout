@@ -16,6 +16,9 @@ vi.mock("@anthropic-ai/sdk", () => ({
   },
 }));
 
+const entregas = vi.hoisted(() => vi.fn());
+vi.mock("./mimo-rastreamento.functions", () => ({ listarRastreamentoMimo: entregas }));
+
 const nomes = (papel: Parameters<typeof consultasDoPapel>[0]) =>
   consultasDoPapel(papel).map((c) => c.nome);
 const uso = (name: string, input = {}) => ({
@@ -56,6 +59,13 @@ describe("consultas ao vivo do Mimus", () => {
     const longa = textoDaConsulta(Array.from({ length: 5000 }, () => ({ nome: "x".repeat(300) })));
     expect(longa.length).toBeLessThanOrEqual(MAXIMO_TEXTO_CONSULTA);
     expect(longa).toContain("de 5000");
+  });
+
+  it("entregas saem como na tela de rastreamento, que não traz o documento do pedido", async () => {
+    const entrega = { numero: 12, cliente: "Loja Teste", status: "enviado", transportadora: "Correios" };
+    entregas.mockResolvedValueOnce({ total: 1, itens: [entrega] });
+    const consulta = CONSULTAS_MIMUS.find((c) => c.nome === "entregas")!;
+    await expect(consulta.executar({})).resolves.toEqual({ quantidade: 1, entregas: [entrega] });
   });
 
   it("roda a consulta pedida e responde com o resultado", async () => {

@@ -90,17 +90,16 @@ export function semLembretesComPerguntaAgente<T extends Mensagem>(mensagens: T[]
 }
 
 /**
- * The question the lead left unanswered: taken from the agent's reply to the lead's last message.
+ * The question the lead left unanswered: taken from the agent's reply to the lead's last message, or from the
+ * message before it when nothing went out (a repetition left unsent).
  * A button question is returned whole so the buttons go out again; the handoff data request is
  * returned whole; otherwise the last sentence ending in "?" (none when the reply asked nothing).
  */
 export function perguntaPendenteAgente(mensagens: Mensagem[]) {
   const historico = semLembretesComPerguntaAgente(mensagens);
   const ultimoLead = historico.map((m) => m.role).lastIndexOf("user");
-  const resposta = historico
-    .slice(ultimoLead + 1)
-    .find((m) => m.role === "assistant")
-    ?.content.trim();
+  const doAgente = (m: Mensagem) => m.role === "assistant";
+  const resposta = (historico.slice(ultimoLead + 1).find(doAgente) ?? historico.filter(doAgente).at(-1))?.content.trim();
   if (!resposta || lembreteAgente(resposta)) return undefined;
   const menu = perguntaMenuFinalAgente(resposta);
   if (menu) return menu === PERGUNTA_MARKETING_AGENTE ? PERGUNTA_MARKETING_LEMBRETE_AGENTE : menu;

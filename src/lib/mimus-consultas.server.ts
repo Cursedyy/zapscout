@@ -427,7 +427,6 @@ export const CONSULTAS_MIMUS: ConsultaMimus[] = [
       status: { type: "string", enum: ["faturado", "enviado", "entregue"] },
       pagina: PAGINA,
     },
-    centavos: ["produtos", "frete", "total"],
     executar: async (a) => {
       const r = await listarRastreamentoMimo({
         data: {
@@ -436,7 +435,7 @@ export const CONSULTAS_MIMUS: ConsultaMimus[] = [
           pagina: pagina(a),
         },
       });
-      return { quantidade: r.total, entregas: r.itens.map(resumoPedido) };
+      return { quantidade: r.total, entregas: r.itens };
     },
   },
   {

@@ -11,7 +11,7 @@ const normal = (v: string) =>
 export const RESPOSTA_CONSIGNADO_AGENTE =
   "A MiMo não trabalha com consignado. Para revender, você compra os produtos que vai vender.";
 export const RESPOSTA_SEM_CNPJ_AGENTE =
-  "Pode sim! Aceitamos revendedores sem CNPJ, inclusive quem está começando.";
+  "Pode sim! Aceitamos revendedores sem CNPJ, desde que já vendam ou tenham um negócio.";
 export const RESPOSTA_DESCONTO_VOLUME_AGENTE =
   "Sim, temos desconto por volume, sob consulta com a equipe comercial.";
 // Owner 10/12/2026: boleto is accepted; under the credit policy it depends on the Financeiro's approval.

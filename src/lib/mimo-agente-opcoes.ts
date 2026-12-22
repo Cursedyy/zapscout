@@ -222,6 +222,18 @@ const menuPerfil = menus.find(({ pergunta }) => pergunta === PERGUNTA_ASSUNTO_AG
 export function escolhaPerfilAgente(texto: string) {
   return [...menuPerfil.opcoes, ...perfilAnterior].find((opcao) => respondeOpcao(opcao, texto))?.rotulo;
 }
+const semAcentoAgente = (texto: string) => normalizarEscolha(texto).normalize("NFD").replace(/\p{M}/gu, "").replace("(a)", "");
+/** The button's own answer for an option the lead typed, whole or one side of it: "Mercado", "farmácia", "fornecedora".
+ * The reminder asks for it in writing. */
+export function opcaoPerfilDigitadaAgente(texto: string) {
+  const t = semAcentoAgente(texto);
+  if (/^(?:loja|lojista|(?:re)?vendedora?|revender|revenda)$/.test(t)) return "Quero revender";
+  if (/^(?:loja de )?(?:produtos naturais|suplementos)$/.test(t)) return revendaComNegocio[t.endsWith("suplementos") ? 2 : 0].resposta;
+  return menuPerfil.opcoes.find(({ rotulo }) => {
+    const r = semAcentoAgente(rotulo);
+    return [r, ...r.split("/"), ...(rotulo.includes("(a)") ? [`${r}a`] : [])].includes(t);
+  })?.resposta;
+}
 /** Profile-menu labels that mean resale or distribution (a business), now and before 21/12/2026. */
 const ROTULOS_REVENDA_PERFIL = new Set([...revendaComNegocio.map((o) => o.rotulo), distribuir.rotulo, perfilAnterior[0].rotulo]);
 export const rotuloRevendaPerfilAgente = (rotulo: string) => ROTULOS_REVENDA_PERFIL.has(rotulo);

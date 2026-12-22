@@ -54,8 +54,10 @@ export function sequenciaInicialAgente(
   if (assuntoAtendimentoAgente(bloco) === "suporte") return null;
   if (encerramentoRevendaAgente(mensagens, salvos) || ofertaDeTerceirosAgente(mensagens) || semNegocioHojeAgente(bloco)) return null;
   const dados = memoriaClienteAgente(mensagens, salvos);
+  // A name from the resale form drops the greeting; a name in this first message does not.
+  const conhecido = respostas.length > 0 || (!!dados.nome && !bloco.includes(dados.nome.evidencia));
   return {
-    resposta: comResposta(respostas.length || dados.nome ? PERGUNTA_ASSUNTO_AGENTE : ABERTURA_AGENTE, bloco),
+    resposta: comResposta(conhecido ? PERGUNTA_ASSUNTO_AGENTE : ABERTURA_AGENTE, bloco),
     dados,
     estado: "agente",
     encaminhar: false,

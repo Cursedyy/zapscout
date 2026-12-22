@@ -57,7 +57,8 @@ export function escolhasDuplasAgente(
   }
   // Resale or distribution plus Representante is resale (owner 21/12/2026), not a double choice.
   const unicas = escolhas.some(rotuloRevendaPerfilAgente) ? escolhas.filter((e) => e !== "Representante") : escolhas;
-  if (unicas.length < 2 || !chegouAgora) return null;
+  // Two resale answers ("Quero revender" and then "Mercado") say the same thing.
+  if (unicas.length < 2 || !chegouAgora || unicas.every(rotuloRevendaPerfilAgente)) return null;
   const lista = `${unicas.slice(0, -1).join(", ")} e ${unicas.at(-1)}`;
   return {
     resposta: `Recebi mais de uma resposta sua: ${lista}. Para eu te atender do jeito certo, escolha só uma opção.\n\n${PERGUNTA_ASSUNTO_AGENTE}`,

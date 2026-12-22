@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { configAgenteSchema, dadosAgenteSchema } from "./mimo-agente";
+import { configAgenteSchema, dadosAgenteSchema, perfilDigitadoAgente } from "./mimo-agente";
 import { podeAbrirPagina } from "./mimo-acesso";
 import type { DiagnosticoModeloAgente } from "./mimo-agente-modelo.server";
 export const acaoAgenteSchema = z.object({
@@ -204,7 +204,7 @@ export const simularAgenteMimo = createServerFn({ method: "POST" })
     const diagnostico: DiagnosticoModeloAgente = { chaveAnthropic: !!process.env.ANTHROPIC_API_KEY };
     const { sequenciaInicialAgente } = await import("./mimo-agente-sequencia");
     const { canonizarHistoricoAgente } = await import("./mimo-agente-historico");
-    const mensagens = canonizarHistoricoAgente(data.mensagens);
+    const mensagens = perfilDigitadoAgente(canonizarHistoricoAgente(data.mensagens));
     const { entregaPilotoB, pilotoBAgente } = await import("./mimo-agente-piloto-ab");
     const resultado = (data.grupoPiloto === "B" ? pilotoBAgente(mensagens, data.dados, "", Date.now(), "B") : null) ??
       sequenciaInicialAgente(mensagens, data.dados) ?? await gerarRespostaAgente(

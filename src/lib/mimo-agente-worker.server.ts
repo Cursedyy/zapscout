@@ -5,6 +5,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   assuntoCriativoAgente,
   respostaMetaAgente,
+  perfilDigitadoAgente,
   propostaFornecedorAgente,
   RESUMO_META_AGENTE,
   OFERTA_CONSULTOR_META,
@@ -22,6 +23,8 @@ import {
   representacaoAgente,
   representacaoJaOrientadaAgente,
   ofertaDeTerceirosOrientadaAgente,
+  cortesiaAgente,
+  RETORNO_VAREJO_AGENTE,
   pendenciaComercialAgente,
   motivoObrigatorioAgente,
   objetivoConsumoAgente,
@@ -154,13 +157,16 @@ export async function executarAgenteMimo() {
   // A reminder that repeated a question is left out of the history: the lead's answer then goes to
   // the original question, exactly as if it had been given right away (see mimo-agente-lembretes).
   // Flow texts edited since a message went out are read in their current wording (mimo-agente-historico).
-  const t = { ...tarefa, mensagens: semLembretesComPerguntaAgente(canonizarHistoricoAgente(tarefa.mensagens)) },
+  // A profile option typed instead of tapped is read as the button.
+  const t = { ...tarefa, mensagens: perfilDigitadoAgente(semLembretesComPerguntaAgente(canonizarHistoricoAgente(tarefa.mensagens))) },
     chave = { id: t.id, reserva: t.reserva };
   const materiais = materiaisSchema.parse((bruto as { materiais?: unknown }).materiais ?? []);
   const memoria = memoriaClienteAgente(t.mensagens, t.dados);
   let material: z.infer<typeof materiaisSchema>[number] | undefined,
     url: string | null = null;
   let token: string | null = null;
+  // Nothing goes out for this turn: the queue keeps the reason, and the 1h reminder still counts (migration 0110).
+  let semResposta = false;
   const buscarMaterial = (tipo: "catalogo" | "apresentacao") => materiais
     .filter((m) => m.tipo === tipo && m.empresa_id === t.empresa &&
       (tipo === "catalogo" || t.config.materiais.includes(m.id)) && m.path.startsWith(`${t.empresa}/${m.id}.`))
@@ -221,9 +227,12 @@ export async function executarAgenteMimo() {
           resumo: t.resumo,
         };
       }
+      // Thanks after the site reminder or the supplier reply ends the talk: no answer, no promise of the team.
+      if (cortesiaAgente(ultimoBlocoAgente(t.mensagens)) && (ofertaDeTerceirosOrientadaAgente(t.mensagens) ||
+        t.mensagens.filter((m) => m.role === "assistant").at(-1)?.content === RETORNO_VAREJO_AGENTE)) return null;
       // The away message of the lead's business WhatsApp is not an answer (05/12/2026): nothing is sent and the
       // silence reminders repeat the pending question; the next real message is read without it.
-      if (respostaAutomaticaAgente(ultimoBlocoAgente(t.mensagens))) return null;
+      if (respostaAutomaticaAgente(ultimoBlocoAgente(t.mensagens))) { semResposta = true; return null; }
       // A representative who already got the form is answered, never qualified or escalated (migration 0085).
       if (t.mensagens.some((m) => m.role === "assistant" && m.content.includes(FORMULARIO_REPRESENTANTE_AGENTE)) &&
         await duvidaRepresentanteAgente(t.empresa, t.conversa)) {
@@ -255,12 +264,16 @@ export async function executarAgenteMimo() {
         const transcritas = await transcreverAudiosAgente(chave, t.mensagens, () => obterRemetenteAgente(t.empresa, t.vinculo));
         const fornecedorAudio = propostaFornecedorAgente(transcritas, t.dados);
         if (fornecedorAudio) return fornecedorAudio;
+        // "Apertei errado" sends the menu again here too, before it is read as a contact by mistake.
+        const duplas = escolhasDuplasAgente(transcritas, t.dados);
+        if (duplas) return { ...duplas, resumo: RESUMO_META_AGENTE };
         const final = terminal(transcritas);
         if (final !== undefined) return final || null;
         const ficha = await lerFichaRevendaAgente(t.empresa, t.telefone);
-        const dados = dadosFichaRevendaAgente(ficha, memoriaClienteAgente(transcritas, memoria));
+        // Only what was saved: respostaMetaAgente reads this turn itself, with or without the model.
+        const dados = dadosFichaRevendaAgente(ficha, t.dados);
         const catalogo = buscarMaterial("catalogo");
-        const r = respostaMetaAgente(t.config, transcritas, dados, t.resumo, !!catalogo, await lerRespostaMetaAgente(transcritas));
+        const r = respostaMetaAgente(t.config, transcritas, dados, t.resumo, !!catalogo, await lerRespostaMetaAgente(transcritas), t.catalogoApresentado);
         if (r) {
           if (r.materialSolicitado === "catalogo" && catalogo) {
             material = catalogo;
@@ -364,7 +377,9 @@ export async function executarAgenteMimo() {
       return r;
       })();
       // Never the same question twice in a row (reminders and post-handoff replies have their own rules).
-      return !t.followup && !t.posEncaminhamento && repeticaoImediataAgente(t.mensagens, resposta) ? null : resposta;
+      if (t.followup || t.posEncaminhamento || !repeticaoImediataAgente(t.mensagens, resposta)) return resposta;
+      semResposta = true;
+      return null;
     },
     validar,
     presenca: async (ativa) => {
@@ -403,6 +418,7 @@ export async function executarAgenteMimo() {
         : await uazSendText(token, t.telefone, texto)).id ?? null;
     },
     concluir: async (estado, messageId, motivo) => {
+      if (estado === "cancelar" && semResposta) motivo ??= "repeticao";
       await workerAgente(estado, { ...chave, messageId: messageId ?? null, ...(motivo ? { motivo } : {}) });
     },
   });
