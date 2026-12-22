@@ -39,6 +39,8 @@ export const LIMITES_INADIMPLENCIA = {
   pausaMs: 400,
   /** Nomes consultados para os primeiros clientes do ranking (uma chamada por cliente). */
   maxNomesClientes: 15,
+  /** Códigos por chamada de ListarClientes (clientesPorCodigo). */
+  clientesPorLote: 50,
   maxPaginasVendedores: 3,
   prazoMs: 25_000,
 };
@@ -198,6 +200,13 @@ const clienteSchema = z.object({
   razao_social: z.string().nullish(),
   nome_fantasia: z.string().nullish(),
 });
+const clientesLoteSchema = z.object({
+  clientes_cadastro: z.array(clienteSchema.extend({ codigo_cliente_omie: z.number() })).nullish(),
+});
+const nomeDoCliente = (c: z.infer<typeof clienteSchema>) =>
+  textoOmie(c.nome_fantasia || c.razao_social || "")
+    .trim()
+    .slice(0, 120);
 const vendedoresSchema = z.object({
   total_de_paginas: z.number().int().nonnegative(),
   cadastro: z
@@ -311,7 +320,10 @@ export async function consultarInadimplenciaOmie(
   return (await consultarBaseInadimplenciaOmie(cfg, periodo, deps)).resultado;
 }
 
-/** Nomes de alguns clientes (ranking de outro período), uma chamada por cliente. */
+/**
+ * Nomes dos clientes do ranking, em lotes. Quem o lote não devolver é consultado um a um, até
+ * maxNomesClientes; o restante aparece pelo código Omie.
+ */
 export async function consultarNomesClientesOmie(
   cfg: ConfigOmie,
   codigos: number[],
@@ -320,9 +332,37 @@ export async function consultarNomesClientesOmie(
   const fetcher = deps.fetcher ?? fetchOmie;
   const esperar = deps.esperar ?? pausar;
   const nomes: Record<string, string> = {};
-  const unicos = [...new Set(codigos)].slice(0, LIMITES_INADIMPLENCIA.maxNomesClientes);
-  for (const [i, codigo] of unicos.entries()) {
-    if (i) await esperar(LIMITES_INADIMPLENCIA.pausaMs);
+  const unicos = [...new Set(codigos)];
+  const { clientesPorLote, maxNomesClientes, pausaMs } = LIMITES_INADIMPLENCIA;
+  for (let i = 0; i < unicos.length; i += clientesPorLote) {
+    if (i) await esperar(pausaMs);
+    try {
+      const r = clientesLoteSchema.safeParse(
+        await chamarOmie(
+          cfg,
+          "geral/clientes/",
+          "ListarClientes",
+          {
+            pagina: 1,
+            registros_por_pagina: clientesPorLote,
+            apenas_importado_api: "N",
+            clientesPorCodigo: unicos
+              .slice(i, i + clientesPorLote)
+              .map((codigo_cliente_omie) => ({ codigo_cliente_omie })),
+          },
+          fetcher,
+        ),
+      );
+      for (const c of (r.success && r.data.clientes_cadastro) || []) {
+        const nome = nomeDoCliente(c);
+        if (nome) nomes[String(c.codigo_cliente_omie)] = nome;
+      }
+    } catch (erro) {
+      if (erro instanceof LimiteOmieError) return nomes;
+    }
+  }
+  for (const codigo of unicos.filter((c) => !nomes[String(c)]).slice(0, maxNomesClientes)) {
+    await esperar(pausaMs);
     try {
       const r = clienteSchema.safeParse(
         await chamarOmie(
@@ -333,8 +373,8 @@ export async function consultarNomesClientesOmie(
           fetcher,
         ),
       );
-      const nome = r.success ? textoOmie(r.data.nome_fantasia || r.data.razao_social || "").trim() : "";
-      if (nome) nomes[String(codigo)] = nome.slice(0, 120);
+      const nome = r.success ? nomeDoCliente(r.data) : "";
+      if (nome) nomes[String(codigo)] = nome;
     } catch (erro) {
       if (erro instanceof LimiteOmieError) break;
     }

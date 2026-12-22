@@ -36,8 +36,7 @@ export const consultarInadimplenciaMimo = createServerFn({ method: "POST" })
   });
 
 /**
- * Nomes dos clientes do ranking quando o período é trocado no painel (o recálculo é feito no
- * navegador, sem reler os títulos). Mesma autorização da consulta principal.
+ * Nomes dos clientes do ranking que a consulta principal não trouxe (ela só busca os primeiros). Mesma autorização da consulta principal.
  */
 export const nomesClientesInadimplenciaMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

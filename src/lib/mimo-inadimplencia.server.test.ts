@@ -4,6 +4,7 @@ import {
   LIMITES_INADIMPLENCIA,
   chamarOmie,
   consultarInadimplenciaOmie,
+  consultarNomesClientesOmie,
   listarContasReceberOmie,
 } from "./mimo-inadimplencia.server";
 import { AGORA_FIXTURE, PERIODO_FIXTURE, titulosSinteticos } from "./mimo-inadimplencia.fixtures";
@@ -114,6 +115,29 @@ describe("consulta ao Omie (somente leitura)", () => {
       LIMITES_INADIMPLENCIA.maxNomesClientes,
     );
     expect(chamadas.some((c) => c.corpo.call === "ListarVendedores")).toBe(false);
+  });
+
+  it("busca os nomes em lotes e só consulta um a um quem o lote não devolveu", async () => {
+    const chamadas: string[] = [];
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      const { call, param } = JSON.parse(String(init.body));
+      chamadas.push(call);
+      if (call === "ConsultarCliente") return json({ razao_social: "Cliente Individual" });
+      return json({
+        clientes_cadastro: param[0].clientesPorCodigo
+          .filter((c: { codigo_cliente_omie: number }) => c.codigo_cliente_omie !== 60)
+          .map((c: { codigo_cliente_omie: number }) => ({
+            ...c,
+            nome_fantasia: `Cliente ${c.codigo_cliente_omie}`,
+          })),
+      });
+    }) as unknown as typeof fetch;
+    const codigos = Array.from({ length: 60 }, (_, i) => i + 1);
+    const nomes = await consultarNomesClientesOmie(cfg, codigos, { fetcher, esperar });
+    expect(chamadas).toEqual(["ListarClientes", "ListarClientes", "ConsultarCliente"]);
+    expect(Object.keys(nomes)).toHaveLength(60);
+    expect(nomes["59"]).toBe("Cliente 59");
+    expect(nomes["60"]).toBe("Cliente Individual");
   });
 
   it("recusa bases acima do limite sem calcular nada", async () => {
