@@ -152,6 +152,7 @@ async function banco() {
       "public.teste_agora()",
     ),
   );
+  await db.exec(readFileSync("drizzle/migrations/0107_mimo_um_lembrete.sql", "utf8"));
   // Same trigger as the live table (block survives every update except the lead reopening).
   await db.exec(readFileSync("drizzle/migrations/0106_mimo_followup_lead_reaberto.sql", "utf8"));
   await db.exec("CREATE TRIGGER mimo_agente_followup_bloquear BEFORE INSERT OR UPDATE ON mimo_agente_conversas FOR EACH ROW EXECUTE FUNCTION mimo_agente_followup_bloquear()");
@@ -223,21 +224,18 @@ async function banco() {
   return { db, e, l, c, recebida, resposta, agendar, relogio, lead, conversa };
 }
 
-describe("agendador 0081: segue até qualificar ou desqualificar", () => {
-  it("5 lembretes (1h, 3h, 2, 4 e 7 dias) e desqualificação aos 10 dias; volta se o lead escrever", async () => {
+describe("agendador 0081 + 0107: um lembrete por silêncio, depois o desfecho", () => {
+  it("um lembrete em 1h, nenhum outro, e desqualificação aos 10 dias; volta se o lead escrever", async () => {
     const t = await banco();
     await t.recebida();
     await t.resposta();
     const passos: [string, number][] = [
       ["59 minutes", 0],
       ["1 hour 1 second", 1],
-      ["3 hours 1 second", 1],
-      ["47 hours", 0],
-      ["48 hours 1 second", 1],
-      ["95 hours", 0],
-      ["96 hours 1 second", 1],
-      ["167 hours", 0],
-      ["168 hours 1 second", 1],
+      ["3 hours 1 second", 0],
+      ["48 hours 1 second", 0],
+      ["96 hours 1 second", 0],
+      ["168 hours 1 second", 0],
     ];
     for (const [quando, esperado] of passos) {
       await t.relogio(quando);
@@ -249,9 +247,7 @@ describe("agendador 0081: segue até qualificar ou desqualificar", () => {
         "SELECT etapa FROM mimo_agente_followup_envios ORDER BY etapa",
       )
     ).rows;
-    expect(etapas.map((x) => x.etapa)).toEqual([1, 2, 3, 4, 5]);
-    await t.relogio("200 hours");
-    expect(await t.agendar()).toBe(0); // never a 6th reminder
+    expect(etapas.map((x) => x.etapa)).toEqual([1]);
     await t.relogio("239 hours 59 minutes");
     expect(await t.agendar()).toBe(0);
     expect((await t.lead()).qualificacao).toBe("pendente");
@@ -288,7 +284,7 @@ describe("agendador 0081: segue até qualificar ou desqualificar", () => {
     await t.db.close();
   });
 
-  it("só das 8h às 20h (Brasília): o que vence à noite sai às 8h, e o seguinte espera 90 minutos", async () => {
+  it("só das 8h às 20h (Brasília): o que vence à noite sai às 8h, uma vez só", async () => {
     const t = await banco();
     await t.relogio("13 hours"); // 22:00 in Brasília
     await t.recebida();
@@ -302,16 +298,12 @@ describe("agendador 0081: segue até qualificar ou desqualificar", () => {
     await t.relogio("23 hours"); // 08:00: stage 1 goes out
     expect(await t.agendar()).toBe(1);
     await t.resposta();
-    await t.relogio("23 hours 1 minute"); // stage 2 is also due, but waits 90 minutes
+    await t.relogio("24 hours 31 minutes"); // 09:31: no second reminder
     expect(await t.agendar()).toBe(0);
-    await t.relogio("24 hours 29 minutes");
-    expect(await t.agendar()).toBe(0);
-    await t.relogio("24 hours 31 minutes"); // 09:31
-    expect(await t.agendar()).toBe(1);
     const etapas = (
       await t.db.query<{ etapa: number }>("SELECT etapa FROM mimo_agente_followup_envios ORDER BY etapa")
     ).rows;
-    expect(etapas.map((x) => x.etapa)).toEqual([1, 2]);
+    expect(etapas.map((x) => x.etapa)).toEqual([1]);
     await t.db.close();
   });
 

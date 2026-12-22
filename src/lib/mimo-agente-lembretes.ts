@@ -8,8 +8,8 @@ import {
 
 /**
  * Follow-up reminders of the WhatsApp agent. Owner's rule (03/12/2026): every lead ends in one of two
- * outcomes, qualified and handed to the team, or disqualified. While the lead is silent the agent keeps
- * reminding (1h, 3h, 2, 4 and 7 days after the lead's last message, the last one announcing the end);
+ * outcomes, qualified and handed to the team, or disqualified. A silent lead gets one reminder, 1h after
+ * its last message (migration 0107; stages 2-5 below only serve rows sent or queued before it);
  * after 10 days of silence the database disqualifies the lead (motivo "sem_resposta").
  *
  * When the agent was waiting for an answer that moves the qualification forward (name, state, branch,
