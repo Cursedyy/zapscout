@@ -130,6 +130,7 @@ it("lead desqualificado não recebe nem mantém tarefas automáticas da IA", asy
       await db.exec(readFileSync(file, "utf8"));
     const patch = readFileSync("docs/migracoes-preparadas/mimo-agente-parceria-influencia.sql", "utf8");
     await db.exec(patch.slice(patch.indexOf("-- 3)")));
+    await db.exec(readFileSync("drizzle/migrations/0108_mimo_tarefas_pedido_fechado.sql", "utf8"));
     await db.exec(`
       UPDATE mimo_agente_config SET followups_painel_desde = now() - interval '1 day';
       INSERT INTO mimo_leads VALUES
@@ -142,6 +143,22 @@ it("lead desqualificado não recebe nem mantém tarefas automáticas da IA", asy
     await db.exec(`RESET ROLE; UPDATE mimo_leads SET qualificacao='nao_qualificado' WHERE id='${lead(2)}'; SET ROLE service_role;`);
     expect((await agendar()).rows).toEqual([{ n: 0 }]);
     expect((await db.query("SELECT estado FROM mimo_lead_followups WHERE origem='ia'")).rows).toEqual([{ estado: "cancelado" }]);
+
+    // 0108: o pedido confirmado fecha o lead (#417), mas a tarefa do PIX nasce e continua; faturado encerra.
+    await db.exec(`RESET ROLE;
+      INSERT INTO mimo_leads VALUES
+        ('${lead(3)}','${empresa}','${vendedor}','pedido_fechado',now()-interval '15 min','qualificado'),
+        ('${lead(4)}','${empresa}','${vendedor}','pedido_fechado',now()-interval '15 min','qualificado');
+      INSERT INTO mimo_tira_pedidos VALUES
+        (gen_random_uuid(),'${empresa}','${lead(3)}',1,'confirmado','{"pagamento":{"forma":"pix"}}',null,now()-interval '14 min');
+      SET ROLE service_role;`);
+    const doLead3 = async () => (await db.query(`SELECT estado FROM mimo_lead_followups WHERE lead_id='${lead(3)}'`)).rows;
+    expect((await agendar()).rows).toEqual([{ n: 1 }]);
+    await agendar();
+    expect(await doLead3()).toEqual([{ estado: "pendente" }]);
+    await db.exec(`RESET ROLE; UPDATE mimo_tira_pedidos SET status='faturado' WHERE lead_id='${lead(3)}'; SET ROLE service_role;`);
+    await agendar();
+    expect(await doLead3()).toEqual([{ estado: "cancelado" }]);
   } finally {
     await db.close();
   }

@@ -71,13 +71,15 @@ describe("SQL dos pedidos que já existem", () => {
         CREATE TABLE public.mimo_tira_versoes(empresa_id text, pedido_id text, snapshot jsonb, created_at timestamptz);
         INSERT INTO public.mimo_leads VALUES
           ('a','e','em_negociacao',NULL,NULL,'2026-12-01'), ('b','e','novo',NULL,NULL,'2026-12-01'),
-          ('c','e','novo',NULL,NULL,'2026-12-01'), ('d','e','pedido_fechado',99,'2026-12-02','2026-12-01');
+          ('c','e','novo',NULL,NULL,'2026-12-01'), ('d','e','pedido_fechado',99,'2026-12-02','2026-12-01'),
+          ('r','e','em_negociacao',99,'2026-12-02','2026-12-01');
         INSERT INTO public.mimo_tira_pedidos VALUES
           ('p1','e','a','faturado',150000,5000,'{"fretePagador":"cliente"}','2026-12-20'),
           ('p2','e','a','confirmado',80000,0,'{}','2026-12-20'),
           ('p3','e','b','cancelado',50000,0,'{}','2026-12-20'),
           ('p4','e','c','confirmado',30000,0,'{"amostra":true}','2026-12-20'),
-          ('p5','e','d','entregue',70000,0,'{}','2026-12-20');
+          ('p5','e','d','entregue',70000,0,'{}','2026-12-20'),
+          ('p6','e','r','confirmado',70000,0,'{}','2026-12-20');
         INSERT INTO public.mimo_tira_versoes VALUES
           ('e','p1','{"status":"rascunho"}','2026-12-03'), ('e','p1','{"status":"confirmado"}','2026-12-05'),
           ('e','p1','{"status":"faturado"}','2026-12-06'), ('e','p2','{"status":"confirmado"}','2026-12-10'),
@@ -90,6 +92,7 @@ describe("SQL dos pedidos que já existem", () => {
         "SELECT id, etapa, valor_pedido, conversao_em FROM public.mimo_leads ORDER BY id")).rows;
       expect(linhas.map((l) => [l.id, l.etapa, l.valor_pedido])).toEqual([
         ["a", "pedido_fechado", "1450.00"], ["b", "novo", null], ["c", "novo", null], ["d", "pedido_fechado", "99.00"],
+        ["r", "em_negociacao", "99.00"], // reaberto pela equipe: fica como está
       ]);
       expect(linhas[0].conversao_em?.toISOString().slice(0, 10)).toBe("2026-12-05");
     } finally { await db.close(); }

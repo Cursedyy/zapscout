@@ -36,7 +36,8 @@ export function linkRastreio(codigo: string) {
 }
 
 export function textoAvisoCliente(d: DadosAviso) {
-  const nome = d.cliente.trim();
+  // Lead sem nome guarda o telefone no lugar: sem letra, vale a saudação sem nome.
+  const nome = /\p{L}/u.test(d.cliente) ? d.cliente.trim() : "";
   const linhas = [nome ? `Olá, ${nome}! Aqui é da MiMo.` : "Olá! Aqui é da MiMo."];
   const nf = d.nf?.trim();
   if (d.status === "faturado") {
@@ -50,7 +51,8 @@ export function textoAvisoCliente(d: DadosAviso) {
   linhas.push(
     `Seu pedido nº ${d.numero} foi enviado${transportadora ? ` pela transportadora ${transportadora}` : ""}.`,
   );
-  const codigos = (d.codigos ?? []).slice(0, MAX_CODIGOS);
+  const todos = d.codigos ?? [];
+  const codigos = todos.slice(0, MAX_CODIGOS);
   if (codigos.length === 1) {
     const link = linkRastreio(codigos[0]);
     linhas.push(`Código de rastreio: ${codigos[0]}`);
@@ -61,6 +63,8 @@ export function textoAvisoCliente(d: DadosAviso) {
       const link = linkRastreio(c);
       linhas.push(link ? `${c}: ${link}` : c);
     }
+    if (todos.length > codigos.length)
+      linhas.push(`E mais ${todos.length - codigos.length} código(s): peça a lista completa por aqui.`);
   }
   const prazo = d.prazo?.trim();
   if (prazo && !/confirmar/i.test(prazo))

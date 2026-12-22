@@ -10,6 +10,7 @@ const f = vi.hoisted(() => ({
   enviar: vi.fn(),
   fila: [] as unknown[],
   filaErro: false,
+  erroEm: "",
   admin: null as unknown,
 }));
 vi.mock("@tanstack/react-start", () => ({
@@ -69,12 +70,16 @@ const pedido = {
 };
 
 const urls: string[] = [];
+/** O vendedor não lê a tabela de linhas (política só do administrador): a RLS devolve lista vazia. */
+const rotasDoUsuario = (url: RequestInfo | URL) =>
+  String(url).includes("/mimo_whatsapp_vinculos") ? Promise.resolve(Response.json([])) : rotas(url);
 async function rotas(entrada: RequestInfo | URL) {
   const url = String(entrada);
   urls.push(url);
   const tabela = new URL(url).pathname.split("/").pop();
   if (tabela === "mimo_agente_fila")
     return f.filaErro ? Response.json({ message: "x" }, { status: 500 }) : Response.json(f.fila);
+  if (tabela === f.erroEm) return Response.json({ message: "x" }, { status: 500 });
   const dados: Record<string, unknown[]> = {
     mimo_tira_pedidos_seguros: [pedido],
     mimo_leads: [{ telefone_normalizado: "5511999990000" }],
@@ -83,9 +88,9 @@ async function rotas(entrada: RequestInfo | URL) {
   };
   return Response.json(dados[tabela ?? ""] ?? []);
 }
-const cliente = () =>
+const cliente = (rotas_ = rotas) =>
   createClient<Database>("https://mimo.example.invalid", "chave-sintetica", {
-    global: { fetch: rotas },
+    global: { fetch: rotas_ },
     auth: { persistSession: false },
   });
 const avisar = (data: { enviar: boolean; nf?: string }) =>
@@ -95,13 +100,14 @@ const avisar = (data: { enviar: boolean; nf?: string }) =>
       estado: string | null;
       canal: { tipo: string };
     }>
-  )({ context: { supabase: cliente(), userId: usuario }, data: { pedidoId, nf: "", ...data } });
+  )({ context: { supabase: cliente(rotasDoUsuario), userId: usuario }, data: { pedidoId, status: "enviado", nf: "", ...data } });
 
 beforeEach(() => {
   vi.resetAllMocks();
   urls.length = 0;
   f.fila = [];
   f.filaErro = false;
+  f.erroEm = "";
   f.admin = cliente();
   f.acesso.mockResolvedValue({ empresaId: empresa, usuarioId: usuario, papel: "vendedor" });
   f.enviar.mockResolvedValue({ estado: "enviada" });
@@ -147,6 +153,12 @@ it("depois de uma falha usa a próxima chave", async () => {
 it("sem conferir a fila não envia", async () => {
   f.filaErro = true;
   await expect(avisar({ enviar: true })).rejects.toThrow("avisos anteriores");
+  expect(f.enviar).not.toHaveBeenCalled();
+});
+
+it.each(["mimo_leads", "mimo_whatsapp_vinculos", "mimo_frenet_remessas"])("sem ler %s não envia", async (tabela) => {
+  f.erroEm = tabela;
+  await expect(avisar({ enviar: true })).rejects.toThrow("Não foi possível conferir");
   expect(f.enviar).not.toHaveBeenCalled();
 });
 

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoAviso } from "@/components/mimo-ui";
 import { avisarClienteMimo } from "@/lib/mimo-rastreamento.functions";
-import { textoAvisoCliente, TENTATIVAS_AVISO } from "@/lib/mimo-rastreamento-aviso";
+import { textoAvisoCliente, TENTATIVAS_AVISO, type StatusAviso } from "@/lib/mimo-rastreamento-aviso";
 
 const SITUACAO = {
   enviado: "Cliente já avisado deste status pelo painel.",
@@ -18,14 +18,17 @@ const RESULTADO: Record<string, string> = {
   enviada: "Aviso enviado ao cliente.",
   incerta: "O WhatsApp não confirmou o envio. Confira a conversa antes de tentar de novo.",
   em_andamento: "Há outro envio em andamento nesta conversa. Tente em instantes.",
-  envio_pendente: "Há outro envio em andamento nesta conversa. Tente em instantes.",
+  envio_pendente:
+    "Há um envio sem confirmação nesta conversa. Confira a conversa, copie a mensagem e envie pelo seu WhatsApp.",
   linha_indisponivel:
     "Sua linha de fechamento está indisponível. Confira a conexão no menu WhatsApp.",
   destino_indisponivel: "Confira o telefone do lead deste pedido antes de enviar.",
   bloqueada: "Este cliente pediu para não receber mensagens.",
 };
 
-export function MimoRastreamentoAviso({ pedidoId }: { pedidoId: string }) {
+type Props = { pedidoId: string; status: StatusAviso };
+
+export function MimoRastreamentoAviso({ pedidoId, status }: Props) {
   const [aberto, setAberto] = useState(false);
   return (
     <section className="border-t border-border pt-3 lg:col-span-3" aria-label="Aviso ao cliente">
@@ -38,22 +41,24 @@ export function MimoRastreamentoAviso({ pedidoId }: { pedidoId: string }) {
       >
         {aberto ? "Ocultar aviso ao cliente" : "Avisar cliente"}
       </Button>
-      {aberto && <Aviso pedidoId={pedidoId} />}
+      {aberto && <Aviso pedidoId={pedidoId} status={status} />}
     </section>
   );
 }
 
-function Aviso({ pedidoId }: { pedidoId: string }) {
+function Aviso({ pedidoId, status }: Props) {
   const avisar = useServerFn(avisarClienteMimo);
   const [nf, setNf] = useState("");
   const [copiado, setCopiado] = useState(false);
   const previa = useQuery({
-    queryKey: ["mimo-aviso-cliente", pedidoId],
-    queryFn: () => avisar({ data: { pedidoId, nf: "", enviar: false } }),
+    queryKey: ["mimo-aviso-cliente", pedidoId, status],
+    queryFn: () => avisar({ data: { pedidoId, status, nf: "", enviar: false } }),
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
   });
   const envio = useMutation({
-    mutationFn: () => avisar({ data: { pedidoId, nf, enviar: true } }),
+    mutationFn: () => avisar({ data: { pedidoId, status, nf, enviar: true } }),
     onSuccess: () => void previa.refetch(),
   });
 

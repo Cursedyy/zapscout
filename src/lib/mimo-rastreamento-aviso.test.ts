@@ -103,6 +103,11 @@ describe("canal do aviso", () => {
 });
 
 describe("controle contra envio duplicado", () => {
+  it("lead sem nome não é cumprimentado pelo telefone; códigos além de 10 são avisados", () => {
+    expect(textoAvisoCliente({ numero: 1, cliente: "5511999990000", status: "faturado" })).toMatch(/^Olá! Aqui é da MiMo\./);
+    const codigos = Array.from({ length: 12 }, (_, i) => `COD${i}`);
+    expect(textoAvisoCliente({ numero: 1, cliente: "Ana", status: "enviado", codigos })).toContain("E mais 2 código(s)");
+  });
   it("chaves fixas por pedido e status, no formato UUID", async () => {
     const a = await chavesAviso("p1", "faturado");
     expect(a).toEqual(await chavesAviso("p1", "faturado"));
