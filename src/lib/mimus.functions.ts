@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { consultarAcessoMimo } from "@/lib/mimo-acesso.server";
 import { MIMO_SLUG } from "@/lib/mimo-acesso";
+import { mapaCerebroSchema, textoCerebroMimus } from "@/lib/mimo-cerebro-mapa";
 import { classificarErroMimus, consumirLimiteMimus, responderMimus } from "@/lib/mimus.server";
 
 const entradaSchema = z
@@ -15,17 +16,13 @@ const entradaSchema = z
   })
   .strict();
 
-async function conhecimentoAprovadoMimo(supabase: Parameters<typeof consultarAcessoMimo>[0]) {
-  const { data: empresa } = await supabase
-    .from("empresas")
-    .select("id")
-    .eq("slug", MIMO_SLUG)
-    .maybeSingle();
-  if (!empresa) return "";
+type Supabase = Parameters<typeof consultarAcessoMimo>[0];
+
+async function conhecimentoAprovadoMimo(supabase: Supabase, empresaId: string) {
   const { data, error } = await supabase
     .from("mimo_agente_versoes")
     .select("config")
-    .eq("empresa_id", empresa.id)
+    .eq("empresa_id", empresaId)
     .order("versao", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -34,6 +31,21 @@ async function conhecimentoAprovadoMimo(supabase: Parameters<typeof consultarAce
   return config.conhecimentoRevisado === true && typeof config.conhecimento === "string"
     ? config.conhecimento
     : "";
+}
+
+/** Texts of the Obsidian vault, uploaded in /mimo/mapa-cerebro. Without them the Mimus still answers. */
+async function cerebroMimo(empresaId: string, papel: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Service-only table outside the generated types.
+  const admin = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
+  const { data, error } = await admin
+    .from("mimo_cerebro_mapa")
+    .select("dados")
+    .eq("empresa_id", empresaId)
+    .maybeSingle();
+  if (error) console.warn("[Mimus] cerebro_indisponivel", { codigo: error.code });
+  const mapa = mapaCerebroSchema.safeParse(data?.dados);
+  return mapa.success ? textoCerebroMimus(mapa.data, papel) : "";
 }
 
 export const perguntarMimus = createServerFn({ method: "POST" })
@@ -45,8 +57,18 @@ export const perguntarMimus = createServerFn({ method: "POST" })
     if (!acesso.autorizado) throw new Error("mimus_acesso_negado");
     await consumirLimiteMimus(context.userId);
     try {
-      const conhecimento = await conhecimentoAprovadoMimo(context.supabase);
-      return { resposta: await responderMimus(data, acesso, conhecimento) };
+      const { data: empresa } = await context.supabase
+        .from("empresas")
+        .select("id")
+        .eq("slug", MIMO_SLUG)
+        .maybeSingle();
+      const [conhecimento, cerebro] = empresa
+        ? await Promise.all([
+            conhecimentoAprovadoMimo(context.supabase, empresa.id),
+            cerebroMimo(empresa.id, acesso.papel),
+          ])
+        : ["", ""];
+      return { resposta: await responderMimus(data, acesso, conhecimento, cerebro) };
     } catch (erro) {
       if (erro instanceof Error && erro.message === "mimus_limite_atingido") throw erro;
       console.error("[Mimus] resposta_falhou", { categoria: classificarErroMimus(erro) });

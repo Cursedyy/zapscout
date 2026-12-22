@@ -33,7 +33,10 @@ export const carregarMapaCerebroMimo = createServerFn({ method: "GET" })
     const ok = r.data ? mapaCerebroSchema.safeParse(r.data.dados) : null;
     return {
       pronto: true as const,
-      mapa: ok?.success ? ok.data : null,
+      // Every role opens the map, so the notes' texts stay on the server.
+      mapa: ok?.success
+        ? { ...ok.data, notas: ok.data.notas.map(({ id, area, pasta }) => ({ id, area, pasta })) }
+        : null,
       atualizadoEm: (r.data?.updated_at as string | undefined) ?? null,
       atualiza,
     };

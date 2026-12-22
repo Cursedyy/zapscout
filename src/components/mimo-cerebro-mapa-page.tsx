@@ -17,7 +17,7 @@ const SERIFA = 'Georgia, "Times New Roman", serif';
 const data = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-/** Reads the vault's grafo.json and keeps only names, areas and links (no texts). */
+/** Reads the vault's grafo.json and keeps names, areas, links and the texts the Mimus reads. */
 async function lerArquivoMapa(arquivo: File): Promise<MapaCerebro> {
   if (arquivo.size > 5 * 1024 * 1024) throw Error("O arquivo do mapa precisa ter até 5 MB.");
   let bruto: unknown;
@@ -86,8 +86,9 @@ export function MimoCerebroMapaPage() {
           <div className="space-y-3 text-sm">
             <p className="text-muted-foreground">
               No computador do cofre, rode <code>node _sistema/gerar-grafo.mjs</code> e escolha aqui
-              o arquivo <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. Só os nomes
-              das notas, as áreas e as ligações são guardados.
+              o arquivo <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. O mapa
+              mostra só nomes e ligações; os textos das notas ficam no servidor, para o Mimus
+              responder.
             </p>
             <label className="inline-flex">
               <input
