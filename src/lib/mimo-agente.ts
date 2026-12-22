@@ -27,6 +27,7 @@ import {
   REVENDE_POR_CONTA_PROPRIA_AGENTE,
   FORNECEDOR_AGENTE,
   escolhaRevendaPerfilAgente,
+  opcaoPerfilDigitadaAgente,
   querDistribuirAgente,
 } from "./mimo-agente-opcoes";
 export { PERGUNTA_MARKETING_AGENTE, PERGUNTA_PARCERIA_AGENTE, PERGUNTA_MINIMO_REDUZIDO_AGENTE } from "./mimo-agente-opcoes";
@@ -398,14 +399,23 @@ const semNegocioHojeRe = new RegExp(String.raw`\b(?:desen?m?pregad[oa]|sem (?:em
   String.raw`(?:procur\w*|busc\w*|preciso de) (?:um |uma )?(?:emprego|trabalho|renda)|vaga de emprego|curriculo|` +
   String.raw`trabalhar (?:com|para|pra|na) (?:voces|vcs|a mimo|mimo))\b`);
 // Selling today, or opening a named business ("vou abrir um empório"), keeps the resale path.
-const vendeHojeRe = /\b(?:re)?vend(?:o|emos)\b|\bja (?:vendo|revendo|tenho)\b/;
-const negocioDeclaradoAgente = (texto: string) => !semNegocioHojeAgente(texto) && !semNegocioHojeRe.test(normal(texto)) &&
-  (vendeHojeRe.test(normal(texto)) || !!ramoNaFraseLivreAgente(texto));
-/** The text says the lead sells nothing today, without saying it sells or has a named business. */
+const vendeHojeRe = /\b(?:re)?vend(?:o|emos)\b|\bja (?:vendo|revendo|tenho)\b|\b(?:estou|to|tou) (?:re)?vendendo\b/;
+const semTrabalhoRe = /\b(?:desen?m?pregad[oa]|(?:sem|procur\w*|busc\w*|preciso de) (?:um )?(?:emprego|trabalho)|sem renda|vaga de emprego|curriculo)\b/;
+const textoNegocioAgente = (texto: string) => normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ");
+/** "Não vendo" and "estou vendo algo pra fazer" are not sales. */
+const vendeHojeAgente = (t: string) =>
+  vendeHojeRe.test(t.replace(/\b(?:ainda )?(?:nao|nem) (?:re)?vend(?:o|emos)\b|\b(?:estou|to|tou) (?:re)?vendo\b/g, ""));
+/** A business of the lead's own, or a self-employed activity (which says nothing next to "procuro trabalho"). */
+const sinalDeNegocioAgente = (t: string) => negocioProprioRe.test(t) || (atividadePropriaRe.test(t) && !semTrabalhoRe.test(t));
+function negocioDeclaradoAgente(texto: string) {
+  const t = textoNegocioAgente(texto);
+  return !semNegocioHojeAgente(texto) &&
+    (sinalDeNegocioAgente(t) || (!semNegocioHojeRe.test(t) && (vendeHojeAgente(t) || !!ramoNaFraseLivreAgente(texto))));
+}
+/** The text says the lead sells nothing today, without saying it sells or has a business. */
 export function semNegocioHojeAgente(texto: string) {
-  const t = normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ");
-  return semNegocioHojeRe.test(t) &&
-    !vendeHojeRe.test(t.replace(/\b(?:ainda nao vendo|nao vendo nada)\b/g, "")) && !ramoNaFraseLivreAgente(texto);
+  const t = textoNegocioAgente(texto);
+  return semNegocioHojeRe.test(t) && !vendeHojeAgente(t) && !sinalDeNegocioAgente(t) && !ramoNaFraseLivreAgente(texto);
 }
 /**
  * Owner 21/12/2026: whoever sells nothing today (unemployed, "quero começar um negócio", "não tenho empresa",
@@ -496,6 +506,20 @@ function tabelaPrecosNaVezAgente(mensagens: MensagemAgente[]): number | null {
     perguntas++;
   }
   return null;
+}
+
+/** History with the profile options typed instead of tapped turned into the button's answer; a branch alone
+ * ("padaria", "supermercado") becomes the same sentence with the lead's word. Only right after the profile menu. */
+export function perfilDigitadoAgente<M extends MensagemAgente>(mensagens: M[]): M[] {
+  let menu = false;
+  return mensagens.map((m) => {
+    if (m.role === "assistant") { menu = m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE); return m; }
+    if (!menu) return m;
+    const texto = m.content.trim().replace(/[!.]+$/, "");
+    const content = opcaoPerfilDigitadaAgente(texto) ??
+      (normal(ramoNaFraseLivreAgente(`tenho ${texto}`)?.valor ?? "") === normal(texto) && texto ? `Tenho ${texto} e quero revender` : undefined);
+    return content ? { ...m, content } : m;
+  });
 }
 
 function perguntaDoClienteAgente(texto: string) {
@@ -595,6 +619,29 @@ export function respostaAutomaticaAgente(texto: string) {
 const negocioAgente = "(?:loja de conveniencia|conveniencia|mini ?mercado|mercadinho|supermercado|mercado|mercearia|emporio|" +
   "padaria|confeitaria|doceria|lanchonete|cafeteria|restaurante|farmacia|drogaria|hortifruti|quitanda|armazem|adega|" +
   "distribuidora|loja de (?:produtos naturais|produtos saudaveis|suplementos))";
+// Any business counts as one, also the types the branch reader below does not name.
+const tipoNegocioAgente = `(?:${negocioAgente}|loja|lojinha|rede(?!s? (?:socia|de (?:contato|amig|pessoa)))|academia|clinica|consultorio|` +
+  "salao|studio|estudio|box|papelaria|pizzaria|hamburgueria|sorveteria|perfumaria|tabacaria|pastelaria|churrascaria|livraria|" +
+  "boutique|bar|hotel|pousada|cantina|food ?truck|pet ?shop|quiosque|barraca|banca|empresa|negocio|comercio|estabelecimento|ponto comercial)s?";
+// Between "tenho" and the business, these words make it a plan, somebody else's or no business at all.
+const semPosseAgente = "(?:interesse|vontade|sonho|planos?|intencao|abrir|comecar|iniciar|montar|ter|que|experiencia|cursos?|duvidas?|anos|amig[oa]s?|nao|nem|sem|link|site)";
+/** "Tenho uma academia", "somos uma rede de lojas", "minha loja", "sou distribuidor", "faço marmitas por encomenda". */
+const negocioProprioRe = new RegExp(
+  "(?<!\\b(?:nao|nem|nunca) )\\b(?:tenho|temos|possuo|possuimos|abri|abrimos|somos|sou (?:don[oa]|proprietari[oa]|soci[oa]) d[aeo]s?(?! casa\\b))\\b" +
+  `(?:(?!\\b${semPosseAgente}\\b)[^.!?,;\\n]){0,25}\\b${tipoNegocioAgente}\\b(?! (?:de|em) represent)|` +
+  `(?<!\\b(?:(?:nao|nem) (?:tenho|temos|possuo)|abrir|comecar|iniciar|montar|ter|abrindo|montando) (?:a |o )?)\\b(?:minha|meu|nossa|nosso) (?:propri[oa] |pequen[oa] )?` +
+  "(?:loja|lojinha|academia|clinica|consultorio|salao|cafeteria|lanchonete|restaurante|mercado|emporio|farmacia|padaria|distribuidora|papelaria|quiosque)\\b|" +
+  "(?<!\\b(?:nao|nem) )\\b(?:sou|somos) (?:um |uma )?(?:distribuidor\\w*|lojista|comerciante|sacoleir[oa]|confeiteir[oa])\\b|" +
+  "(?<!\\b(?:nao|nem|como|como eu) )\\b(?:faco|fazemos|trabalho)\\b[^.!?,;\\n]{0,30}\\b(?:encomendas?|(?:pra|para) (?:fora|vender|revender))\\b",
+);
+/** Works for itself without naming a business: "sou MEI", "revendedora autônoma", "loja virtual", "faço marmita fit". */
+const atividadePropriaRe = new RegExp(
+  "(?<!\\bser )\\bautonom[oa]\\b|\\b(?:sacoleir[oa]|confeiteir[oa]|so online)\\b|" +
+  `(?<!\\b${semPosseAgente}\\b[^.!?,;\\n]{0,30})\\b(?:lojas?|lojinha|vendas?) (?:online|virtual|pela internet)\\b|` +
+  "(?<!\\b(?:nao|nem) )\\b(?:(?:sou|somos) (?:um |uma )?(?:mei|(?:re)?vendedor(?:a|es|as)?)|(?:tenho|possuo) (?:um )?(?:mei|cnpj))\\b|" +
+  "(?<!\\b(?:nao|nem) )\\btrabalho com (?!voces|vcs|a mimo|mimo|carteira)|" +
+  "(?<!\\b(?:nao|nem|como|como eu) )\\bfaco (?!parte|faculdade|curso|estagio|questao|tratamento|isso|nada|pra|para)\\w+",
+);
 /** "estou abrindo uma conveniência/mercadinho", "tenho uma mercearia", "vou abrir um empório". */
 const ramoNaFraseAgente = new RegExp(
   "(?<!\\b(?:nao|nem) )\\b(?:tenho|temos|possuo|abri|(?:estou|to|tou|estamos) (?:abrindo|montando|inaugurando)|" +
@@ -645,6 +692,23 @@ function dadosRespostaComposta(texto: string): DadosAgente {
 // Words that open a sentence but are never the lead's name ("Certo. Quero revender", "Dona, tenho...").
 const naoNomeInicialAgente =
   /\b(?:oi|ola|opa|sim|nao|ok|certo|claro|entao|beleza|perfeito|legal|otim[oa]|show|obrigad[oa]|desculp\w*|verdade|exato|isso|pronto|enfim|hum+|bem|ah|olha|veja|entendi|tudo|bom|boa|sou|tenho|estou|trabalho|moro|vendo|revendo|quero|queria|gostaria|preciso|qual|quanto|como|onde|quando|porque|valor|preco|produtos?|mimo|dona|dono|responsavel|proprietari[oa]|gerente|compradora?|nutricionista|(?:re)?vendedora?|lojista|empresari[oa]|representante|cliente|loja|mercado|empresa|revenda|catalogo)\b/;
+const formaDeNomeAgente = /^\p{L}[\p{L}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{L}\p{M}’'-]{1,29}){0,3}$/u;
+// Everyday words that make a lowercase answer to the name question something else ("pode ser", "foi sem querer").
+const foraDeNomeAgente = new RegExp("\\b(?:foi|sem|me|mim|eu|que|quem|na|no|em|por|para|pra|com|um|uma|esse|essa|outr[oa]|errad\\w*|engan\\w*|" +
+  "pode\\w*|ser|sei|vou|ver|favor|espero|aguard\\w*|depende|talvez|la|aqui|agora|ja|ainda|hoje|amanha|nada|mais|menos|muito|tanto|faz\\w*|" +
+  "negocio|informac\\w*|momento|resposta|interess\\w*|marca|anuncio|assunto|duvidas?|consumo|propri[oa]|pessoa|fisica|parceria|influenc\\w*|" +
+  "fornec\\w*|distribui\\w*|trabalh\\w*|temos|somos|estamos|roupas?|doces|bolos?|salgados|marmitas?|lanches?|comidas?|cosmeticos?|perfumes?|suplementos?|" +
+  "(?:ach|gost|ador|am|pens|peg|compr|mand|apert|cliqu|toqu|entr|encontr|fal)(?:ei|o))\\b");
+/** "maria silva", "João carlos": the whole answer to the name question may come without capitals. */
+const nomeEmMinusculasAgente = (linha: string) =>
+  /^\p{L}[\p{L}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{L}[\p{L}\p{M}’'-]{2,29}){1,3}$/u.test(linha) &&
+  !naoNomeInicialAgente.test(normal(linha)) && !foraDeNomeAgente.test(normal(linha)) && !profissaoAgente(linha);
+/** The name without emojis and "meu nome é", "me chamo", "sou a", "aqui é o" ("sou a dona" is not a name). */
+function semApresentacaoAgente(linha: string) {
+  const nome = linha.replace(emojisAgente, "").trim().replace(/^(?:meu nome é|me chamo)\s+/iu, "").replace(/[.!]$/, "").trim();
+  const apresentado = /^(?:(?:eu )?sou|aqui [ée]) (?:a|o) (.+)$/iu.exec(nome)?.[1];
+  return apresentado && !naoNomeInicialAgente.test(normal(apresentado)) && !profissaoAgente(apresentado) ? apresentado : nome;
+}
 /** "Ana. Sou nutricionista...", "Ana, tenho uma loja", "Sou a Ana e tenho...": the reply opens with the name. */
 function nomeNoInicioAgente(texto: string) {
   const t = texto.trim().replace(/^(?:oi+|ol[aá]|opa|bom dia|boa tarde|boa noite)[\s,!.]+/iu, "");
@@ -666,7 +730,7 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   // A name sent with a separate greeting ("Renan" + "Bom dia") arrives as one block;
   // drop greeting-only lines so the single remaining line can be the name.
   const saudacao = /^(?:oi+|ola|opa|bom dia|boa tarde|boa noite|tudo bem|tudo bom|e ai)(?:[\s,!.?]+(?:tudo bem|tudo bom))?[\s,!.?]*$/;
-  const linhasNome = texto.split(/\n+/).map((linha) => linha.trim()).filter((linha) => linha && !saudacao.test(normal(linha)) && !respostaAutomaticaAgente(linha));
+  const linhasNome = retirarMarcadorDeAudioAgente(texto).split(/\n+/).map((linha) => linha.trim()).filter((linha) => linha && !saudacao.test(normal(linha)) && !respostaAutomaticaAgente(linha));
   // The handoff prompt asks name, state and branch together; a lone short reply ("gigi") is the name.
   const nomeNaColeta = pergunta.trim().startsWith(normal(PREFIXO_DADOS_ENCAMINHAMENTO)) &&
     /\bseu nome\b/.test(pergunta) && linhasNome.length === 1;
@@ -675,17 +739,14 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
   if (/^(?:como (?:voce )?se chama|qual (?:e )?(?:o )?seu nome)\?$/.test(ultimaFrase) || pergunta.trim().endsWith(normal(PERGUNTA_NOME_AGENTE)) ||
     pergunta.trim().endsWith(normal(AJUDA_NOME_REVENDA)) ||
     nomeNaColeta) {
-    const candidato = linhasNome.length === 1 ? linhasNome[0] : texto;
-    const nome = candidato.replace(/^(?:meu nome é|me chamo)\s+/iu, "").replace(/[.!]$/, "").trim();
-    if (/^\p{L}[\p{L}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{L}\p{M}’'-]{1,29}){0,3}$/u.test(nome) &&
-      nome.length <= 60 && !estadoExplicitoAgente([{ role: "user", content: nome }]) &&
-      // In the three-field prompt a lone branch ("Padaria") is not a name.
+    const nome = linhasNome.map(semApresentacaoAgente).find((linha) => (formaDeNomeAgente.test(linha) ||
+        (!nomeNaColeta && nomeEmMinusculasAgente(linha))) &&
+      linha.length <= 60 && !estadoExplicitoAgente([{ role: "user", content: linha }]) &&
       // A lone branch ("Padaria", "Farmcia") is never a name; in the three-field prompt neither is an occupation.
-      !setorComercialAgente(normal(nome)) &&
-      !(nomeNaColeta && /^(?:(?:re)?vendedora?|lojista|distribuidora?|comerciante)$/.test(normal(nome))) &&
-      !/\b(?:oi|ola|sim|nao|ok|tudo|bom|boa|obrigad[oa]|prefiro|quero|gostaria|aguarde|depois|revenda|marketing|catalogo|preco|entrega|frete|ajuda|suporte|atendente|loja|mercado|parar|representante|influencer)\b/.test(normal(nome))) {
-      return { ...dados, nome: { valor: nome, evidencia: texto } };
-    }
+      !setorComercialAgente(normal(linha)) &&
+      !(nomeNaColeta && /^(?:(?:re)?vendedora?|lojista|distribuidora?|comerciante)$/.test(normal(linha))) &&
+      !/\b(?:oi|ola|sim|nao|ok|certo|claro|sou|moro|tudo|bom|boa|obrigad[oa]|prefiro|quero|gostaria|aguarde|depois|revenda|marketing|catalogo|preco|entrega|frete|ajuda|suporte|atendente|loja|mercado|parar|representante|influencer)\b/.test(normal(linha)));
+    if (nome) return { ...dados, nome: { valor: nome, evidencia: texto } };
     // "Mauro sou de manaus am" (07/12/2026): the name and, when explicit or a known city, the place.
     const comLocal = linhasNome.length === 1 &&
       /^(\p{Lu}[\p{Ll}\p{M}’'-]{1,29}(?: (?:da |de |do |dos |das )?\p{Lu}[\p{Ll}\p{M}’'-]{1,29}){0,3}),?\s+(?:[Ss]ou|[Mm]oro|[Ff]alo|[Aa]qui) (?:de|em|do|da|no|na)\s+([^?\n]{2,60})$/u
@@ -744,7 +805,9 @@ function dadosRespostaCadastroAgente(mensagens: MensagemAgente[]): DadosAgente {
       return { ...dados, estabelecimento: { valor: texto, evidencia: texto } };
     // Any other short description of what the lead sells is the branch, in the lead's words.
     const ramo = texto.trim().replace(/[.!]+$/, "").trim();
-    if ((ramoLivreAgente(ramo) || profissaoAgente(ramo)) && ramoDescritoAgente({ valor: ramo, evidencia: ramo }))
+    // The state and branch question of Meta Ads: a lone short text may be the city ("Curitiba"), never the branch.
+    if (!pergunta.trim().endsWith(normal(PERGUNTA_UF_RAMO_META)) &&
+      (ramoLivreAgente(ramo) || profissaoAgente(ramo)) && ramoDescritoAgente({ valor: ramo, evidencia: ramo }))
       return { ...dados, estabelecimento: { valor: ramo, evidencia: texto.trim() } };
   }
   if (!/\bnome\b/.test(pergunta) || !/\bestado\b/.test(pergunta) || !/\bramo\b/.test(pergunta)) return dados;
@@ -824,8 +887,10 @@ export function revendaOuNegocioAgente(mensagens: MensagemAgente[], dados: Dados
   const ultima = mensagens.map((m) => m.role).lastIndexOf("assistant");
   const escolheu = primeira >= 0 && mensagens.slice(primeira).some((m) => m.role === "user" &&
     (!!escolhaRevendaPerfilAgente(m.content) || querDistribuirAgente(m.content) || revendaExplicitaAgente.test(normal(m.content))));
-  // The branch counts only from earlier turns: "Sou representante comercial" is not a business.
-  return escolheu || (ultima >= 0 &&
+  // The branch counts only from earlier turns: "Sou representante comercial" is not a business. In this turn
+  // only a business of its own ("Tenho uma farmácia e quero ser representante") or resale said outright.
+  const bloco = textoNegocioAgente(ultimoBlocoAgente(mensagens));
+  return escolheu || negocioProprioRe.test(bloco) || revendaExplicitaAgente.test(bloco) || (ultima >= 0 &&
     !faltantesParaEscalarAgente(memoriaClienteAgente(mensagens.slice(0, ultima + 1), dados)).includes("ramo de atuação"));
 }
 export function representacaoAgente(mensagens: MensagemAgente[], dados: DadosAgente): ResultadoAgente | null {
@@ -934,9 +999,10 @@ export function retirarMarcadorDeAudioAgente(texto: string) {
   );
 }
 
+const emojisAgente = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D]+/gu;
 function normalizarTurnoEncerramento(texto: string) {
   return normal(retirarMarcadorDeAudioAgente(texto))
-    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D]+/gu, "!")
+    .replace(emojisAgente, "!")
     .replace(/[^\S\r\n]+/g, " ");
 }
 
@@ -1254,6 +1320,12 @@ function perguntaRevendaAgente(texto: string) {
 const AJUDA_NOME_REVENDA = "Pode me dizer o seu primeiro nome.";
 const AJUDA_UF_REVENDA = "Me diga onde vai vender. Pode ser só a sigla do estado.";
 const ESCLARECIMENTO_UF_AGENTE = "Não consegui identificar o estado. " + AJUDA_UF_REVENDA;
+const PEDIDO_SIGLA_UF_AGENTE = "Pode me dizer a sigla do estado?";
+/** An unreadable state answer: a lone city gets the question once more, naming it; anything else the generic help. */
+function esclarecimentoUfAgente(texto: string) {
+  const cidade = texto.trim().replace(/[.!]+$/, "").trim();
+  return cidadeSemEstadoAgente(cidade) ? `Não identifiquei o estado de ${cidade}. ${PEDIDO_SIGLA_UF_AGENTE}` : ESCLARECIMENTO_UF_AGENTE;
+}
 const venderParaTerceiros = /\b(?:encomendar|comprar|pegar (?:a )?mercadoria)\s+(?:(?:os |a |os seus )?produtos?\s+)?(?:e|(?:pra|para))\s+(?:re)?vender\b|\b(?:pra|para) vender (?:pra|para|a) (?:outras pessoas|(?:os |meus )?clientes)\b/;
 function declaraRevendaInformal(texto: string) {
   return venderParaTerceiros.test(texto) &&
@@ -1269,14 +1341,18 @@ const lojaQuerProdutosAgente =
 function evidenciaRevendaAgente(mensagens: MensagemAgente[]) {
   let evidencia: string | undefined;
   let pergunta = false;
+  // The profile menu (or the "sells nothing today" exit) answered in words: "vendo online", "tenho um quiosque".
+  let menu = false;
   for (const m of mensagens) {
     const t = normal(m.content);
     if (m.role === "assistant") {
       pergunta = perguntaRevendaAgente(t);
+      menu = m.content.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE) || m.content.startsWith(INICIO_SEM_NEGOCIO_AGENTE);
       continue;
     }
     if (/\b(?:nao (?:tenho interesse|quero (?:revender|distribuir)|vou (?:revender|distribuir))|sem interesse)\b/.test(t)) evidencia = undefined;
     else if (querDistribuirAgente(m.content) || declaraRevendaInformal(t) || lojaQuerProdutosAgente.test(t) || /^(?:revenda[!. ]*|produtos para revenda\b.*)$/.test(t.trim()) || (pergunta && aceiteCurtoAgente(m.content)) ||
+      (menu && negocioDeclaradoAgente(m.content) && !/\b(?:fornec\w*|oferec\w*|servicos?)\b/.test(t)) ||
       /\b(?:quero|gostaria de|pretendo|interesse em|trabalho com|sou)\b[^.!?\n]{0,40}\b(?:revender|revenda|revendedor[ae]?)\b|\brev(?:endo|endemos)\b/.test(t)) {
       const trecho = m.content.trim();
       if (trecho.length <= 200) evidencia = trecho;
@@ -1717,7 +1793,7 @@ function pedeAjudaMetaAgente(textoNormalizado: string) {
   return /\b(?:consultor(?:a)?|catalogo|condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(textoNormalizado);
 }
 
-const PERGUNTAS_LEITURA_META = [PERGUNTA_UF_RAMO_META, PERGUNTA_UF_REVENDA_AGENTE, PERGUNTA_RAMO_AGENTE];
+const PERGUNTAS_LEITURA_META = [PERGUNTA_UF_RAMO_META, PERGUNTA_UF_REVENDA_AGENTE, PERGUNTA_RAMO_AGENTE, PEDIDO_SIGLA_UF_AGENTE, AJUDA_UF_REVENDA];
 /** What the model read in the answer to the Meta Ads state and branch questions, already checked by the server. */
 export type LeituraMetaAgente = { dados: DadosAgente; ofertaTerceiros: boolean };
 /**
@@ -1783,7 +1859,7 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
     if (estados.length === 1) dados.cidade_uf ??= estados[0];
     const ramos = partes.filter((parte, i) => !locais[i] &&
       !pedeAjudaMetaAgente(normal(parte)) && ramoLivreAgente(parte));
-    if (!dados.estabelecimento && ramos.length === 1)
+    if (!dados.estabelecimento && ramos.length === 1 && locais.some(Boolean))
       dados.estabelecimento = { valor: ramos[0], evidencia: texto };
   }
   // Owner 21/12/2026: the profile comes first. Only resale or distribution chosen after the agent's first reply
@@ -1802,7 +1878,7 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
     (!/^nao\b/.test(t) && (pedidoTabelaPrecosAgente(texto) ||
       /\b(condicoes comerciais|pedido minimo|investimento inicial|precos?|quanto custa|quanto preciso investir)\b/.test(t)));
   const nome = dados.nome?.valor;
-  const estado = localInformadoAgente(dados.cidade_uf);
+  const estado = !faltantesParaEscalarAgente(dados).includes("estado");
   // A job, no job, a place or an unclear answer is not a branch (21/12/2026: "estou desenpregada" and
   // "Eu moro em coribe Ba" went to the sales group as branches): ask again; a job gets the business question.
   const ramoOk = !faltantesParaEscalarAgente(dados).includes("ramo de atuação");
@@ -1823,7 +1899,10 @@ export function respostaMetaAgente(c: ConfigAgente, mensagens: MensagemAgente[],
     ? !anterior ? ABERTURA_AGENTE
       : anterior.trim().endsWith(PERGUNTA_ASSUNTO_AGENTE) && !SAUDACAO_ABERTURA_AGENTE.test(t)
         ? `${REPETE_PERFIL_AGENTE}\n\n${PERGUNTA_ASSUNTO_AGENTE}` : PERGUNTA_ASSUNTO_AGENTE
-    : !nome ? PERGUNTA_NOME_AGENTE
+    // A name or state the agent could not read is asked in other words, never the same question again.
+    : !nome ? anterior?.endsWith(PERGUNTA_NOME_AGENTE) && !SAUDACAO_ABERTURA_AGENTE.test(t) ? AJUDA_NOME_REVENDA : PERGUNTA_NOME_AGENTE
+    : !estado && !legado && (anterior?.endsWith(PERGUNTA_UF_REVENDA_AGENTE) || (!ramoOk && anterior?.endsWith(PERGUNTA_UF_RAMO_META)))
+      ? esclarecimentoUfAgente(texto)
     : !estado && !ramoOk ? PERGUNTA_UF_RAMO_META
     : !estado ? PERGUNTA_UF_REVENDA_AGENTE
     : !ramoOk ? perguntaRamo : "";
@@ -2219,11 +2298,7 @@ export function respostaContingenciaAgente(
   if (ultimaPergunta && [PERGUNTA_UF_REVENDA_AGENTE, PERGUNTA_UF_DISTRIBUICAO_AGENTE].some(p => ultimaPergunta.endsWith(p)) &&
     !localInformadoAgente(retorno.dados.cidade_uf) &&
     !fluxo.motivo && !fluxo.formulario && !fluxo.politica && !fluxo.material && !temImagem) {
-    // A lone city gets the state question once more, naming it; anything else gets the generic help.
-    const cidade = ultimoBlocoAgente(mensagens).trim().replace(/[.!]+$/, "").trim();
-    alternativas.unshift(cidadeSemEstadoAgente(cidade)
-      ? "Não identifiquei o estado de " + cidade + ". Pode me dizer a sigla do estado?"
-      : ESCLARECIMENTO_UF_AGENTE);
+    alternativas.unshift(esclarecimentoUfAgente(ultimoBlocoAgente(mensagens)));
   }
   const resposta = alternativas
     .map(pergunta => pergunta.slice(0, c.tamanho))

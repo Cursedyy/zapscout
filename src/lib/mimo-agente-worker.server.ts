@@ -5,6 +5,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   assuntoCriativoAgente,
   respostaMetaAgente,
+  perfilDigitadoAgente,
   propostaFornecedorAgente,
   RESUMO_META_AGENTE,
   OFERTA_CONSULTOR_META,
@@ -154,7 +155,8 @@ export async function executarAgenteMimo() {
   // A reminder that repeated a question is left out of the history: the lead's answer then goes to
   // the original question, exactly as if it had been given right away (see mimo-agente-lembretes).
   // Flow texts edited since a message went out are read in their current wording (mimo-agente-historico).
-  const t = { ...tarefa, mensagens: semLembretesComPerguntaAgente(canonizarHistoricoAgente(tarefa.mensagens)) },
+  // A profile option typed instead of tapped is read as the button.
+  const t = { ...tarefa, mensagens: perfilDigitadoAgente(semLembretesComPerguntaAgente(canonizarHistoricoAgente(tarefa.mensagens))) },
     chave = { id: t.id, reserva: t.reserva };
   const materiais = materiaisSchema.parse((bruto as { materiais?: unknown }).materiais ?? []);
   const memoria = memoriaClienteAgente(t.mensagens, t.dados);

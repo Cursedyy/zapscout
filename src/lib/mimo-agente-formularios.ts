@@ -18,6 +18,10 @@ export function formularioAgente(texto: string) {
   const influencer =
     /\b(?:influencer|influenciador[ae]?s?|influenciadora|criador(?:a)? de conteudo)\b/.test(t);
   if (representante === influencer) return null;
+  // A customer looking for the region's representative is not a candidate.
+  if (/\b(?:tem|teria|existe|ha) (?:algum |um |uma )?representantes?\b|\bcontato d[oae]s? representantes?\b|\brepresentantes? (?:para|pra) (?:me |nos )?atender\b/.test(t) &&
+    !/\b(?:ser|sou|somos|cadastr\w*|formulario)\b/.test(t))
+    return null;
   if (
     /\b(?:nao (?:quero|sou|tenho interesse)|reclamacao|suporte|meu representante|minha representante|falar com|falar ao|telefone d[oa])\b/.test(
       t,
