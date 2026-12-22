@@ -54,7 +54,7 @@ function BalaoConversa({ texto, enviada, data, children }: {
   children?: ReactNode;
 }) {
   return (
-    <li className={cn("w-fit min-w-24 max-w-[88%] rounded-2xl border px-3 py-2 text-sm shadow-sm sm:max-w-[78%] sm:px-3.5",
+    <li className={cn("w-fit min-w-24 max-w-[88%] rounded-2xl border px-3 py-2 text-base shadow-sm sm:max-w-[78%] sm:px-3.5",
       enviada ? "justify-self-end rounded-br-sm border-primary/20 bg-primary/10" : "justify-self-start rounded-bl-sm border-border bg-card")}>
       <span className="sr-only">{enviada ? "Enviada" : "Recebida"}</span>
       {texto === CATALOGO_CHAT_MIMO ? (
@@ -64,7 +64,7 @@ function BalaoConversa({ texto, enviada, data, children }: {
       ) : (
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{texto || "Mensagem sem texto"}</p>
       )}
-      <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <time dateTime={data}>{horaDaConversa.format(new Date(data))}</time>
         {children}
       </div>
@@ -262,16 +262,16 @@ function ConversaWhatsAppMimo({
             <MessageCircle className="size-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold sm:text-base">{contato || "Conversa no WhatsApp"}</h3>
+            <h3 className="truncate text-base font-semibold sm:text-base">{contato || "Conversa no WhatsApp"}</h3>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <p className="text-xs text-muted-foreground">{q.data?.numeroSaida ? `Respostas sairão por +${q.data.numeroSaida}.` : "Conecte seu WhatsApp próprio para responder leads."}</p>
+            <p className="text-sm text-muted-foreground">{q.data?.numeroSaida ? `Respostas sairão por +${q.data.numeroSaida}.` : "Conecte seu WhatsApp próprio para responder leads."}</p>
             {q.data?.qualificacao === "qualificado" && (
-              <span className="rounded border px-2 py-0.5 text-xs font-medium">Qualificado</span>
+              <span className="rounded border px-2 py-0.5 text-sm font-medium">Qualificado</span>
             )}
             {q.data?.qualificacao === "nao_qualificado" && (
-              <span className="rounded border px-2 py-0.5 text-xs font-medium">Desqualificado</span>
+              <span className="rounded border px-2 py-0.5 text-sm font-medium">Desqualificado</span>
             )}
-            {telefone && <p className="truncate text-xs tabular-nums text-muted-foreground">
+            {telefone && <p className="truncate text-sm tabular-nums text-muted-foreground">
               {contato && "WhatsApp · "}{telefone}
             </p>}
             </div>
@@ -301,7 +301,7 @@ function ConversaWhatsAppMimo({
           </nav>
         )}
         {q.isError && q.data && (
-          <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+          <p role="status" className="border-b border-border px-3 py-2 text-sm text-muted-foreground">
             Não foi possível atualizar a conversa.
           </p>
         )}
@@ -321,9 +321,9 @@ function ConversaWhatsAppMimo({
               <Skeleton className="h-10 w-2/5 max-w-36 rounded-2xl" />
             </div>
           ) : q.isError && !q.data ? (
-            <p role="alert" className="my-8 text-center text-sm text-destructive">Não foi possível carregar as mensagens deste lead.</p>
+            <p role="alert" className="my-8 text-center text-base text-destructive">Não foi possível carregar as mensagens deste lead.</p>
           ) : !visiveis.length ? (
-            <div className="grid min-h-36 place-content-center gap-2 text-center text-sm text-muted-foreground">
+            <div className="grid min-h-36 place-content-center gap-2 text-center text-base text-muted-foreground">
               <MessageCircle className="mx-auto size-6" aria-hidden="true" />
               <p>Nenhuma mensagem registrada nesta conversa.</p>
             </div>
@@ -337,7 +337,7 @@ function ConversaWhatsAppMimo({
                 return (
                   <Fragment key={m.id}>
                     {mudouDia && (
-                      <li className="my-2 justify-self-center rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+                      <li className="my-2 justify-self-center rounded-full border border-border bg-card px-3 py-1 text-sm font-medium text-muted-foreground">
                         {dia}
                       </li>
                     )}
@@ -367,10 +367,10 @@ function ConversaWhatsAppMimo({
           <div role="group" aria-label="Roteiro do Piloto B"
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
             <div className="min-w-0 flex-1 basis-52">
-              <p className="text-xs font-medium text-primary">
+              <p className="text-sm font-medium text-primary">
                 Piloto B · passo {passoAtual} de {passos.length}{passoAtual <= (feitos ?? 0) && " · já enviado"}
               </p>
-              <p className="text-sm">{passo.quando}</p>
+              <p className="text-base">{passo.quando}</p>
             </div>
             <div className="flex items-center gap-1">
               <Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Passo anterior"
@@ -415,7 +415,7 @@ function ConversaWhatsAppMimo({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {avisoResposta && <p role="status" className="text-xs text-muted-foreground">{avisoResposta}</p>}
+        {avisoResposta && <p role="status" className="text-sm text-muted-foreground">{avisoResposta}</p>}
         <Label htmlFor={mensagemId} className="sr-only">Sua mensagem</Label>
         <div className="overflow-hidden rounded-xl border border-input bg-background focus-within:ring-1 focus-within:ring-ring lg:flex lg:items-end lg:focus-within:ring-2">
           <Textarea id={mensagemId} ref={entrada} value={texto} rows={2} maxLength={2000} enterKeyHint="send"
@@ -434,7 +434,7 @@ function ConversaWhatsAppMimo({
             </Button>
           </div>
         </div>
-        <p role="status" className={cn("text-xs", estado && estado !== "enviada" ? "text-destructive" : "text-muted-foreground",
+        <p role="status" className={cn("text-sm", estado && estado !== "enviada" ? "text-destructive" : "text-muted-foreground",
           !estado && "hidden sm:block")}>
           {estado ? mensagensEnvio[estado] : "Enter envia · Shift+Enter quebra a linha"}{saidas.at(-1)?.numeroSaida ? ` · Saída: +${saidas.at(-1)?.numeroSaida}` : ""}
         </p>

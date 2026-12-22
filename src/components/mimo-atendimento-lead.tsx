@@ -59,7 +59,7 @@ export function ListaAtendimentoMimo({
 }) {
   if (!leads.length) {
     return (
-      <div className="m-3 grid min-h-44 place-content-center justify-items-center gap-3 rounded-2xl border border-dashed border-border bg-card/60 px-4 text-center text-sm text-muted-foreground">
+      <div className="m-3 grid min-h-44 place-content-center justify-items-center gap-3 rounded-2xl border border-dashed border-border bg-card/60 px-4 text-center text-base text-muted-foreground">
         <span className="grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
           <Users className="size-6" aria-hidden="true" />
         </span>
@@ -94,7 +94,7 @@ export function ListaAtendimentoMimo({
           >
             <h3
               className={cn(
-                "flex items-center justify-between gap-1 text-xs font-semibold text-foreground",
+                "flex items-center justify-between gap-1 text-sm font-semibold text-foreground",
                 funil ? "mb-2 px-1" : "px-4 pb-1.5 pt-3",
               )}
             >
@@ -142,7 +142,7 @@ export function ListaAtendimentoMimo({
                         )}
                         <span className="block min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
-                            <span className="min-w-0 truncate text-sm font-semibold">
+                            <span className="min-w-0 truncate text-base font-semibold">
                               {lead.nome_empresa}
                             </span>
                             {!funil && lead.ultimo_contato_whatsapp_em && (
@@ -160,7 +160,7 @@ export function ListaAtendimentoMimo({
                               funil && "flex-wrap",
                             )}
                           >
-                            <span className="min-w-0 truncate text-xs text-muted-foreground">
+                            <span className="min-w-0 truncate text-sm text-muted-foreground">
                               {lead.nome_contato ||
                                 lead.telefone ||
                                 responsavelDoLead(lead, membros)}
@@ -172,7 +172,7 @@ export function ListaAtendimentoMimo({
                             )}
                           </span>
                           {funil && (
-                            <span className="mt-2 block truncate text-xs text-muted-foreground">
+                            <span className="mt-2 block truncate text-sm text-muted-foreground">
                               {responsavelDoLead(lead, membros)}
                             </span>
                           )}
@@ -183,7 +183,7 @@ export function ListaAtendimentoMimo({
                 })}
               </ul>
             ) : (
-              <p className="px-1 py-2 text-xs text-muted-foreground">Nenhum lead</p>
+              <p className="px-1 py-2 text-sm text-muted-foreground">Nenhum lead</p>
             )}
           </section>
         );
@@ -222,7 +222,7 @@ export function EspacoConversaMimo({
   const fichaId = useId();
   if (!lead) {
     return (
-      <div className="grid min-h-56 place-content-center justify-items-center gap-3 p-5 text-center text-sm text-muted-foreground lg:min-h-96">
+      <div className="grid min-h-56 place-content-center justify-items-center gap-3 p-5 text-center text-base text-muted-foreground lg:min-h-96">
         {carregando ? (
           <p role="status">Carregando lead…</p>
         ) : erro ? (

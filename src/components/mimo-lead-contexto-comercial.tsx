@@ -13,7 +13,7 @@ export function ContextoComercialLead({leadId,usuarioId}:{leadId:string;usuarioI
   if(q.isPending) return <p role="status">Carregando contexto comercial…</p>;
   if(q.isError) return <p role="alert">Contexto comercial indisponível. <Button variant="link" onClick={()=>void q.refetch()}>Tentar novamente</Button></p>;
   const c=q.data;
-  return <section className="space-y-5 py-4 text-sm">
+  return <section className="space-y-5 py-4 text-base">
     <div className="flex flex-wrap items-start gap-2"><Button asChild><Link to="/mimo/tira-pedido" search={{lead:leadId}}>Novo pedido para este lead</Link></Button><BotaoLinkPedidoLead leadId={leadId}/></div>
     <dl className="grid gap-4 sm:grid-cols-2"><div><dt className="text-muted-foreground">Entrada · horário de São Paulo</dt><dd>{exibirComercial(c.lead.entrada_em)}</dd></div><div><dt className="text-muted-foreground">Origem registrada</dt><dd>{ORIGENS[c.lead.origem as keyof typeof ORIGENS]??'Não informada'}</dd></div><div><dt className="text-muted-foreground">Campanha registrada</dt><dd>{c.lead.campanha_origem||'Não informada'}</dd></div><div><dt className="text-muted-foreground">Anúncio registrado</dt><dd>{c.lead.anuncio_origem||'Não informado'}</dd></div></dl>
     <div className="border-t pt-4"><h3 className="font-medium">Evidências de anúncio no WhatsApp</h3>{c.evidencias.length?<ul className="mt-2 space-y-2">{c.evidencias.map((e,i)=><li key={i} className="break-words">{e.titulo||'Referência registrada'} · {e.referencia||'Sem identificador'} · {e.tipo||'Tipo não informado'} · {exibirComercial(e.contato_em)}</li>)}</ul>:<p className="mt-2 text-muted-foreground">Sem evidência de anúncio registrada. A conversa não comprova origem Meta Ads.</p>}</div>

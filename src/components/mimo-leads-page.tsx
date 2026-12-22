@@ -241,7 +241,7 @@ export function MimoLeadsPage() {
                   >
                     <Hourglass aria-hidden="true" /> Qualificados sem proposta
                   </Button>
-                  <details className="rounded-xl border border-border bg-card text-sm open:basis-full">
+                  <details className="rounded-xl border border-border bg-card text-base open:basis-full">
                     <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                       <SlidersHorizontal aria-hidden="true" className="size-4" />
                       {temFiltros ? "Filtros · ativos" : "Filtros"}
@@ -325,18 +325,18 @@ export function MimoLeadsPage() {
                   </details>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-base text-muted-foreground">
                     <h2 className="font-semibold">
                       {visao === "funil" ? "Etapas comerciais" : "Conversas"}
                     </h2>
                     {lista.data && (
-                      <p className="text-xs">
+                      <p className="text-sm">
                         {total} {total === 1 ? "lead" : "leads"}
                         {visao === "funil" && total > itensPorPagina && " · quadro por página"}
                       </p>
                     )}
                     {lista.isPlaceholderData && (
-                      <span role="status" className="text-xs">
+                      <span role="status" className="text-sm">
                         Atualizando leads…
                       </span>
                     )}
@@ -381,7 +381,7 @@ export function MimoLeadsPage() {
                   aria-label="Páginas de leads"
                   className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2"
                 >
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-sm text-muted-foreground">
                     Página {filtros.pagina + 1} de {Math.max(1, Math.ceil(total / itensPorPagina))}
                   </span>
                   <div className="flex gap-1">

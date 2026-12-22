@@ -228,12 +228,12 @@ export function FollowupsLeadMimo({
         </div>
       </header>
       {!fila && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           Lembretes internos para acompanhar o próximo passo de cada lead.
         </p>
       )}
       {q.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-base text-muted-foreground">
           Consultando follow-ups…
         </p>
       ) : q.isError ? (
@@ -253,7 +253,7 @@ export function FollowupsLeadMimo({
             <dl className="grid grid-cols-3 gap-2 border-y border-border py-3">
               {(["atrasados", "hoje", "proximos"] as const).map((k) => (
                 <div key={k} className="min-w-0">
-                  <dt className="truncate text-xs text-muted-foreground">{rotuloContagem[k]}</dt>
+                  <dt className="truncate text-sm text-muted-foreground">{rotuloContagem[k]}</dt>
                   <dd className="font-display text-xl tabular-nums">{counts[k]}</dd>
                 </div>
               ))}
@@ -305,7 +305,7 @@ export function FollowupsLeadMimo({
             </Select>
           </div>
           {!filtrados.length && (
-            <p className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-6 text-center text-sm text-muted-foreground">
+            <p className="rounded-xl border border-dashed border-border bg-card/60 px-4 py-6 text-center text-base text-muted-foreground">
               Nenhum follow-up neste filtro.
             </p>
           )}
@@ -317,7 +317,7 @@ export function FollowupsLeadMimo({
           >
             {grupos.map(({ titulo, itens }) => (
               <section key={titulo || "followups"} aria-label={titulo || "Agendamentos"}>
-                {titulo && <h3 className="mb-2 text-xs font-semibold">{titulo}</h3>}
+                {titulo && <h3 className="mb-2 text-sm font-semibold">{titulo}</h3>}
                 <ol className={fila ? "space-y-2" : "space-y-3"}>
                   {itens.map((f) => {
                     const responsavel = membros[f.responsavel_id] ?? "Responsável inativo";
@@ -346,13 +346,13 @@ export function FollowupsLeadMimo({
                             }}
                             onFocus={() => fila.preparar(f.lead_id)}
                             className={cn(
-                              "grid w-full gap-1 rounded-xl border px-2.5 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                              "grid w-full gap-1 rounded-xl border px-2.5 py-2 text-left text-base outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
                               selecionado
                                 ? "border-primary/50 bg-accent"
                                 : "border-border bg-card hover:bg-muted/60",
                             )}
                           >
-                            <span className="flex items-center justify-between gap-2 text-xs font-medium">
+                            <span className="flex items-center justify-between gap-2 text-sm font-medium">
                               <time dateTime={f.prazo}>{exibirComercial(f.prazo)}</time>
                               <MessageCircle
                                 className="size-4 shrink-0 text-primary"
@@ -362,10 +362,10 @@ export function FollowupsLeadMimo({
                             {nome && (
                               <span className="font-semibold [overflow-wrap:anywhere]">{nome}</span>
                             )}
-                            <span className="line-clamp-3 whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">
+                            <span className="line-clamp-3 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
                               {f.observacao}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-sm text-muted-foreground">
                               {responsavel}
                               {f.origem === "ia" && " · Agendado pela IA"}
                             </span>
@@ -379,7 +379,7 @@ export function FollowupsLeadMimo({
                     return (
                       <li
                         key={f.id}
-                        className="rounded-xl border border-border bg-card px-4 py-3 text-sm"
+                        className="rounded-xl border border-border bg-card px-4 py-3 text-base"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -469,7 +469,7 @@ export function FollowupsLeadMimo({
             {(edicao.visita ? TITULOS_VISITA : TITULOS_FOLLOW)[edicao.acao]}
           </h3>
           <fieldset disabled={mutation.isPending} className="space-y-3">
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-1 text-base">
               Data e hora · America/Sao_Paulo
               <Input
                 aria-label="Data e hora do follow-up"
@@ -496,7 +496,7 @@ export function FollowupsLeadMimo({
                 ))}
               </SelectContent>
             </Select>
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-1 text-base">
               {edicao.visita ? "Observação (opcional)" : "Observação"}
               <Textarea
                 aria-label="Observação do follow-up"
