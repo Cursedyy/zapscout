@@ -34,7 +34,7 @@ export function prazoUmaHoraUtil(inicio: string | Date): Date {
 /**
  * O aviso mais recente de cada lead que venceu 1 hora útil sem a equipe marcar atendimento no grupo.
  * Ficam fora os leads que já receberam o segundo aviso (uma vez por lead), os que alguém da MiMo
- * respondeu na conversa e os já encerrados (perdido, pedido fechado ou não qualificado).
+ * respondeu na conversa e os já encerrados (leadEncerrado) ou com a conversa bloqueada.
  */
 export function avisosSemResposta(
   escalacoes: EscalacaoQualificada[],
@@ -47,7 +47,7 @@ export function avisosSemResposta(
     if (!u || Date.parse(e.criado_em) > Date.parse(u.criado_em)) ultimo.set(e.lead_id, e);
   }
   const marcados = new Set(escalacoes
-    .filter((e) => e.erro === MARCAS_SEM_RESPOSTA.enviado || e.erro === MARCAS_SEM_RESPOSTA.incerto).map((e) => e.lead_id));
+    .filter((e) => e.erro?.startsWith("sem_resposta_")).map((e) => e.lead_id));
   return [...ultimo.values()].filter((e) => {
     const vencido = agora.getTime() - prazoUmaHoraUtil(e.enviado_em).getTime();
     return vencido >= 0 && vencido <= TOLERANCIA_MS && !e.atendido_em && !marcados.has(e.lead_id) &&
@@ -69,8 +69,10 @@ export function respondidosPorHumano(
       ? [e.lead_id] : []));
 }
 
-export const leadEncerrado = (l: { etapa: string; qualificacao: string }) =>
-  l.etapa === "perdido" || l.etapa === "pedido_fechado" || l.qualificacao === "nao_qualificado";
+/** Pedido fechado antes do aviso não encerra: o cliente voltou para uma recompra e também precisa de resposta. */
+export const leadEncerrado = (l: { etapa: string; qualificacao: string; conversao_em?: string | null }, avisoEm = "") =>
+  l.etapa === "perdido" || l.qualificacao === "nao_qualificado" ||
+  (l.etapa === "pedido_fechado" && !(Date.parse(l.conversao_em ?? "") < Date.parse(avisoEm)));
 
 export function textoSemResposta(
   lead: { id: string; nome_contato: string; nome_empresa: string; estado: string; ramo: string; telefone_normalizado: string | null },

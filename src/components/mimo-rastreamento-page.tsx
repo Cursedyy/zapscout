@@ -285,7 +285,9 @@ export function MimoRastreamentoPage() {
                     podeVincular={consulta.data.frenet.podeVincular}
                   />
                 )}
-                {entrega.status !== "entregue" && <MimoRastreamentoAviso pedidoId={entrega.id} />}
+                {entrega.status !== "entregue" && (
+                  <MimoRastreamentoAviso pedidoId={entrega.id} status={entrega.status} />
+                )}
               </article>
             ))}
           </div>

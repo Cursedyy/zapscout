@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { obterRemetenteAgente } from "./mimo-agente-worker.server";
+import { MARCAS_SEM_RESPOSTA } from "./mimo-agente-sem-resposta";
 import { uazConfirmarGrupoQuentes, uazListarReacoesGrupoQuentes } from "./uazapi.server";
 
 type Db = Omit<Database, "public"> & {
@@ -22,7 +23,14 @@ export async function sincronizarReacoesMimo() {
   const token = await obterRemetenteAgente(destino.empresa, destino.vinculo);
   if (!token) return "remetente_indisponivel";
   const grupo = await uazConfirmarGrupoQuentes(token, destino.jid);
-  const reacoes = await uazListarReacoesGrupoQuentes(token, grupo, destino.desde);
+  // Reação no segundo aviso (sem resposta há 1 h) vale para o primeiro, que é o que o banco conhece.
+  const segundos = await db.from("mimo_agente_alertas").select("message_id,erro").eq("empresa_id", destino.empresa)
+    .gte("created_at", destino.desde).like("erro", MARCAS_SEM_RESPOSTA.enviado + ":%");
+  if (segundos.error) throw Error("grupo_reacoes_segundo_aviso_indisponivel");
+  const idCurto = (id: string) => id.split(":").at(-1)!;
+  const primeiro = new Map((segundos.data ?? []).map((a) => [idCurto(a.erro!), a.message_id!]));
+  const reacoes = (await uazListarReacoesGrupoQuentes(token, grupo, destino.desde))
+    .map((r) => ({ ...r, alvo: primeiro.get(idCurto(r.alvo)) ?? r.alvo }));
   let atendidos = 0;
   for (let inicio = 0; inicio < reacoes.length; inicio += 100) {
     const r = await db.rpc("mimo_quentes_reacoes", {

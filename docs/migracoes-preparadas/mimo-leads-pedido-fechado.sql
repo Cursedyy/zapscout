@@ -9,6 +9,8 @@
 --   o mesmo valorVendido das Vendas diárias);
 -- - data = primeira confirmação desse pedido (versões), nunca antes da entrada do lead;
 -- - cancelados não mexem no lead. Fica no histórico do lead sem autor (escrita do sistema).
+-- - lead que já tem data de conversão fica como a equipe deixou.
+-- Aplicar ANTES a migração 0108, senão as tarefas automáticas de PIX e faturamento são canceladas.
 -- Conferir antes quantos leads mudam: rode só o SELECT do bloco "primeiro" com count(*).
 
 BEGIN;
@@ -34,6 +36,7 @@ UPDATE public.mimo_leads l
        valor_pedido = round(greatest(f.centavos, 0) / 100.0, 2),
        conversao_em = greatest(f.confirmado_em, l.entrada_em)
   FROM primeiro f
- WHERE l.empresa_id = f.empresa_id AND l.id = f.lead_id AND l.etapa <> 'pedido_fechado';
+ WHERE l.empresa_id = f.empresa_id AND l.id = f.lead_id AND l.etapa <> 'pedido_fechado'
+   AND l.conversao_em IS NULL;
 
 COMMIT;

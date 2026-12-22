@@ -24,15 +24,24 @@ export async function avisarSemRespostaMimo(agora = new Date()) {
 
   const ids = candidatos.map((c) => c.lead_id);
   const avisoEm = new Map(candidatos.map((c) => [c.lead_id, c.criado_em]));
-  const [marcados, leads, enviadas] = await Promise.all([
+  // A análise de sinal quente pode sair até 24 h depois da mensagem do lead.
+  const eventos = (direcao: "enviada" | "recebida") => db.from("mimo_whatsapp_eventos").select("lead_id,contato_em,message_id")
+    .eq("empresa_id", empresa).eq("direcao", direcao).in("lead_id", ids)
+    .gte("contato_em", new Date(Date.parse([...avisoEm.values()].sort()[0]) - 86_400_000).toISOString()).order("contato_em");
+  const [marcados, leads, enviadas, recebidas, bloqueadas] = await Promise.all([
     db.from("mimo_agente_alertas").select("lead_id").eq("empresa_id", empresa).in("lead_id", ids)
-      .in("erro", Object.values(MARCAS_SEM_RESPOSTA)),
-    db.from("mimo_leads").select("id,nome_contato,nome_empresa,estado,ramo,telefone_normalizado,etapa,qualificacao")
+      .like("erro", "sem_resposta_%"),
+    db.from("mimo_leads").select("id,nome_contato,nome_empresa,estado,ramo,telefone_normalizado,etapa,qualificacao,conversao_em")
       .eq("empresa_id", empresa).in("id", ids),
-    db.from("mimo_whatsapp_eventos").select("lead_id,contato_em,message_id").eq("empresa_id", empresa)
-      .eq("direcao", "enviada").in("lead_id", ids).gte("contato_em", [...avisoEm.values()].sort()[0]),
+    eventos("enviada"),
+    eventos("recebida"),
+    db.from("mimo_agente_conversas").select("lead_id").eq("empresa_id", empresa).eq("estado", "bloqueada").in("lead_id", ids),
   ]);
-  if (marcados.error || leads.error || enviadas.error) throw Error("sem_resposta_indisponivel");
+  if (marcados.error || leads.error || enviadas.error || recebidas.error || bloqueadas.error) throw Error("sem_resposta_indisponivel");
+  // A resposta conta desde a última mensagem do lead antes do aviso: a equipe pode ter respondido antes de ele nascer.
+  const desde = new Map(avisoEm);
+  for (const r of recebidas.data ?? [])
+    if (r.lead_id && Date.parse(r.contato_em) <= Date.parse(avisoEm.get(r.lead_id)!)) desde.set(r.lead_id, r.contato_em);
   const mids = (enviadas.data ?? []).map((e) => e.message_id);
   const doAgente = mids.length
     ? await db.from("mimo_agente_fila").select("message_id").eq("empresa_id", empresa).is("solicitado_por", null).in("message_id", mids)
@@ -42,8 +51,8 @@ export async function avisarSemRespostaMimo(agora = new Date()) {
   const porId = new Map((leads.data ?? []).map((l) => [l.id, l]));
   const avisar = avisosSemResposta(escalacoes, agora, {
     avisados: new Set((marcados.data ?? []).flatMap((m) => (m.lead_id ? [m.lead_id] : []))),
-    respondidos: respondidosPorHumano(enviadas.data ?? [], new Set((doAgente.data ?? []).flatMap((f) => (f.message_id ? [f.message_id] : []))), avisoEm),
-    encerrados: new Set((leads.data ?? []).filter(leadEncerrado).map((l) => l.id)),
+    respondidos: respondidosPorHumano(enviadas.data ?? [], new Set((doAgente.data ?? []).flatMap((f) => (f.message_id ? [f.message_id] : []))), desde),
+    encerrados: new Set([...(leads.data ?? []).filter((l) => leadEncerrado(l, avisoEm.get(l.id))).map((l) => l.id), ...(bloqueadas.data ?? []).flatMap((b) => b.lead_id ?? [])]),
   }).filter((c) => porId.has(c.lead_id)).slice(0, POR_RODADA);
   if (!avisar.length) return "nenhum";
 
@@ -61,8 +70,9 @@ export async function avisarSemRespostaMimo(agora = new Date()) {
         return !u.error && u.data?.length === 1;
       },
       enviar: (t, numero, texto) => (grupo ? uazEnviarGrupoQuentes(t, grupo, texto) : uazSendText(t, numero, texto)),
-      finalizar: async (aceita) => {
-        if (!aceita) await db.from("mimo_agente_alertas").update({ erro: MARCAS_SEM_RESPOSTA.incerto }).eq("id", c.alerta);
+      // O id do segundo aviso fica na marca: a equipe também reage nele (sincronizarReacoesMimo).
+      finalizar: async (aceita, id) => {
+        await db.from("mimo_agente_alertas").update({ erro: aceita ? `${MARCAS_SEM_RESPOSTA.enviado}:${id}` : MARCAS_SEM_RESPOSTA.incerto }).eq("id", c.alerta);
       },
     });
     if (r === "aceita") enviados++;

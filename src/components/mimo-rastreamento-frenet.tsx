@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +49,7 @@ function Remessas({
   codigoServico: string | null;
   podeVincular: boolean;
 }) {
+  const queryClient = useQueryClient();
   const listar = useServerFn(listarRemessasFrenetMimo);
   const vincular = useServerFn(vincularRemessaFrenetMimo);
   const consultar = useServerFn(consultarRemessaFrenetMimo);
@@ -70,6 +71,7 @@ function Remessas({
     onSuccess: async () => {
       eventos.reset();
       setFormulario(null);
+      void queryClient.invalidateQueries({ queryKey: ["mimo-aviso-cliente", pedidoId] });
       await lista.refetch();
     },
   });

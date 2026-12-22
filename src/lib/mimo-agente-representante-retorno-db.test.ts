@@ -133,6 +133,23 @@ it("representante já orientado que volta a escrever: segue pausado e sem perfil
       expect(await worker("enviada", { ...tarefa, messageId: "resp-" + texto.length })).toBe(true);
       expect(await estado(novo)).toEqual({ ...perdido, estado: "pausada", motivo: "representacao", fila: 0 });
     }
+
+    // 0109: a customer whose lead was closed by the order is answered while the conversation is with the agent.
+    const cliente = await seed(7);
+    await db.query("UPDATE mimo_agente_conversas SET estado='agente',motivo='' WHERE id=$1", [cliente.conversa]);
+    await db.query("UPDATE mimo_leads SET etapa='pedido_fechado',valor_pedido=2000,conversao_em=teste_agora() WHERE id=$1", [cliente.lead]);
+    const pergunta = async () => {
+      const ev = crypto.randomUUID();
+      await db.query("INSERT INTO mimo_whatsapp_eventos(id,empresa_id,vinculo_id,message_id,direcao,texto,contato_em) VALUES($1,$2,$3,$4,'recebida','Meu pedido já saiu?',teste_agora())", [ev, emp, binding, "in-" + ev]);
+      await db.query("UPDATE mimo_whatsapp_eventos SET lead_id=$1 WHERE id=$2", [cliente.lead, ev]);
+      await db.exec("UPDATE teste_relogio SET t=t+interval '1 minute'");
+      return worker("reservar");
+    };
+    expect(await pergunta()).toBeNull();
+    const cliente0109 = sql("drizzle/migrations/0109_mimo_agente_responde_cliente.sql");
+    await db.exec(cliente0109);
+    await db.exec(cliente0109); // idempotent
+    expect((await pergunta()).conversa).toBe(cliente.conversa);
   } finally {
     await db.close();
   }

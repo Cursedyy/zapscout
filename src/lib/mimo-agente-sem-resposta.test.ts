@@ -85,6 +85,10 @@ describe("resposta humana", () => {
     expect(leadEncerrado({ etapa: "perdido", qualificacao: "pendente" })).toBe(true);
     expect(leadEncerrado({ etapa: "pedido_fechado", qualificacao: "qualificado" })).toBe(true);
     expect(leadEncerrado({ etapa: "contato_realizado", qualificacao: "nao_qualificado" })).toBe(true);
+    // Recompra: fechado antes do aviso continua recebendo; fechado depois, não.
+    const fechado = { etapa: "pedido_fechado", qualificacao: "qualificado", conversao_em: "2026-12-10T12:00:00Z" };
+    expect(leadEncerrado(fechado, "2027-01-08T13:00:00Z")).toBe(false);
+    expect(leadEncerrado(fechado, "2026-12-09T13:00:00Z")).toBe(true);
   });
 });
 

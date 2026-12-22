@@ -259,6 +259,7 @@ export const avisarClienteMimo = createServerFn({ method: "POST" })
           .max(20)
           .regex(/^[0-9A-Za-z./-]*$/)
           .default(""),
+        status: z.enum(STATUS_AVISO),
         enviar: z.boolean(),
       })
       .strict()
@@ -276,9 +277,10 @@ export const avisarClienteMimo = createServerFn({ method: "POST" })
       .select("*")
       .eq("empresa_id", acesso.empresaId)
       .eq("id", data.pedidoId)
-      .in("status", [...STATUS_AVISO])
+      .eq("status", data.status)
       .maybeSingle();
-    if (lido.error || !lido.data) throw Error("O aviso vale para pedidos faturados ou enviados.");
+    if (lido.error || !lido.data)
+      throw Error("O status do pedido mudou. Clique em Atualizar antes de avisar o cliente.");
     const pedido = mapear(lido.data as LinhaPedido);
     const status = pedido.status as StatusAviso;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -291,7 +293,8 @@ export const avisarClienteMimo = createServerFn({ method: "POST" })
         .eq("empresa_id", acesso.empresaId)
         .eq("id", pedido.lead_id)
         .maybeSingle(),
-      context.supabase
+      // A política da tabela só deixa o administrador ler; o filtro abaixo limita à linha de quem clica.
+      supabaseAdmin
         .from("mimo_whatsapp_vinculos")
         .select("numero_comercial")
         .eq("empresa_id", acesso.empresaId)
@@ -299,6 +302,8 @@ export const avisarClienteMimo = createServerFn({ method: "POST" })
         .eq("confirmado_por", context.userId)
         .eq("finalidade", "fechamento")
         .eq("ativo", true)
+        .order("confirmado_em", { ascending: false })
+        .order("id")
         .limit(1),
       status === "enviado"
         ? bancoRastreamentoFrenet(context.supabase)
@@ -316,6 +321,8 @@ export const avisarClienteMimo = createServerFn({ method: "POST" })
     ]);
     // Sem conferir avisos anteriores não envia: evita mandar duas vezes.
     if (fila.error) throw Error("Não foi possível conferir os avisos anteriores deste pedido.");
+    if (lead.error || linha.error || remessas.error)
+      throw Error("Não foi possível conferir os dados deste pedido. Tente de novo.");
     const numeroLinha = linha.data?.[0]?.numero_comercial ?? null;
     const entrega = entregaDoPedido(pedido);
     const dados: DadosAviso = {

@@ -174,9 +174,9 @@ it("mostra a mensagem pronta e avisa o cliente pela fila do painel", async () =>
   expect((await screen.findByLabelText("Mensagem ao cliente")).textContent).toContain(
     "Código de rastreio: AB123456789BR",
   );
-  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", nf: "", enviar: false } });
+  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", status: "enviado", nf: "", enviar: false } });
   await user.click(screen.getByRole("button", { name: "Enviar pelo WhatsApp" }));
-  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", nf: "", enviar: true } });
+  expect(f.avisar).toHaveBeenCalledWith({ data: { pedidoId: "p1", status: "enviado", nf: "", enviar: true } });
   expect(await screen.findByText("Aviso enviado ao cliente.")).toBeTruthy();
   expect(await screen.findByText("Cliente já avisado deste status pelo painel.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Enviar pelo WhatsApp" })).toBeNull();

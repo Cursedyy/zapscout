@@ -147,7 +147,9 @@ export async function fecharLeadPeloPedidoMimo(empresaId: string, pedidoId: stri
     const primeiro = primeiroPedidoVendido(pedidos, (versoes.data ?? []) as unknown as { pedido_id: string; created_at: string }[]);
     const fechamento = primeiro && fechamentoDoLead(primeiro.pedido, lead.data, primeiro.em);
     if (fechamento) await supabaseAdmin.from("mimo_leads").update(fechamento)
-      .eq("empresa_id", empresaId).eq("id", salvo.lead_id).neq("etapa", "pedido_fechado");
+      .eq("empresa_id", empresaId).eq("id", salvo.lead_id).neq("etapa", "pedido_fechado")
+      // Já teve conversão e a equipe reabriu: não volta sozinho para pedido fechado.
+      .is("conversao_em", null);
   } catch {
     // O pedido já está gravado; o SQL preparado cobre o lead que ficar sem fechar.
   }
