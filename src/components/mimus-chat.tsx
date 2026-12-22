@@ -13,6 +13,7 @@ type Mensagem = { role: "user" | "assistant"; content: string };
 
 export function MimusChat({ rota }: { rota: string }) {
   const [aberto, setAberto] = useState(false);
+  const [lado, setLado] = useState<"bottom" | "left" | "right">("bottom");
   const [pergunta, setPergunta] = useState("");
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [carregando, setCarregando] = useState(false);
@@ -34,6 +35,20 @@ export function MimusChat({ rota }: { rota: string }) {
       block: "nearest",
     });
   }, [mensagens, carregando]);
+
+  function alternar() {
+    const botao = mascote.current?.getBoundingClientRect();
+    // Sem altura para a conversa embaixo, no computador ela abre ao lado do Mimus.
+    if (botao)
+      setLado(
+        innerWidth < 768 || innerHeight - botao.bottom >= 480
+          ? "bottom"
+          : botao.left > innerWidth / 2
+            ? "left"
+            : "right",
+      );
+    setAberto((valor) => !valor);
+  }
 
   async function enviar(evento?: FormEvent) {
     evento?.preventDefault();
@@ -72,19 +87,10 @@ export function MimusChat({ rota }: { rota: string }) {
         if (!valor) requestAnimationFrame(() => mascote.current?.focus());
       }}
     >
-      <MimusMascote
-        ref={mascote}
-        chatAberto={aberto}
-        onClick={() => setAberto((valor) => !valor)}
-      />
-      <PopoverAnchor asChild>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none fixed right-[max(0.75rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+6rem)] size-px max-md:top-[calc(env(safe-area-inset-top)+15rem)]"
-        />
-      </PopoverAnchor>
+      <MimusMascote ref={mascote} chatAberto={aberto} onClick={alternar} />
+      <PopoverAnchor virtualRef={mascote} />
       <PopoverContent
-        side="bottom"
+        side={lado}
         align="end"
         sideOffset={12}
         collisionPadding={12}
