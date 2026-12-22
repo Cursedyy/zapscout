@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { consultarAcessoMimo } from "@/lib/mimo-acesso.server";
 import { MIMO_SLUG } from "@/lib/mimo-acesso";
 import { mapaCerebroSchema, textoCerebroMimus } from "@/lib/mimo-cerebro-mapa";
+import { consultasDoPapel } from "@/lib/mimus-consultas.server";
 import { classificarErroMimus, consumirLimiteMimus, responderMimus } from "@/lib/mimus.server";
 
 const entradaSchema = z
@@ -68,7 +69,15 @@ export const perguntarMimus = createServerFn({ method: "POST" })
             cerebroMimo(empresa.id, acesso.papel),
           ])
         : ["", ""];
-      return { resposta: await responderMimus(data, acesso, conhecimento, cerebro) };
+      return {
+        resposta: await responderMimus(
+          data,
+          acesso,
+          conhecimento,
+          cerebro,
+          consultasDoPapel(acesso.papel),
+        ),
+      };
     } catch (erro) {
       if (erro instanceof Error && erro.message === "mimus_limite_atingido") throw erro;
       console.error("[Mimus] resposta_falhou", { categoria: classificarErroMimus(erro) });
