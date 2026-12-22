@@ -86,16 +86,18 @@ async function enviarUmaVez(
   para: ChipAquecimento,
   texto: string,
 ) {
+  let messageId: string;
   try {
     const r = await deps.enviar(empresa, de, para, texto, digitandoMs(deps.sortear));
     if (!r.id) throw Error("O WhatsApp não confirmou o envio.");
-    await deps.concluir(id, "enviada", { messageId: r.id });
-    return true;
+    messageId = r.id;
   } catch (erro) {
     const motivo = erro instanceof Error && erro.message ? erro.message : "Falha no envio.";
     await deps.concluir(id, "falha", { motivo: motivo.slice(0, 300) });
     return false;
   }
+  await deps.concluir(id, "enviada", { messageId });
+  return true;
 }
 
 async function agendarResposta(
