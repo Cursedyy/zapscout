@@ -11,7 +11,7 @@ export function ConfigAudioAgente() {
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
   return <section id="transcricao-audio" className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-[var(--shadow-card)]">
     <h2 className="font-semibold">Transcrição de áudios</h2>
-    <p className="text-sm text-muted-foreground">Cadastre sua chave OpenAI para o agente entender os áudios. Ela ficará salva na UazAPI do número de atendimento.</p>
+    <p className="text-sm text-muted-foreground">O agente entende os áudios pelo Gemini. A chave OpenAI é uma reserva, usada quando o Gemini falha, e fica salva na UazAPI do número de atendimento.</p>
     <form className="space-y-3" onSubmit={async (e) => {
       e.preventDefault();
       if (ocupado.current) return;

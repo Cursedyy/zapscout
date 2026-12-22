@@ -193,6 +193,24 @@ export async function uazBaixarImagem(token: string, messageId: string): Promise
   return { bytes: Uint8Array.from(binario, (caractere) => caractere.charCodeAt(0)), mime };
 }
 
+/** Audio of an authenticated message ID as base64; never fetches a URL supplied by a contact. */
+export async function uazBaixarAudio(token: string, messageId: string) {
+  const invalida = () => new UazApiError("resposta", "baixar áudio");
+  if (!messageId || messageId.length > 200) throw invalida();
+  const r = await call<{ base64Data?: unknown; mimetype?: unknown }>("/message/download", {
+    token,
+    body: { id: messageId, return_base64: true, generate_mp3: false, transcribe: false, download_quoted: false },
+    signal: AbortSignal.timeout(12000),
+    limiteResposta: limiteImagemBase64 + 8192,
+  });
+  // "audio/ogg; codecs=opus" -> "audio/ogg"
+  const mime = typeof r?.mimetype === "string" ? r.mimetype.split(";")[0].trim().toLowerCase() : "";
+  const base64 = r?.base64Data;
+  if (!/^audio\/[a-z0-9.+-]+$/.test(mime) || typeof base64 !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64))
+    throw invalida();
+  return { mime, base64 };
+}
+
 /** Transcribe by authenticated message ID; never fetch a URL supplied by a contact. */
 export async function uazTranscreverAudio(token: string, messageId: string, chave?: string): Promise<string> {
   if (!messageId || messageId.length > 200) throw new UazApiError("resposta", "transcrever áudio");

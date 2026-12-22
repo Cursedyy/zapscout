@@ -17,8 +17,8 @@ function partesGemini(content: string | ParteMensagemGemini[]) {
   if (typeof content === "string") return [{ text: content }];
   return content.map((part) => {
     if (part.type === "text") return { text: part.text };
-    const match = part.image_url.url.match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
-    if (!match) throw new Error("A imagem da conversa está em formato inválido.");
+    const match = part.image_url.url.match(/^data:((?:image|audio)\/[a-z0-9.+-]+);base64,([\s\S]+)$/i);
+    if (!match) throw new Error("A imagem ou o áudio da conversa está em formato inválido.");
     return { inlineData: { mimeType: match[1], data: match[2] } };
   });
 }

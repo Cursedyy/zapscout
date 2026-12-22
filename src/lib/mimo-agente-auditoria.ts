@@ -2,8 +2,9 @@ import { z } from "zod";
 import { TEXTO_MAIS_OPCOES } from "./mimo-agente-opcoes";
 
 /**
- * Read-only audit of the attendance agent's conversations: deterministic signals first, then a short
- * model classification for conversations nobody from the team acted on. Client-safe (no server imports).
+ * Audit of the attendance agent's conversations: deterministic signals first, then a short model
+ * classification for conversations nobody from the team acted on. Every lead still undecided goes back
+ * to the agent (migration 0112). Client-safe (no server imports).
  */
 export const DIAS_AUDITORIA_AGENTE = 7;
 /**
@@ -11,11 +12,6 @@ export const DIAS_AUDITORIA_AGENTE = 7;
  * saved items read, so it must stay at most 1000.
  */
 export const TETO_AUDITORIA_AGENTE = 1000;
-/**
- * Model calls per run (cost guard). Conversations past it still enter with the signal priority,
- * marked "pendente_ia", and can be sent to the model later with "Reavaliar com IA".
- */
-export const TETO_IA_AUDITORIA_AGENTE = 300;
 /**
  * Conversations per server request while Gemini is in use (each one may wait the pace); with
  * Claude see RITMOS_IA_AUDITORIA.
@@ -324,7 +320,7 @@ export function lerAvaliacaoAuditoria(bruto: string): AvaliacaoAuditoria | null 
 /**
  * Why the model did not evaluate a conversation it should have (stored in sem_modelo_por, at most
  * 40 chars, with avaliacao 'falha'): a short category, never the provider's message.
- * "pendente_ia" means not tried yet (per-run cap, stopped run or kept for a later retry).
+ * "pendente_ia" means not tried yet (stopped run or kept for a later retry).
  */
 export const FALHAS_IA_AUDITORIA = [
   "limite_uso",
@@ -406,7 +402,19 @@ export type ItemAuditoria = {
   proximaAcao: string;
   ultimaMensagemEm: string | null;
   mensagens: MensagemAuditoria[];
+  /** When the agent will write to this lead again; absent when it was not queued (or in saved runs). */
+  retomadaEm?: string;
 };
+
+/**
+ * Conversations offered to the agent: the database decides which leads are still undecided. A silent
+ * contact without any opportunity (spam, wrong number) is left to the 10-day outcome.
+ */
+export const podeRetomarAuditoria = (
+  i: Pick<ItemAuditoria, "estado" | "oportunidade" | "mensagens">,
+) =>
+  i.estado !== "bloqueada" &&
+  (i.oportunidade !== "nenhuma" || i.mensagens.at(-1)?.autor === "cliente");
 
 /** Items the model should still evaluate ("Reavaliar com IA as que faltaram"). */
 export const faltaIaAuditoria = (i: Pick<ItemAuditoria, "avaliacao">) => i.avaliacao === "falha";
@@ -541,6 +549,8 @@ export type RespostaLoteAuditoria = {
   /** Set when the model answered 429: the batch stopped calling it. */
   limite: { esperarS: number | null } | null;
   salvo: boolean;
+  /** False when the undecided leads could not be handed back to the agent (e.g. 0112 not applied). */
+  retomada?: boolean;
   /**
    * Provider in use at the end of the batch: "gemini" after a Claude fallback, so the client
    * continues the run at Gemini's pace. Absent in older responses (treated as the requested one).
@@ -570,11 +580,9 @@ export async function conduzirAuditoriaAgente(o: {
   /** Every final item so far, after each batch (progressive display). */
   aoItens?: (itens: ItemAuditoria[]) => void;
   parar?: () => boolean;
-  tetoIa?: number;
   /** Provider the server reported when the run started (default: Gemini's pace). */
   provedor?: ProvedorIaAuditoria;
 }) {
-  const tetoIa = o.tetoIa ?? TETO_IA_AUDITORIA_AGENTE;
   let provedor: ProvedorIaAuditoria = o.provedor ?? "gemini";
   const itens: ItemAuditoria[] = [];
   let fila = [...new Set(o.conversas)];
@@ -582,6 +590,7 @@ export async function conduzirAuditoriaAgente(o: {
   let chamadas = 0,
     esperas = 0,
     salvo = true,
+    retomada = true,
     semIa: SemIaPorAuditoria | null = null,
     desistiuPorLimite = false,
     parada = false;
@@ -600,7 +609,7 @@ export async function conduzirAuditoriaAgente(o: {
       parada = true;
     }
     const ritmo = RITMOS_IA_AUDITORIA[provedor];
-    const iaMaximo = semIa ? 0 : Math.max(0, Math.min(ritmo.lote, tetoIa - chamadas));
+    const iaMaximo = semIa ? 0 : ritmo.lote;
     const lote = fila.slice(0, iaMaximo ? ritmo.lote : LOTE_SEM_IA_AUDITORIA_AGENTE);
     const pedido: PedidoLoteAuditoria = {
       conversas: lote,
@@ -617,6 +626,7 @@ export async function conduzirAuditoriaAgente(o: {
     itens.push(...r.itens);
     if (r.itens.length) o.aoItens?.([...itens]);
     if (!r.salvo) salvo = false;
+    if (r.retomada === false) retomada = false;
     const feitas = new Set(r.itens.map((i) => i.conversaId));
     // Without the model nothing can be postponed; anything not returned is dropped (never loops).
     const adiadas = iaMaximo ? lote.filter((id) => r.adiadas.includes(id) && !feitas.has(id)) : [];
@@ -643,7 +653,7 @@ export async function conduzirAuditoriaAgente(o: {
     if (r.chamadasModelo && fila.length && !semIa)
       await o.esperar(RITMOS_IA_AUDITORIA[usado].intervaloMs);
   }
-  return { itens, salvo, chamadasModelo: chamadas, desistiuPorLimite, parada, provedor };
+  return { itens, salvo, retomada, chamadasModelo: chamadas, desistiuPorLimite, parada, provedor };
 }
 
 /** Rough minutes left: every remaining conversation may need one paced model call. */

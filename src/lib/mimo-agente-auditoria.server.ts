@@ -24,6 +24,7 @@ import {
   mascararTelefoneAuditoria,
   mensagemModeloAuditoria,
   oportunidadeSemModeloAuditoria,
+  podeRetomarAuditoria,
   resumoAuditoria,
   retryAfterAuditoria,
   sinaisAuditoriaAgente,
@@ -38,8 +39,9 @@ import {
 } from "./mimo-agente-auditoria";
 
 /**
- * Agent conversation audit. Read-only over conversations, leads, queue and messages: the only write
- * is the append-only audit record (migration 0079), and its absence never blocks the audit.
+ * Agent conversation audit. The evaluation only reads; the writes are the append-only audit record
+ * (migration 0079) and the queue of undecided leads the agent resumes (migration 0112). The absence
+ * of either never blocks the audit.
  */
 // Tables and RPCs of 0079 are not in the generated types until the migration is applied.
 const db = supabaseAdmin as unknown as SupabaseClient;
@@ -476,6 +478,28 @@ export async function registrarItensAuditoria(
     if (r.error) ok = false;
   }
   return ok;
+}
+
+/**
+ * Hands the undecided leads of a batch back to the agent and marks when each one goes out. The RPC
+ * holds every rule (who is undecided, pace, hours) and resumes at most once per lead message.
+ */
+export async function retomarItensAuditoria(empresa: string, ator: string, itens: ItemAuditoria[]) {
+  const conversas = itens.filter(podeRetomarAuditoria).map((i) => i.conversaId);
+  const quando = new Map<string, string>();
+  for (const parte of pedacos(conversas, ITENS_POR_REGISTRO)) {
+    const r = await db.rpc("mimo_agente_auditoria_retomar", {
+      _empresa: empresa,
+      _ator: ator,
+      _conversas: parte,
+    });
+    if (r.error) return { itens, retomada: false };
+    for (const x of (r.data ?? []) as { conversa: string; em: string }[]) quando.set(x.conversa, x.em);
+  }
+  return {
+    itens: itens.map((i) => ({ ...i, retomadaEm: quando.get(i.conversaId) })),
+    retomada: true,
+  };
 }
 
 type LinhaExecucao = {

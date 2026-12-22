@@ -381,20 +381,14 @@ describe("auditoria do agente: falhas e ritmo da IA", () => {
     expect(esperas).toEqual([60_000]);
   });
 
-  it("teto de IA por execução: o restante entra pelos sinais como pendente de IA", async () => {
+  it("sem teto de IA: uma auditoria grande é toda avaliada", async () => {
     const s = servidor(new Set());
     const r = await conduzirAuditoriaAgente({
-      conversas: ids(7),
+      conversas: ids(420),
       chamarLote: s.chamarLote,
       esperar: async () => {},
-      tetoIa: 5,
     });
-    expect(r.chamadasModelo).toBe(5);
-    expect(r.itens.filter((i) => i.avaliacao === "modelo")).toHaveLength(5);
-    expect(
-      r.itens.filter((i) => i.semModeloPor === "pendente_ia").map((i) => i.conversaId),
-    ).toEqual(["c6", "c7"]);
-    expect(s.pedidos.map((p) => p.iaMaximo)).toEqual([4, 1, 0]);
+    expect(r.itens.filter((i) => i.avaliacao === "modelo")).toHaveLength(420);
   });
 
   it("parar no meio registra o que falta como pendente de IA, sem chamar o modelo", async () => {

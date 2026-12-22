@@ -10,7 +10,6 @@ import {
   ROTULOS_PROVEDOR_IA_AUDITORIA,
   ROTULOS_SINAIS_AUDITORIA,
   TETO_AUDITORIA_AGENTE,
-  TETO_IA_AUDITORIA_AGENTE,
   comOportunidadeAuditoria,
   conduzirAuditoriaAgente,
   faltaIaAuditoria,
@@ -165,6 +164,10 @@ export function AuditoriaAgente({
       });
       if (inicio.historico && !r.salvo)
         avisos.push("Parte do resultado não foi salva no histórico.");
+      if (!r.retomada)
+        avisos.push(
+          "Parte dos leads não voltou para o agente. Confira se a migração 0112 foi aplicada e audite de novo.",
+        );
       if (inicio.provedorIa === "claude" && r.provedor === "gemini")
         avisos.push(
           "O Claude ficou indisponível durante a auditoria; o restante foi avaliado pelo Gemini, no ritmo mais lento.",
@@ -176,10 +179,6 @@ export function AuditoriaAgente({
       else if (r.parada)
         avisos.push(
           "Auditoria parada: as conversas que faltaram entraram pela prioridade dos sinais e podem ser reavaliadas com IA.",
-        );
-      if (r.chamadasModelo >= TETO_IA_AUDITORIA_AGENTE && r.itens.some(faltaIaAuditoria))
-        avisos.push(
-          `Esta auditoria usou o máximo de ${TETO_IA_AUDITORIA_AGENTE} avaliações de IA; o restante ficou pendente de IA.`,
         );
       setResultado({
         titulo: reavaliar
@@ -226,6 +225,7 @@ export function AuditoriaAgente({
   const resumo = resumoAuditoria(itens);
   const visiveis = todas ? itens : itens.filter(comOportunidadeAuditoria);
   const faltam = resultado?.itens.filter(faltaIaAuditoria) ?? [];
+  const retomadas = itens.filter((i) => i.retomadaEm).length;
   const falhasTexto = textoFalhasAuditoria(resumo.falhasPor);
 
   return (
@@ -238,9 +238,11 @@ export function AuditoriaAgente({
           </h2>
           <p className="text-sm text-muted-foreground">
             Revisa todas as conversas com mensagem nos últimos 7 dias (horário de São Paulo) e
-            aponta leads com chance de venda que ficaram sem atendimento da equipe. Só leitura: não
-            muda conversas nem leads e não envia mensagens. Consome IA (uma avaliação por conversa
-            sem resposta da equipe, até {TETO_IA_AUDITORIA_AGENTE} por auditoria), no máximo{" "}
+            aponta leads com chance de venda que ficaram sem atendimento da equipe. Todo lead ainda
+            não qualificado nem desqualificado volta para o agente, que responde ou retoma a
+            pergunta pendente até definir o lead (das 8h às 20h, uma mensagem a cada 2 minutos).
+            Consome IA (uma avaliação por conversa
+            sem resposta da equipe), no máximo{" "}
             {ritmoIa.porMinuto} por minuto para não tirar a cota do agente de atendimento
             {provedorIa === "claude"
               ? ": com muitas conversas leva alguns minutos."
@@ -310,6 +312,15 @@ export function AuditoriaAgente({
             <MimoIndicador rotulo="Oportunidade alta" valor={resumo.altas} />
             <MimoIndicador rotulo="Já com a equipe" valor={resumo.escaladas} />
           </dl>
+          {retomadas > 0 && (
+            <p className="text-sm">
+              <strong>
+                {retomadas === 1
+                  ? "1 lead sem definição voltou para o agente."
+                  : `${retomadas} leads sem definição voltaram para o agente.`}
+              </strong>
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Avaliadas pela IA: {resumo.avaliadasModelo}
             {resumo.falhas
@@ -407,7 +418,11 @@ function ItemAuditoriaCartao({
         </div>
         <div className="flex flex-wrap gap-2">
           {op ? <MimoSelo tom={op.tom}>{op.rotulo}</MimoSelo> : <MimoSelo>Sem avaliação</MimoSelo>}
-          <MimoSelo>{ESTADO[i.estado] ?? i.estado}</MimoSelo>
+          <MimoSelo>
+            {i.retomadaEm
+              ? `Agente retoma em ${dataHora(i.retomadaEm)}`
+              : (ESTADO[i.estado] ?? i.estado)}
+          </MimoSelo>
         </div>
       </div>
       <p className="text-sm text-muted-foreground">

@@ -81,7 +81,8 @@ export const iniciarAuditoriaAgenteMimo = createServerFn({ method: "POST" })
   });
 
 /**
- * Audits one batch; read-only except for appending the final items to the caller's own run.
+ * Audits one batch, appends the final items to the caller's own run and hands the undecided leads
+ * back to the agent.
  * `iaMaximo` caps the model calls of this request (0: none, pending ones recorded as `semIaPor`).
  */
 export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
@@ -106,7 +107,7 @@ export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const a = await exigirGestaoAgente(context.supabase, context.userId);
-    const { auditarLoteAgente, registrarItensAuditoria } =
+    const { auditarLoteAgente, registrarItensAuditoria, retomarItensAuditoria } =
       await import("./mimo-agente-auditoria.server");
     const r = await auditarLoteAgente(
       context.supabase as unknown as SupabaseClient,
@@ -118,7 +119,7 @@ export const auditarLoteAgenteMimo = createServerFn({ method: "POST" })
     const salvo = data.auditoria
       ? await registrarItensAuditoria(a.empresaId, context.userId, data.auditoria, r.itens)
       : false;
-    return { ...r, salvo };
+    return { ...r, ...(await retomarItensAuditoria(a.empresaId, context.userId, r.itens)), salvo };
   });
 
 export const historicoAuditoriaAgenteMimo = createServerFn({ method: "GET" })
