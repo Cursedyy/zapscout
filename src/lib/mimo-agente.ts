@@ -1213,7 +1213,7 @@ export function assuntoAtendimentoAgente(
 ): "revenda" | "consumo" | "suporte" | "indefinido" {
   const t = normal(texto);
   if (
-    /\b(suporte|meu pedido|minha entrega|minha compra|rastreio|rastrear|troca|devolucao|reembolso|reclamacao|reclamar|procon)\b|\b(pedido|entrega|produtos?|caixa|embalage\w*|mercadoria|encomenda)\b.{0,35}\b(atrasad\w*|errad\w*|quebrad\w*|avariad\w*|amassad\w*|danificad\w*|estragad\w*|vencid\w*|mofad\w*|violad\w*|rasgad\w*|derretid\w*|faltando|faltou|defeito\w*|nao chegou)\b/.test(
+    /\b(suporte|meu pedido|minha entrega|minha compra|rastreio|rastrear|troca|devolucao|reembolso|reclamacao|reclamar|procon)\b|\b(pedido|comprei|entrega|produtos?|caixa|embalage\w*|mercadoria|encomenda)\b.{0,35}\b(atrasad\w*|errad\w*|quebrad\w*|avariad\w*|amassad\w*|danificad\w*|estragad\w*|vencid\w*|mofad\w*|violad\w*|rasgad\w*|derretid\w*|faltando|faltou|defeito\w*|nao chegou)\b/.test(
       t,
     )
   )
@@ -1423,6 +1423,10 @@ function contextoFluxoAgente(c: ConfigAgente, mensagens: MensagemAgente[], catal
   // "Não tenho esse valor" / "não tenho problema com esse valor" mention money but decide the minimum:
   // neither is a commercial question.
   let motivo = decisaoMinimo !== null && obrigatorio === "condicao_comercial" ? null : obrigatorio;
+  // An order with a problem is support even when it asks for a person: as "atendimento_humano" the notice waits
+  // for name, state and branch and never leaves. "Fechar meu pedido" is a purchase.
+  if (motivo === "atendimento_humano" && assuntoAtual === "suporte" &&
+      !/\b(?:fazer|fechar|montar|finalizar) (?:o )?meu pedido\b/.test(normal(texto))) motivo = "suporte";
   let pergunta: string | null = null;
   // A question the owner answered in chat is not held back for the team.
   // Product questions are answered from the documented product sheets (mimo-agente-produtos.ts).

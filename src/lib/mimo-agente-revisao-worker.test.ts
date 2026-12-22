@@ -206,3 +206,17 @@ it.each(canais)("%s: a segunda saudação sem resposta recebe a pergunta de novo
   expect(enviadas[0]).toBeNull();
   expect(enviadas[1]?.resposta).toBe(PERGUNTA_ASSUNTO_AGENTE);
 });
+
+// A support notice reaches the group without name, state and branch, and is never a qualified lead (#409, #414).
+it.each(nosDois(["Meu pedido não chegou, quero falar com um atendente", "quero falar com um atendente, meu pedido do site não chegou",
+  "Comprei no site e veio quebrado, preciso falar com alguém"]))(
+  "$canal: pedido com problema que também pede atendente é suporte: $caso", async ({ canal, caso }) => {
+    for (const falas of [[caso], [toque("mimo_perfil_mercado"), "Ana", caso]]) {
+      expect((await conversar(canal, falas)).ultima).toMatchObject({ estado: "humano", encaminhar: true, motivo: "suporte" });
+    }
+  });
+it.each(canais)("%s: pedir vendedor para fechar o pedido continua sendo compra", async (canal) => {
+  const { ultima } = await conversar(canal, [toque("mimo_perfil_mercado"), "Quero falar com um vendedor para fechar meu pedido"]);
+  expect(ultima?.motivo).not.toBe("suporte");
+  expect(ultima?.resposta).not.toContain("Sinto muito");
+});

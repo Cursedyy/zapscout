@@ -186,11 +186,12 @@ describe("lead qualificado no momento da escalação", () => {
       [entrada("a"), entrada("b")],
     ).map((n) => n.lead_id)).toEqual(["b"]);
   });
-  it("representante que voltou e encaminhamento de suporte não são lead qualificado", () => {
+  it("representante que voltou, suporte, consumo próprio e patrocínio não são lead qualificado", () => {
     expect(escalacaoQualificada({ quente: true, motivos: ["revenda_confirmada"], evidencias: [] }, undefined)).toBe(true);
     expect(escalacaoQualificada({ quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] }, "pre_qualificacao_pendente_revisao")).toBe(true);
     expect(escalacaoQualificada(null, null)).toBe(true);
     expect(escalacaoQualificada({ quente: false, motivos: ["representante_retorno"], evidencias: [] }, "representacao")).toBe(false);
-    expect(escalacaoQualificada({ quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] }, "suporte")).toBe(false);
+    for (const motivo of ["suporte", "consumo_proprio", "patrocinio"])
+      expect(escalacaoQualificada({ quente: false, motivos: ["encaminhamento_equipe"], evidencias: [] }, motivo), motivo).toBe(false);
   });
 });
