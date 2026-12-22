@@ -18,14 +18,22 @@ export function linkCarrinhoSeguro(valor: unknown, hosts: readonly string[]): st
   if (typeof valor !== "string" || valor.length > 2000) return null;
   try {
     const url = new URL(valor);
+    // Nuvemshop: /checkout/...; Shopify: /<loja>/checkouts/ac/<token>/recover?key=...
+    const shopify = /^\/\d{1,19}\/checkouts\/[a-z]{1,4}\/[a-z0-9]{16,128}\/recover$/i.test(
+      url.pathname,
+    );
+    const daLoja = () =>
+      hosts.includes(url.hostname) || (shopify && url.hostname.endsWith(".myshopify.com"));
+    // A Shopify abre o mesmo link em qualquer domínio da loja, mas o do checkout muda e o link gravado fica
+    // no antigo. Domínio próprio fora da lista vai para o permanente, que sempre abre, em vez de travar o envio.
+    if (shopify && !daLoja())
+      url.hostname = hosts.find((h) => h.endsWith(".myshopify.com")) ?? url.hostname;
     return url.protocol === "https:" &&
       !url.username &&
       !url.password &&
       !url.port &&
-      hosts.includes(url.hostname.toLowerCase()) &&
-      // Nuvemshop: /checkout/...; Shopify: /<loja>/checkouts/ac/<token>/recover?key=...
-      (url.pathname.startsWith("/checkout/") ||
-        /^\/\d{1,19}\/checkouts\/[a-z]{1,4}\/[a-z0-9]{16,128}\/recover$/i.test(url.pathname))
+      daLoja() &&
+      (url.pathname.startsWith("/checkout/") || shopify)
       ? url.href
       : null;
   } catch {
