@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, CalendarClock, ClipboardList } from "lucide-react";
@@ -53,6 +52,7 @@ export function PainelLeadMimo({
   papel,
   membros,
   onCadastro,
+  onMontarPedido,
   onFicha,
   onFollowups,
 }: {
@@ -64,6 +64,7 @@ export function PainelLeadMimo({
   membros: Record<string, string>;
   /** Abre o cadastro do lead já com a etapa escolhida, sem gravar. */
   onCadastro: (lead: MimoLead, etapa: EtapaLead) => void;
+  onMontarPedido: () => void;
   onFicha: () => void;
   onFollowups: () => void;
 }) {
@@ -212,10 +213,8 @@ export function PainelLeadMimo({
         </p>
       </div>
       {podeAbrirPagina(papel, "/mimo/tira-pedido") && (
-        <Button asChild className="w-full">
-          <Link to="/mimo/tira-pedido" search={{ lead: lead.id }}>
-            <ClipboardList aria-hidden="true" /> Montar pedido
-          </Link>
+        <Button type="button" className="w-full" onClick={onMontarPedido}>
+          <ClipboardList aria-hidden="true" /> Montar pedido
         </Button>
       )}
       <section aria-labelledby={`${id}-etapa`} className="space-y-1.5">

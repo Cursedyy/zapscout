@@ -2,15 +2,17 @@
 // Teste de interface SIMULADO: renderiza as telas reais do Tira-pedido com um servidor falso em memória.
 // Não usa banco, autenticação nem rede; não substitui os testes reais de banco (feitos com transação desfeita).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Suspense } from 'react';
+import { Suspense, type ComponentProps } from 'react';
 import { render, screen, within, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { assinaturaFrete, sugerirCaixas, calcularPedido, carregarModelo, CATALOGO, MODELOS, novoPedido, type Pedido, type PedidoSalvo } from '@/lib/mimo-pedido';
 import { CAIXAS_PADRAO } from '@/lib/mimo-tira-regras';
 import { linhasTabelaProposta } from '@/lib/mimo-proposta';
+import { temRascunhoPedido } from '@/lib/mimo-rascunho';
+import { limparRascunhosMemoria } from '@/lib/mimo-rascunho-memoria';
 
-const s = vi.hoisted(() => ({ papel: 'vendedor' as string, primeiraCompra: false as boolean, pedidos: [] as any[], versoes: [] as any[], propostas: [] as any[], chamadas: [] as { fn: string; data: any }[], seq: 0 }));
+const s = vi.hoisted(() => ({ papel: 'vendedor' as string, primeiraCompra: false as boolean, chaveRascunho: null as any, pedidos: [] as any[], versoes: [] as any[], propostas: [] as any[], chamadas: [] as { fn: string; data: any }[], seq: 0 }));
 const LEAD = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const ADMIN = '44444444-4444-4444-8444-444444444444';
@@ -25,6 +27,8 @@ vi.mock('@/lib/mimo-frete.functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mimo-frete.functions')>()),
   ultimaEntregaClienteMimo: async () => null,
 }));
+// Sem chave (padrão daqui) o rascunho não é gravado nem recuperado; o teste de rascunho define uma.
+vi.mock('@/lib/mimo-rascunho.functions', () => ({ prepararChaveRascunhoMimo: async () => s.chaveRascunho }));
 vi.mock('@/lib/mimo-comercial.functions',()=>({
  abrirLeadComercialMimo:async({data}:any)=>{registrar('abrir-lead-compartilhado',data);return {id:data.id,nome_empresa:'Cliente compartilhado sintético',nome_contato:'Contato sintético',telefone:'',responsavel_id:'33333333-3333-4333-8333-333333333333'};},
 }));
@@ -49,7 +53,7 @@ vi.mock('@/lib/mimo-pedido.functions', () => ({
   alterarStatusPedidoMimo: async ({ data }: any) => { registrar('status', data); const p = s.pedidos.find(x => x.id === data.id); p.status = data.status; p.documento = { ...p.documento, status: data.status, pagamento: { ...p.documento.pagamento, faturadoEm: data.faturadoEm ?? p.documento.pagamento.faturadoEm } }; p.versao++; versionar(p, 'status'); return p; },
   historicoPedidoMimo: async ({ data }: any) => s.versoes.filter(v => v.pedido_id === data.id).sort((a, b) => b.versao - a.versao),
   restaurarVersaoMimo: async ({ data }: any) => { registrar('restaurar', data); const p = s.pedidos.find(x => x.id === data.id); const o = s.versoes.find(v => v.pedido_id === data.id && v.versao === data.versaoOrigem); p.documento = structuredClone(o.documento); p.versao++; versionar(p, 'restaurar'); return p; },
-  emitirPropostaMimo: async ({ data }: any) => { registrar('emitir', data); const p = s.pedidos.find(x => x.id === data.id); const numero = `MIMO-${String(p.numero).padStart(6, '0')}-V${p.versao}-01`; s.propostas.push({ id: crypto.randomUUID(), pedido_id: p.id, numero, versao: p.versao, created_at: new Date().toISOString(), autor_id: USER, documento: p.documento }); return { numero }; },
+  emitirPropostaMimo: async ({ data }: any) => { registrar('emitir', data); const p = s.pedidos.find(x => x.id === data.id); const id = crypto.randomUUID(); const numero = `MIMO-${String(p.numero).padStart(6, '0')}-V${p.versao}-01`; s.propostas.push({ id, pedido_id: p.id, numero, versao: p.versao, created_at: new Date().toISOString(), autor_id: USER, documento: p.documento }); return { id, numero }; },
   listarPropostasMimo: async ({ data }: any) => s.propostas.filter(x => x.pedido_id === data.id),
   arquivoPropostaMimo: async ({ data }: any) => { registrar('arquivo', data); const x = s.propostas.find(y => y.id === data.id); return { numero: x.numero, base64: btoa('%PDF-1.4 teste') }; },
   buscarClientesTiraMimo: async () => [{id:LEAD,nome_empresa:'Cliente Sintético',nome_contato:'Teste',telefone:'',responsavel_id:USER}],
@@ -60,6 +64,8 @@ vi.mock('@/lib/mimo-pedido.functions', () => ({
 }));
 
 const { MimoTiraPage } = await import('@/components/mimo-tira-page');
+const { EditorPedido } = await import('@/components/mimo-pedido-editor');
+const { carregarTiraMimo } = await import('@/lib/mimo-pedido.functions');
 
 function inicial(status: Pedido['status'] = 'rascunho'): Pedido {
   const m = MODELOS.find(x => x.nome.includes('Inicial'))!;
@@ -77,7 +83,7 @@ async function escolher(user: ReturnType<typeof userEvent.setup>, label: string,
 async function abrirPedido(user: ReturnType<typeof userEvent.setup>, numero: number) { await user.click(await screen.findByRole('button', { name: new RegExp(`#${numero} ·`) })); await screen.findByRole('button', { name: /Salvar pedido/ }); }
 
 beforeEach(() => {
-  Object.assign(s, { pedidos: [], versoes: [], propostas: [], chamadas: [], seq: 0, primeiraCompra: false });
+  Object.assign(s, { pedidos: [], versoes: [], propostas: [], chamadas: [], seq: 0, primeiraCompra: false, chaveRascunho: null });
   Element.prototype.hasPointerCapture ??= () => false; Element.prototype.releasePointerCapture ??= () => {}; Element.prototype.scrollIntoView ??= () => {};
   window.confirm = vi.fn(() => true);
   URL.createObjectURL = vi.fn(() => 'blob:teste'); URL.revokeObjectURL = vi.fn();
@@ -506,5 +512,167 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
     await user.click(await within(secao).findByRole('button', { name: 'Aprovar crédito (Financeiro)' }));
     await waitFor(() => expect(s.chamadas.find(c => c.fn === 'aprovar-credito')?.data).toMatchObject({ id: p.id, versao: 1, tipo: 'financeiro' }));
+  });
+});
+
+describe('Editor do pedido · dentro do pop-up do lead', () => {
+  const OUTRO_LEAD = '55555555-5555-4555-8555-555555555555';
+  const OUTRO_VENDEDOR = '33333333-3333-4333-8333-333333333333';
+  const AVISO = 'Só quem responde por este lead (ou a gestão) emite a proposta. Assuma o lead na ficha para enviar.';
+  const lead = (responsavel_id: string | null = USER) => ({ id: LEAD, nome_empresa: 'Cliente Sintético', responsavel_id });
+  async function abrirEditor(props: Partial<ComponentProps<typeof EditorPedido>> = {}, papel = 'vendedor') {
+    s.papel = papel; const onSaved = vi.fn(); const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><EditorPedido contexto={await carregarTiraMimo()} atual={null} leadInicial={lead()} onClose={vi.fn()} onSaved={onSaved} refresh={vi.fn()} {...props} /></QueryClientProvider>);
+    return onSaved;
+  }
+  const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
+  const cliente = () => screen.getByRole('combobox', { name: 'Cliente / lead *' }) as HTMLInputElement;
+  const quantidade = () => within(screen.getByRole('table', { name: 'Itens do pedido' })).getByRole('textbox', { name: /Quantidade de DP001/ }) as HTMLInputElement;
+  const salvos = () => s.chamadas.filter(c => c.fn === 'salvar').map(c => c.data);
+  const pedidoDaVendedora = () => semear('rascunho', { documento: { ...inicial(), responsavelId: USER } });
+  /** Liga a gravação do rascunho: chave do servidor falso e um armazenamento do navegador vazio. */
+  function ligarRascunho() {
+    const escopo = { empresaId: 'e', usuarioId: USER, papel: 'vendedor', pedidoRef: null }; const dados = new Map<string, string>();
+    s.chaveRascunho = { ...escopo, chave: btoa('0'.repeat(32)) };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => dados.get(k) ?? null, setItem: (k: string, v: string) => { dados.set(k, v); }, removeItem: (k: string) => { dados.delete(k); } });
+    limparRascunhosMemoria();
+    return escopo;
+  }
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('embutido: cliente travado no lead, sem Novo lead e sem voltar aos pedidos', async () => {
+    await abrirEditor({ embutido: true });
+    expect(cliente().value).toBe('Cliente Sintético');
+    expect(cliente().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Limpar cliente escolhido' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Novo lead' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Voltar aos pedidos' })).toBeNull();
+  });
+
+  it('sem as opções do pop-up a tela é a de sempre', async () => {
+    await abrirEditor({ leadInicial: lead(OUTRO_VENDEDOR) });
+    expect(cliente().disabled).toBe(false);
+    expect(botao('Novo lead')).toBeTruthy();
+    expect(botao('Voltar aos pedidos')).toBeTruthy();
+    expect(botao('Salvar pedido').className).toContain('bg-primary');
+    expect(screen.queryByRole('button', { name: 'Enviar proposta no chat' })).toBeNull();
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+
+  it('pedido novo: confere, salva e entrega o id a quem envia, sem chamar onSaved', async () => {
+    const user = userEvent.setup(); const enviar = vi.fn(async () => {});
+    const onSaved = await abrirEditor({ embutido: true, onEnviarNoChat: enviar });
+    expect(botao('Enviar proposta no chat').className).toContain('bg-primary');
+    expect(botao('Salvar pedido').className).not.toContain('bg-primary');
+    await user.click(botao('Enviar proposta no chat'));
+    expect((await screen.findAllByRole('alert'))[0]!.textContent).toBe('Selecione um lead e adicione itens.');
+    expect(salvos()).toHaveLength(0);
+    expect(enviar).not.toHaveBeenCalled();
+
+    await user.type(quantidade(), '2');
+    await user.click(botao('Enviar proposta no chat'));
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    expect(salvos()).toMatchObject([{ versao: 0, pedido: { leadId: LEAD, itens: [{ codigo: 'M001', quantidade: 2 }] } }]);
+    expect(enviar).toHaveBeenCalledWith({ id: salvos()[0].id, novo: true });
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('pedido salvo: sem mudanças vai sem gravar de novo; com mudanças, grava antes', async () => {
+    const user = userEvent.setup(); const p = pedidoDaVendedora(); const enviar = vi.fn(async () => {});
+    const onSaved = await abrirEditor({ embutido: true, atual: p, onEnviarNoChat: enviar });
+    await user.click(botao('Enviar proposta no chat'));
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    expect(salvos()).toHaveLength(0);
+
+    await user.clear(quantidade());
+    await user.type(quantidade(), '6');
+    await user.click(botao('Enviar proposta no chat'));
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(2));
+    expect(salvos()).toMatchObject([{ id: p.id, versao: 1 }]);
+    // Sem gravar, leva a versão da tela: a janela recusa se outra pessoa mudou o pedido.
+    expect(enviar.mock.calls).toEqual([[{ id: p.id, novo: false, versao: p.versao }], [{ id: p.id, novo: false }]]);
+    expect(onSaved).not.toHaveBeenCalled();
+
+    // O resumo, que acompanha a rolagem, repete o botão.
+    await user.click(botao('Enviar proposta no chat pelo resumo'));
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(3));
+  });
+
+  it('durante o envio o botão trava; a falha aparece no cabeçalho e ele volta', async () => {
+    const user = userEvent.setup(); let falhar = (_: Error) => {};
+    const enviar = vi.fn(() => new Promise<void>((_, rejeitar) => { falhar = rejeitar; }));
+    await abrirEditor({ embutido: true, atual: pedidoDaVendedora(), onEnviarNoChat: enviar });
+    await user.click(botao('Enviar proposta no chat'));
+    expect(botao('Enviar proposta no chat').disabled).toBe(true);
+    falhar(new Error('WhatsApp sintético desconectado.'));
+    expect((await screen.findAllByRole('alert'))[0]!.textContent).toBe('WhatsApp sintético desconectado.');
+    await waitFor(() => expect(botao('Enviar proposta no chat').disabled).toBe(false));
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem gravação disponível não envia nem o pedido já salvo', async () => {
+    await abrirEditor({ embutido: true, atual: pedidoDaVendedora(), contexto: { ...(await carregarTiraMimo()), disponivel: false }, onEnviarNoChat: vi.fn() });
+    expect(botao('Enviar proposta no chat').disabled).toBe(true);
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+
+  it('só quem pode emitir a proposta envia: os demais vendedores leem o motivo e ainda salvam', async () => {
+    for (const responsavel of [OUTRO_VENDEDOR, null]) {
+      await abrirEditor({ embutido: true, leadInicial: lead(responsavel), onEnviarNoChat: vi.fn() });
+      expect(botao('Enviar proposta no chat').disabled).toBe(true);
+      expect(screen.getByText(AVISO)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(botao('Salvar pedido').disabled).toBe(false);
+      cleanup();
+    }
+    await abrirEditor({ embutido: true, leadInicial: lead(OUTRO_VENDEDOR), onEnviarNoChat: vi.fn() }, 'gestor');
+    expect(botao('Enviar proposta no chat').disabled).toBe(false);
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+
+  it('o rascunho é de cada lead e, ao voltar, vale o responsável atual do lead', async () => {
+    const escopo = ligarRascunho(); const user = userEvent.setup();
+    await abrirEditor({ embutido: true, leadInicial: lead(null), onEnviarNoChat: vi.fn() });
+    await user.type(quantidade(), '2');
+    await screen.findByText('Rascunho salvo automaticamente neste navegador.');
+    cleanup();
+
+    // Pop-up de outro lead: começa vazio, sem pedir para conferir o rascunho do primeiro.
+    await abrirEditor({ embutido: true, leadInicial: { ...lead(), id: OUTRO_LEAD, nome_empresa: 'Outro cliente sintético' } });
+    await screen.findByRole('table', { name: 'Itens do pedido' });
+    expect(cliente().value).toBe('Outro cliente sintético');
+    expect(quantidade().value).toBe('');
+    expect(screen.queryByText(/Há um rascunho anterior/)).toBeNull();
+    cleanup();
+    // A página do Tira-pedido segue com a vaga única: não oferece continuar o que é do pop-up.
+    expect(temRascunhoPedido(escopo)).toBe(false);
+    expect(temRascunhoPedido({ ...escopo, leadRef: LEAD })).toBe(true);
+
+    // De volta ao primeiro, lido do navegador (sem a memória) e já com o lead assumido na ficha.
+    limparRascunhosMemoria(); const enviar = vi.fn(async () => {});
+    await abrirEditor({ embutido: true, onEnviarNoChat: enviar });
+    await waitFor(() => expect(quantidade().value).toBe('2'));
+    expect(botao('Enviar proposta no chat').disabled).toBe(false);
+    // Enviado, o rascunho sai: o próximo pedido deste lead começa do zero.
+    await user.click(botao('Enviar proposta no chat'));
+    await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    expect(temRascunhoPedido({ ...escopo, leadRef: LEAD })).toBe(false);
+  });
+
+  it('pedido salvo com rascunho por conferir não vai ao chat até o vendedor decidir', async () => {
+    ligarRascunho(); const user = userEvent.setup(); const p = pedidoDaVendedora();
+    await abrirEditor({ embutido: true, atual: p, onEnviarNoChat: vi.fn() });
+    await user.clear(quantidade());
+    await user.type(quantidade(), '6');
+    await screen.findByText('Rascunho salvo automaticamente neste navegador.');
+    cleanup();
+
+    // Outra pessoa salvou a versão 2 nesse meio-tempo.
+    await abrirEditor({ embutido: true, atual: { ...p, versao: 2 }, onEnviarNoChat: vi.fn() });
+    await screen.findByText(/Há um rascunho anterior/);
+    expect(botao('Enviar proposta no chat').disabled).toBe(true);
+    await user.click(botao('Recuperar para conferir'));
+    expect(quantidade().value).toBe('6');
+    expect(botao('Enviar proposta no chat').disabled).toBe(false);
   });
 });

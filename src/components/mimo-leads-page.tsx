@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import {
   keepPreviousData,
@@ -47,6 +47,9 @@ import { MimoAviso } from "./mimo-ui";
 export { filtrosIniciais, leadsMimoOptions } from "@/lib/mimo-leads.queries";
 export { contextoMimoOptions } from "@/lib/mimo-contexto";
 
+const PedidoLead = lazy(() =>
+  import("./mimo-pedido-lead-dialogo").then((m) => ({ default: m.PedidoLeadDialogo })),
+);
 const visoes = [
   { id: "entrada", nome: "Caixa de entrada", Icone: Inbox },
   { id: "funil", nome: "Funil comercial", Icone: KanbanSquare },
@@ -69,6 +72,8 @@ export function MimoLeadsPage() {
     aba?: "cadastro" | "contexto" | "followups";
     etapa?: EtapaLead;
   } | null>(null);
+  // O lead do clique, e não o selecionado: salvar o pedido pode tirar o lead da lista filtrada.
+  const [pedidoLead, setPedidoLead] = useState<MimoLead | null>(null);
   const membros = Object.fromEntries(contexto.membros.map((m) => [m.user_id, m.nome]));
   const membrosComerciais = Object.fromEntries(
     contexto.membros
@@ -434,6 +439,7 @@ export function MimoLeadsPage() {
               // A leitura do lead demora: não troca um cadastro que a pessoa abriu nesse meio tempo.
               setEditor((aberto) => aberto ?? { lead: atual, aba: "cadastro", etapa })
             }
+            onMontarPedido={setPedidoLead}
             onFicha={() => lead && setEditor({ lead, aba: "contexto" })}
             onFollowups={() => lead && setEditor({ lead, aba: "followups" })}
           />
@@ -459,6 +465,15 @@ export function MimoLeadsPage() {
             void atualizarConsultasMimo(client);
           }}
         />
+      )}
+      {pedidoLead && (
+        <Suspense fallback={null}>
+          <PedidoLead
+            lead={pedidoLead}
+            usuarioId={contexto.usuarioId}
+            onClose={() => setPedidoLead(null)}
+          />
+        </Suspense>
       )}
     </section>
   );

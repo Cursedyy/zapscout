@@ -103,6 +103,7 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
   .inputValidator((v) => z.union([
     destinatarioEnvioMimo.extend({ texto: z.string().trim().min(1).max(2000) }).strict(),
     destinatarioEnvioMimo.extend({ tipo: z.literal("catalogo") }).strict(),
+    destinatarioEnvioMimo.extend({ tipo: z.literal("proposta"), propostaId: z.string().uuid() }).strict(),
   ]).parse(v))
   .handler(async ({ context, data }) => {
     const { exigirMimo } = await import("./mimo-leads.server");
@@ -117,8 +118,11 @@ export const enviarMensagemLeadMimo = createServerFn({ method: "POST" })
       .eq("empresa_id", a.empresaId).eq("id", data.leadId).maybeSingle();
     if (lead.error || !lead.data) throw Error("Lead indisponível.");
 
-    const { enviarMensagemComercialMimo } = await import("./mimo-whatsapp-envio.server");
-    const conteudo = "tipo" in data ? { tipo: data.tipo } : { texto: data.texto };
+    const { enviarMensagemComercialMimo, propostaDoLeadMimo } = await import("./mimo-whatsapp-envio.server");
+    // Da proposta, o navegador só diz qual é: arquivo e número vêm do registro da emissão.
+    const conteudo = !("tipo" in data) ? { texto: data.texto }
+      : data.tipo === "catalogo" ? { tipo: data.tipo }
+        : { tipo: data.tipo, ...(await propostaDoLeadMimo(context.supabase, a.empresaId, lead.data.id, data.propostaId)) };
     // Toda mensagem disparada por uma pessoa usa a linha de fechamento própria.
     // A linha de entrada fica reservada aos envios automáticos da IA.
     return enviarMensagemComercialMimo(a.empresaId, context.userId, lead.data.id, conteudo, data.solicitacao, true);

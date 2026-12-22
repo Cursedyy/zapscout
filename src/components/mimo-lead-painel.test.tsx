@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 // Servidores simulados: nenhuma etapa, retorno ou lead real é gravado.
-import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -18,17 +17,6 @@ const api = vi.hoisted(() => ({
 const aviso = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast: aviso }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({
-    to,
-    search,
-    children,
-  }: {
-    to: string;
-    search: { lead: string };
-    children: ReactNode;
-  }) => <a href={`${to}?lead=${search.lead}`}>{children}</a>,
-}));
 vi.mock("@/lib/mimo-leads.functions", () => ({
   gravarLeadMimo: api.gravar,
   historicoLeadMimo: vi.fn(),
@@ -80,6 +68,7 @@ const lead = {
 } as unknown as MimoLead;
 
 const onCadastro = vi.fn();
+const onMontarPedido = vi.fn();
 const onFollowups = vi.fn();
 let client: QueryClient;
 
@@ -94,6 +83,7 @@ function montar(extra: Partial<MimoLead> = {}, papel: PapelMimo = "vendedor") {
         papel={papel}
         membros={{ [usuario]: "Vendas" }}
         onCadastro={onCadastro}
+        onMontarPedido={onMontarPedido}
         onFicha={vi.fn()}
         onFollowups={onFollowups}
       />
@@ -325,14 +315,14 @@ it("cargo sem permissão vê a ficha, mas não altera etapa nem retorno nem mont
   fireEvent.click(amanha);
   expect(api.abrir).not.toHaveBeenCalled();
   expect(api.agendar).not.toHaveBeenCalled();
-  expect(screen.queryByRole("link", { name: "Montar pedido" })).toBeNull();
+  // Pelo texto: nem botão, nem link.
+  expect(screen.queryByText("Montar pedido")).toBeNull();
 });
 
-it("quem vende monta o pedido já com o lead e sempre vê o próximo passo", () => {
+it("quem vende abre o pedido pela ficha e sempre vê o próximo passo", () => {
   montar();
-  expect(screen.getByRole("link", { name: "Montar pedido" }).getAttribute("href")).toBe(
-    `/mimo/tira-pedido?lead=${lead.id}`,
-  );
+  fireEvent.click(botao("Montar pedido"));
+  expect(onMontarPedido).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Fazer o primeiro contato.")).toBeTruthy();
   cleanup();
   montar({ perfil: "outro", qualificacao: "pendente" });

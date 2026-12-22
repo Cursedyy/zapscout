@@ -5,6 +5,8 @@ export type EscopoRascunho = {
   usuarioId: string;
   papel: string;
   pedidoRef: string | null;
+  /** Pedido novo aberto no pop-up de um lead: um rascunho por lead, fora da vaga única "novo". */
+  leadRef?: string;
 };
 export const telaRascunhoSchema = z.object({
   tab: z.string().max(40),
@@ -34,7 +36,7 @@ export const envelopeRascunhoSchema = z.object({
 });
 export type EnvelopeRascunho = z.infer<typeof envelopeRascunhoSchema>;
 export const chaveLocalRascunho = (e: EscopoRascunho) =>
-  `mimo:rascunho:1:${e.empresaId}:${e.usuarioId}:${e.papel}:${e.pedidoRef ?? "novo"}`;
+  `mimo:rascunho:1:${e.empresaId}:${e.usuarioId}:${e.papel}:${e.pedidoRef ?? (e.leadRef ? `novo:${e.leadRef}` : "novo")}`;
 const bytes = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 const base64 = (b: Uint8Array) => {
   let s = "";

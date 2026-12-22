@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TRANSICAO_PILOTO_B } from "@/lib/mimo-agente-opcoes";
+import { legendaPropostaChatMimo } from "@/lib/mimo-whatsapp";
 import { WhatsAppLeadMimo } from "./mimo-whatsapp-lead";
 
 const api = vi.hoisted(() => ({ listar: vi.fn(), enviar: vi.fn() }));
@@ -113,6 +114,16 @@ it("envia o catálogo uma vez, guarda o texto digitado e verifica o mesmo envio 
   fireEvent.click(screen.getByRole("button", { name: "Verificar envio" }));
   await screen.findByText("Mensagem enviada ao WhatsApp.");
   expect(api.enviar.mock.calls[1]).toEqual(api.enviar.mock.calls[0]);
+  client.clear();
+});
+
+it("mostra catálogo e proposta enviados como documento, e o resto como texto", () => {
+  const textos = ["Catálogo MiMo (PDF)", legendaPropostaChatMimo("MIMO-000123-V1-01"), "Segue a Proposta MiMo (PDF)"];
+  const client = new QueryClient();
+  client.setQueryData(["mimo-whatsapp-mensagens", "vendedor", "lead", 0], { mais: false, mensagens: textos.map((texto, i) => ({
+    id: `${i}`, texto, direcao: "enviada", contato_em: `2026-12-22T12:0${i}:00Z`, message_id: `${i}`, vinculo_id: "linha" })) });
+  montar(client);
+  expect(textos.map(texto => !!screen.getByText(texto).querySelector("svg"))).toEqual([true, true, false]);
   client.clear();
 });
 

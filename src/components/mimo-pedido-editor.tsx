@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   StickyNote,
+  Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,6 +78,7 @@ import {
   ehGestao,
   itemDeBrinde,
   podeConfirmarRecebimento,
+  podeVerProposta,
 } from "@/lib/mimo-tira-regras";
 import { gerarPdfProposta, mensagemWhatsApp, linkWhatsApp } from "@/lib/mimo-proposta";
 import { useMimoRascunho } from "@/lib/use-mimo-rascunho";
@@ -92,6 +94,8 @@ export function EditorPedido({
   onSaved,
   refresh,
   leadInicial,
+  embutido = false,
+  onEnviarNoChat,
 }: {
   leadInicial?: {
     id: string;
@@ -103,6 +107,13 @@ export function EditorPedido({
   onClose: () => void;
   onSaved: (salvo?: { id: string; novo: boolean }) => void;
   refresh: () => void;
+  /** Dentro do pop-up de um lead: cliente travado, sem "voltar" e rascunho separado por lead. */
+  embutido?: boolean;
+  /**
+   * Oferece "Enviar proposta no chat"; recebe o pedido já salvo, no lugar de onSaved.
+   * Sem nada a salvar, leva a versão que está na tela.
+   */
+  onEnviarNoChat?: (salvo: { id: string; novo: boolean; versao?: number }) => Promise<void>;
 }) {
   const [p, setP] = useState<Pedido>(() =>
     atual
@@ -158,6 +169,7 @@ export function EditorPedido({
       usuarioId: contexto.usuarioId,
       papel: contexto.papel,
       pedidoRef: atual?.id ?? null,
+      leadRef: embutido && !atual ? leadInicial?.id : undefined,
     },
     valor: { pedidoId: id, documento: p, tela: telaRascunho },
     base: baseRascunho.current,
@@ -165,7 +177,12 @@ export function EditorPedido({
     editavel,
     leadInicial: leadInicial?.id,
     restaurar: (r) => {
-      setP({ ...r.documento, ...(atual ? { status: atual.status, leadId: atual.lead_id } : {}) });
+      setP({
+        ...r.documento,
+        ...(atual ? { status: atual.status, leadId: atual.lead_id } : {}),
+        // O lead pode ter sido assumido na ficha depois do rascunho.
+        ...(embutido && !atual && leadInicial ? { responsavelId: leadInicial.responsavel_id } : {}),
+      });
       if (!atual) setId(r.pedidoId);
       setTab(r.tela.tab);
       setModelo(r.tela.modelo);
@@ -364,16 +381,29 @@ export function EditorPedido({
         ? "Conclua a recuperação do rascunho antes de salvar."
         : "";
   const naoPodeSalvar = !contexto.disponivel || ocupado || !editavel || rascunho.bloqueado;
-  const salvarPedido = () =>
-    void executar(async () => {
-      // Pré-checagem local: o servidor repete todas as validações.
-      validarSalvar(p, atual?.pix ?? null);
-      const r = await salvar({
-        data: { id, versao: atual?.versao ?? 0, pedido: p },
-      });
-      rascunho.limpar();
-      onSaved({ id: r.id, novo: !atual });
+  const gravar = async () => {
+    // Pré-checagem local: o servidor repete todas as validações.
+    validarSalvar(p, atual?.pix ?? null);
+    const r = await salvar({
+      data: { id, versao: atual?.versao ?? 0, pedido: p },
     });
+    rascunho.limpar();
+    return { id: r.id, novo: !atual };
+  };
+  const salvarPedido = () => void executar(async () => onSaved(await gravar()));
+  const enviarNoChat = () =>
+    void executar(async () =>
+      onEnviarNoChat?.(
+        atual && salvoIgual ? { id: atual.id, novo: false, versao: atual.versao } : await gravar(),
+      ),
+    );
+  // Mesma regra do servidor ao emitir a proposta.
+  const podeEnviar = podeVerProposta(contexto.papel, contexto.usuarioId, p.responsavelId);
+  // Sem nada a salvar, pedido fechado para edição também pode ir ao cliente. Rascunho por recuperar
+  // segura o envio: pode ter mudanças que ainda não estão na versão salva.
+  const naoPodeEnviar =
+    !podeEnviar ||
+    (salvoIgual ? !contexto.disponivel || ocupado || rascunho.bloqueado : naoPodeSalvar);
   const itensVendidos = p.itens.filter((i) => !i.brinde);
   const unidadesPedido = p.itens.reduce((soma, i) => soma + i.quantidade, 0);
   const pesoKg = p.itens.reduce((soma, i) => soma + (i.pesoG ?? 0) * i.quantidade, 0) / 1000;
@@ -389,9 +419,11 @@ export function EditorPedido({
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" aria-label="Voltar aos pedidos" onClick={onClose}>
-            <ArrowLeft />
-          </Button>
+          {!embutido && (
+            <Button variant="ghost" size="icon" aria-label="Voltar aos pedidos" onClick={onClose}>
+              <ArrowLeft />
+            </Button>
+          )}
           <div>
             <h1 className="text-2xl">{atual ? `Pedido #${atual.numero}` : "Novo pedido MiMo"}</h1>
             <p className="text-xs text-muted-foreground">
@@ -401,13 +433,31 @@ export function EditorPedido({
             </p>
           </div>
         </div>
-        <Button disabled={naoPodeSalvar} onClick={salvarPedido}>
-          <Save />
-          {ocupado ? "Salvando…" : "Salvar pedido"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={onEnviarNoChat ? "outline" : "default"}
+            disabled={naoPodeSalvar}
+            onClick={salvarPedido}
+          >
+            <Save />
+            {ocupado ? "Salvando…" : "Salvar pedido"}
+          </Button>
+          {onEnviarNoChat && (
+            <Button disabled={naoPodeEnviar} onClick={enviarNoChat}>
+              <Send />
+              Enviar proposta no chat
+            </Button>
+          )}
+        </div>
         {(erro || bloqueioSalvar) && (
           <p role="alert" className="basis-full text-right text-sm text-destructive">
             {erro || bloqueioSalvar}
+          </p>
+        )}
+        {onEnviarNoChat && !podeEnviar && (
+          <p className="basis-full text-right text-sm text-muted-foreground">
+            Só quem responde por este lead (ou a gestão) emite a proposta. Assuma o lead na ficha
+            para enviar.
           </p>
         )}
       </header>
@@ -467,7 +517,7 @@ export function EditorPedido({
               onBusca={setBuscaCliente}
               buscando={clientesQuery.isFetching}
               erro={clientesQuery.isError}
-              disabled={!!atual}
+              disabled={!!atual || embutido}
               onEscolher={(l) => {
                 setClienteEscolhido(l);
                 alterar({
@@ -481,16 +531,18 @@ export function EditorPedido({
                 });
               }}
             />
-            <div className="flex items-end">
-              <Button
-                variant="outline"
-                disabled={!contexto.disponivel || !editavel}
-                onClick={() => setNovoLead(true)}
-              >
-                <Plus />
-                Novo lead
-              </Button>
-            </div>
+            {!embutido && (
+              <div className="flex items-end">
+                <Button
+                  variant="outline"
+                  disabled={!contexto.disponivel || !editavel}
+                  onClick={() => setNovoLead(true)}
+                >
+                  <Plus />
+                  Novo lead
+                </Button>
+              </div>
+            )}
             <Escolha
               label="Responsável pelo pedido"
               value={p.responsavelPedidoId ?? ""}
@@ -1327,6 +1379,7 @@ export function EditorPedido({
               )}
               <Button
                 className="mt-4 hidden w-full xl:flex"
+                variant={onEnviarNoChat ? "outline" : "default"}
                 aria-label="Salvar pelo resumo"
                 disabled={naoPodeSalvar}
                 onClick={salvarPedido}
@@ -1334,6 +1387,17 @@ export function EditorPedido({
                 <Save />
                 {ocupado ? "Salvando…" : "Salvar pedido"}
               </Button>
+              {onEnviarNoChat && (
+                <Button
+                  className="mt-2 hidden w-full xl:flex"
+                  aria-label="Enviar proposta no chat pelo resumo"
+                  disabled={naoPodeEnviar}
+                  onClick={enviarNoChat}
+                >
+                  <Send />
+                  Enviar proposta no chat
+                </Button>
+              )}
             </aside>
           </div>
           {aviso && (
