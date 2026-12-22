@@ -20,7 +20,7 @@ function montar(client = new QueryClient(), contato?: string) {
   return client;
 }
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 it("abre com o histórico antecipado e mantém as mensagens durante a troca de página", async () => {
   const cache = new QueryClient();
@@ -181,4 +181,30 @@ it("piloto B: a faixa preenche o passo, avança depois do envio e não aparece e
     expect(screen.getByRole("button", { name: "Passo 3 · Inovação" })).toBeTruthy();
     client.clear();
   } finally { vi.useRealTimers(); }
+});
+
+it("ao mudar de tamanho mostra a última mensagem, sem tirar ninguém de Mais antigas", async () => {
+  let redimensionar!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(aviso: () => void) { redimensionar = aviso; }
+    observe() {}
+    disconnect() {}
+  });
+  const client = new QueryClient();
+  const mensagem = { id: "1", texto: "Recente", direcao: "recebida", contato_em: "2026-11-23T15:00:00Z", message_id: "1", vinculo_id: "linha" };
+  client.setQueryData(["mimo-whatsapp-mensagens", "vendedor", "lead", 0], { mensagens: [mensagem], mais: true });
+  client.setQueryData(["mimo-whatsapp-mensagens", "vendedor", "lead", 1], { mensagens: [{ ...mensagem, id: "0", texto: "Antiga" }], mais: false });
+  montar(client);
+  const caixa = screen.getByRole("list", { name: "Histórico da conversa" }).parentElement!;
+  Object.defineProperty(caixa, "scrollHeight", { configurable: true, value: 900 });
+  caixa.scrollTop = 0;
+  redimensionar();
+  expect(caixa.scrollTop).toBe(900);
+
+  fireEvent.click(screen.getByRole("button", { name: "Mais antigas" }));
+  await screen.findByText("Antiga");
+  caixa.scrollTop = 120;
+  redimensionar();
+  expect(caixa.scrollTop).toBe(120);
+  client.clear();
 });

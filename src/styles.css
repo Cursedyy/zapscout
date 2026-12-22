@@ -636,8 +636,8 @@ html[data-theme="mimo-marca"] {
 [data-theme="mimo-marca"] ::selection { background: var(--mimo-amarelo); color: var(--mimo-marrom); }
 
 /* Menu lateral: página atual em faixa amarela, como os títulos de seção do site */
-[data-theme="mimo-marca"] nav a[data-ativo] {
+[data-theme="mimo-marca"] nav :is(a, button)[data-ativo] {
   background: var(--mimo-amarelo);
   color: var(--mimo-marrom);
 }
-[data-theme="mimo-marca"] nav a[data-ativo] svg { color: var(--mimo-marrom); }
+[data-theme="mimo-marca"] nav :is(a, button)[data-ativo] svg { color: var(--mimo-marrom); }

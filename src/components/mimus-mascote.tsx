@@ -166,7 +166,7 @@ export const MimusMascote = forwardRef<HTMLButtonElement, Props>(function MimusM
         draggable={false}
         width={256}
         height={256}
-        className="relative size-[4.35rem] object-contain [image-rendering:pixelated]"
+        className="relative size-[92%] object-contain [image-rendering:pixelated]"
       />
       <span className="sr-only">Mimus</span>
     </button>

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Database } from '@/integrations/supabase/types';
 import type { PapelMimo } from '@/lib/mimo-acesso';
-import { CODIGOS_MOTIVO } from '@/lib/mimo-qualidade';
+import { CODIGOS_MOTIVO, type MotivoPerda, type Prioridade } from '@/lib/mimo-qualidade';
 
 export const PERFIS = { emporio: 'Empório', supermercado: 'Supermercado', farmacia: 'Farmácia', distribuidor: 'Distribuidor', representante: 'Representante', outro: 'Outro' };
 export const ORIGENS = { meta_ads: 'Meta Ads', whatsapp: 'WhatsApp', indicacao: 'Indicação', organico: 'Orgânico', outra: 'Outra' };
@@ -49,6 +49,20 @@ export const leadMimoSchema = z.object({
   if (Date.parse(v.entrada_em) > Date.now() + 300000 || (v.conversao_em && Date.parse(v.conversao_em) > Date.now() + 300000)) erro('entrada_em', 'Não use datas futuras.');
 });
 export type LeadMimoInput = z.infer<typeof leadMimoSchema>;
+/** Lead do banco no formato de gravação, com a versão (updated_at) que impede sobrescrever outra edição. */
+export function leadParaInput(lead: MimoLead): LeadMimoInput {
+  return {
+    id:lead.id,updated_at:lead.updated_at,nome_empresa:lead.nome_empresa,nome_contato:lead.nome_contato,telefone:lead.telefone,
+    perfil:lead.perfil as LeadMimoInput['perfil'],origem:lead.origem as LeadMimoInput['origem'],campanha_origem:lead.campanha_origem,anuncio_origem:lead.anuncio_origem,
+    entrada_em:lead.entrada_em,etapa:lead.etapa as LeadMimoInput['etapa'],qualificacao:lead.qualificacao as LeadMimoInput['qualificacao'],responsavel_id:lead.responsavel_id,
+    valor_pedido:lead.valor_pedido,conversao_em:lead.conversao_em,motivo_perda:lead.motivo_perda,observacoes:lead.observacoes,
+    email:lead.email,motivo_perda_codigo:(lead.motivo_perda_codigo as MotivoPerda|null),orcamento_estimado:lead.orcamento_estimado,prioridade_revisada:(lead.prioridade_revisada as Prioridade|null),
+    // Ausente antes da migração de códigos: undefined não é enviado ao servidor.
+    campanha_codigo_id:(lead as MimoLead & { campanha_codigo_id?: string | null }).campanha_codigo_id,
+    // Ausentes antes da migração 0071: undefined não é enviado e os campos ficam ocultos.
+    estado:(lead as Partial<MimoLead>).estado,ramo:(lead as Partial<MimoLead>).ramo,
+  };
+}
 export function podeEditarLead(papel: PapelMimo, _usuario: string, _responsavel: string | null) {
   return ['administrador','gestor','vendedor'].includes(papel);
 }

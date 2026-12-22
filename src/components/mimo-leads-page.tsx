@@ -39,8 +39,10 @@ import {
 import { MimoCarregando } from "./mimo-carregando";
 import { Escolha, MimoLeadEditor } from "./mimo-lead-editor";
 import { FollowupsLeadMimo } from "./mimo-lead-followups";
+import type { EtapaLead } from "./mimo-lead-painel";
+import { MimoLeadsEspera } from "./mimo-leads-espera";
 import { MimoPerdasPage } from "./mimo-perdas-page";
-import { MimoAviso, MimoCabecalho } from "./mimo-ui";
+import { MimoAviso } from "./mimo-ui";
 
 export { filtrosIniciais, leadsMimoOptions } from "@/lib/mimo-leads.queries";
 export { contextoMimoOptions } from "@/lib/mimo-contexto";
@@ -64,7 +66,8 @@ export function MimoLeadsPage() {
   const [selecionado, setSelecionado] = useState(parametroLead);
   const [editor, setEditor] = useState<{
     lead: MimoLead | null;
-    aba?: "contexto" | "followups";
+    aba?: "cadastro" | "contexto" | "followups";
+    etapa?: EtapaLead;
   } | null>(null);
   const membros = Object.fromEntries(contexto.membros.map((m) => [m.user_id, m.nome]));
   const membrosComerciais = Object.fromEntries(
@@ -93,6 +96,8 @@ export function MimoLeadsPage() {
       ? (detalhe.data ?? (detalhe.isError ? undefined : leadNaPagina))
       : (leadNaPagina ?? detalhe.data);
   const total = lista.data?.total ?? 0;
+  // Só a Caixa de entrada ocupa a tela toda no computador; as outras visões rolam com a página.
+  const entrada = visao === "entrada";
   const temFiltros =
     filtros.inicio ||
     filtros.fim ||
@@ -130,41 +135,57 @@ export function MimoLeadsPage() {
 
   const dataFiltro = (v: string | null) => (v ? new Date(v).toLocaleDateString("sv-SE") : "");
   return (
-    <section className="min-w-0 px-3 py-5 sm:px-5 xl:px-7">
-      <MimoCabecalho
-        faixa="Comercial"
-        titulo="Leads"
-        icon={KanbanSquare}
-        descricao="Conversas, funil e retornos da equipe comercial."
-      >
-        <Button onClick={() => setEditor({ lead: null })}>
+    <section
+      className={cn("min-w-0", entrada && "lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden")}
+    >
+      {/* O espaço à direita é do Mimus, que começa no canto de cima. */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2 sm:px-5 md:pr-20">
+        <h1 className="text-xl font-semibold">Leads</h1>
+        <div
+          role="group"
+          aria-label="Visualização de leads"
+          className="flex flex-wrap gap-1.5 max-lg:order-1 max-lg:basis-full lg:mr-auto"
+        >
+          {visoes.map(({ id, nome, Icone }) => (
+            <Button
+              key={id}
+              type="button"
+              size="sm"
+              variant="outline"
+              className={cn(
+                "lg:max-xl:[&_svg]:hidden",
+                visao === id && "border-primary/60 bg-accent text-accent-foreground",
+              )}
+              aria-pressed={visao === id}
+              onClick={() => selecionarVisao(id)}
+            >
+              <Icone aria-hidden="true" /> {nome}
+            </Button>
+          ))}
+        </div>
+        <MimoLeadsEspera compacto />
+        <Button
+          size="sm"
+          className="max-lg:ml-auto max-md:mr-10"
+          onClick={() => setEditor({ lead: null })}
+        >
           <Plus aria-hidden="true" /> Novo lead
         </Button>
-      </MimoCabecalho>
+      </header>
 
-      <div role="group" aria-label="Visualização de leads" className="mt-5 flex flex-wrap gap-1.5">
-        {visoes.map(({ id, nome, Icone }) => (
-          <Button
-            key={id}
-            type="button"
-            size="sm"
-            variant="outline"
-            className={cn(visao === id && "border-primary/60 bg-accent text-accent-foreground")}
-            aria-pressed={visao === id}
-            onClick={() => selecionarVisao(id)}
-          >
-            <Icone aria-hidden="true" /> {nome}
-          </Button>
-        ))}
-      </div>
-
-      {visao === "perdas" && <MimoPerdasPage embutido />}
+      {visao === "perdas" && (
+        <div className="px-3 pb-5 sm:px-5 xl:px-7">
+          <MimoPerdasPage embutido />
+        </div>
+      )}
       <div
         hidden={visao === "perdas"}
         className={cn(
-          "mt-4 min-w-0 items-start overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]",
+          "min-w-0 items-start overflow-hidden border-border bg-card",
           visao !== "perdas" && "grid",
-          visao === "entrada" && "lg:grid-cols-[minmax(13rem,0.78fr)_minmax(0,2fr)]",
+          entrada
+            ? "max-lg:mx-3 max-lg:my-4 max-lg:rounded-2xl max-lg:border max-lg:shadow-[var(--shadow-card)] max-lg:sm:mx-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[clamp(15rem,27%,22rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch"
+            : "mx-3 my-4 rounded-2xl border shadow-[var(--shadow-card)] sm:mx-5 xl:mx-7",
           visao === "retornos" && "lg:grid-cols-[minmax(15rem,0.92fr)_minmax(0,2fr)]",
         )}
       >
@@ -172,7 +193,8 @@ export function MimoLeadsPage() {
           className={cn(
             "min-w-0 bg-background/70 lg:self-stretch",
             visao === "funil" ? "border-b" : "lg:border-r",
-            selecionado && "hidden lg:block",
+            entrada && "lg:flex lg:min-h-0 lg:flex-col",
+            selecionado && "max-lg:hidden",
           )}
         >
           {visao === "retornos" ? (
@@ -184,7 +206,7 @@ export function MimoLeadsPage() {
             />
           ) : (
             <>
-              <div className="space-y-3 p-3">
+              <div className="shrink-0 space-y-2 p-3 pb-0">
                 <form
                   className="flex gap-2"
                   onSubmit={(e) => {
@@ -204,108 +226,111 @@ export function MimoLeadsPage() {
                     <Search aria-hidden="true" />
                   </Button>
                 </form>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={filtros.semProposta}
-                  title="Leads que o agente passou à equipe e ainda não têm pedido no Tira-pedido, do mais antigo para o mais novo."
-                  className={cn(
-                    "w-full justify-start",
-                    filtros.semProposta && "border-primary/60 bg-accent text-accent-foreground",
-                  )}
-                  onClick={() => filtrar("semProposta", !filtros.semProposta)}
-                >
-                  <Hourglass aria-hidden="true" /> Qualificados sem proposta
-                </Button>
-                <details className="rounded-xl border border-border bg-card text-sm">
-                  <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                    <SlidersHorizontal aria-hidden="true" className="size-4" />
-                    {temFiltros ? "Filtros · ativos" : "Filtros"}
-                  </summary>
-                  <div
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={filtros.semProposta}
+                    title="Leads que o agente passou à equipe e ainda não têm pedido no Tira-pedido, do mais antigo para o mais novo."
                     className={cn(
-                      "grid gap-2.5 border-t p-2.5",
-                      visao === "funil" ? "sm:grid-cols-3 xl:grid-cols-6" : "grid-cols-2",
+                      "flex-1 justify-start",
+                      filtros.semProposta && "border-primary/60 bg-accent text-accent-foreground",
                     )}
+                    onClick={() => filtrar("semProposta", !filtros.semProposta)}
                   >
-                    <Escolha
-                      label="Etapa"
-                      value={filtros.etapa}
-                      opcoes={{ "": "Todas", ...ETAPAS }}
-                      onChange={(v) => filtrar("etapa", v)}
-                    />
-                    <Escolha
-                      label="Responsável"
-                      value={filtros.responsavel}
-                      opcoes={{ "": "Todos", sem: "Sem responsável", ...membros }}
-                      onChange={(v) => filtrar("responsavel", v as FiltrosMimo["responsavel"])}
-                    />
-                    <Escolha
-                      label="Origem"
-                      value={filtros.origem}
-                      opcoes={{ "": "Todas", ...ORIGENS }}
-                      onChange={(v) => filtrar("origem", v)}
-                    />
-                    <Escolha
-                      label="Perfil"
-                      value={filtros.perfil}
-                      opcoes={{ "": "Todos", ...PERFIS }}
-                      onChange={(v) => filtrar("perfil", v)}
-                    />
-                    <label className="grid min-w-0 gap-1.5">
-                      Entrada de
-                      <Input
-                        type="date"
-                        value={dataFiltro(filtros.inicio)}
-                        onChange={(e) =>
-                          filtrar(
-                            "inicio",
-                            e.target.value
-                              ? new Date(`${e.target.value}T00:00:00`).toISOString()
-                              : null,
-                          )
-                        }
+                    <Hourglass aria-hidden="true" /> Qualificados sem proposta
+                  </Button>
+                  <details className="rounded-xl border border-border bg-card text-sm open:basis-full">
+                    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                      <SlidersHorizontal aria-hidden="true" className="size-4" />
+                      {temFiltros ? "Filtros · ativos" : "Filtros"}
+                    </summary>
+                    <div
+                      className={cn(
+                        "grid gap-2.5 border-t p-2.5",
+                        entrada && "lg:max-h-[45dvh] lg:overflow-y-auto",
+                        visao === "funil" ? "sm:grid-cols-3 xl:grid-cols-6" : "grid-cols-2",
+                      )}
+                    >
+                      <Escolha
+                        label="Etapa"
+                        value={filtros.etapa}
+                        opcoes={{ "": "Todas", ...ETAPAS }}
+                        onChange={(v) => filtrar("etapa", v)}
                       />
-                    </label>
-                    <label className="grid min-w-0 gap-1.5">
-                      Entrada até
-                      <Input
-                        type="date"
-                        value={dataFiltro(filtros.fim)}
-                        onChange={(e) =>
-                          filtrar(
-                            "fim",
-                            e.target.value
-                              ? new Date(`${e.target.value}T23:59:59.999`).toISOString()
-                              : null,
-                          )
-                        }
+                      <Escolha
+                        label="Responsável"
+                        value={filtros.responsavel}
+                        opcoes={{ "": "Todos", sem: "Sem responsável", ...membros }}
+                        onChange={(v) => filtrar("responsavel", v as FiltrosMimo["responsavel"])}
                       />
-                    </label>
-                    {temFiltros && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="col-span-full w-fit"
-                        onClick={() => {
-                          setFiltros(filtrosIniciais);
-                          setBusca("");
-                        }}
-                      >
-                        Limpar filtros
-                      </Button>
-                    )}
-                  </div>
-                </details>
+                      <Escolha
+                        label="Origem"
+                        value={filtros.origem}
+                        opcoes={{ "": "Todas", ...ORIGENS }}
+                        onChange={(v) => filtrar("origem", v)}
+                      />
+                      <Escolha
+                        label="Perfil"
+                        value={filtros.perfil}
+                        opcoes={{ "": "Todos", ...PERFIS }}
+                        onChange={(v) => filtrar("perfil", v)}
+                      />
+                      <label className="grid min-w-0 gap-1.5">
+                        Entrada de
+                        <Input
+                          type="date"
+                          value={dataFiltro(filtros.inicio)}
+                          onChange={(e) =>
+                            filtrar(
+                              "inicio",
+                              e.target.value
+                                ? new Date(`${e.target.value}T00:00:00`).toISOString()
+                                : null,
+                            )
+                          }
+                        />
+                      </label>
+                      <label className="grid min-w-0 gap-1.5">
+                        Entrada até
+                        <Input
+                          type="date"
+                          value={dataFiltro(filtros.fim)}
+                          onChange={(e) =>
+                            filtrar(
+                              "fim",
+                              e.target.value
+                                ? new Date(`${e.target.value}T23:59:59.999`).toISOString()
+                                : null,
+                            )
+                          }
+                        />
+                      </label>
+                      {temFiltros && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="col-span-full w-fit"
+                          onClick={() => {
+                            setFiltros(filtrosIniciais);
+                            setBusca("");
+                          }}
+                        >
+                          Limpar filtros
+                        </Button>
+                      )}
+                    </div>
+                  </details>
+                </div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 text-sm text-muted-foreground">
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
                     <h2 className="font-semibold">
                       {visao === "funil" ? "Etapas comerciais" : "Conversas"}
                     </h2>
                     {lista.data && (
-                      <p>
+                      <p className="text-xs">
                         {total} {total === 1 ? "lead" : "leads"}
                         {visao === "funil" && total > itensPorPagina && " · quadro por página"}
                       </p>
@@ -337,7 +362,10 @@ export function MimoLeadsPage() {
                   </Button>
                 </MimoAviso>
               ) : (
-                <div aria-busy={lista.isPlaceholderData}>
+                <div
+                  aria-busy={lista.isPlaceholderData}
+                  className={cn(entrada && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col")}
+                >
                   <ListaAtendimentoMimo
                     leads={lista.data.leads}
                     membros={membros}
@@ -351,7 +379,7 @@ export function MimoLeadsPage() {
               {(total > itensPorPagina || filtros.pagina > 0) && (
                 <nav
                   aria-label="Páginas de leads"
-                  className="flex items-center justify-between gap-2 border-t px-3 py-2"
+                  className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2"
                 >
                   <span className="text-xs text-muted-foreground">
                     Página {filtros.pagina + 1} de {Math.max(1, Math.ceil(total / itensPorPagina))}
@@ -381,7 +409,7 @@ export function MimoLeadsPage() {
             </>
           )}
         </div>
-        <div className={cn("@container min-w-0", !selecionado && "hidden lg:block")}>
+        <div className={cn("@container min-w-0", !selecionado && "max-lg:hidden")}>
           {selecionado && (
             <Button
               type="button"
@@ -396,10 +424,16 @@ export function MimoLeadsPage() {
           <EspacoConversaMimo
             lead={lead}
             usuarioId={contexto.usuarioId}
+            papel={contexto.papel}
             membros={membros}
+            alturaTotal={entrada}
             carregando={!!selecionado && detalhe.isPending}
             erro={detalhe.isError}
             onRetry={() => void detalhe.refetch()}
+            onCadastro={(atual, etapa) =>
+              // A leitura do lead demora: não troca um cadastro que a pessoa abriu nesse meio tempo.
+              setEditor((aberto) => aberto ?? { lead: atual, aba: "cadastro", etapa })
+            }
             onFicha={() => lead && setEditor({ lead, aba: "contexto" })}
             onFollowups={() => lead && setEditor({ lead, aba: "followups" })}
           />
@@ -410,6 +444,7 @@ export function MimoLeadsPage() {
           key={editor.lead?.id ?? "novo"}
           lead={editor.lead}
           abaInicial={editor.aba}
+          etapaInicial={editor.etapa}
           usuarioId={contexto.usuarioId}
           vendedor={contexto.papel === "vendedor"}
           podeEditar={

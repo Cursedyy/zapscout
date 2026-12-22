@@ -87,7 +87,17 @@ export function MimusChat({ rota }: { rota: string }) {
         if (!valor) requestAnimationFrame(() => mascote.current?.focus());
       }}
     >
-      <MimusMascote ref={mascote} chatAberto={aberto} onClick={alternar} />
+      <MimusMascote
+        ref={mascote}
+        chatAberto={aberto}
+        onClick={alternar}
+        // Em Leads cabe na linha do cabeçalho; no celular encosta na borda, fora da coluna do Enviar.
+        className={
+          rota === "/mimo/leads"
+            ? "max-md:right-0 max-md:size-11 max-md:rounded-r-none md:top-1 md:size-12"
+            : undefined
+        }
+      />
       <PopoverAnchor virtualRef={mascote} />
       <PopoverContent
         side={lado}

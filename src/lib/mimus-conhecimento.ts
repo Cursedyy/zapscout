@@ -42,7 +42,7 @@ export const TELAS_MIMUS: TelaMimus[] = [
     nome: "Leads",
     finalidade: "organizar contatos e oportunidades comerciais",
     comoUsar:
-      "Use as etapas, filtros e a ficha do lead para registrar e acompanhar cada oportunidade.",
+      "Escolha um lead na lista para abrir a conversa. Na ficha ao lado, veja a próxima ação, troque a etapa, marque um retorno ou monte o pedido.",
     sugestoes: [
       "Como encontro um lead?",
       "O que significam as etapas?",

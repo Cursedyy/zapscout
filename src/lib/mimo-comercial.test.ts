@@ -1,8 +1,13 @@
 import { describe,it,expect } from 'vitest';
-import { isoComercial, localComercial, diaComercial, contagensFollow, resumoPedidos, followSchema, type Follow } from './mimo-comercial';
+import { isoComercial, localComercial, prazoRetorno, diaComercial, contagensFollow, resumoPedidos, followSchema, type Follow } from './mimo-comercial';
 import { evidenciaSegura } from './mimo-comercial.server';
 describe('contexto e follow-ups internos',()=>{
   it('converte horário explicitamente para São Paulo, não para o dispositivo',()=>{expect(isoComercial('2026-11-19T09:30')).toBe('2026-11-19T12:30:00.000Z');expect(localComercial('2026-11-19T12:30:00Z')).toBe('2026-11-19T09:30');});
+  it('retorno rápido cai às 9h de São Paulo, contando o dia de lá, inclusive na virada do ano',()=>{
+    // 22/12 às 22h30 em São Paulo; em UTC já é dia 23.
+    expect(prazoRetorno(1,new Date('2026-12-23T01:30:00Z'))).toBe('2026-12-23T12:00:00.000Z');
+    expect(prazoRetorno(7,new Date('2026-12-28T15:00:00Z'))).toBe('2027-01-04T12:00:00.000Z');
+  });
   it.each(['2026-02-30T10:00','2026-11-19T25:00','inválida'])('rejeita data inválida %s',v=>expect(()=>isoComercial(v)).toThrow());
   it('agrupa meia-noite por America/Sao_Paulo',()=>{expect(diaComercial('2026-11-19T02:59:00Z')).toBe('2026-11-18');expect(diaComercial('2026-11-19T03:00:00Z')).toBe('2026-11-19');});
   it('somente pendentes alertam, diferenciando prazo vencido e hoje',()=>{
