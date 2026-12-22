@@ -110,6 +110,7 @@ it.each(nosDois(["Não tenho empresa", "Procuro trabalho", "estou desempregada, 
 
 it.each(nosDois([
   "vendo online", "tenho um quiosque", "Tenho uma loja de roupas", "sou MEI", "vendo na feira", "tenho uma lojinha no Instagram",
+  "Quero revender, não tenho loja, trabalho em feirinhas de artesanato", "Queria ser revendedora, porém n tenho loja física",
   "Empório/naturais", "empório", "Mercado", "supermercado", "Padaria", "Farmácia/suplementos", "farmacia", "Outro negócio",
   "Distribuidor(a)", "distribuidora", "Loja", "revendedora",
 ]))("$canal: resposta escrita ao menu segue para o nome: $caso", async ({ canal, caso }) => {
@@ -141,6 +142,7 @@ it.each(nosDois([
 it.each(nosDois([
   "Quero ser representante", "Sou representante comercial", "Trabalho com vendas e quero ser representante",
   "Sou representante comercial, vendo para mercados", "Sou MEI e quero ser representante", "Tenho uma empresa de representação e quero representar a marca",
+  "Eu faço representações de produtos importados", "Revender não, trabalho com representação somente",
 ]))("$canal: quem quer ser representante continua com o formulário: $caso", async ({ canal, caso }) => {
   expect((await conversar(canal, [caso])).ultima).toMatchObject({ resposta: FORMULARIO_REPRESENTANTE_AGENTE, estado: "pausada", motivo: "representacao" });
 });
@@ -182,6 +184,16 @@ it("Meta: na pergunta de estado e ramo, a cidade sozinha não encerra nem se rep
   expect(enviadas[3]).toMatchObject({ encaminhar: false });
   expect(respostas[4]).toBe(PERGUNTA_RAMO_AGENTE);
   expect(dados.cidade_uf?.valor).toContain("PR");
+});
+
+it.each(nosDois([
+  "Trabalho com divulgação no Instagram e fecho parceria com marcas", "Entrei em contato porque faço campanhas para marcas",
+  "Só pra lojista ou autônomo também?", "Eu n tenho comércio",
+]))("$canal: divulgar marcas, perguntar ou dizer que não tem comércio não vira revenda: $caso", async ({ canal, caso }) => {
+  const { ultima, dados } = await conversar(canal, [caso]);
+  expect(ultima?.resposta).toBeTruthy();
+  expect(ultima?.resposta).not.toBe(PERGUNTA_NOME_AGENTE);
+  expect(dados.revenda).toBeUndefined();
 });
 
 const passos: { passo: string; falas: string[] }[] = [

@@ -402,7 +402,8 @@ function contaPropriaAgente(texto: string) {
 const NAO_AO_NEGOCIO_AGENTE = /^(?:ainda )?nao(?: tenho)?(?: ainda)?(?: (?:um |nenhum )?negocio)?(?: ainda)?[.! ]*$/;
 // Nothing sold today (owner 21/12/2026): no job, no business, only planning to start, or looking for work.
 const semNegocioHojeRe = new RegExp(String.raw`\b(?:desen?m?pregad[oa]|sem (?:emprego|trabalho|renda)|` +
-  String.raw`nao (?:tenho|possuo|temos) (?:(?:uma?|nenhuma?|minha|meu|o|a) )?(?:empresa|negocio|loja|comercio)|` +
+  // "Loja física" says nothing about selling online, at fairs or from home.
+  String.raw`nao (?:tenho|possuo|temos) (?:(?:uma?|nenhuma?|minha|meu|o|a) )?(?:empresa|negocio|loja(?! fisica)|comercio)|` +
   String.raw`(?:comecar|iniciar|abrir|montar) (?:(?:um|uma|meu|minha|o|a) )?(?:propri[oa] )?(?:negocio|empresa)|` +
   String.raw`(?:comecar|iniciar) a (?:re)?vender|ainda nao vendo|nao vendo nada|` +
   String.raw`(?:procur\w*|busc\w*|preciso de) (?:um |uma )?(?:emprego|trabalho|renda)|vaga de emprego|curriculo|` +
@@ -410,7 +411,7 @@ const semNegocioHojeRe = new RegExp(String.raw`\b(?:desen?m?pregad[oa]|sem (?:em
 // Selling today, or opening a named business ("vou abrir um empório"), keeps the resale path.
 const vendeHojeRe = /\b(?:re)?vend(?:o|emos)\b|\bja (?:vendo|revendo|tenho)\b|\b(?:estou|to|tou) (?:re)?vendendo\b/;
 const semTrabalhoRe = /\b(?:desen?m?pregad[oa]|(?:sem|procur\w*|busc\w*|preciso de) (?:um )?(?:emprego|trabalho)|sem renda|vaga de emprego|curriculo)\b/;
-const textoNegocioAgente = (texto: string) => normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ");
+const textoNegocioAgente = (texto: string) => normal(retirarMarcadorDeAudioAgente(texto)).replace(/\s+/g, " ").replace(/\bnn?\b/g, "nao");
 /** "Não vendo" and "estou vendo algo pra fazer" are not sales. */
 const vendeHojeAgente = (t: string) =>
   vendeHojeRe.test(t.replace(/\b(?:ainda )?(?:nao|nem) (?:re)?vend(?:o|emos)\b|\b(?:estou|to|tou) (?:re)?vendo\b/g, ""));
@@ -645,17 +646,20 @@ const negocioProprioRe = new RegExp(
   "(?<!\\b(?:nao|nem) )\\b(?:sou|somos) (?:um |uma )?(?:distribuidor\\w*|lojista|comerciante|sacoleir[oa]|confeiteir[oa])\\b|" +
   "(?<!\\b(?:nao|nem|como|como eu) )\\b(?:faco|fazemos|trabalho)\\b[^.!?,;\\n]{0,30}\\b(?:encomendas?|(?:pra|para) (?:fora|vender|revender))\\b",
 );
-/** Works for itself without naming a business: "sou MEI", "revendedora autônoma", "loja virtual", "faço marmita fit". */
+// "Trabalho com divulgação", "faço campanhas", "faço representações": promoting or representing brands is not selling.
+const semVendaPropriaAgente = "divulga|represent|marketing|publi|midia|social media|conteudo|parceria|campanha|influenc";
+/** Works for itself without naming a business: "sou MEI", "revendedora autônoma", "loja virtual", "trabalho em feiras", "faço marmita fit". */
 const atividadePropriaRe = new RegExp(
-  "(?<!\\bser )\\bautonom[oa]\\b|\\b(?:sacoleir[oa]|confeiteir[oa]|so online)\\b|" +
+  "(?<!\\b(?:ser|ou) )\\bautonom[oa]\\b|\\b(?:sacoleir[oa]|confeiteir[oa]|feirante|so online)\\b|" +
+  "(?<!\\b(?:nao|nem) )\\btrabalho (?:em|nas?|com) feir(?!\\w* de santana)|" +
   `(?<!\\b${semPosseAgente}\\b[^.!?,;\\n]{0,30})\\b(?:lojas?|lojinha|vendas?) (?:online|virtual|pela internet)\\b|` +
   "(?<!\\b(?:nao|nem) )\\b(?:(?:sou|somos) (?:um |uma )?(?:mei|(?:re)?vendedor(?:a|es|as)?)|(?:tenho|possuo) (?:um )?(?:mei|cnpj))\\b|" +
-  "(?<!\\b(?:nao|nem) )\\btrabalho com (?!voces|vcs|a mimo|mimo|carteira)|" +
-  "(?<!\\b(?:nao|nem|como|como eu) )\\bfaco (?!parte|faculdade|curso|estagio|questao|tratamento|isso|nada|pra|para)\\w+",
+  `(?<!\\b(?:nao|nem) )\\btrabalho com (?!voces|vcs|a mimo|mimo|carteira|(?:a |as )?(?:${semVendaPropriaAgente}))|` +
+  `(?<!\\b(?:nao|nem|como|como eu) )\\bfaco (?!parte|faculdade|curso|estagio|questao|tratamento|isso|nada|pra|para|contato|(?:a |as |uma? )?(?:${semVendaPropriaAgente}))\\w+`,
 );
 /** "estou abrindo uma conveniência/mercadinho", "tenho uma mercearia", "vou abrir um empório". */
 const ramoNaFraseAgente = new RegExp(
-  "(?<!\\b(?:nao|nem) )\\b(?:tenho|temos|possuo|abri|(?:estou|to|tou|estamos) (?:abrindo|montando|inaugurando)|" +
+  "(?<!\\b(?:n|nao|nem) )\\b(?:tenho|temos|possuo|abri|(?:estou|to|tou|estamos) (?:abrindo|montando|inaugurando)|" +
   "(?:vou|vamos|pretendo|quero|irei) (?:abrir|montar|inaugurar)|sou (?:dono|dona|proprietari[oa]) d[eao]|" +
   "trabalho (?:em|n[oa]|num|numa))\\s+(?:(?:um|uma|o|a|minha|meu|nossa|nosso)\\s+)?(?:pequen[oa]\\s+)?" +
   `(${negocioAgente}(?:\\s*(?:/|\\be\\b|\\bou\\b)\\s*${negocioAgente})?)\\b`,
@@ -1384,7 +1388,7 @@ function evidenciaRevendaAgente(mensagens: MensagemAgente[]) {
     if (/\b(?:nao (?:tenho interesse|quero (?:revender|distribuir)|vou (?:revender|distribuir))|sem interesse)\b/.test(t)) evidencia = undefined;
     else if (querDistribuirAgente(m.content) || declaraRevendaInformal(t) || lojaQuerProdutosAgente.test(t) || /^(?:revenda[!. ]*|produtos para revenda\b.*)$/.test(t.trim()) || (pergunta && aceiteCurtoAgente(m.content)) ||
       (menu && negocioDeclaradoAgente(m.content) && !/\b(?:fornec\w*|oferec\w*|servicos?)\b/.test(t)) ||
-      /\b(?:quero|gostaria de|pretendo|interesse em|trabalho com|sou)\b[^.!?\n]{0,40}\b(?:revender|revenda|revendedor[ae]?)\b|\brev(?:endo|endemos)\b/.test(t)) {
+      /\b(?:quero|queria|gostaria de|pretendo|interesse em|trabalho com|sou)\b[^.!?\n]{0,40}\b(?:revender|revenda|revendedor[ae]?)\b|\brev(?:endo|endemos)\b/.test(t)) {
       const trecho = m.content.trim();
       if (trecho.length <= 200) evidencia = trecho;
     }

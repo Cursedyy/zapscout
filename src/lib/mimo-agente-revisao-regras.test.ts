@@ -24,6 +24,8 @@ it.each([
   "Eu sou distribuidor, tenho empresa sim", "Temos 12 lojas em SP e queremos trabalhar com vocês",
   "Não tenho empresa, estou vendendo na feira", "Quero começar a revender na minha loja",
   "[Transcrição de áudio] Tenho uma cafeteria e queria trabalhar com vocês",
+  "Quero revender, não tenho loja, trabalho em feirinhas de artesanato", "Não tenho empresa, sou feirante",
+  "Queria ser revendedora, porém n tenho loja física", "ñ tenho loja, faço bolos pra vender",
 ])("quem tem negócio ou já vende não sai como sem negócio: %s", (texto) => {
   expect(semNegocioHojeAgente(texto)).toBe(false);
 });
@@ -35,6 +37,7 @@ it.each([
   "Ainda não vendo nada", "Procuro trabalho com vendas online", "Quero começar um negócio de vendas online",
   "Como faço pra começar a vender?", "Sou dona de casa e não tenho empresa", "Tenho vontade de abrir um negócio",
   "Tenho uma amiga que tem loja, eu quero começar a vender", "Tenho experiência em loja, busco trabalho",
+  "Eu n tenho comércio", "ñ tenho empresa", "Não tenho loja, trabalho com divulgação no Instagram",
 ])("quem não vende nada hoje continua fora do perfil: %s", (texto) => {
   expect(semNegocioHojeAgente(texto)).toBe(true);
 });
@@ -44,6 +47,8 @@ it.each([
   ["Gostaria de um representante para me atender", null], ["Quero revender, vocês têm representante aqui?", null],
   ["Quero ser representante", FORMULARIO_REPRESENTANTE_AGENTE], ["Sou representante comercial", FORMULARIO_REPRESENTANTE_AGENTE],
   ["Quero ser representante, já tem representante na minha cidade?", FORMULARIO_REPRESENTANTE_AGENTE],
+  ["Eu faço representações de produtos importados", FORMULARIO_REPRESENTANTE_AGENTE],
+  ["Revender não, trabalho com representação somente", FORMULARIO_REPRESENTANTE_AGENTE],
 ])("quem procura um representante não é candidato: %s", (texto, formulario) => {
   expect(formularioAgente(texto)).toBe(formulario);
 });
