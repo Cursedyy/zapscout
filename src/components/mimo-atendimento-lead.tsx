@@ -3,7 +3,7 @@ import { MessageCircle, PanelRight, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PapelMimo } from "@/lib/mimo-acesso";
-import { ETAPAS, type MimoLead } from "@/lib/mimo-leads";
+import { ETAPAS, telefoneLegivel, type MimoLead } from "@/lib/mimo-leads";
 import { cn } from "@/lib/utils";
 import { PainelLeadMimo, responsavelDoLead, type EtapaLead } from "./mimo-lead-painel";
 import { MimoAviso, MimoSelo, type MimoTom } from "./mimo-ui";
@@ -17,6 +17,18 @@ const diaContato = new Intl.DateTimeFormat("pt-BR", {
   month: "short",
   timeZone: "America/Sao_Paulo",
 });
+const horaContato = new Intl.DateTimeFormat("pt-BR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+const dataContato = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
+/** Hora do contato, se foi hoje em São Paulo; senão, o dia. */
+export function quandoContato(iso: string, agora = new Date()) {
+  const data = new Date(iso);
+  const hoje = dataContato.format(data) === dataContato.format(agora);
+  return (hoje ? horaContato : diaContato).format(data);
+}
 
 const etapasAtivas = new Set(["contato_realizado", "em_negociacao"]);
 const etapasFinais = new Set(["pedido_fechado", "perdido"]);
@@ -114,6 +126,16 @@ export function ListaAtendimentoMimo({
                 {itens.map((lead) => {
                   const atual = selecionado === lead.id;
                   const etiqueta = etiquetasQualificacao[lead.qualificacao];
+                  // Do WhatsApp vêm dois nomes iguais ou, sem nome no perfil, o número na empresa.
+                  const empresa = lead.nome_empresa.trim().toLowerCase();
+                  const contato = lead.nome_contato.trim();
+                  const telefone = lead.telefone_normalizado || lead.telefone;
+                  const detalhe =
+                    contato && contato.toLowerCase() !== empresa
+                      ? contato
+                      : telefone && telefone !== empresa
+                        ? telefoneLegivel(telefone)
+                        : responsavelDoLead(lead, membros);
                   return (
                     <li key={lead.id}>
                       <button
@@ -147,10 +169,10 @@ export function ListaAtendimentoMimo({
                             </span>
                             {!funil && lead.ultimo_contato_whatsapp_em && (
                               <time
-                                className="shrink-0 text-[0.6875rem] text-muted-foreground"
+                                className="shrink-0 text-xs text-muted-foreground"
                                 dateTime={lead.ultimo_contato_whatsapp_em}
                               >
-                                {diaContato.format(new Date(lead.ultimo_contato_whatsapp_em))}
+                                {quandoContato(lead.ultimo_contato_whatsapp_em)}
                               </time>
                             )}
                           </span>
@@ -161,9 +183,7 @@ export function ListaAtendimentoMimo({
                             )}
                           >
                             <span className="min-w-0 truncate text-sm text-muted-foreground">
-                              {lead.nome_contato ||
-                                lead.telefone ||
-                                responsavelDoLead(lead, membros)}
+                              {detalhe}
                             </span>
                             {etiqueta && (
                               <MimoSelo tom={etiqueta.tom} className="shrink-0 px-2 py-0.5">
