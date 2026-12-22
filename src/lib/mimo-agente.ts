@@ -342,7 +342,7 @@ function ramoDescritoAgente(ramo: DadosAgente["estabelecimento"]) {
     // Selling online is a branch (owner 10/12/2026); "loja física", "estou começando", "pode ser" and waiting for
     // the answer still say nothing ("obrigado" and "to no aguardo" went to the sales group as branches).
     !/^(?:loja fisica|estou comecando(?: agora)?|pode ser|depende|(?:(?:to|estou|no) )*aguard\w*|espero (?:a |sua )?resposta)[.! ]*$/.test(t) &&
-    !semRamoRe.test(t) && !cortesiaAgente(ramo.valor) && !negocioSemDescricaoAgente(ramo.valor) &&
+    !semRamoRe.test(t) && (!cortesiaAgente(ramo.valor) || /^beleza[.! ]*$/.test(t)) && !negocioSemDescricaoAgente(ramo.valor) &&
     !escolheuOutroRamoAgente(ramo.valor);
 }
 /** Where the lead lives is never the branch (real case 21/12/2026: "Eu moro em coribe Ba" went to the sales
@@ -634,6 +634,7 @@ const negocioAgente = "(?:loja de conveniencia|conveniencia|mini ?mercado|mercad
 // Any business counts as one, also the types the branch reader below does not name.
 const tipoNegocioAgente = `(?:${negocioAgente}|loja|lojinha|rede(?!s? (?:socia|de (?:contato|amig|pessoa)))|academia|clinica|consultorio|` +
   "salao|studio|estudio|box|papelaria|pizzaria|hamburgueria|sorveteria|perfumaria|tabacaria|pastelaria|churrascaria|livraria|" +
+  "acougue|casa de carnes|peixaria|barbearia|floricultura|petiscaria|marmitaria|bomboniere|brecho|bazar|atelie|atacado|atacarejo|fabrica|" +
   "boutique|bar|hotel|pousada|cantina|food ?truck|pet ?shop|quiosque|barraca|banca|empresa|negocio|comercio|estabelecimento|ponto comercial)s?";
 // Between "tenho" and the business, these words make it a plan, somebody else's or no business at all.
 const semPosseAgente = "(?:interesse|vontade|sonho|planos?|intencao|abrir|comecar|iniciar|montar|ter|que|experiencia|cursos?|duvidas?|anos|amig[oa]s?|nao|nem|sem|link|site)";

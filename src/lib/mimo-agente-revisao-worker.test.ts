@@ -116,6 +116,10 @@ it.each(nosDois([
 ]))("$canal: resposta escrita ao menu segue para o nome: $caso", async ({ canal, caso }) => {
   expect((await conversar(canal, [caso])).ultima?.resposta).toBe(PERGUNTA_NOME_AGENTE);
 });
+it.each(canais)("%s: \"Beleza\" na pergunta do ramo é o ramo, não um ok", async (canal) => {
+  const { dados } = await conversar(canal, [toque("mimo_perfil_outro_negocio"), "Ana", "SP", "Beleza"]);
+  expect(dados.estabelecimento?.valor).toBe("Beleza");
+});
 it("o ramo escrito no menu fica com a palavra do lead e não é perguntado de novo", async () => {
   const { enviadas, dados } = await conversar("Meta", ["Supermercado", "Ana", "SP"]);
   expect(enviadas.map((r) => r?.resposta)).toEqual([PERGUNTA_NOME_AGENTE, PERGUNTA_UF_REVENDA_AGENTE, "Seu atendimento seguirá com um consultor da MiMo."]);

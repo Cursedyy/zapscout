@@ -26,6 +26,7 @@ it.each([
   "[Transcrição de áudio] Tenho uma cafeteria e queria trabalhar com vocês",
   "Quero revender, não tenho loja, trabalho em feirinhas de artesanato", "Não tenho empresa, sou feirante",
   "Queria ser revendedora, porém n tenho loja física", "ñ tenho loja, faço bolos pra vender",
+  "Tenho um açougue e quero começar a vender produtos saudáveis",
 ])("quem tem negócio ou já vende não sai como sem negócio: %s", (texto) => {
   expect(semNegocioHojeAgente(texto)).toBe(false);
 });
