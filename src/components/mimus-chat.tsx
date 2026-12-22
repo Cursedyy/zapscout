@@ -91,10 +91,10 @@ export function MimusChat({ rota }: { rota: string }) {
         ref={mascote}
         chatAberto={aberto}
         onClick={alternar}
-        // Em Leads cabe na linha do cabeçalho; no celular encosta na borda, fora da coluna do Enviar.
+        // Em Leads o cabeçalho tem botões à direita: sem posição salva, o Mimus desce abaixo dele; no celular encosta na borda, fora da coluna do Enviar.
         className={
           rota === "/mimo/leads"
-            ? "max-md:right-0 max-md:size-11 max-md:rounded-r-none md:top-1 md:size-12"
+            ? "max-md:right-0 max-md:size-11 max-md:rounded-r-none md:top-[4.5rem]"
             : undefined
         }
       />

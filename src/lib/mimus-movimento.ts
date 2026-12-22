@@ -1,3 +1,4 @@
+// Igual ao size-[4.75rem] de mimus-mascote.tsx: as duas medidas precisam bater.
 export const TAMANHO_MIMUS = 76;
 export const MARGEM_MIMUS = 12;
 

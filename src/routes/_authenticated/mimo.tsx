@@ -304,8 +304,9 @@ function MimoLayout() {
   function renderLink(item: LinkMenu, filho = false) {
     const { to, label, icon: Icon } = item;
     const ativo = paginaAtual(item);
+    // Subitem fica escondido no menu recolhido: a dica dele ficaria presa no canto (0,0).
     return (
-      <DicaMenu key={to} texto={recolhido && label}>
+      <DicaMenu key={to} texto={recolhido && !filho && label}>
         <Link
           to={to}
           preload={false}

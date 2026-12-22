@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { forwardRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createPortal } from "react-dom";
@@ -25,8 +26,15 @@ vi.mock("@tanstack/react-router", () => ({
       },
     }),
   }),
-  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
-    <a href={to}>{children}</a>
+  // Repassa ref e handlers, como o Link real: a dica do menu (Radix asChild) precisa deles.
+  Link: forwardRef<HTMLAnchorElement, { to: string; children?: React.ReactNode }>(
+    function Link({ to, children, ...rest }, ref) {
+      return (
+        <a ref={ref} href={to} {...rest}>
+          {children}
+        </a>
+      );
+    },
   ),
   Outlet: () => null,
   useNavigate: () => vi.fn(),
@@ -386,4 +394,15 @@ it("em Leads nada flutua: o feedback vai para o menu, e a fila fechada continua 
   rerender(abrir("/mimo/carteira"));
   expect(feedbackNoMenu()).toBe(false);
   expect(screen.getByRole("button", { name: "Fila flutuante, 1 dispensados" })).toBeTruthy();
+});
+
+it("no menu recolhido, a dica aparece no grupo visível e nunca no subitem escondido", () => {
+  localStorage.setItem("mimo:menu-recolhido", '{"leads":true}');
+  const menu = renderMenu("administrador", "/mimo/leads");
+  fireEvent.focus(grupo(menu, "Comercial"));
+  expect(screen.getByRole("tooltip").textContent).toBe("Comercial");
+  cleanup();
+  renderMenu("administrador", "/mimo/leads");
+  fireEvent.focus(document.querySelector('a[href="/mimo/vendas-por-canal"]')!);
+  expect(screen.queryByRole("tooltip")).toBeNull();
 });
