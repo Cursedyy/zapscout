@@ -153,7 +153,9 @@ async function referenciaConversaAgente(empresa: string, conversa: string) {
 export async function executarAgenteMimo() {
   const bruto = await workerAgente("reservar");
   if (!bruto) return "ocioso";
-  const tarefa = tarefaSchema.parse(bruto);
+  const lida = tarefaSchema.parse(bruto);
+  // A row linked to a reminder stage is a reminder whatever queued it (the audit's own resume, migration 0112).
+  const tarefa = { ...lida, followup: lida.followup || lida.followupEtapa != null };
   // A reminder that repeated a question is left out of the history: the lead's answer then goes to
   // the original question, exactly as if it had been given right away (see mimo-agente-lembretes).
   // Flow texts edited since a message went out are read in their current wording (mimo-agente-historico).

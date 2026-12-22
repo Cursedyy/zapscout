@@ -31,7 +31,8 @@ import {
   type DecisaoRedes,
 } from "./mimo-redes-agente";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
-import { uazChaveAudio, uazSendMedia, uazSendText, uazTranscreverAudio } from "./uazapi.server";
+import { transcreverAudioWhatsApp } from "./mimo-agente-audio.server";
+import { uazChaveAudio, uazSendMedia, uazSendText } from "./uazapi.server";
 
 const banco = () => supabaseAdmin as unknown as SupabaseClient;
 const TABELA_AUSENTE = ["42P01", "PGRST205", "PGRST202"];
@@ -241,10 +242,9 @@ async function responderLojasMimo() {
         : chamarGemini(sistema, mensagens, undefined, { timeoutMs: TEMPO_MODELO_MS }),
     token: (c) => tokenRemetenteProspeccao(supabaseAdmin, c.empresa_id, c.vinculo_id),
     transcrever: async (c, token, messageId) => {
-      // A chave fica só na UAZAPI, no número do agente de atendimento: o chip usa a mesma.
+      // Reserva: a chave OpenAI fica só na UAZAPI, no número do agente de atendimento.
       chave ??= await chaveAudioRedes(c.empresa_id);
-      if (!chave) return null;
-      const texto = textoTranscricaoRedes(await uazTranscreverAudio(token, messageId, chave));
+      const texto = textoTranscricaoRedes(await transcreverAudioWhatsApp(token, messageId, chave));
       const r = await db
         .from("mimo_redes_mensagens")
         .update({ texto })

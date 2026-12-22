@@ -274,6 +274,17 @@ it("o lembrete em conversa com catálogo antigo retoma a revenda", async () => {
   await executarAgenteMimo();
 });
 
+it("retomada da auditoria de lead calado sai como lembrete, mesmo sem a marca followup (0112)", async () => {
+  f.fila.mockResolvedValue({ ...tarefa, followup: false, followupEtapa: 3, mensagens: [
+    { role: "user", content: "Quero revender" }, { role: "assistant", content: "Como você se chama?" },
+  ] });
+  f.processar.mockImplementation(async d => {
+    expect((await d.gerar()).resposta).toMatch(/Passando para retomar nossa conversa.*\n\nComo você se chama\?$/);
+  });
+  await executarAgenteMimo();
+  expect(f.processar).toHaveBeenCalled();
+});
+
 // Since 03/12/2026 the reminder repeats the unanswered profile menu; since 04/12/2026 as text with the
 // options, without sending the button menu again.
 const OPCOES_PERFIL_TEXTO = "\n\nÉ só tocar em uma das opções da mensagem acima ou responder por escrito: " +
