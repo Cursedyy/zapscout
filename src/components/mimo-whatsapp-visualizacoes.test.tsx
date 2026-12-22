@@ -30,7 +30,7 @@ vi.mock('@/lib/mimo-whatsapp.functions', () => ({
   enviarMensagemLeadMimo: api.enviar,
 }));
 vi.mock('./mimo-lead-editor', () => ({
-  Escolha: () => null,
+  Escolha: ({ label }: { label: string }) => <select aria-label={label} />,
   MimoLeadEditor: ({ abaInicial, etapaInicial }: { abaInicial?: string; etapaInicial?: string }) => (
     <div role="dialog">{[abaInicial, etapaInicial].filter(Boolean).join(' ')}</div>
   ),
@@ -109,6 +109,40 @@ it('abre o chat a partir do link da fila de leads', async () => {
   montar();
   expect(await screen.findByText('Mensagem de lead-3')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Cliente C' })).toBeTruthy();
+});
+
+it('abre e fecha os filtros da lista pelo botão', async () => {
+  montar();
+  const filtros = await screen.findByRole('button', { name: 'Filtros' });
+  expect(filtros.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('combobox', { name: 'Etapa' })).toBeNull();
+
+  fireEvent.click(filtros);
+  expect(filtros.getAttribute('aria-expanded')).toBe('true');
+  const etapa = screen.getByRole('combobox', { name: 'Etapa' });
+  expect(document.getElementById(filtros.getAttribute('aria-controls')!)?.contains(etapa)).toBe(true);
+
+  fireEvent.click(filtros);
+  expect(filtros.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('combobox', { name: 'Etapa' })).toBeNull();
+});
+
+it('avisa no botão que há filtro do painel ligado sem mudar o texto visível', async () => {
+  montar();
+  const filtros = await screen.findByRole('button', { name: 'Filtros' });
+  // A busca e este botão já aparecem na tela: não acendem o aviso.
+  fireEvent.change(screen.getByLabelText('Pesquisar leads'), { target: { value: 'Empório' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Qualificados sem proposta' }));
+  expect(filtros.textContent).toBe('Filtros');
+  expect(filtros.querySelector('span')).toBeNull();
+
+  fireEvent.click(filtros);
+  fireEvent.change(screen.getByLabelText('Entrada de'), { target: { value: '2026-12-01' } });
+  expect(screen.getByRole('button', { name: 'Filtros · ativos' })).toBe(filtros);
+  expect(filtros.querySelector('span[aria-hidden="true"]')).toBeTruthy();
+  const visivel = filtros.cloneNode(true) as HTMLElement;
+  visivel.querySelectorAll('.sr-only').forEach(texto => texto.remove());
+  expect(visivel.textContent).toBe('Filtros');
 });
 
 it('fecha e reabre a ficha sem perder a conversa e leva a etapa escolhida ao cadastro', async () => {

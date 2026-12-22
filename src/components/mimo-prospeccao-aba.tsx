@@ -34,6 +34,7 @@ import {
   type FiltrosProspeccao,
 } from "@/lib/mimo-prospeccao";
 import { avisoSemArte } from "@/lib/mimo-campanhas";
+import { telefoneLegivel } from "@/lib/mimo-leads";
 import { cn } from "@/lib/utils";
 import { MimoRedesRespostas } from "./mimo-redes-respostas";
 import {
@@ -79,12 +80,6 @@ const dataHora = (s: string | null) =>
     : "—";
 
 const milhar = (n: number) => n.toLocaleString("pt-BR");
-/** 5553912804240 → +55 (53) 91280-4240; outros formatos ficam como vieram, com +. */
-export function telefoneLegivel(numero: string) {
-  const d = numero.replace(/\D/g, "");
-  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
-  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : `+${d}`;
-}
 const MOTIVOS: Record<string, string> = {
   "É o número do agente de atendimento.":
     "Atende os clientes com a IA. Fica fora para não ser bloqueado.",

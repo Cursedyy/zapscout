@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import {
   keepPreviousData,
@@ -62,6 +62,8 @@ export function MimoLeadsPage() {
   const [visao, setVisao] = useState<Visao>("entrada");
   const [filtros, setFiltros] = useState(filtrosIniciais);
   const [busca, setBusca] = useState("");
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const filtrosId = useId();
   const parametroLead = useSearch({ from: "/_authenticated/mimo/leads" }).lead;
   const [selecionado, setSelecionado] = useState(parametroLead);
   const [editor, setEditor] = useState<{
@@ -108,6 +110,14 @@ export function MimoLeadsPage() {
     filtros.semProposta ||
     filtros.busca ||
     busca;
+  // Só o que fica dentro do painel: a busca e "Qualificados sem proposta" já aparecem na tela.
+  const temFiltroNoPainel =
+    filtros.inicio ||
+    filtros.fim ||
+    filtros.origem ||
+    filtros.perfil ||
+    filtros.etapa ||
+    filtros.responsavel;
 
   useEffect(() => {
     if (parametroLead) setSelecionado(parametroLead);
@@ -241,14 +251,32 @@ export function MimoLeadsPage() {
                   >
                     <Hourglass aria-hidden="true" /> Qualificados sem proposta
                   </Button>
-                  <details className="rounded-xl border border-border bg-card text-base open:basis-full">
-                    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                      <SlidersHorizontal aria-hidden="true" className="size-4" />
-                      {temFiltros ? "Filtros · ativos" : "Filtros"}
-                    </summary>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="relative"
+                    aria-expanded={filtrosAbertos}
+                    aria-controls={filtrosId}
+                    onClick={() => setFiltrosAbertos((abertos) => !abertos)}
+                  >
+                    <SlidersHorizontal aria-hidden="true" />
+                    Filtros
+                    {temFiltroNoPainel && (
+                      <>
+                        <span className="sr-only"> · ativos</span>
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-0 top-0 size-2 rounded-full bg-primary ring-2 ring-background"
+                        />
+                      </>
+                    )}
+                  </Button>
+                  {filtrosAbertos && (
                     <div
+                      id={filtrosId}
                       className={cn(
-                        "grid gap-2.5 border-t p-2.5",
+                        "@container grid basis-full gap-2.5 rounded-xl border border-border bg-card p-2.5 text-sm",
                         entrada && "lg:max-h-[45dvh] lg:overflow-y-auto",
                         visao === "funil" ? "sm:grid-cols-3 xl:grid-cols-6" : "grid-cols-2",
                       )}
@@ -277,10 +305,12 @@ export function MimoLeadsPage() {
                         opcoes={{ "": "Todos", ...PERFIS }}
                         onChange={(v) => filtrar("perfil", v)}
                       />
-                      <label className="grid min-w-0 gap-1.5">
+                      {/* Painel estreito: uma data por linha, senão o ícone do calendário fica cortado. */}
+                      <label className="grid min-w-0 gap-1.5 @max-[18.5rem]:col-span-full">
                         Entrada de
                         <Input
                           type="date"
+                          className="min-w-0"
                           value={dataFiltro(filtros.inicio)}
                           onChange={(e) =>
                             filtrar(
@@ -292,10 +322,11 @@ export function MimoLeadsPage() {
                           }
                         />
                       </label>
-                      <label className="grid min-w-0 gap-1.5">
+                      <label className="grid min-w-0 gap-1.5 @max-[18.5rem]:col-span-full">
                         Entrada até
                         <Input
                           type="date"
+                          className="min-w-0"
                           value={dataFiltro(filtros.fim)}
                           onChange={(e) =>
                             filtrar(
@@ -322,7 +353,7 @@ export function MimoLeadsPage() {
                         </Button>
                       )}
                     </div>
-                  </details>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-base text-muted-foreground">
