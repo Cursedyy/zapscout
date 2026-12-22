@@ -42,6 +42,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
   return { supabaseAdmin: { from: () => consulta } };
 });
+vi.mock("@/lib/mimus-consultas.server", () => ({
+  consultasDoPapel: (papel: string) => [`consulta de ${papel}`],
+}));
 vi.mock("@/lib/mimus.server", () => ({
   classificarErroMimus: vi.fn(() => "falha_transitoria_provedor"),
   consumirLimiteMimus: vi.fn(),
@@ -90,6 +93,7 @@ describe("endpoint do Mimus", () => {
       expect.objectContaining({ papel: "vendedor", cargo: "Vendedor" }),
       "",
       "",
+      ["consulta de vendedor"],
     );
   });
 
