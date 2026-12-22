@@ -1,8 +1,12 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
 import { catalogoChatMimo, operarConversaComercial, suportaConversaPessoal, workerAgente } from "./mimo-agente-db.server";
+import { tiraClient } from "./mimo-pedido-db";
+import { exigirAtivacaoTira } from "./mimo-tira.server";
 import { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
-import { CATALOGO_CHAT_MIMO, hashTokenMimo, idEnvioMimo } from "./mimo-whatsapp";
+import { CATALOGO_CHAT_MIMO, hashTokenMimo, idEnvioMimo, legendaPropostaChatMimo } from "./mimo-whatsapp";
 import { uazSendMedia, uazSendText } from "./uazapi.server";
 
 const resultado = z.discriminatedUnion("estado", [
@@ -23,32 +27,50 @@ const resultado = z.discriminatedUnion("estado", [
 ]);
 
 type ResultadoEnvio = {
-  estado: Exclude<z.infer<typeof resultado>["estado"], "reservada"> | "catalogo_indisponivel";
+  estado: Exclude<z.infer<typeof resultado>["estado"], "reservada"> | "catalogo_indisponivel" | "proposta_indisponivel";
   identidade?: { messageId: string; vinculoId: string };
   numeroSaida?: string;
 };
+
+/** Issued proposal of an order of this very lead, read with the sender's own access (RLS). */
+export async function propostaDoLeadMimo(db: SupabaseClient<Database>, empresa: string, lead: string, id: string) {
+  exigirAtivacaoTira();
+  const tira = tiraClient(db);
+  const { data: proposta } = await tira.from("mimo_tira_propostas").select("arquivo,numero,pedido_id")
+    .eq("empresa_id", empresa).eq("id", id).maybeSingle();
+  const { data: pedido } = proposta ? await tira.from("mimo_tira_pedidos_seguros").select("lead_id")
+    .eq("empresa_id", empresa).eq("id", proposta.pedido_id).maybeSingle() : { data: null };
+  // Other private documents share the bucket, so the file must be in this order's folder.
+  if (!proposta || !pedido || pedido.lead_id !== lead || !proposta.arquivo.startsWith(`${empresa}/${proposta.pedido_id}/`))
+    throw Error("Proposta indisponível para este lead.");
+  return { arquivo: proposta.arquivo, numero: proposta.numero };
+}
 
 export async function enviarMensagemComercialMimo(
   empresa: string,
   ator: string,
   lead: string,
-  conteudo: { texto: string } | { tipo: "catalogo" },
+  conteudo: { texto: string } | { tipo: "catalogo" } | { tipo: "proposta"; arquivo: string; numero: string },
   solicitacao: string,
   pessoal = true,
 ): Promise<ResultadoEnvio> {
   if (pessoal && !(await suportaConversaPessoal(empresa, ator))) return { estado: "indisponivel" };
-  const mensagem = "texto" in conteudo ? conteudo.texto.trim() : CATALOGO_CHAT_MIMO;
+  const proposta = "numero" in conteudo ? conteudo : undefined;
+  const nomeProposta = proposta && `Proposta-MiMo-${proposta.numero}.pdf`;
+  const mensagem = "texto" in conteudo ? conteudo.texto.trim()
+    : proposta ? legendaPropostaChatMimo(proposta.numero) : CATALOGO_CHAT_MIMO;
   let arquivo: { path: string; url: string } | undefined;
   if ("tipo" in conteudo) {
+    const indisponivel = proposta ? "proposta_indisponivel" : "catalogo_indisponivel";
     try {
-      const path = await catalogoChatMimo(empresa, ator, lead);
-      if (!path) return { estado: "catalogo_indisponivel" };
-      const { data, error } = await supabaseAdmin.storage.from("mimo-agente-materiais")
-        .createSignedUrl(path, 90, { download: "Catalogo-MiMo.pdf" });
-      if (error || !data?.signedUrl) return { estado: "catalogo_indisponivel" };
+      const path = proposta ? proposta.arquivo : await catalogoChatMimo(empresa, ator, lead);
+      if (!path) return { estado: indisponivel };
+      const { data, error } = await supabaseAdmin.storage.from(proposta ? "mimo-propostas" : "mimo-agente-materiais")
+        .createSignedUrl(path, 90, { download: nomeProposta ?? "Catalogo-MiMo.pdf" });
+      if (error || !data?.signedUrl) return { estado: indisponivel };
       arquivo = { path, url: data.signedUrl };
     } catch {
-      return { estado: "catalogo_indisponivel" };
+      return { estado: indisponivel };
     }
   }
   const r = resultado.parse(await operarConversaComercial(empresa, ator, lead, "reservar", {
@@ -67,7 +89,8 @@ export async function enviarMensagemComercialMimo(
       await workerAgente("falha", tarefa);
       return { estado: "linha_indisponivel" as const };
     }
-    if (arquivo && await catalogoChatMimo(empresa, ator, lead) !== arquivo.path) {
+    // Only the catalog can be unpublished meanwhile; an issued proposal never changes.
+    if (arquivo && !proposta && await catalogoChatMimo(empresa, ator, lead) !== arquivo.path) {
       await workerAgente("cancelar", tarefa);
       return { estado: "catalogo_indisponivel" };
     }
@@ -81,7 +104,7 @@ export async function enviarMensagemComercialMimo(
 
     tentouEnviar = true;
     const { id } = arquivo
-      ? await uazSendMedia(token, r.telefone, arquivo.url, { type: "document", caption: mensagem })
+      ? await uazSendMedia(token, r.telefone, arquivo.url, { type: "document", caption: mensagem, docName: nomeProposta })
       : await uazSendText(token, r.telefone, mensagem);
     if (!id) {
       await workerAgente("incerta", tarefa);

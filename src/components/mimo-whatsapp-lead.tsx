@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileText, MessageCircle, RefreshCw, Send, Zap } from "lucide-react";
 import { enviarMensagemLeadMimo } from "@/lib/mimo-whatsapp.functions";
 import { conversaLeadOptions } from "@/lib/mimo-conversa.queries";
-import { CATALOGO_CHAT_MIMO } from "@/lib/mimo-whatsapp";
+import { CATALOGO_CHAT_MIMO, ehDocumentoChatMimo, MENSAGENS_ENVIO_MIMO } from "@/lib/mimo-whatsapp";
 import { modelosMensagemMimo, passosFeitosPilotoB, passosPilotoB, respostaRapidaMimo } from "@/lib/mimo-resposta-rapida";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -13,22 +13,7 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { Skeleton } from "./ui/skeleton";
 
-const mensagensEnvio = {
-  enviada: "Mensagem enviada ao WhatsApp.",
-  cancelada: "A conversa mudou antes do envio. Confira as mensagens recentes e tente novamente.",
-  falha: "Não foi possível enviar. Tente novamente.",
-  incerta: "O WhatsApp ainda não confirmou o envio. Confira o histórico antes de tentar de novo.",
-  em_andamento: "Já existe um envio em andamento. Aguarde a atualização da conversa.",
-  envio_pendente: "Existe um envio aguardando confirmação nesta conversa.",
-  linha_indisponivel: "A linha de envio está indisponível. Confira sua conexão no menu WhatsApp ou fale com a gestão.",
-  destino_indisponivel: "Confira o telefone cadastrado neste lead antes de enviar.",
-  bloqueada: "Este contato pediu para parar de receber mensagens.",
-  indisponivel: "Atendimento pessoal indisponível; nenhuma mensagem foi enviada.",
-  catalogo_indisponivel: "O catálogo em PDF está indisponível. Peça à gestão para conferir o material publicado.",
-  erro: "Não foi possível consultar o resultado. Tente novamente para verificar a mesma mensagem.",
-};
-
-type EstadoEnvio = keyof typeof mensagensEnvio;
+type EstadoEnvio = keyof typeof MENSAGENS_ENVIO_MIMO;
 type IdentidadeMensagem = { messageId: string; vinculoId: string };
 type Saida = {
   id: string;
@@ -57,7 +42,7 @@ function BalaoConversa({ texto, enviada, data, children }: {
     <li className={cn("w-fit min-w-24 max-w-[88%] rounded-2xl border px-3 py-2 text-base shadow-sm sm:max-w-[78%] sm:px-3.5",
       enviada ? "justify-self-end rounded-br-sm border-primary/20 bg-primary/10" : "justify-self-start rounded-bl-sm border-border bg-card")}>
       <span className="sr-only">{enviada ? "Enviada" : "Recebida"}</span>
-      {texto === CATALOGO_CHAT_MIMO ? (
+      {ehDocumentoChatMimo(texto) ? (
         <p className="flex items-center gap-2 rounded-lg bg-background/70 px-2.5 py-2 font-medium">
           <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" /> {texto}
         </p>
@@ -436,7 +421,7 @@ function ConversaWhatsAppMimo({
         </div>
         <p role="status" className={cn("text-sm", estado && estado !== "enviada" ? "text-destructive" : "text-muted-foreground",
           !estado && "hidden sm:block")}>
-          {estado ? mensagensEnvio[estado] : "Enter envia · Shift+Enter quebra a linha"}{saidas.at(-1)?.numeroSaida ? ` · Saída: +${saidas.at(-1)?.numeroSaida}` : ""}
+          {estado ? MENSAGENS_ENVIO_MIMO[estado] : "Enter envia · Shift+Enter quebra a linha"}{saidas.at(-1)?.numeroSaida ? ` · Saída: +${saidas.at(-1)?.numeroSaida}` : ""}
         </p>
       </form>
     </section>

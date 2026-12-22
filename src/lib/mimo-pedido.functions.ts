@@ -104,8 +104,9 @@ export const emitirPropostaMimo=createServerFn({method:'POST'}).middleware([requ
   const {gerarPdfProposta}=await import('@/lib/mimo-proposta');const pdf=await gerarPdfProposta({numero:String(p.numero),versao:data.versao,cliente:snap.cliente,pedido:snap});
   const arquivo=`${a.empresaId}/${data.id}/v${data.versao}-${hash.slice(0,16)}-${crypto.randomUUID()}.pdf`;const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
   const upload=await supabaseAdmin.storage.from('mimo-propostas').upload(arquivo,pdf,{contentType:'application/pdf',upsert:false});if(upload.error)throw new Error('Arquivo privado indisponível. A proposta não foi emitida.');
-  const r=await tiraClient(supabaseAdmin).rpc('mimo_tira_proposta',{_empresa:a.empresaId,_ator:context.userId,_id:crypto.randomUUID(),_versao:data.versao,_pedido:data.id,_arquivo:arquivo,_hash:hash,_documento:snap as unknown as Json});
-  if(r.error)throw new Error('Não foi possível registrar a proposta.');return {numero:r.data.numero,documento:snap,numeroPedido:p.numero};
+  // A função devolve tabela: sem .single() a resposta é uma lista e o número se perde.
+  const propostaId=crypto.randomUUID();const r=await tiraClient(supabaseAdmin).rpc('mimo_tira_proposta',{_empresa:a.empresaId,_ator:context.userId,_id:propostaId,_versao:data.versao,_pedido:data.id,_arquivo:arquivo,_hash:hash,_documento:snap as unknown as Json}).single();
+  if(r.error)throw new Error('Não foi possível registrar a proposta.');return {id:propostaId,numero:r.data.numero,documento:snap,numeroPedido:p.numero};
 });
 export const listarPropostasMimo=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>z.object({id:z.string().uuid()}).parse(v)).handler(async({data,context})=>{
   const {exigirMimo}=await import('@/lib/mimo-leads.server');const a=semMarketing(await exigirMimo(context.supabase,context.userId));const {tiraPersistenciaAtiva}=await import('@/lib/mimo-tira.server');if(!tiraPersistenciaAtiva())return [];

@@ -48,6 +48,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it("a chave sem leadRef não muda; com leadRef é uma por lead; o pedido salvo vence o lead", () => {
+  expect(chaveLocalRascunho(escopo)).toBe("mimo:rascunho:1:empresa:usuario:vendedor:novo");
+  const doLead = (leadRef: string) => chaveLocalRascunho({ ...escopo, leadRef });
+  expect(doLead("lead-a")).toBe("mimo:rascunho:1:empresa:usuario:vendedor:novo:lead-a");
+  expect(doLead("lead-b")).not.toBe(doLead("lead-a"));
+  expect(chaveLocalRascunho({ ...escopo, pedidoRef: "pedido", leadRef: "lead-a" })).toBe("mimo:rascunho:1:empresa:usuario:vendedor:pedido");
+});
+
 describe("rascunho após sair e reabrir o tira-pedido", () => {
   it("recupera dados e aba pelo armazenamento persistente, sem depender da memória", async () => {
     const h = montar();

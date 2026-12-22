@@ -222,6 +222,7 @@ export function EspacoConversaMimo({
   alturaTotal,
   onRetry,
   onCadastro,
+  onMontarPedido,
   onFicha,
   onFollowups,
 }: {
@@ -235,6 +236,7 @@ export function EspacoConversaMimo({
   alturaTotal: boolean;
   onRetry: () => void;
   onCadastro: (lead: MimoLead, etapa: EtapaLead) => void;
+  onMontarPedido: (lead: MimoLead) => void;
   onFicha: () => void;
   onFollowups: () => void;
 }) {
@@ -330,6 +332,7 @@ export function EspacoConversaMimo({
         papel={papel}
         membros={membros}
         onCadastro={onCadastro}
+        onMontarPedido={() => onMontarPedido(lead)}
         onFicha={onFicha}
         onFollowups={onFollowups}
       />

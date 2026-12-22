@@ -12,6 +12,29 @@ export function idEnvioMimo(id: string, numeroComercial: string) {
 }
 export const marcadorImagemWhatsApp = '[imagem]';
 export const CATALOGO_CHAT_MIMO = 'Catálogo MiMo (PDF)';
+export const PROPOSTA_CHAT_MIMO = 'Proposta MiMo (PDF)';
+export function legendaPropostaChatMimo(numero: string) { return `${PROPOSTA_CHAT_MIMO} · ${numero}`; }
+/** Exact caption of a document the panel sends: the catalog, or a proposal with its number. */
+export function ehDocumentoChatMimo(texto: string) {
+ const prefixo = legendaPropostaChatMimo('');
+ return texto === CATALOGO_CHAT_MIMO || (texto.startsWith(prefixo) && /^[A-Z0-9-]{1,40}$/.test(texto.slice(prefixo.length)));
+}
+/** What the seller reads for each result of a chat send. */
+export const MENSAGENS_ENVIO_MIMO = {
+ enviada: 'Mensagem enviada ao WhatsApp.',
+ cancelada: 'A conversa mudou antes do envio. Confira as mensagens recentes e tente novamente.',
+ falha: 'Não foi possível enviar. Tente novamente.',
+ incerta: 'O WhatsApp ainda não confirmou o envio. Confira o histórico antes de tentar de novo.',
+ em_andamento: 'Já existe um envio em andamento. Aguarde a atualização da conversa.',
+ envio_pendente: 'Existe um envio aguardando confirmação nesta conversa.',
+ linha_indisponivel: 'A linha de envio está indisponível. Confira sua conexão no menu WhatsApp ou fale com a gestão.',
+ destino_indisponivel: 'Confira o telefone cadastrado neste lead antes de enviar.',
+ bloqueada: 'Este contato pediu para parar de receber mensagens.',
+ indisponivel: 'Atendimento pessoal indisponível; nenhuma mensagem foi enviada.',
+ catalogo_indisponivel: 'O catálogo em PDF está indisponível. Peça à gestão para conferir o material publicado.',
+ proposta_indisponivel: 'O PDF da proposta está indisponível. Emita a proposta de novo.',
+ erro: 'Não foi possível consultar o resultado. Tente novamente para verificar a mesma mensagem.',
+};
 /** Store the media kind and its caption. Files and provider URLs stay out of the conversation. */
 export function conteudoRecebidoMimo(item: unknown, texto: string) {
  const m=item&&typeof item==='object'?item as Record<string,unknown>:{};
@@ -20,8 +43,10 @@ export function conteudoRecebidoMimo(item: unknown, texto: string) {
  const midia = String(m.mediaType ?? interno.mediaType ?? m.mimetype ?? interno.mimetype ?? '').toLowerCase();
  if(interno.documentMessage||/document/.test(`${tipo} ${midia}`)) {
   const documento = (interno.documentMessage ?? interno.content ?? m.content) as { caption?: unknown; Caption?: unknown } | undefined;
-  if (m.wasSentByApi === true && (m.fromMe === true || (m.key as { fromMe?: unknown } | undefined)?.fromMe === true) &&
-    [texto, m.text, documento?.caption, documento?.Caption].includes(CATALOGO_CHAT_MIMO)) return CATALOGO_CHAT_MIMO;
+  const legenda = [texto, m.text, documento?.caption, documento?.Caption]
+   .find((valor): valor is string => typeof valor === 'string' && ehDocumentoChatMimo(valor));
+  if (legenda && m.wasSentByApi === true && (m.fromMe === true || (m.key as { fromMe?: unknown } | undefined)?.fromMe === true))
+   return legenda;
   return '[anexo indisponivel]';
  }
  if(interno.stickerMessage||/sticker/.test(tipo))return '[anexo indisponivel]';
