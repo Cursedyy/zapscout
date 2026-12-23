@@ -3,6 +3,7 @@ import {
   CORES_CRIATIVO,
   FORMATOS_CRIATIVO,
   LINHAS_CRIATIVO,
+  POSES_CRIATIVO,
   PRODUTOS_CRIATIVO,
   type Criativo,
   type FormatoCriativo,
@@ -146,7 +147,7 @@ const Aviao = ({ x, y, cor }: { x: number; y: number; cor: string }) => (
 export type CriativoArteProps = {
   criativo: Criativo;
   formato: FormatoCriativo;
-  /** Endereço da peça: "logo", "mascote-mochila" ou o id do produto. */
+  /** Endereço da peça: "logo", "mascote-mochila", "mascote-<pose>" ou o id do produto. */
   imagem: (id: string) => string;
   /** Imagem 9:16 do cenário, quando houver. */
   cenario?: string | null;
@@ -375,7 +376,155 @@ export function CriativoArte({
     </>
   );
 
+  /** Fundo e cabeçalho da casa: manchas pastel nos cantos, etiqueta, título e subtítulo no centro. */
+  const topo = stories ? -TOPO : 0;
+  const fim = stories ? ALTURA - TOPO : 1350;
+  const sub = caber(c.subtitulo, 820, 40);
+  const larguraSub = larguraTexto(c.subtitulo, sub) + 90;
+  const etiqueta = c.tag.toUpperCase();
+  const tamEtiqueta = caber(etiqueta, 560, 34);
+  const larguraEtiqueta = larguraTexto(etiqueta, tamEtiqueta) * 1.12 + 80;
+  const casa = (
+    <>
+      <rect y={-TOPO} width={1080} height={ALTURA} fill={url("fundo")} />
+      <g transform={`translate(0 ${topo})`}>
+        <path d="M0 0H350C330 110 215 95 190 200S85 345 0 330Z" fill="#fbd97c" />
+        <path d="M1080 0H760C775 95 880 85 905 185S985 390 1080 370Z" fill="#f6a3a5" />
+      </g>
+      <g transform={`translate(0 ${fim})`}>
+        <path d="M0 0V-250C95 -265 120 -170 195 -130S300 -70 320 0Z" fill="#9ccaa8" />
+        <path d="M1080 0V-280C980 -290 965 -180 890 -140S770 -80 750 0Z" fill="#d8c2ee" />
+      </g>
+      <Brilho x={50} y={580} r={20} cor="#f2a92c" />
+      <Brilho x={1032} y={590} r={24} cor="#f2a92c" />
+      {stories && (
+        <>
+          <Estrela x={540} y={-120} r={30} cor="#f2a92c" />
+          <Brilho x={420} y={-70} r={18} cor="#f2a92c" />
+          <Brilho x={660} y={-80} r={18} cor="#f2a92c" />
+        </>
+      )}
+      {logo(422, 26)}
+      {etiqueta && (
+        <g>
+          <rect
+            x={540 - larguraEtiqueta / 2}
+            y={164}
+            width={larguraEtiqueta}
+            height={66}
+            rx={33}
+            fill="#fffdf7"
+            stroke={LARANJA}
+            strokeWidth={5}
+          />
+          {texto(etiqueta, 540, 197 + tamEtiqueta * 0.36, tamEtiqueta, {
+            peso: 700,
+            cor: MARROM,
+            meio: true,
+          })}
+        </g>
+      )}
+      {titulo({ x: 540, y: 258, largura: 860, maximo: 136, altura: 258, meio: true })}
+      <Risquinhos x={62} y={440} giro={-60} cor="#f2a92c" />
+      <Risquinhos x={1022} y={340} giro={50} cor="#f2a92c" />
+      <rect
+        x={540 - larguraSub / 2}
+        y={540}
+        width={larguraSub}
+        height={74}
+        rx={37}
+        fill="#fde6a6"
+      />
+      {texto(c.subtitulo, 540, 577 + sub * 0.35, sub, { peso: 600, cor: MARROM, meio: true })}
+    </>
+  );
+  const tabua = (x: number, y: number, larg: number) => (
+    <g>
+      <rect
+        x={x + 10}
+        y={y + 22}
+        width={larg - 20}
+        height={34}
+        rx={17}
+        fill="#2a1005"
+        opacity={0.35}
+        filter={url("borrao")}
+      />
+      <rect x={x} y={y} width={larg} height={42} rx={20} fill="#c98a4b" />
+      <rect x={x} y={y} width={larg} height={26} rx={13} fill="#eebd83" />
+    </g>
+  );
+
   const cenas: Record<Criativo["cena"], () => ReactNode> = {
+    vitrine: () => {
+      const nome = c.pose ?? "joinha";
+      const pose = POSES_CRIATIVO[nome];
+      const regioes = c.rotulos.filter(Boolean).slice(0, 2);
+      const alto = regioes.length ? 400 : 455;
+      const largo = (alto * pose.w) / pose.h;
+      const esquerda = pose.lado === "esquerda";
+      const livre = 1080 - 2 * 44 - largo - 16;
+      const pinos = regioes.map((t) => larguraTexto(t, 36) + 112);
+      let x = 540 - (pinos.reduce((s, l) => s + l, 0) + 24 * (regioes.length - 1)) / 2;
+      return (
+        <>
+          {casa}
+          {regioes.map((t, i) => {
+            const esq = x;
+            x += pinos[i] + 24;
+            return (
+              <g key={i}>
+                <rect
+                  x={esq}
+                  y={634}
+                  width={pinos[i]}
+                  height={66}
+                  rx={33}
+                  fill={i ? "#f6a3a5" : "#9ccaa8"}
+                />
+                <path
+                  d={`M${esq + 44} ${690}C${esq + 38} 676 ${esq + 24} 670 ${esq + 24} 658A20 20 0 0 1 ${esq + 64} 658C${esq + 64} 670 ${esq + 50} 676 ${esq + 44} 690Z`}
+                  fill={MARROM}
+                />
+                <circle cx={esq + 44} cy={658} r={8} fill="#fff" />
+                {texto(t, esq + 76, 680, 36, { peso: 600, cor: MARROM })}
+              </g>
+            );
+          })}
+          {tabua(36, 1100, 1008)}
+          <image
+            href={imagem(`mascote-${nome}`)}
+            x={esquerda ? 44 : 1036 - largo}
+            y={1116 - alto}
+            width={largo}
+            height={alto}
+            filter={url("sombra")}
+          />
+          {produtos({
+            centro: esquerda ? 44 + largo + 16 + livre / 2 : 44 + livre / 2,
+            base: 1118,
+            largura: livre,
+            altura: regioes.length ? 370 : 430,
+          })}
+          {botao(540, 1184, 900, true)}
+        </>
+      );
+    },
+    prateleira: () => {
+      const meio = Math.ceil(c.produtos.length / 2);
+      return (
+        <>
+          {casa}
+          {[c.produtos.slice(0, meio), c.produtos.slice(meio)].map((ids, i) => (
+            <g key={i}>
+              {tabua(90, 852 + i * 262, 900)}
+              {produtos({ centro: 540, base: 866 + i * 262, largura: 820, altura: 216 }, ids)}
+            </g>
+          ))}
+          {botao(540, 1190, 900, true)}
+        </>
+      );
+    },
     mascote: () => {
       const [s1, s2] = duasLinhas(c.subtitulo);
       const sub = Math.min(caber(s1, 470, 44), caber(s2, 470, 44));

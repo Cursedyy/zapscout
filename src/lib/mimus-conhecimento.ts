@@ -174,7 +174,7 @@ export const TELAS_MIMUS: TelaMimus[] = [
     nome: "Gerador de criativos",
     finalidade: "criar artes de anúncio em Feed e Stories a partir de um pedido escrito",
     comoUsar:
-      "Descreva o tema, o público e os produtos e clique em Gerar criativos. Em cada opção dá para pedir um ajuste, copiar o texto do anúncio e baixar o PNG. As artes não ficam salvas ao sair da tela.",
+      "Descreva o tema, o público e os produtos e clique em Gerar criativos. Em cada opção dá para pedir um ajuste, copiar o texto do anúncio e baixar o PNG. As artes somem ao sair da tela, mas o gerador lembra dos textos: não repete título e segue a direção das artes que o time baixou e dos ajustes pedidos.",
     sugestoes: [
       "Como escrevo um bom pedido?",
       "Por que a arte de revenda sai sem preço?",

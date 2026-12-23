@@ -3,7 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Download, Loader2, Sparkles, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
-import { gerarCenarioMimo, gerarCriativosMimo } from "@/lib/mimo-criativos.functions";
+import {
+  gerarCenarioMimo,
+  gerarCriativosMimo,
+  usarCriativoMimo,
+} from "@/lib/mimo-criativos.functions";
 import { PEDIDO_CRIATIVO_MAX } from "@/lib/mimo-criativos";
 import {
   FORMATOS_CRIATIVO,
@@ -42,8 +46,10 @@ function nomeArquivo(c: Criativo, formato: FormatoCriativo) {
 function CartaoArte({
   arte,
   aoAjustar,
+  aoBaixar,
 }: {
   arte: Arte;
+  aoBaixar: () => void;
   aoAjustar: (pedido: string) => Promise<unknown>;
 }) {
   const { criativo: c } = arte;
@@ -59,6 +65,7 @@ function CartaoArte({
       link.download = nomeArquivo(c, formato);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      aoBaixar();
     },
     onError: (e) => toast.error(mensagem(e)),
   });
@@ -156,6 +163,7 @@ function CartaoArte({
 export function MimoCriativosPage() {
   const gerar = useServerFn(gerarCriativosMimo);
   const cenario = useServerFn(gerarCenarioMimo);
+  const usar = useServerFn(usarCriativoMimo);
   const [pedido, setPedido] = useState("");
   const [artes, setArtes] = useState<Arte[]>([]);
 
@@ -173,19 +181,18 @@ export function MimoCriativosPage() {
       mudar({ situacao: "falhou" });
     }
   };
-  const nova = (criativo: Criativo): Arte => ({ id: crypto.randomUUID(), criativo });
   const criar = useMutation({
     mutationFn: (texto: string) => gerar({ data: { pedido: texto } }),
-    onSuccess: (criativos) => {
-      const novas = criativos.map(nova);
+    onSuccess: (novas: Arte[]) => {
       setArtes(novas);
       for (const a of novas) if (a.criativo.cenario) void buscarCenario(a);
     },
   });
   const ajustar = async (arte: Arte, texto: string) => {
-    const [criativo] = await gerar({ data: { pedido: texto, base: arte.criativo } });
+    const [nova] = await gerar({ data: { pedido: texto, base: arte.criativo } });
+    const { criativo } = nova;
     const mesmoCenario = criativo.cenario === arte.criativo.cenario;
-    const ajustada = { ...nova(criativo), cenario: mesmoCenario ? arte.cenario : undefined };
+    const ajustada: Arte = { ...nova, cenario: mesmoCenario ? arte.cenario : undefined };
     setArtes((atuais) => atuais.map((a) => (a.id === arte.id ? ajustada : a)));
     if (criativo.cenario && !ajustada.cenario) void buscarCenario(ajustada);
   };
@@ -253,11 +260,18 @@ export function MimoCriativosPage() {
       {artes.length > 0 && (
         <>
           <p className="text-sm text-muted-foreground">
-            Baixe o que for usar: as artes não ficam salvas ao sair desta tela.
+            Baixe só o que for usar: as artes somem ao sair desta tela, mas o gerador aprende com o
+            que você baixa e com os ajustes que pede.
           </p>
           <div className="grid gap-5 xl:grid-cols-2">
             {artes.map((a) => (
-              <CartaoArte key={a.id} arte={a} aoAjustar={(texto) => ajustar(a, texto)} />
+              <CartaoArte
+                key={a.id}
+                arte={a}
+                aoAjustar={(texto) => ajustar(a, texto)}
+                // Só ensina o gerador: se falhar, o arquivo já foi baixado.
+                aoBaixar={() => void usar({ data: { id: a.id } }).catch(() => {})}
+              />
             ))}
           </div>
         </>

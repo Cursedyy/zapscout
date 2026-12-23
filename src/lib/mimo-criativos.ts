@@ -4,11 +4,14 @@ import {
   CORES_CRIATIVO,
   IDS_PRODUTOS_CRIATIVO,
   LINHAS_CRIATIVO,
+  POSES_CRIATIVO,
   PRODUTOS_CRIATIVO,
   type CenaCriativo,
   type CorCriativo,
   type Criativo,
+  type PoseCriativo,
 } from "./mimo-criativos-catalogo";
+import { ACERVO_CRIATIVOS } from "./mimo-criativos-acervo";
 
 export const PEDIDO_CRIATIVO_MAX = 1000;
 const chaves = <T extends string>(o: Record<T, unknown>) => Object.keys(o) as [T, ...T[]];
@@ -21,6 +24,7 @@ export const criativoSchema = z
     publico: z.enum(["revenda", "consumidor"]),
     cena: z.enum(chaves<CenaCriativo>(CENAS_CRIATIVO)),
     cor: z.enum(chaves<CorCriativo>(CORES_CRIATIVO)),
+    pose: z.enum(chaves<PoseCriativo>(POSES_CRIATIVO)).optional(),
     tag: linha(24),
     titulo: z.tuple([linha(22).min(1), linha(22).min(1)]),
     subtitulo: linha(48).min(1),
@@ -46,6 +50,7 @@ export const pedidoCriativoSchema = z
     base: criativoSchema.optional(),
   })
   .strict();
+export const usarCriativoSchema = z.object({ id: z.string().uuid() }).strict();
 export const cenarioCriativoSchema = z
   .object({ cenario: z.string().trim().min(5).max(400) })
   .strict();
@@ -79,37 +84,50 @@ const PROIBIDO: [RegExp, string][] = [
 const VALOR = /R\$|\d\s*%|\breais\b|pedido m[íi]nimo|\bdesconto/i;
 const numeros = (t: string) => t.match(/\d+(?:[.,]\d+)*/g) ?? [];
 
-/** Artes que já existem: servem de inspiração, nunca de cópia (regra do dono, 23/12/2026). Arte nova publicada entra aqui. */
-export const TITULOS_JA_USADOS = [
-  "Volta às aulas",
-  "Do seu balcão para a lancheira",
-  "24% OFF",
-  "A lancheira é de brinde!",
-  "O display que falta no seu balcão",
-  "Volta às aulas: programe seu pedido",
-  "Volta às aulas na sua prateleira",
-  "4 linhas para vender com 1 fornecedor",
-  "Mesma rota, mais uma marca",
-  "Uma linha nova na sua rota",
-  "Já em 5 redes. Falta a sua rota.",
-];
-/** Só letras e números: mudar acento, pontuação ou a quebra da linha não faz um título novo. */
-const semEnfeite = (t: string) =>
-  t
+/** Artes que já existem: servem de inspiração, nunca de cópia (regra do dono, 23/12/2026). */
+export const TITULOS_JA_USADOS = ACERVO_CRIATIVOS.map((a) => a.titulo);
+const MIUDAS = new Set("mimo para pelo pela com sua seu suas seus nossa nosso mais uma".split(" "));
+/**
+ * Dois títulos com a mesma chave são o mesmo título: mudar acento, pontuação, ordem, quebra de linha
+ * ou uma palavrinha ("na sua", "com a MiMo") não faz um novo.
+ */
+export function chaveTitulo(titulo: string) {
+  const limpo = titulo
     .normalize("NFD")
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-const USADOS = new Set(TITULOS_JA_USADOS.map(semEnfeite));
+    .replace(/[\u0300-\u036f]/g, "");
+  const fortes = (limpo.match(/[a-z0-9]+/g) ?? []).filter((p) => p.length > 3 && !MIUDAS.has(p));
+  return fortes.length > 1
+    ? [...new Set(fortes)].sort().join(" ")
+    : limpo.replace(/[^a-z0-9]/g, "");
+}
+const USADOS = new Set(TITULOS_JA_USADOS.map(chaveTitulo));
+
+/** O que o time já fez no gerador. Vazio enquanto a migração 0113 não estiver aplicada. */
+export type AprendizadoCriativos = {
+  /** Títulos de tudo o que já foi gerado: não voltam. */
+  titulos: string[];
+  /** Artes que alguém baixou: é o que o time aprova. */
+  usadas: Criativo[];
+  /** Pedidos de ajuste: o que o time precisou corrigir. */
+  ajustes: string[];
+};
+export const SEM_APRENDIZADO: AprendizadoCriativos = { titulos: [], usadas: [], ajustes: [] };
 
 /**
  * O que o esquema não pega. Preço, desconto e percentual nunca saem para revenda (regra do dono,
  * 02/12/2026); para o consumidor, só com os números que a pessoa escreveu no pedido.
  */
-export function problemasDoCriativo(c: Criativo, pedido: string): string[] {
+export function problemasDoCriativo(
+  c: Criativo,
+  pedido: string,
+  titulosFeitos: readonly string[] = [],
+): string[] {
   const problemas: string[] = [];
   const escrito = textos(c);
   for (const [regra, motivo] of PROIBIDO) if (regra.test(escrito)) problemas.push(motivo);
-  if (USADOS.has(semEnfeite(c.titulo.join(""))))
+  const chave = chaveTitulo(c.titulo.join(" "));
+  if (USADOS.has(chave) || titulosFeitos.some((t) => chaveTitulo(t) === chave))
     problemas.push("esse título já é de outra arte da MiMo; crie um novo");
   if (c.publico === "revenda") {
     if (c.preco || VALOR.test(escrito))
@@ -143,7 +161,15 @@ export function problemasDoCriativo(c: Criativo, pedido: string): string[] {
     const linhas = new Set(c.produtos.map((p) => LINHAS_CRIATIVO[PRODUTOS_CRIATIVO[p].linha]));
     if (linhas.size < 2 || linhas.size > 4)
       problemas.push("linhas precisa de 2 a 4 linhas de produto");
+  } else if (c.cena === "prateleira") {
+    if (c.produtos.length < 4 || c.produtos.length > 8)
+      problemas.push("a prateleira leva de 4 a 8 produtos");
   } else if (c.produtos.length > 6) problemas.push("use até 6 produtos nesta cena");
+  if (c.cena === "vitrine") {
+    if (c.produtos.length > 4) problemas.push("a vitrine leva até 4 produtos");
+    if (c.rotulos.length > 2 || c.rotulos.some((r) => r.length > 18))
+      problemas.push("a vitrine leva até 2 regiões de até 18 letras");
+  }
   if (c.cena === "balcao" && c.produtos.length > 3) problemas.push("o balcão leva até 3 produtos");
   return problemas;
 }
