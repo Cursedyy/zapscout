@@ -45,8 +45,21 @@ export const PRODUTOS_CRIATIVO = {
 export type ProdutoCriativo = keyof typeof PRODUTOS_CRIATIVO;
 export const IDS_PRODUTOS_CRIATIVO = Object.keys(PRODUTOS_CRIATIVO) as ProdutoCriativo[];
 
+/** Mascote de corpo inteiro das cenas da casa, em criativo-pecas/mascote-<pose>.webp. lado: onde ele fica para olhar os produtos. */
+export const POSES_CRIATIVO = {
+  joinha: { descricao: "sorrindo com joinha", w: 420, h: 560, lado: "esquerda" },
+  rindo: { descricao: "gargalhando e apontando os produtos", w: 516, h: 560, lado: "esquerda" },
+  animado: { descricao: "ansioso, com as mãos juntas", w: 521, h: 560, lado: "esquerda" },
+  apresenta: { descricao: "apresentando com os braços abertos", w: 461, h: 560, lado: "direita" },
+} as const;
+export type PoseCriativo = keyof typeof POSES_CRIATIVO;
+
 /** Cada cena é uma composição pronta; a descrição vai para a IA escolher. */
 export const CENAS_CRIATIVO = {
+  vitrine:
+    "a cara da casa: fundo com manchas pastel, mascote de corpo inteiro (escolha a pose) ao lado de 2 a 4 produtos na tábua de madeira. rotulos: até 2 regiões ou estados, com até 18 letras cada, ou []. Boa para convite de revenda, região e chamada geral",
+  prateleira:
+    "duas prateleiras de madeira com 4 a 8 produtos, fundo com manchas pastel, sem mascote. Boa para mix, variedade e gôndola",
   mascote:
     "mascote de mochila atrás da mesa, título gigante à esquerda (até 12 letras por linha), 2 a 4 produtos à frente. Boa para volta às aulas e chamada geral de revenda",
   balcao:
@@ -82,6 +95,12 @@ export const CORES_CRIATIVO = {
   },
   roxo: { fundo: ["#7d4a9e", "#4b2368"], texto: "#ffffff", destaque: "#ffd94a", sombra: "#2c1042" },
   azul: { fundo: ["#35c3c9", "#0b8fa3"], texto: "#ffffff", destaque: "#ffe04a", sombra: "#083f5c" },
+  chocolate: {
+    fundo: ["#5f2b1d", "#3d170d"],
+    texto: "#fff8e8",
+    destaque: "#ff8f33",
+    sombra: "#260c05",
+  },
   creme: {
     fundo: ["#fffaf0", "#fdebc8"],
     texto: "#4e2116",
@@ -95,6 +114,8 @@ export type Criativo = {
   publico: "revenda" | "consumidor";
   cena: CenaCriativo;
   cor: CorCriativo;
+  /** Só na vitrine; sem ela, joinha. */
+  pose?: PoseCriativo;
   /** Etiqueta do público, ex.: "Lojistas e empórios". */
   tag: string;
   /** A 2ª linha sai na cor de destaque. */

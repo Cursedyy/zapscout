@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { criativoSchema, problemasDoCriativo, TITULOS_JA_USADOS } from "./mimo-criativos";
+import {
+  criativoSchema,
+  problemasDoCriativo,
+  SEM_APRENDIZADO,
+  TITULOS_JA_USADOS,
+} from "./mimo-criativos";
 import type { Criativo } from "./mimo-criativos-catalogo";
 
 const chamarClaude = vi.fn();
@@ -10,6 +15,8 @@ vi.mock("./claude.server", async (original) => ({
 import {
   gerarCenario,
   gerarCriativos,
+  guardarCriativos,
+  lerAprendizado,
   lerCriativos,
   promptCriativos,
 } from "./mimo-criativos.server";
@@ -81,8 +88,17 @@ describe("regras do criativo", () => {
       problemasDoCriativo({ ...revenda, titulo }, "volta às aulas");
     expect(com("Volta", "às aulas")).toHaveLength(1);
     expect(com("VOLTA AS", "AULAS!")).toHaveLength(1);
-    expect(com("Volta às aulas", "com a MiMo")).not.toContain(com("Volta", "às aulas")[0]);
+    expect(com("Volta às aulas", "com a MiMo")).toHaveLength(1);
+    expect(com("Aulas à", "vista")).toEqual([]);
     for (const t of TITULOS_JA_USADOS) expect(promptCriativos()).toContain(t);
+  });
+
+  it("confere o que a vitrine e a prateleira precisam", () => {
+    const vitrine: Criativo = { ...revenda, cena: "vitrine", pose: "rindo", rotulos: ["Paraná"] };
+    expect(criativoSchema.safeParse(vitrine).success).toBe(true);
+    expect(problemasDoCriativo(vitrine, "x")).toEqual([]);
+    expect(problemasDoCriativo({ ...vitrine, rotulos: ["a", "b", "c"] }, "x")).toHaveLength(1);
+    expect(problemasDoCriativo({ ...revenda, cena: "prateleira" }, "x")).toHaveLength(1);
   });
 
   it("confere o que cada cena precisa", () => {
@@ -135,6 +151,57 @@ describe("geração", () => {
     await expect(gerarCriativos({ pedido: "volta às aulas" })).rejects.toThrow(
       "A IA não conseguiu",
     );
+  });
+
+  it("aprende com o que o time baixou e corrigiu, e não repete título já gerado", async () => {
+    const feito = { ...revenda, titulo: ["Sabor novo", "na gôndola"] as [string, string] };
+    const aprendizado = {
+      titulos: ["Sabor novo na gôndola"],
+      usadas: [feito],
+      ajustes: ["deixe o título mais curto"],
+    };
+    chamarClaude.mockResolvedValueOnce(resposta(feito, revenda, revenda));
+    chamarClaude.mockResolvedValueOnce(resposta(revenda));
+    expect(await gerarCriativos({ pedido: "lojistas" }, aprendizado)).toEqual([
+      revenda,
+      revenda,
+      revenda,
+    ]);
+    const enviado = JSON.stringify(chamarClaude.mock.calls.at(-1)?.[1]);
+    expect(enviado).toContain("Artes que o time baixou");
+    expect(enviado).toContain("deixe o título mais curto");
+    // Ajustar uma arte guardada não obriga a trocar o título dela.
+    chamarClaude.mockResolvedValueOnce(resposta(feito));
+    expect(await gerarCriativos({ pedido: "fundo azul", base: feito }, aprendizado)).toEqual([
+      feito,
+    ]);
+  });
+
+  it("lê a memória do banco e segue sem ela quando a tabela não existe", async () => {
+    const banco = (resultado: unknown) => {
+      const q: Record<string, unknown> = { insert: async () => resultado };
+      for (const m of ["select", "eq", "order"]) q[m] = () => q;
+      q.limit = async () => resultado;
+      return { from: () => q } as never;
+    };
+    const linhas = [
+      { criativo: revenda, pedido: "lojistas", ajuste: false, usado_em: "2026-12-23" },
+      { criativo: kit, pedido: "sem cenário", ajuste: true, usado_em: null },
+      { criativo: { velho: true }, pedido: "x", ajuste: false, usado_em: "2026-12-23" },
+    ];
+    expect(await lerAprendizado(banco({ data: linhas, error: null }), "e")).toEqual({
+      titulos: ["Recreio na loja"],
+      usadas: [revenda],
+      ajustes: ["sem cenário"],
+    });
+    const semTabela = banco({ data: null, error: { code: "PGRST205" } });
+    expect(await lerAprendizado(semTabela, "e")).toEqual(SEM_APRENDIZADO);
+    const [arte] = await guardarCriativos(semTabela, "e", {
+      pedido: "x",
+      ajuste: false,
+      criativos: [revenda],
+    });
+    expect(arte.criativo).toEqual(revenda);
   });
 
   it("no ajuste, os valores que já estavam na arte continuam valendo", async () => {
