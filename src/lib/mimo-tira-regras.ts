@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, PARCELAS_SEM_JUROS, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
+import { assinaturaFrete, calcularPedido, CAIXAS, catalogoDaTabela, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, PARCELAS_SEM_JUROS, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
 import { ABAS_PEDIDOS, type AbaPedidos } from '@/lib/mimo-pedidos-pagamento-frete';
 import { conferirEmbalagem, semEmbalagem, textoCaixas } from '@/lib/mimo-pedido-embalagem';
 
@@ -72,7 +72,7 @@ export type Diferenca = { campo: string; antes: string; depois: string };
 const brl = (v: number) => (v / 100).toFixed(2).replace('.', ',');
 export function compararVersoes(a: Pedido, b: Pedido): Diferenca[] {
   const d: Diferenca[] = []; const add = (campo: string, x: unknown, y: unknown) => { const s1 = String(x ?? '—'), s2 = String(y ?? '—'); if (s1 !== s2) d.push({ campo, antes: s1, depois: s2 }); };
-  add('Status', STATUS[a.status], STATUS[b.status]);
+  add('Status', STATUS[a.status], STATUS[b.status]); add('Canal', a.tabela ? 'Distribuidor Regional' : 'Tele vendas', b.tabela ? 'Distribuidor Regional' : 'Tele vendas');
   let ta = '—', tb = '—'; try { ta = brl(calcularPedido(a).total); } catch { /* inválido */ } try { tb = brl(calcularPedido(b).total); } catch { /* inválido */ }
   add('Total (R$)', ta, tb); add('Forma de pagamento', a.pagamento.forma, b.pagamento.forma); add('Parcelas', a.pagamento.parcelas, b.pagamento.parcelas);
   add('Cliente',a.cliente,b.cliente); add('CEP destino',a.destinoCep,b.destinoCep); add('Endereço',a.endereco,b.endereco);add('Valor declarado',brl(a.declarado),brl(b.declarado));add('Declarado provisório',a.declaradoProvisorio,b.declaradoProvisorio);add('Taxa cartão',a.pagamento.taxaBps,b.pagamento.taxaBps);add('Faturamento',a.pagamento.faturadoEm,b.pagamento.faturadoEm);add('Vencimentos boleto',a.pagamento.diasBoleto.join(', '),b.pagamento.diasBoleto.join(', '));add('Entrada (R$)',a.pagamento.entrada?brl(a.pagamento.entrada):null,b.pagamento.entrada?brl(b.pagamento.entrada):null);add('Aprovação de crédito',a.credito?`${a.credito.tipo==='excecao'?'Exceção da Diretoria':'Financeiro'} em ${a.credito.em.slice(0,10)}`:null,b.credito?`${b.credito.tipo==='excecao'?'Exceção da Diretoria':'Financeiro'} em ${b.credito.em.slice(0,10)}`:null);add('Observações',a.observacoes,b.observacoes);
@@ -175,14 +175,18 @@ export function prepararResponsavel(p: Pedido, papel: string, anterior: Pedido |
   if (pedido !== null && !equipe.has(pedido)) throw new Error('Responsável indisponível: escolha um membro ativo da equipe comercial.');
   return { ...p, responsavelPedidoId: pedido };
 }
-export function prepararDocumento(p: Pedido, papel: string, catalogo: Produto[], brindes: Brinde[], taxas: number[], anterior: Pedido | null): Pedido {
+export function prepararDocumento(p: Pedido, papel: string, cadastro: Produto[], brindes: Brinde[], taxas: number[], anterior: Pedido | null): Pedido {
+  const catalogo = catalogoDaTabela(cadastro, p.tabela), trocouTabela = !!anterior && anterior.tabela !== p.tabela;
   const itens = p.itens.map(i => {
     if (!ehGestao(papel) && i.custoInterno !== null) throw new Error('Custo interno restrito à gestão.');
     const velho = anterior?.itens.find(x => x.id === i.id && x.codigo === i.codigo && x.brinde === i.brinde);
     if (velho) {
+      // Trocou de tabela: o preço original é o da tabela nova, nunca o enviado pelo navegador.
+      const naTabela = trocouTabela && velho.codigo && !velho.codigo.startsWith('BR:') ? catalogo.find(x => x.codigo === velho.codigo && x.ativo) : undefined;
+      if (trocouTabela && velho.codigo && !velho.codigo.startsWith('BR:') && naTabela?.preco == null) throw new Error(`${velho.nome} não tem preço nesta tabela.`);
       const cadastrado=velho.codigo.startsWith('BR:')?brindes.find(b=>b.id===velho.codigo.slice(3)):undefined;
       const envioSeparado=velho.brinde&&(velho.codigo===''||(velho.codigo.startsWith('BR:')&&(i.envioSeparado??velho.envioSeparado??cadastrado?.envioSeparado??false)));
-      return conferirEmbalagem({ ...i, nome: velho.nome, unidade: velho.unidade, tipo: velho.tipo, pesoG: velho.pesoG, precoOriginal: velho.precoOriginal, custoInterno: ehGestao(papel) ? i.custoInterno : velho.custoInterno, envioSeparado });
+      return conferirEmbalagem({ ...i, nome: velho.nome, unidade: velho.unidade, tipo: velho.tipo, pesoG: velho.pesoG, precoOriginal: naTabela?.preco ?? velho.precoOriginal, custoInterno: ehGestao(papel) ? i.custoInterno : velho.custoInterno, envioSeparado });
     }
     if (i.codigo.startsWith('BR:')) {
       const b = brindes.find(b => b.id === i.codigo.slice(3) && b.ativo);

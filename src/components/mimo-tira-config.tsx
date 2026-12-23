@@ -190,6 +190,12 @@ export function ConfigTira({
                   onChange={(v) => setEdit({ ...edit, preco: v })}
                 />
                 <CampoNumero
+                  label="Preço Distribuidor Regional (R$)"
+                  moeda
+                  valor={edit.precoDistribuidor ?? null}
+                  onChange={(v) => setEdit({ ...edit, precoDistribuidor: v })}
+                />
+                <CampoNumero
                   label="Peso unitário (g)"
                   valor={edit.pesoG}
                   onChange={(v) => setEdit({ ...edit, pesoG: v })}
@@ -249,6 +255,7 @@ export function ConfigTira({
                   <th>Unidade</th>
                   <th>Peso</th>
                   <th>Preço</th>
+                  <th>Distribuidor</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -269,6 +276,9 @@ export function ConfigTira({
                     </td>
                     <td className="whitespace-nowrap pr-3">
                       {p.preco === null ? "A confirmar" : dinheiro(p.preco)}
+                    </td>
+                    <td className="whitespace-nowrap pr-3">
+                      {p.precoDistribuidor == null ? "—" : dinheiro(p.precoDistribuidor)}
                     </td>
                     <td className="pr-3">
                       <div className="flex flex-col items-start gap-1">

@@ -161,7 +161,7 @@ it("deixa no menu só uma entrada por assunto de vendas e marca a página que mo
     cleanup();
     return r;
   };
-  const dashboard = ["Tele-venda", "Tráfego pago", "Site", "Vendas por canal"];
+  const dashboard = ["Tele-venda", "Tráfego pago", "Distribuidor Regional", "Site", "Vendas por canal"];
   expect(links("/mimo")).toEqual(dashboard);
   // Canais sem integração e Relatórios continuam abrindo, sem item próprio.
   expect(links("/mimo/canal-amazon")).toEqual(dashboard);

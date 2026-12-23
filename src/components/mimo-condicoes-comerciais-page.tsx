@@ -66,6 +66,11 @@ const PARCELAMENTO: Linha[] = [
 
 const PRIMEIRA_COMPRA: Linha[] = [
   { titulo: "Pedido mínimo", detalhe: `${MINIMO} na primeira compra.` },
+  {
+    titulo: "Distribuidor Regional",
+    detalhe:
+      "Tabela de preços própria, com mínimo de R$ 5.000,00 em produtos em todo pedido. No Tira-pedido, escolha o canal Distribuidor Regional.",
+  },
   { titulo: `${MINIMO} a R$ 1.499,99`, detalhe: "Pix ou cartão." },
   { titulo: `${PISO_BOLETO} a R$ 5.000,00`, detalhe: "Boleto mediante aprovação de crédito." },
   {
