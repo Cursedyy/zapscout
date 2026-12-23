@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chamarClaude, chamarClaudeComFallback, MODELO_CLAUDE_AGENTE } from "./claude.server";
 import { chamarGemini, type MensagemGemini } from "./gemini.server";
 import { hojeMimo } from "./mimo-periodo";
-import { criativoSchema, problemasDoCriativo } from "./mimo-criativos";
+import { criativoSchema, problemasDoCriativo, TITULOS_JA_USADOS } from "./mimo-criativos";
 import {
   CENAS_CRIATIVO,
   CORES_CRIATIVO,
@@ -23,11 +23,16 @@ export function promptCriativos() {
 
 COMO SÃO AS BOAS ARTES DA MIMO
 - Uma ideia por arte. Título de 2 a 6 palavras, em duas linhas curtas, que se entende em um segundo no celular. A 2ª linha é a parte forte. Com até 14 letras por linha o título sai gigante; use mais só se precisar. Quebre onde a fala respira: nunca termine a 1ª linha em preposição ou artigo ("Janeiro na / sua agenda" está errado), e leia as duas linhas juntas para conferir se a frase faz sentido.
-- Fala com a pessoa: "Do seu balcão / para a lancheira", "Volta / às aulas", "A lancheira / é de brinde!". Nada de frase genérica que serviria para qualquer marca ("qualidade e sabor", "o melhor para você").
+- Fala com a pessoa, como quem conversa com o dono da loja ou com a família. Nada de frase genérica que serviria para qualquer marca ("qualidade e sabor", "o melhor para você").
 - Subtítulo é uma frase só, que completa o título em vez de repetir.
 - Poucos produtos e coerentes com a ideia. Misture tamanhos (um display ou pacote, uma geleia, barrinhas).
 - Botão é uma ação na voz do cliente: "Quero revender", "Quero distribuir", "Quero o catálogo", "Quero meu kit".
 - Ortografia impecável, com acentos. Sem emojis, sem hashtags, sem ponto de exclamação repetido.
+
+INSPIRAR SIM, REPLICAR NUNCA
+- Baseie-se no estilo das artes que já existem: o tom, o tamanho do título e a ideia única. Nunca replique uma delas: título, subtítulo e o conjunto de ideia, cena e produtos têm de ser novos. Trocar uma palavra, a cor ou a ordem ainda é replicar.
+- Se o tema já foi usado (volta às aulas, por exemplo), encontre outro ângulo para ele.
+- Títulos que já existem e não podem voltar: ${TITULOS_JA_USADOS.map((t) => `"${t}"`).join("; ")}.
 
 PÚBLICO
 - revenda (padrão): lojista, empório, mercado, academia, cafeteria ou distribuidor. Com lojista, fale de "sua loja" e "seu balcão"; com distribuidor, de "sua rota" e "as lojas que você atende", e o botão é "Quero distribuir". O anúncio leva ao WhatsApp. tag diz para quem é ("Lojistas e empórios", "Para distribuidores"). Nunca preço, desconto, percentual, pedido mínimo ou brinde.
