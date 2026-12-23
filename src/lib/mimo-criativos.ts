@@ -36,12 +36,12 @@ export const criativoSchema = z
       .object({ de: z.union([z.literal(""), valor]), por: valor })
       .strict()
       .nullable(),
-    cenario: linha(400),
     anuncio: z
       .object({ titulo: linha(40).min(1), texto: linha(500).min(1), mensagem: linha(160) })
       .strict(),
   })
-  .strict() satisfies z.ZodType<Criativo>;
+  // Sem strict: artes antigas da memória trazem o campo `cenario`, que saiu com a imagem por IA.
+  .strip() satisfies z.ZodType<Criativo>;
 
 export const pedidoCriativoSchema = z
   .object({
@@ -51,11 +51,7 @@ export const pedidoCriativoSchema = z
   })
   .strict();
 export const usarCriativoSchema = z.object({ id: z.string().uuid() }).strict();
-export const cenarioCriativoSchema = z
-  .object({ cenario: z.string().trim().min(5).max(400) })
-  .strict();
-
-/** Toda a escrita da arte e do anúncio, menos o cenário (que não aparece como texto). */
+/** Toda a escrita da arte e do anúncio, para conferir as regras. */
 const textos = (c: Criativo) =>
   [
     c.tag,

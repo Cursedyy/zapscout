@@ -3,11 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Download, Loader2, Sparkles, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
-import {
-  gerarCenarioMimo,
-  gerarCriativosMimo,
-  usarCriativoMimo,
-} from "@/lib/mimo-criativos.functions";
+import { gerarCriativosMimo, usarCriativoMimo } from "@/lib/mimo-criativos.functions";
 import { PEDIDO_CRIATIVO_MAX } from "@/lib/mimo-criativos";
 import {
   FORMATOS_CRIATIVO,
@@ -31,9 +27,6 @@ const FORMATOS = Object.keys(FORMATOS_CRIATIVO) as FormatoCriativo[];
 type Arte = {
   id: string;
   criativo: Criativo;
-  cenario?: string;
-  situacao?: "gerando";
-  falha?: string;
 };
 const mensagem = (erro: unknown) =>
   erro instanceof Error ? erro.message : "Algo deu errado. Tente de novo.";
@@ -99,7 +92,6 @@ function CartaoArte({
               criativo={c}
               formato={formato}
               imagem={pecaCriativo}
-              cenario={arte.cenario}
               className="h-auto w-full rounded-lg border border-border"
             />
             <Button
@@ -107,7 +99,7 @@ function CartaoArte({
               variant="outline"
               size="sm"
               className="w-full"
-              disabled={baixar.isPending || arte.situacao === "gerando"}
+              disabled={baixar.isPending}
               onClick={() => baixar.mutate(formato)}
             >
               <Download aria-hidden="true" /> {FORMATOS_CRIATIVO[formato].nome}
@@ -115,16 +107,6 @@ function CartaoArte({
           </div>
         ))}
       </div>
-      {arte.situacao === "gerando" && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Criando o cenário…
-        </p>
-      )}
-      {arte.falha && (
-        <p role="status" className="text-sm text-muted-foreground">
-          O cenário com IA não ficou pronto. A arte usa o fundo padrão. {arte.falha}
-        </p>
-      )}
       <div className="space-y-1 rounded-xl bg-muted/60 p-4 text-sm">
         <p className="font-medium">{c.anuncio.titulo}</p>
         <p className="whitespace-pre-line">{c.anuncio.texto}</p>
@@ -168,39 +150,19 @@ function CartaoArte({
 
 export function MimoCriativosPage() {
   const gerar = useServerFn(gerarCriativosMimo);
-  const cenario = useServerFn(gerarCenarioMimo);
   const usar = useServerFn(usarCriativoMimo);
   const [pedido, setPedido] = useState("");
   const [artes, setArtes] = useState<Arte[]>([]);
 
-  /** O cenário chega depois; até lá, e se falhar, vale o fundo desenhado. */
-  const buscarCenario = async ({ id, criativo }: Arte) => {
-    const mudar = (novo: Partial<Arte>) =>
-      setArtes((atuais) => atuais.map((a) => (a.id === id ? { ...a, ...novo } : a)));
-    mudar({ situacao: "gerando" });
-    try {
-      mudar({
-        cenario: await cenario({ data: { cenario: criativo.cenario } }),
-        situacao: undefined,
-      });
-    } catch (e) {
-      mudar({ situacao: undefined, falha: mensagem(e) });
-    }
-  };
   const criar = useMutation({
     mutationFn: (texto: string) => gerar({ data: { pedido: texto } }),
     onSuccess: (novas: Arte[]) => {
       setArtes(novas);
-      for (const a of novas) if (a.criativo.cenario) void buscarCenario(a);
     },
   });
   const ajustar = async (arte: Arte, texto: string) => {
     const [nova] = await gerar({ data: { pedido: texto, base: arte.criativo } });
-    const { criativo } = nova;
-    const mesmoCenario = criativo.cenario === arte.criativo.cenario;
-    const ajustada: Arte = { ...nova, cenario: mesmoCenario ? arte.cenario : undefined };
-    setArtes((atuais) => atuais.map((a) => (a.id === arte.id ? ajustada : a)));
-    if (criativo.cenario && !ajustada.cenario) void buscarCenario(ajustada);
+    setArtes((atuais) => atuais.map((a) => (a.id === arte.id ? nova : a)));
   };
 
   return (

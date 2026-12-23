@@ -3,11 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { podeGerenciarCampanhas } from "./mimo-campanhas";
-import { cenarioCriativoSchema, pedidoCriativoSchema, usarCriativoSchema } from "./mimo-criativos";
+import { pedidoCriativoSchema, usarCriativoSchema } from "./mimo-criativos";
 
 export const LIMITE_CRIATIVOS_HORA = 30;
-/** Cada cenário é uma imagem paga (centavos de dólar). */
-export const LIMITE_CENARIOS_HORA = 40;
 
 type Contexto = { supabase: SupabaseClient<Database>; userId: string };
 async function acessoCriativos(context: Contexto) {
@@ -18,11 +16,11 @@ async function acessoCriativos(context: Contexto) {
   return acesso;
 }
 
-async function exigirCriativos(context: Contexto, tipo: "criativo" | "cenario", limite: number) {
+async function exigirCriativos(context: Contexto) {
   const acesso = await acessoCriativos(context);
   const { checkRateLimit } = await import("./rate-limit.server");
-  const chave = `mimo-${tipo}:${context.userId}`;
-  if (!(await checkRateLimit(chave, limite, 60 * 60, { identifier: chave })))
+  const chave = `mimo-criativo:${context.userId}`;
+  if (!(await checkRateLimit(chave, LIMITE_CRIATIVOS_HORA, 60 * 60, { identifier: chave })))
     throw new Error("Você chegou ao limite desta hora. Tente de novo mais tarde.");
   return acesso;
 }
@@ -31,7 +29,7 @@ export const gerarCriativosMimo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((v: unknown) => pedidoCriativoSchema.parse(v))
   .handler(async ({ data, context }) => {
-    const { empresaId } = await exigirCriativos(context, "criativo", LIMITE_CRIATIVOS_HORA);
+    const { empresaId } = await exigirCriativos(context);
     const { ErroClaude } = await import("./claude.server");
     const { gerarCriativos, guardarCriativos, lerAprendizado } =
       await import("./mimo-criativos.server");
@@ -62,13 +60,4 @@ export const usarCriativoMimo = createServerFn({ method: "POST" })
     const { empresaId } = await acessoCriativos(context);
     const { marcarCriativoUsado } = await import("./mimo-criativos.server");
     await marcarCriativoUsado(context.supabase, empresaId, data.id);
-  });
-
-export const gerarCenarioMimo = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((v: unknown) => cenarioCriativoSchema.parse(v))
-  .handler(async ({ data, context }) => {
-    await exigirCriativos(context, "cenario", LIMITE_CENARIOS_HORA);
-    const { gerarCenario } = await import("./mimo-criativos.server");
-    return gerarCenario(data.cenario);
   });
