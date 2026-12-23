@@ -16,10 +16,11 @@ function timingSafeEqual(a: string, b: string): boolean {
 export async function requireCronSecret(
   request: Request,
   endpoint: string,
+  variavel = "CRON_SECRET",
 ): Promise<Response | null> {
-  const expected = process.env.CRON_SECRET;
+  const expected = process.env[variavel];
   if (!expected) {
-    console.error("[cron-auth] CRON_SECRET não configurado");
+    console.error(`[cron-auth] ${variavel} não configurado`);
     return new Response(JSON.stringify({ error: "server_misconfigured" }), {
       status: 500,
       headers: { "content-type": "application/json" },

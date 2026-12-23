@@ -425,7 +425,7 @@ export const TELAS_MIMUS: TelaMimus[] = [
     nome: "Mapa do cérebro",
     finalidade: "ver por área tudo o que o agente de atendimento sabe",
     comoUsar:
-      "Cada ponto é uma nota do cérebro e cada linha, uma ligação entre elas. Só a gestão atualiza o mapa.",
+      "Cada ponto é uma nota do cérebro e cada linha, uma ligação entre elas. O mapa se atualiza sozinho quando uma nota do cofre muda; a gestão também pode enviar o arquivo na hora.",
     sugestoes: ["O que significam os pontos?", "O que são as linhas?", "Quem atualiza o mapa?"],
   },
 ];

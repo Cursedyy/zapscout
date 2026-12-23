@@ -102,6 +102,7 @@ import { Route as ApiPublicNuvemshopOauthRouteImport } from './routes/api/public
 import { Route as ApiPublicUazapiWebhookRouteImport } from './routes/api/public/uazapi-webhook'
 import { Route as AppAdminCronRunsRouteImport } from './routes/app.admin.cron-runs'
 import { Route as AppCampanhasNovaRouteImport } from './routes/app.campanhas.nova'
+import { Route as ApiPublicHooksMimoCerebroMapaRouteImport } from './routes/api/public/hooks/mimo-cerebro-mapa'
 import { Route as ApiPublicHooksProcessAquecimentoRouteImport } from './routes/api/public/hooks/process-aquecimento'
 import { Route as ApiPublicHooksProcessCampaignsRouteImport } from './routes/api/public/hooks/process-campaigns'
 import { Route as ApiPublicHooksProcessEnviosManuaisRouteImport } from './routes/api/public/hooks/process-envios-manuais'
@@ -612,6 +613,12 @@ const AppCampanhasNovaRoute = AppCampanhasNovaRouteImport.update({
   path: '/nova',
   getParentRoute: () => AppCampanhasRoute,
 } as any)
+const ApiPublicHooksMimoCerebroMapaRoute =
+  ApiPublicHooksMimoCerebroMapaRouteImport.update({
+    id: '/api/public/hooks/mimo-cerebro-mapa',
+    path: '/api/public/hooks/mimo-cerebro-mapa',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksProcessAquecimentoRoute =
   ApiPublicHooksProcessAquecimentoRouteImport.update({
     id: '/api/public/hooks/process-aquecimento',
@@ -766,6 +773,7 @@ export interface FileRoutesByFullPath {
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
   '/mimo/': typeof AuthenticatedMimoIndexRoute
+  '/api/public/hooks/mimo-cerebro-mapa': typeof ApiPublicHooksMimoCerebroMapaRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
@@ -868,6 +876,7 @@ export interface FileRoutesByTo {
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
   '/mimo': typeof AuthenticatedMimoIndexRoute
+  '/api/public/hooks/mimo-cerebro-mapa': typeof ApiPublicHooksMimoCerebroMapaRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
@@ -974,6 +983,7 @@ export interface FileRoutesById {
   '/app/admin/cron-runs': typeof AppAdminCronRunsRoute
   '/app/campanhas/nova': typeof AppCampanhasNovaRoute
   '/_authenticated/mimo/': typeof AuthenticatedMimoIndexRoute
+  '/api/public/hooks/mimo-cerebro-mapa': typeof ApiPublicHooksMimoCerebroMapaRoute
   '/api/public/hooks/process-aquecimento': typeof ApiPublicHooksProcessAquecimentoRoute
   '/api/public/hooks/process-campaigns': typeof ApiPublicHooksProcessCampaignsRoute
   '/api/public/hooks/process-envios-manuais': typeof ApiPublicHooksProcessEnviosManuaisRoute
@@ -1080,6 +1090,7 @@ export interface FileRouteTypes {
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
     | '/mimo/'
+    | '/api/public/hooks/mimo-cerebro-mapa'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
@@ -1182,6 +1193,7 @@ export interface FileRouteTypes {
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
     | '/mimo'
+    | '/api/public/hooks/mimo-cerebro-mapa'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
@@ -1287,6 +1299,7 @@ export interface FileRouteTypes {
     | '/app/admin/cron-runs'
     | '/app/campanhas/nova'
     | '/_authenticated/mimo/'
+    | '/api/public/hooks/mimo-cerebro-mapa'
     | '/api/public/hooks/process-aquecimento'
     | '/api/public/hooks/process-campaigns'
     | '/api/public/hooks/process-envios-manuais'
@@ -1333,6 +1346,7 @@ export interface RootRouteChildren {
   ApiPublicMimoRevendaRoute: typeof ApiPublicMimoRevendaRoute
   ApiPublicNuvemshopOauthRoute: typeof ApiPublicNuvemshopOauthRoute
   ApiPublicUazapiWebhookRoute: typeof ApiPublicUazapiWebhookRoute
+  ApiPublicHooksMimoCerebroMapaRoute: typeof ApiPublicHooksMimoCerebroMapaRoute
   ApiPublicHooksProcessAquecimentoRoute: typeof ApiPublicHooksProcessAquecimentoRoute
   ApiPublicHooksProcessCampaignsRoute: typeof ApiPublicHooksProcessCampaignsRoute
   ApiPublicHooksProcessEnviosManuaisRoute: typeof ApiPublicHooksProcessEnviosManuaisRoute
@@ -1998,6 +2012,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampanhasNovaRouteImport
       parentRoute: typeof AppCampanhasRoute
     }
+    '/api/public/hooks/mimo-cerebro-mapa': {
+      id: '/api/public/hooks/mimo-cerebro-mapa'
+      path: '/api/public/hooks/mimo-cerebro-mapa'
+      fullPath: '/api/public/hooks/mimo-cerebro-mapa'
+      preLoaderRoute: typeof ApiPublicHooksMimoCerebroMapaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/process-aquecimento': {
       id: '/api/public/hooks/process-aquecimento'
       path: '/api/public/hooks/process-aquecimento'
@@ -2277,6 +2298,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMimoRevendaRoute: ApiPublicMimoRevendaRoute,
   ApiPublicNuvemshopOauthRoute: ApiPublicNuvemshopOauthRoute,
   ApiPublicUazapiWebhookRoute: ApiPublicUazapiWebhookRoute,
+  ApiPublicHooksMimoCerebroMapaRoute: ApiPublicHooksMimoCerebroMapaRoute,
   ApiPublicHooksProcessAquecimentoRoute: ApiPublicHooksProcessAquecimentoRoute,
   ApiPublicHooksProcessCampaignsRoute: ApiPublicHooksProcessCampaignsRoute,
   ApiPublicHooksProcessEnviosManuaisRoute:
