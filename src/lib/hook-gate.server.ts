@@ -14,13 +14,15 @@ import { logSecurityEvent, extractReqMeta } from "@/lib/security-log.server";
 export async function gateCronHook(
   request: Request,
   endpoint: string,
+  /** Variável do segredo, quando quem chama não é o cron. */
+  variavel?: string,
 ): Promise<Response | null> {
   const meta = extractReqMeta(request);
 
   // 1) Cron secret primeiro — se válido, o caller é legítimo (n8n, pg_cron, etc.)
   //    e pulamos bot-UA/rate-limit. Isso evita 403 falso-positivo pra clientes
   //    HTTP com user-agent curto ou ausente (n8n, workflows internos).
-  const cronFail = await requireCronSecret(request, endpoint);
+  const cronFail = await requireCronSecret(request, endpoint, variavel);
   if (cronFail === null) return null;
 
   // 2) Sem secret válido: aplica bot-UA + rate limit e devolve o 401 do secret.

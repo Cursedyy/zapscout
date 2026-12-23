@@ -85,10 +85,11 @@ export function MimoCerebroMapaPage() {
         <MimoRecolhivel titulo="Atualizar o mapa">
           <div className="space-y-3 text-sm">
             <p className="text-muted-foreground">
-              No computador do cofre, rode <code>node _sistema/gerar-grafo.mjs</code> e escolha aqui
-              o arquivo <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. O mapa
-              mostra só nomes e ligações; os textos das notas ficam no servidor, para o Mimus
-              responder.
+              O mapa se atualiza sozinho em até 10 minutos quando uma nota do cofre muda e o
+              computador do cofre está ligado. Para enviar na hora, rode{" "}
+              <code>node _sistema/gerar-grafo.mjs</code> nesse computador e escolha aqui o arquivo{" "}
+              <code>Documentos\MiMo-cerebro\_sistema\grafo\grafo.json</code>. O mapa mostra só nomes
+              e ligações; os textos das notas ficam no servidor, para o Mimus responder.
             </p>
             <label className="inline-flex">
               <input
