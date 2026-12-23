@@ -128,8 +128,6 @@ export type Criativo = {
   mes: string;
   /** Só no kit, e só com valores que a pessoa escreveu no pedido. */
   preco: { de: string; por: string } | null;
-  /** Cenário realista para a IA de imagem, em inglês; vazio usa o fundo desenhado. */
-  cenario: string;
   anuncio: { titulo: string; texto: string; mensagem: string };
 };
 

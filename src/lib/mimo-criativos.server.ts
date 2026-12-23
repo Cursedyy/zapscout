@@ -75,9 +75,6 @@ PRODUTOS (use só estes ids)
 ${IDS_PRODUTOS_CRIATIVO.map((id) => `- ${id}: ${PRODUTOS_CRIATIVO[id].nome}`).join("\n")}
 Macarrões, snacks e temperinhos ainda não têm foto aqui. Se pedirem, use os produtos disponíveis e não cite o que falta.
 
-CENARIO (só nas cenas mascote, balcao e kit)
-Descrição em inglês de um lugar real que combine com a ideia (piscina, cozinha, cantina, empório), para uma IA de imagem criar o fundo. Só o lugar, sem pessoas, produtos, embalagens nem texto. Deixe "" quando o fundo desenhado (lousa e mesa, balcão de loja, raios de cor) já resolver, e sempre "" nas outras cenas.
-
 LIMITES (contando espaços)
 tag 24; cada linha do título 22; subtitulo 48; cta 20; cada rótulo 26 (parada da rota e região da vitrine 18, selo do kit 10); título do anúncio 40; texto do anúncio 500; mensagem 160.
 Campos que a cena não usa: rotulos [], mes "", preco null.
@@ -114,7 +111,6 @@ export const ESQUEMA_CRIATIVOS = objeto({
       rotulos: { type: "array", items: texto },
       mes: texto,
       preco: { anyOf: [objeto({ de: texto, por: texto }), { type: "null" }] },
-      cenario: texto,
       anuncio: objeto({ titulo: texto, texto, mensagem: texto }),
     }),
   },
@@ -287,64 +283,4 @@ export async function gerarCriativos(
     );
   }
   return bons.slice(0, quantos);
-}
-
-/** O primeiro é o mais novo; o segundo responde se a chave ainda não tiver acesso a ele. */
-export const MODELOS_IMAGEM = ["gemini-nano-banana-3", "gemini-3.1-flash-lite-image"];
-
-/** O Google não gera imagem no plano gratuito: sem faturamento, a chave que responde texto recebe 429 aqui. */
-function motivoCenario(status: number) {
-  if (status === 429)
-    return "O Google recusou por falta de cota (429). Confira se a chave do Gemini tem faturamento ativo: o plano gratuito não gera imagem.";
-  if ([400, 401, 403].includes(status))
-    return `O Google recusou a chave do Gemini ou o pedido (${status}). Confira a chave e o faturamento.`;
-  return "O Google não devolveu a imagem agora. Tente de novo em alguns minutos.";
-}
-
-/** Cenário vertical sem produto: a embalagem é sempre a foto real, desenhada por cima. */
-export async function gerarCenario(cenario: string) {
-  const chave = process.env.GEMINI_API_KEY;
-  if (!chave) throw new Error("Falta cadastrar a chave GEMINI_API_KEY no servidor.");
-  const pedido = `Photorealistic vertical advertising background, warm natural light, shallow depth of field, cheerful colors.
-Place: ${cenario}
-Composition: a clean, empty, flat surface (table, counter, deck or sand) fills the bottom 40% of the frame, and its back edge is a straight horizontal line exactly at 60% of the height from the top. Everything above that line is softly blurred and uncluttered, because large text goes there.
-Strictly no people, animals, characters, products, packaging, bottles, text, letters, numbers, logos or watermarks.`;
-  let status = 0;
-  for (const modelo of MODELOS_IMAGEM) {
-    // Demora ou queda de rede num modelo não impede de tentar o outro.
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(TEMPO_MS),
-        headers: { "x-goog-api-key": chave, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: pedido }] }],
-          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
-        }),
-      },
-    ).catch(() => null);
-    status = r?.status ?? 0;
-    const j = (await r?.json().catch(() => null)) as {
-      error?: { message?: string };
-      candidates?: {
-        finishReason?: string;
-        content?: {
-          parts?: { thought?: boolean; inlineData?: { mimeType?: string; data?: string } }[];
-        };
-      }[];
-    } | null;
-    // As imagens marcadas como `thought` são rascunhos do modelo.
-    const img = j?.candidates?.[0]?.content?.parts?.find(
-      (p) => !p.thought && p.inlineData?.data,
-    )?.inlineData;
-    if (img?.data && /^image\/(png|jpeg|webp)$/.test(img.mimeType ?? ""))
-      return `data:${img.mimeType};base64,${img.data}`;
-    console.warn("[Criativos] cenario_falhou", {
-      modelo,
-      status,
-      motivo: (j?.error?.message ?? j?.candidates?.[0]?.finishReason ?? "").slice(0, 200),
-    });
-  }
-  throw new Error(motivoCenario(status));
 }

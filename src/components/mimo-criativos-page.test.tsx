@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Criativo } from "@/lib/mimo-criativos-catalogo";
 
-const api = vi.hoisted(() => ({ gerar: vi.fn(), cenario: vi.fn(), usar: vi.fn() }));
+const api = vi.hoisted(() => ({ gerar: vi.fn(), usar: vi.fn() }));
 vi.mock("@/lib/mimo-criativo-png", async (original) => ({
   ...(await original<typeof import("@/lib/mimo-criativo-png")>()),
   criativoParaPng: async () => new Blob(["png"]),
@@ -12,7 +12,6 @@ vi.mock("@/lib/mimo-criativo-png", async (original) => ({
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
 vi.mock("@/lib/mimo-criativos.functions", () => ({
   gerarCriativosMimo: api.gerar,
-  gerarCenarioMimo: api.cenario,
   usarCriativoMimo: api.usar,
 }));
 import { MimoCriativosPage } from "./mimo-criativos-page";
@@ -29,7 +28,6 @@ const arte: Criativo = {
   rotulos: [],
   mes: "",
   preco: null,
-  cenario: "",
   anuncio: { titulo: "MiMo na loja", texto: "Sua loja está pronta?", mensagem: "Olá!" },
 };
 const comId = (...artes: Criativo[]) => artes.map((criativo, i) => ({ id: `arte-${i}`, criativo }));
@@ -47,28 +45,14 @@ const abrir = () => {
 
 beforeEach(() => {
   api.gerar.mockReset();
-  api.cenario.mockReset();
 });
 afterEach(cleanup);
 
-it("mostra cada opção em Feed e Stories e só pede cenário para quem tem", async () => {
-  api.gerar.mockResolvedValue(
-    comId(arte, { ...arte, titulo: ["Verão", "MiMo"], cenario: "a pool" }),
-  );
-  api.cenario.mockResolvedValue("data:image/png;base64,QUJD");
+it("mostra cada opção em Feed e Stories", async () => {
+  api.gerar.mockResolvedValue(comId(arte, { ...arte, titulo: ["Verão", "MiMo"] }));
   abrir();
-  const verao = await screen.findByRole("article", { name: "Verão MiMo" });
+  await screen.findByRole("article", { name: "Verão MiMo" });
   expect(screen.getAllByRole("img", { name: /^Feed 4:5|^Stories 9:16/ })).toHaveLength(4);
-  expect(api.cenario).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(verao.querySelector('image[href^="data:"]')).toBeTruthy());
-});
-
-it("mantém a arte com o fundo padrão quando o cenário falha", async () => {
-  api.gerar.mockResolvedValue(comId({ ...arte, cenario: "a pool" }));
-  api.cenario.mockRejectedValue(new Error("cenario_indisponivel"));
-  abrir();
-  expect(await screen.findByText(/A arte usa o fundo padrão/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Feed 4:5" })).toHaveProperty("disabled", false);
 });
 
 it("ajusta a arte escolhida sem mexer nas outras", async () => {
