@@ -273,7 +273,9 @@ const ESTILOS = `${CABECALHO_XML}<styleSheet xmlns="${NS}/spreadsheetml/2006/mai
   xf(0, 0, 0, "right"),
   xf(0, 2, 0, "right"),
   xf(1, 2),
-].join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+].join(
+  "",
+)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 export async function gerarExcelPedido(pedido: PedidoSalvo) {
   const linhas = linhasExcelPedido(pedido);
