@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { AnchorHTMLAttributes, PropsWithChildren } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -95,6 +95,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 function montar() {
   render(
@@ -121,7 +122,7 @@ it("apresenta os dados canônicos e mantém vendedor sem ação de faturar", asy
   expect(detalhe.getByText("Rascunho")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Faturar pedido/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /ao Omie/ })).toBeNull();
-  expect(screen.getByText(/Página 1 de 3/)).toBeTruthy();
+  expect(screen.getByText("1 de 21 pedidos")).toBeTruthy();
 });
 it("a gestão abre cobertura e vendas por vendedor só quando quer; o vendedor não vê os blocos", async () => {
   f.contexto.mockResolvedValue({
@@ -149,10 +150,10 @@ it("a gestão abre cobertura e vendas por vendedor só quando quer; o vendedor n
   await detalheAberto();
   expect(screen.queryByText("Cobertura: o que falta faturar")).toBeNull();
 });
-it("combina filtros no servidor, reinicia a paginação e permite limpar", async () => {
+it("combina filtros no servidor, volta ao começo da lista e permite limpar", async () => {
   const user = montar();
   await detalheAberto();
-  await user.click(screen.getByRole("button", { name: "Próxima" }));
+  await user.click(screen.getByRole("button", { name: "Carregar mais" }));
   await waitFor(() =>
     expect(f.listar).toHaveBeenLastCalledWith({
       data: expect.objectContaining({ pagina: 2, incluirContexto: true }),
@@ -188,7 +189,7 @@ it("combina filtros no servidor, reinicia a paginação e permite limpar", async
     }),
   );
 });
-it("não envia intervalo invertido e recupera a última página após recarga", async () => {
+it("não envia intervalo invertido e encolhe a lista após recarga", async () => {
   const user = montar();
   await detalheAberto();
   fireEvent.change(screen.getByLabelText("Criados de"), { target: { value: "2026-12-01" } });
@@ -196,14 +197,62 @@ it("não envia intervalo invertido e recupera a última página após recarga", 
   await user.click(screen.getByRole("button", { name: "Aplicar filtros" }));
   expect(screen.getByRole("alert").textContent).toContain("data inicial");
   expect(f.listar).toHaveBeenCalledTimes(1);
-  await user.click(screen.getByRole("button", { name: "Próxima" }));
-  await screen.findByText(/Página 2 de 3/);
+  await user.click(screen.getByRole("button", { name: "Carregar mais" }));
+  await waitFor(() =>
+    expect(f.listar).toHaveBeenLastCalledWith({ data: expect.objectContaining({ pagina: 2 }) }),
+  );
   f.listar.mockResolvedValue({ ...resposta, total: 1 });
   await user.click(screen.getByRole("button", { name: "Atualizar pedidos" }));
   await waitFor(() =>
     expect(f.listar).toHaveBeenLastCalledWith({ data: expect.objectContaining({ pagina: 1 }) }),
   );
-  expect(await screen.findByText(/Página 1 de 1/)).toBeTruthy();
+  expect(await screen.findByText("1 de 1 pedido")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();
+});
+it("carrega mais ao chegar ao fim da lista, sem repetir pedido nem trocar o que está aberto", async () => {
+  let chegarAoFim = () => {};
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(aviso: (entradas: { isIntersecting: boolean }[]) => void) {
+        chegarAoFim = () => aviso([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const outro = {
+    ...pedido,
+    id: "pedido-2",
+    numero: 43,
+    documento: { ...pedido.documento, cliente: "Segundo cliente" },
+  };
+  f.listar.mockImplementation(async ({ data }: { data: { pagina: number } }) =>
+    data.pagina === 1
+      ? resposta
+      : {
+          ...resposta,
+          itens: [pedido, outro],
+          contextoPedidos: { "pedido-2": { origemLead: null, responsavelNome: "Outra pessoa" } },
+        },
+  );
+  const user = montar();
+  await detalheAberto();
+  f.listar.mockRejectedValueOnce(Error("rede"));
+  act(() => chegarAoFim());
+  // A falha ao carregar mais não apaga o que já está na tela.
+  expect(await screen.findByText("Não foi possível carregar mais pedidos.")).toBeTruthy();
+  expect(await detalheAberto()).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Carregar mais" }));
+  await user.click(await screen.findByRole("button", { name: /#43/ }));
+  expect(screen.getAllByRole("button", { name: /#42/ })).toHaveLength(1);
+  expect(screen.queryByText("Não foi possível carregar mais pedidos.")).toBeNull();
+  const detalhe = within(await screen.findByRole("region", { name: "Segundo cliente" }));
+  expect(detalhe.getByText("Outra pessoa")).toBeTruthy();
+  act(() => chegarAoFim());
+  // 21 pedidos em levas de 20: não existe terceira leva.
+  expect(f.listar).toHaveBeenCalledTimes(3);
+  expect(await screen.findByRole("region", { name: "Segundo cliente" })).toBeTruthy();
 });
 it("filtra pelo próximo passo no servidor, com a contagem de cada aba e sem perder a busca", async () => {
   f.listar.mockResolvedValue({
@@ -213,7 +262,7 @@ it("filtra pelo próximo passo no servidor, com a contagem de cada aba e sem per
   const user = montar();
   await detalheAberto();
   await user.type(screen.getByLabelText("Cliente ou número"), "42");
-  await user.click(screen.getByRole("button", { name: "Próxima" }));
+  await user.click(screen.getByRole("button", { name: "Carregar mais" }));
   const baixa = screen.getByRole("button", { name: /^Conferir baixa ?3$/ });
   expect(baixa.getAttribute("aria-pressed")).toBe("false");
   await user.click(baixa);

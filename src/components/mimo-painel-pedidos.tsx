@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ClipboardList, Package, Paperclip, ReceiptText, Send } from "lucide-react";
@@ -41,10 +46,7 @@ import {
 import { PAPEIS_VENDAS_VENDEDOR } from "@/lib/mimo-vendas-vendedor.functions";
 import { cn } from "@/lib/utils";
 import { ESTADOS_ENVIO_OMIE } from "@/lib/mimo-omie-pedido";
-import {
-  MAXIMO_PEDIDOS_COMPROVANTES,
-  MIGRACAO_COMPROVANTE_PENDENTE,
-} from "@/lib/mimo-comprovante-pix";
+import { MIGRACAO_COMPROVANTE_PENDENTE } from "@/lib/mimo-comprovante-pix";
 import { listarComprovantesPedidosMimo } from "@/lib/mimo-comprovante-pix.functions";
 import { ComprovantesPix } from "@/components/mimo-pedido-comprovante-pix";
 import { SeloFrete, SeloPagamento } from "@/components/mimo-pedido-situacao";
@@ -77,8 +79,7 @@ const TOM_STATUS: Record<StatusPedido, MimoTom> = {
 };
 
 const filtroInicial = filtroPedidosSchema.parse({
-  pagina: 1,
-  porPagina: 10,
+  porPagina: 20,
   ordem: "atualizado_desc",
   incluirContexto: true,
   aba: "todos",
@@ -137,37 +138,55 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
     !!tira?.disponivel &&
     opcoesStatus(tira.papel, "confirmado").includes("faturado");
   const noOmie = usePedidosNoOmie(podeFaturar);
-  const pedidos = useQuery({
+  const pedidos = useInfiniteQuery({
     queryKey: ["mimo-painel-pedidos", tira?.empresaId, tira?.usuarioId, tira?.papel, filtro],
-    queryFn: () => listar({ data: filtro }),
+    queryFn: ({ pageParam }) => listar({ data: { ...filtro, pagina: pageParam } }),
+    initialPageParam: 1,
+    getNextPageParam: (ultima, _todas, pagina) =>
+      pagina < totalPaginas(ultima.total, filtro.porPagina) ? pagina + 1 : undefined,
     enabled: !!tira && !contexto.isError,
-    // Trocar de aba ou de página mantém a lista na tela até a nova chegar.
+    // Trocar de aba mantém a lista na tela até a nova chegar.
     placeholderData: keepPreviousData,
   });
-  // Comprovantes dos pedidos da página numa leitura só, autorizada no servidor.
+  const partes = pedidos.data?.pages ?? [];
+  const ultima = partes.at(-1);
+  // Um pedido alterado entre duas cargas muda de posição e pode vir repetido.
+  const itens = [
+    ...new Map(
+      partes.flatMap((parte) => parte.itens).map((pedido) => [pedido.id, pedido]),
+    ).values(),
+  ];
+  const [abertoId, setAbertoId] = useState<string | null>(null);
+  const aberto = itens.find((pedido) => pedido.id === abertoId) ?? itens[0];
+  const contextoAberto = partes.find((parte) => aberto && parte.contextoPedidos?.[aberto.id])
+    ?.contextoPedidos[aberto.id];
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = pedidos;
+  const fimLista = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Depois de uma falha, só o botão tenta de novo.
+    if (!fimLista.current || !hasNextPage || isFetching || isFetchNextPageError) return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((entrada) => entrada.isIntersecting)) void fetchNextPage();
+      },
+      { rootMargin: "400px" },
+    );
+    observador.observe(fimLista.current);
+    return () => observador.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError]);
+  // Só o pedido aberto mostra comprovantes; a leitura é autorizada no servidor.
   const listarComprovantes = useServerFn(listarComprovantesPedidosMimo);
-  const idsPagina = (pedidos.data?.itens ?? [])
-    .map((pedido) => pedido.id)
-    .slice(0, MAXIMO_PEDIDOS_COMPROVANTES);
   const comprovantes = useQuery({
-    queryKey: ["mimo-comprovantes-pedidos", tira?.empresaId, tira?.usuarioId, idsPagina],
-    queryFn: () => listarComprovantes({ data: { pedidoIds: idsPagina } }),
-    enabled: idsPagina.length > 0,
+    queryKey: ["mimo-comprovantes-pedidos", tira?.empresaId, tira?.usuarioId, aberto?.id],
+    queryFn: () => listarComprovantes({ data: { pedidoIds: [aberto!.id] } }),
+    enabled: !!aberto,
   });
   const comprovantesDoPedido = (id: string) =>
     comprovantes.data?.disponivel ? (comprovantes.data.porPedido[id]?.length ?? 0) : null;
   const [anexos, setAnexos] = useState<{ id: string; numero: number } | null>(null);
   const [selecionado, setSelecionado] = useState<PedidoSalvo | null>(null);
-  const [abertoId, setAbertoId] = useState<string | null>(null);
   const detalhe = useRef<HTMLElement>(null);
-  const aberto =
-    pedidos.data?.itens.find((pedido) => pedido.id === abertoId) ?? pedidos.data?.itens[0];
   const [paraOmie, setParaOmie] = useState<PedidoParaOmie | null>(null);
-  const paginas = totalPaginas(pedidos.data?.total ?? 0, filtro.porPagina);
-  useEffect(() => {
-    if (pedidos.data && !pedidos.isError && filtro.pagina > paginas)
-      setFiltro((atual) => ({ ...atual, pagina: paginas }));
-  }, [pedidos.data, pedidos.isError, filtro.pagina, paginas]);
   const [data, setData] = useState("");
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
@@ -183,7 +202,7 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
       </Link>
     </Button>
   );
-  const atual = pedidos.data?.itens.find((pedido) => pedido.id === selecionado?.id);
+  const atual = itens.find((pedido) => pedido.id === selecionado?.id);
   const validacao = !selecionado
     ? null
     : !podeFaturar || !tira || tira.empresaId !== selecionado.empresa_id
@@ -273,7 +292,6 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
           const resultado = filtroPedidosSchema.safeParse({
             ...rascunhoFiltro,
             aba: filtro.aba,
-            pagina: 1,
           });
           if (!resultado.success) {
             setErroFiltro(resultado.error.issues[0]?.message ?? "Confira os filtros.");
@@ -380,17 +398,17 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                 variant={filtro.aba === aba ? "default" : "outline"}
                 className="rounded-full"
                 aria-pressed={filtro.aba === aba}
-                onClick={() => setFiltro({ ...filtro, aba, pagina: 1 })}
+                onClick={() => setFiltro({ ...filtro, aba })}
               >
                 {ABAS_PEDIDOS[aba]}
-                {pedidos.data?.abas && (
-                  <span className="tabular-nums opacity-70">{pedidos.data.abas[aba]}</span>
+                {ultima?.abas && (
+                  <span className="tabular-nums opacity-70">{ultima.abas[aba]}</span>
                 )}
               </Button>
             ))}
           </div>
         )}
-        {pedidos.isFetching && !pedidos.isPending && (
+        {isFetching && !pedidos.isPending && !pedidos.isFetchingNextPage && (
           <p role="status" className="mb-3 text-sm text-muted-foreground">
             Atualizando pedidos…
           </p>
@@ -415,16 +433,16 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
             />
             <span className="sr-only">Carregando pedidos…</span>
           </div>
-        ) : pedidos.isError ? (
+        ) : pedidos.isError && !isFetchNextPageError ? (
           <div role="alert" className={cn(mimoCartao, "space-y-3 text-sm")}>
             <p className="text-destructive">Não foi possível carregar os pedidos.</p>
             <Button variant="outline" onClick={() => void pedidos.refetch()}>
               Tentar novamente
             </Button>
           </div>
-        ) : !pedidos.data.disponivel ? (
+        ) : !ultima?.disponivel ? (
           <MimoAviso tom="atencao">A listagem de pedidos está indisponível no momento.</MimoAviso>
-        ) : pedidos.data.itens.length === 0 ? (
+        ) : itens.length === 0 ? (
           <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
             <div className="max-w-md">
               <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
@@ -451,34 +469,57 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
               </MimoAviso>
             )}
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-              <ul aria-labelledby="mimo-pedidos-recentes" className="grid gap-2">
-                {pedidos.data.itens.map((pedido) => (
-                  <li key={pedido.id}>
-                    <button
-                      type="button"
-                      aria-pressed={pedido.id === aberto?.id}
-                      className="grid w-full gap-1.5 rounded-xl border-2 border-border bg-card px-3 py-2.5 text-left text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-accent/60"
-                      onClick={() => {
-                        setAbertoId(pedido.id);
-                        // No celular o detalhe fica abaixo da lista; no computador já está à vista.
-                        detalhe.current?.scrollIntoView({ block: "nearest" });
-                      }}
-                    >
-                      <span className="flex justify-between gap-3 font-medium">
-                        <span className="min-w-0 wrap-anywhere">{pedido.documento.cliente}</span>
-                        <span className="whitespace-nowrap tabular-nums">
-                          {dinheiro(pedido.total)}
+              <div>
+                <ul aria-labelledby="mimo-pedidos-recentes" className="grid gap-2">
+                  {itens.map((pedido) => (
+                    <li key={pedido.id}>
+                      <button
+                        type="button"
+                        aria-pressed={pedido.id === aberto?.id}
+                        className="grid w-full gap-1.5 rounded-xl border-2 border-border bg-card px-3 py-2.5 text-left text-sm hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-accent/60"
+                        onClick={() => {
+                          setAbertoId(pedido.id);
+                          // No celular o detalhe fica abaixo da lista; no computador já está à vista.
+                          detalhe.current?.scrollIntoView({ block: "nearest" });
+                        }}
+                      >
+                        <span className="flex justify-between gap-3 font-medium">
+                          <span className="min-w-0 wrap-anywhere">{pedido.documento.cliente}</span>
+                          <span className="whitespace-nowrap tabular-nums">
+                            {dinheiro(pedido.total)}
+                          </span>
                         </span>
-                      </span>
-                      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span className="font-semibold text-foreground">#{pedido.numero}</span>
-                        <SeloStatus pedido={pedido} noOmie={noOmie} />
-                        {situacaoPagamento(pedido, hojeSaoPaulo())?.rotulo}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">#{pedido.numero}</span>
+                          <SeloStatus pedido={pedido} noOmie={noOmie} />
+                          {situacaoPagamento(pedido, hojeSaoPaulo())?.rotulo}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {/* No celular o detalhe vem depois da lista: carregar sozinho o empurraria, então lá só o botão carrega. */}
+                <div ref={fimLista} aria-hidden="true" className="hidden lg:block" />
+                {isFetchNextPageError && (
+                  <MimoAviso tom="erro" role="alert" className="mt-3">
+                    Não foi possível carregar mais pedidos.
+                  </MimoAviso>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <span role="status" className="text-sm">
+                    {itens.length} de {ultima.total} {ultima.total === 1 ? "pedido" : "pedidos"}
+                  </span>
+                  {hasNextPage && (
+                    <Button
+                      variant="outline"
+                      disabled={isFetching}
+                      onClick={() => void fetchNextPage()}
+                    >
+                      {pedidos.isFetchingNextPage ? "Carregando…" : "Carregar mais"}
+                    </Button>
+                  )}
+                </div>
+              </div>
               {aberto && (
                 <section
                   ref={detalhe}
@@ -573,13 +614,11 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                       </time>
                     </Campo>
                     <Campo rotulo="Origem do lead">
-                      {ORIGENS[
-                        pedidos.data.contextoPedidos?.[aberto.id]
-                          ?.origemLead as keyof typeof ORIGENS
-                      ] ?? "Não informada"}
+                      {ORIGENS[contextoAberto?.origemLead as keyof typeof ORIGENS] ??
+                        "Não informada"}
                     </Campo>
                     <Campo rotulo="Responsável do pedido">
-                      {pedidos.data.contextoPedidos?.[aberto.id]?.responsavelNome ??
+                      {contextoAberto?.responsavelNome ??
                         (responsavelDoPedido(aberto.documento) === tira?.usuarioId
                           ? "Você"
                           : responsavelDoPedido(aberto.documento)
@@ -591,31 +630,6 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
               )}
             </div>
           </>
-        )}
-        {pedidos.data?.disponivel && !pedidos.isError && (
-          <nav
-            aria-label="Paginação dos pedidos"
-            className="mt-4 flex flex-wrap items-center gap-3"
-          >
-            <Button
-              variant="outline"
-              disabled={pedidos.isFetching || filtro.pagina <= 1}
-              onClick={() => setFiltro({ ...filtro, pagina: filtro.pagina - 1 })}
-            >
-              Anterior
-            </Button>
-            <span className="text-sm">
-              Página {Math.min(filtro.pagina, paginas)} de {paginas} · {pedidos.data.total}{" "}
-              {pedidos.data.total === 1 ? "pedido" : "pedidos"}
-            </span>
-            <Button
-              variant="outline"
-              disabled={pedidos.isFetching || filtro.pagina >= paginas}
-              onClick={() => setFiltro({ ...filtro, pagina: filtro.pagina + 1 })}
-            >
-              Próxima
-            </Button>
-          </nav>
         )}
       </section>
       <MimoEnviarOmie pedido={paraOmie} onFechar={() => setParaOmie(null)} />
