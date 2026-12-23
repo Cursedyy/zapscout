@@ -93,6 +93,28 @@ describe("carrinho Shopify", () => {
     ])
       expect(linkCarrinhoSeguro(recusado, hosts)).toBeNull();
   });
+  it("carrinho da MiMo sai sempre no domínio do site, venha de onde vier", () => {
+    const hosts = ["loja-teste.myshopify.com", "mimoessepode.myshopify.com"];
+    const site = url
+      .replace("loja.example.com", "checkout.mimoessepode.com.br")
+      .replace("/26371970/", "/79304720570/");
+    for (const host of [
+      "mimoessepode.myshopify.com",
+      "checkout.mimoessepode.com.br",
+      "golpe.example.net",
+    ]) {
+      const gravado = site.replace("checkout.mimoessepode.com.br", host);
+      expect(linkCarrinhoSeguro(gravado, hosts)).toBe(site);
+      expect(mensagensRecuperacaoMimo("Ana", gravado, hosts).whatsapp).toContain(site);
+    }
+    for (const recusado of [
+      site.replace("https:", "http:"),
+      site.replace("https://", "https://a:b@"),
+      site.replace(".br/", ".br:8443/"),
+      "https://checkout.mimoessepode.com.br/79304720570/outra",
+    ])
+      expect(linkCarrinhoSeguro(recusado, hosts)).toBeNull();
+  });
   it("concluído vira compra do mesmo checkout, que nunca soma como venda", async () => {
     const { carrinho, pedido } = await normalizarCarrinhoShopify(
       checkout({ completedAt: "2026-12-20T12:00:00Z" }),
