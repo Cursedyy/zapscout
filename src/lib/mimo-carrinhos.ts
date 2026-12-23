@@ -14,6 +14,10 @@ export function centavosNuvem(valor: unknown): number {
   if (!Number.isSafeInteger(total)) throw Error("Valor monetário inválido.");
   return total;
 }
+// Domínio do checkout no site (23/12/2026): o cliente recebe o mesmo endereço em que compra, não o .myshopify.com.
+// shortcut: domínio fixo, trocar aqui se a loja mudar o do checkout (a API da Shopify só informa o principal).
+const CHECKOUT_MIMO = "checkout.mimoessepode.com.br";
+const LOJA_MIMO = "/79304720570/";
 export function linkCarrinhoSeguro(valor: unknown, hosts: readonly string[]): string | null {
   if (typeof valor !== "string" || valor.length > 2000) return null;
   try {
@@ -22,8 +26,10 @@ export function linkCarrinhoSeguro(valor: unknown, hosts: readonly string[]): st
     const shopify = /^\/\d{1,19}\/checkouts\/[a-z]{1,4}\/[a-z0-9]{16,128}\/recover$/i.test(
       url.pathname,
     );
+    const mimo = shopify && url.pathname.startsWith(LOJA_MIMO);
+    if (mimo) url.hostname = CHECKOUT_MIMO;
     const daLoja = () =>
-      hosts.includes(url.hostname) || (shopify && url.hostname.endsWith(".myshopify.com"));
+      mimo || hosts.includes(url.hostname) || (shopify && url.hostname.endsWith(".myshopify.com"));
     // A Shopify abre o mesmo link em qualquer domínio da loja, mas o do checkout muda e o link gravado fica
     // no antigo. Domínio próprio fora da lista vai para o permanente, que sempre abre, em vez de travar o envio.
     if (shopify && !daLoja())
