@@ -28,7 +28,13 @@ const EXEMPLOS = [
 ];
 const FORMATOS = Object.keys(FORMATOS_CRIATIVO) as FormatoCriativo[];
 
-type Arte = { id: string; criativo: Criativo; cenario?: string; situacao?: "gerando" | "falhou" };
+type Arte = {
+  id: string;
+  criativo: Criativo;
+  cenario?: string;
+  situacao?: "gerando";
+  falha?: string;
+};
 const mensagem = (erro: unknown) =>
   erro instanceof Error ? erro.message : "Algo deu errado. Tente de novo.";
 
@@ -114,9 +120,9 @@ function CartaoArte({
           <Loader2 aria-hidden="true" className="size-4 animate-spin" /> Criando o cenário…
         </p>
       )}
-      {arte.situacao === "falhou" && (
+      {arte.falha && (
         <p role="status" className="text-sm text-muted-foreground">
-          O cenário com IA não ficou pronto. A arte usa o fundo padrão.
+          O cenário com IA não ficou pronto. A arte usa o fundo padrão. {arte.falha}
         </p>
       )}
       <div className="space-y-1 rounded-xl bg-muted/60 p-4 text-sm">
@@ -177,8 +183,8 @@ export function MimoCriativosPage() {
         cenario: await cenario({ data: { cenario: criativo.cenario } }),
         situacao: undefined,
       });
-    } catch {
-      mudar({ situacao: "falhou" });
+    } catch (e) {
+      mudar({ situacao: undefined, falha: mensagem(e) });
     }
   };
   const criar = useMutation({
