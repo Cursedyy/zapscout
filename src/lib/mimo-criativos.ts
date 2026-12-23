@@ -79,6 +79,28 @@ const PROIBIDO: [RegExp, string][] = [
 const VALOR = /R\$|\d\s*%|\breais\b|pedido m[íi]nimo|\bdesconto/i;
 const numeros = (t: string) => t.match(/\d+(?:[.,]\d+)*/g) ?? [];
 
+/** Artes que já existem: servem de inspiração, nunca de cópia (regra do dono, 23/12/2026). Arte nova publicada entra aqui. */
+export const TITULOS_JA_USADOS = [
+  "Volta às aulas",
+  "Do seu balcão para a lancheira",
+  "24% OFF",
+  "A lancheira é de brinde!",
+  "O display que falta no seu balcão",
+  "Volta às aulas: programe seu pedido",
+  "Volta às aulas na sua prateleira",
+  "4 linhas para vender com 1 fornecedor",
+  "Mesma rota, mais uma marca",
+  "Uma linha nova na sua rota",
+  "Já em 5 redes. Falta a sua rota.",
+];
+/** Só letras e números: mudar acento, pontuação ou a quebra da linha não faz um título novo. */
+const semEnfeite = (t: string) =>
+  t
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+const USADOS = new Set(TITULOS_JA_USADOS.map(semEnfeite));
+
 /**
  * O que o esquema não pega. Preço, desconto e percentual nunca saem para revenda (regra do dono,
  * 02/12/2026); para o consumidor, só com os números que a pessoa escreveu no pedido.
@@ -87,6 +109,8 @@ export function problemasDoCriativo(c: Criativo, pedido: string): string[] {
   const problemas: string[] = [];
   const escrito = textos(c);
   for (const [regra, motivo] of PROIBIDO) if (regra.test(escrito)) problemas.push(motivo);
+  if (USADOS.has(semEnfeite(c.titulo.join(""))))
+    problemas.push("esse título já é de outra arte da MiMo; crie um novo");
   if (c.publico === "revenda") {
     if (c.preco || VALOR.test(escrito))
       problemas.push("arte de revenda não mostra preço, desconto nem percentual");

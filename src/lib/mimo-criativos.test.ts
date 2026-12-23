@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { criativoSchema, problemasDoCriativo } from "./mimo-criativos";
+import { criativoSchema, problemasDoCriativo, TITULOS_JA_USADOS } from "./mimo-criativos";
 import type { Criativo } from "./mimo-criativos-catalogo";
 
 const chamarClaude = vi.fn();
@@ -7,14 +7,19 @@ vi.mock("./claude.server", async (original) => ({
   ...(await original<typeof import("./claude.server")>()),
   chamarClaude: (...a: unknown[]) => chamarClaude(...a),
 }));
-import { gerarCenario, gerarCriativos, lerCriativos } from "./mimo-criativos.server";
+import {
+  gerarCenario,
+  gerarCriativos,
+  lerCriativos,
+  promptCriativos,
+} from "./mimo-criativos.server";
 
 const revenda: Criativo = {
   publico: "revenda",
   cena: "mascote",
   cor: "lousa",
   tag: "Lojistas e empórios",
-  titulo: ["Volta", "às aulas"],
+  titulo: ["Recreio", "na loja"],
   subtitulo: "Leve os lanches da MiMo para a sua loja.",
   cta: "Quero revender",
   produtos: ["panqueca-beterraba", "geleia-morango"],
@@ -69,6 +74,15 @@ describe("regras do criativo", () => {
     expect(com("Lanche saudável")).toHaveLength(1);
     expect(com("Livre de alergênicos")).toHaveLength(1);
     expect(com("Geleias sem adição de açúcares")).toEqual([]);
+  });
+
+  it("não deixa replicar uma arte que já existe, nem mudando acento, caixa ou quebra de linha", () => {
+    const com = (...titulo: [string, string]) =>
+      problemasDoCriativo({ ...revenda, titulo }, "volta às aulas");
+    expect(com("Volta", "às aulas")).toHaveLength(1);
+    expect(com("VOLTA AS", "AULAS!")).toHaveLength(1);
+    expect(com("Volta às aulas", "com a MiMo")).not.toContain(com("Volta", "às aulas")[0]);
+    for (const t of TITULOS_JA_USADOS) expect(promptCriativos()).toContain(t);
   });
 
   it("confere o que cada cena precisa", () => {
