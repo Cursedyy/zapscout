@@ -175,7 +175,7 @@ async function avisarEquipe(fila: { c: LinhaRedes; desde: string; mensagens: Men
     if (ja.error) throw Error("redes_avisos");
     const titulos = new Set((ja.data ?? []).map((n) => n.titulo as string));
     if (titulos.has(avisado)) continue;
-    const enviado =
+    const enviado: boolean =
       !grupoFora && (await enviarAoGrupo(c.empresa_id, textoEsperaRedes(c, u, mensagens)));
     grupoFora ||= !enviado;
     const titulo = enviado ? avisado : semGrupo;
