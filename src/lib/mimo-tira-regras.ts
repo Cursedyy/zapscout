@@ -22,6 +22,8 @@ const MUDA_STATUS: readonly string[] = ['administrador', 'gestor', 'administrati
 const STATUS_OPERACIONAIS: readonly StatusPedido[] = ['faturado', 'enviado', 'entregue', 'cancelado'];
 export const EDITAVEIS: StatusPedido[] = ['rascunho', 'aguardando_pagamento', 'confirmado'];
 export const ehGestao = (papel: string) => (GESTAO as readonly string[]).includes(papel);
+/** Tipos de caixa: gestão e Administrativo (pedido do usuário, 23/12/2026). */
+export const podeCadastrarCaixa = (papel: string) => ehGestao(papel) || papel === 'administrativo';
 export const podeEditarComercial = (status: StatusPedido) => EDITAVEIS.includes(status);
 /** Administrador e gestor editam o pedido em qualquer estado, sem mudar o estado (decisão do usuário, 04/12/2026);
  * os demais só nos estados comerciais. O banco repete a regra (mimo-tira-edicao-gestao.sql). */
@@ -167,6 +169,12 @@ export function documentoPorPapel(p: Pedido, papel: string): Pedido {
 }
 export function brindesPorPapel(brindes: Brinde[], papel: string): Brinde[] {
   return ehGestao(papel) ? brindes : brindes.map(b => ({ ...b, custoInterno: null }));
+}
+/** O Administrativo só altera as caixas: o resto vem do banco, porque a tela dele recebe os brindes sem custo e o apagaria ao salvar. */
+export function configuracaoPorPapel<T extends { catalogo: unknown; modelos: unknown; taxas: unknown; brindes: unknown; caixas: unknown }>(papel: string, enviada: T, atual: T): T {
+  if (ehGestao(papel)) return enviada;
+  if (!podeCadastrarCaixa(papel)) throw new Error('Só administrador ou gestor altera configurações.');
+  return { ...atual, caixas: enviada.caixas };
 }
 /** Responsável próprio do pedido: só administrador/gestor define, entre a equipe comercial ativa; os demais papéis mantêm o anterior. */
 export function prepararResponsavel(p: Pedido, papel: string, anterior: Pedido | null, equipe: ReadonlySet<string>): Pedido {

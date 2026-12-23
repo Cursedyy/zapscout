@@ -9,7 +9,7 @@ import { MimoSelo, mimoCartao } from "@/components/mimo-ui";
 import { cn } from "@/lib/utils";
 import { CampoNumero } from "@/components/mimo-pedido-logistica";
 import { configurarTiraMimo } from "@/lib/mimo-pedido.functions";
-import { ehGestao } from "@/lib/mimo-tira-regras";
+import { ehGestao, podeCadastrarCaixa } from "@/lib/mimo-tira-regras";
 import { codigoVendaMimo, codigosPorEmbalagemMimo } from "@/lib/mimo-codigos-produto";
 import {
   dinheiro,
@@ -81,8 +81,9 @@ export function ConfigTira({
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const gravar = useServerFn(configurarTiraMimo);
-  // O servidor só aceita administrador e gestor (configurarTiraMimo).
-  const permitido = ehGestao(contexto.papel);
+  // O servidor repete a regra (configurarTiraMimo): do Administrativo só aceita as caixas.
+  const permitido =
+    area === "logistica" ? podeCadastrarCaixa(contexto.papel) : ehGestao(contexto.papel);
   async function salvar(cat = catalogo, mensagem?: string) {
     setBusy(true);
     setErro("");

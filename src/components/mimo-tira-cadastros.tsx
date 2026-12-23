@@ -15,6 +15,7 @@ import {
   brindeSchema,
   caixaTipoSchema,
   ehGestao,
+  podeCadastrarCaixa,
   type Brinde,
   type CaixaTipo,
 } from "@/lib/mimo-tira-regras";
@@ -40,13 +41,14 @@ export function CadastrosTira({
   const [original, setOriginal] = useState("");
   const [erro, setErro] = useState("");
   const gestao = ehGestao(papel);
+  const edita = area === "logistica" ? podeCadastrarCaixa(papel) : gestao;
   return (
     <section className={area === "logistica" ? "space-y-3" : "space-y-5"}>
       <header className="flex flex-wrap justify-between gap-3">
         <h3 className="text-lg">
           {area === "brindes" ? "Brindes reutilizáveis" : "Tipos de caixa"}
         </h3>
-        {gestao && (
+        {edita && (
           <Button
             variant="outline"
             onClick={() => {
@@ -165,7 +167,7 @@ export function CadastrosTira({
                   >
                     {c.ativo ? "Ativa" : "Inativa"}
                   </MimoSelo>
-                  {gestao && (
+                  {edita && (
                     <Button
                       size="icon"
                       variant="ghost"
