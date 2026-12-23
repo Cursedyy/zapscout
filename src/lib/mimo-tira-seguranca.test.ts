@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CATALOGO, calcularPedido, itemDeProduto, novoPedido, assinaturaFrete, sugerirCaixas, type Pedido, type StatusPedido, pedidoSchema } from '@/lib/mimo-pedido';
-import { brindesPorPapel, documentoPorPapel, prepararDocumento, validarTotais, TRANSICOES, erroTransicao, podeConfirmarRecebimento, itemDeBrinde, compararVersoes, bloqueioAcao, prepararCaixas, CAIXAS_PADRAO } from '@/lib/mimo-tira-regras';
+import { brindesPorPapel, configuracaoPorPapel, documentoPorPapel, prepararDocumento, validarTotais, TRANSICOES, erroTransicao, podeConfirmarRecebimento, itemDeBrinde, compararVersoes, bloqueioAcao, prepararCaixas, CAIXAS_PADRAO } from '@/lib/mimo-tira-regras';
 const taxas=[313,368,368,368,368,368,589,589,589,589,589,589];
 const produto=CATALOGO.find(x=>x.codigo==='M001');if(!produto)throw new Error('Produto obrigatório ausente.');
 const base=()=>({...novoPedido(),itens:[itemDeProduto(produto)]});
@@ -9,6 +9,14 @@ const brinde={id:'b1',nome:'Brinde reutilizável',unidade:'Unidade',pesoG:100,cu
 function pronto():Pedido {const p={...base(),leadId:'00000000-0000-4000-8000-000000000001',destinoCep:'01001000',endereco:'Destino de teste em memória',fretePagador:'cliente' as const};p.volumes=sugerirCaixas(p.itens).map(v=>({...v,confirmado:true}));return {...p,cotacaoId:'c',cotacoes:[{id:'c',modalidade:'Manual',prazo:'3 dias',modo:'remessa',valor:1500,valoresVolumes:{},assinatura:assinaturaFrete(p),registradaEm:'2026-10-30T17:00:00Z',oficial:true}]};}
 describe('Proteções finais do Tira-pedido',()=>{
  it('resposta do catálogo vendedor não revela custo 875',()=>{expect(brindesPorPapel([brinde],'vendedor')[0]?.custoInterno).toBeNull();expect(brindesPorPapel([brinde],'gestor')[0]?.custoInterno).toBe(875);});
+ it('Administrativo só altera caixas; custo dos brindes, preços e taxas ficam como no banco',()=>{
+   type Cfg=Record<'catalogo'|'modelos'|'taxas'|'brindes'|'caixas',unknown>;
+   const atual={catalogo:[produto],modelos:[],taxas,brindes:[brinde],caixas:CAIXAS_PADRAO};
+   const enviada={catalogo:[],modelos:[],taxas:[],brindes:brindesPorPapel([brinde],'administrativo'),caixas:CAIXAS_PADRAO.slice(0,1)};
+   expect(configuracaoPorPapel<Cfg>('administrativo',enviada,atual)).toEqual({...atual,caixas:enviada.caixas});
+   expect(configuracaoPorPapel<Cfg>('gestor',enviada,atual)).toBe(enviada);
+   expect(()=>configuracaoPorPapel<Cfg>('vendedor',enviada,atual)).toThrow(/Só administrador/);
+ });
  it('documento vendedor não revela custo',()=>{const p={...base(),itens:[itemDeBrinde(brinde)]};expect(documentoPorPapel(p,'vendedor').itens[0]?.custoInterno).toBeNull();expect(p.itens[0]?.custoInterno).toBe(875);});
  it('vendedor não injeta custo pelo pedido',()=>{expect(()=>prepararDocumento({...base(),itens:[itemDeBrinde(brinde)]},'vendedor',CATALOGO,[brinde],taxas,null)).toThrow(/restrito/);});
  it('vendedor bonifica e custo é resolvido no servidor',()=>{const i={...itemDeBrinde(brinde),custoInterno:null};const p=prepararDocumento({...base(),itens:[i]},'vendedor',CATALOGO,[brinde],taxas,null);expect(p.itens[0]?.custoInterno).toBe(875);expect(calcularPedido(p).total).toBe(0);});

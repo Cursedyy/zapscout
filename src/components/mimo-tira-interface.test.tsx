@@ -114,6 +114,16 @@ describe('Tira-pedido · interface com servidor simulado', () => {
     expect(nome.value).toBe('Caixa G');
   });
 
+  it.each([['administrativo', true], ['vendedor', false]] as const)('Logística: %s cadastra caixa = %s', async (papel, pode) => {
+    const user = userEvent.setup();
+    await montar(papel);
+    await user.click(screen.getByRole('tab', { name: 'Logística' }));
+    expect(!!screen.queryByRole('button', { name: 'Cadastrar caixa' })).toBe(pode);
+    expect(!!screen.queryByRole('button', { name: 'Salvar configurações' })).toBe(pode);
+    await user.click(screen.getByRole('tab', { name: 'Catálogo' }));
+    expect(screen.queryByRole('button', { name: 'Cadastrar produto' })).toBeNull();
+  });
+
   it('resume as caixas e permite ajustar e remover um volume vazio', async () => {
     const user = userEvent.setup();
     const pedido = semear('rascunho');
