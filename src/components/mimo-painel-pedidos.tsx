@@ -7,7 +7,15 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ClipboardList, Package, Paperclip, ReceiptText, Send } from "lucide-react";
+import { toast } from "sonner";
+import {
+  ClipboardList,
+  FileSpreadsheet,
+  Package,
+  Paperclip,
+  ReceiptText,
+  Send,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,6 +57,7 @@ import { ESTADOS_ENVIO_OMIE } from "@/lib/mimo-omie-pedido";
 import { MIGRACAO_COMPROVANTE_PENDENTE } from "@/lib/mimo-comprovante-pix";
 import { listarComprovantesPedidosMimo } from "@/lib/mimo-comprovante-pix.functions";
 import { ComprovantesPix } from "@/components/mimo-pedido-comprovante-pix";
+import { gerarExcelPedido } from "@/lib/mimo-pedido-excel";
 import { SeloFrete, SeloPagamento } from "@/components/mimo-pedido-situacao";
 import {
   ABAS_PEDIDOS,
@@ -95,6 +104,19 @@ const rotuloComprovantes = (n: number | null) =>
       : n === 1
         ? "1 comprovante"
         : `${n} comprovantes`;
+
+async function baixarExcel(pedido: PedidoSalvo) {
+  try {
+    const url = URL.createObjectURL(await gerarExcelPedido(pedido));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pedido-mimo-${pedido.numero}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (falha) {
+    toast.error(falha instanceof Error ? falha.message : "Não foi possível exportar o pedido.");
+  }
+}
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
@@ -542,41 +564,51 @@ export function MimoPainelPedidos({ integrado = false }: { integrado?: boolean }
                       </TituloDetalhe>
                       <SeloStatus pedido={aberto} noOmie={noOmie} />
                     </div>
-                    {podeFaturar &&
-                      ESTADOS_ENVIO_OMIE.includes(aberto.status) &&
-                      aberto.empresa_id === tira?.empresaId && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            variant="outline"
-                            aria-label={`Enviar pedido ${aberto.numero} ao Omie`}
-                            aria-haspopup="dialog"
-                            onClick={() =>
-                              setParaOmie({
-                                id: aberto.id,
-                                versao: aberto.versao,
-                                numero: aberto.numero,
-                              })
-                            }
-                          >
-                            <Send aria-hidden="true" /> Enviar ao Omie
-                          </Button>
-                          {aberto.status === "confirmado" && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        aria-label={`Exportar Excel do pedido ${aberto.numero}`}
+                        disabled={!aberto.documento.itens.length}
+                        onClick={() => void baixarExcel(aberto)}
+                      >
+                        <FileSpreadsheet aria-hidden="true" /> Exportar Excel
+                      </Button>
+                      {podeFaturar &&
+                        ESTADOS_ENVIO_OMIE.includes(aberto.status) &&
+                        aberto.empresa_id === tira?.empresaId && (
+                          <>
                             <Button
-                              aria-label={`Faturar pedido ${aberto.numero}`}
+                              variant="outline"
+                              aria-label={`Enviar pedido ${aberto.numero} ao Omie`}
                               aria-haspopup="dialog"
-                              onClick={(event) => {
-                                botaoOrigem.current = event.currentTarget;
-                                setData(dataFaturamento.format(new Date()));
-                                setErro("");
-                                setSucesso("");
-                                setSelecionado(aberto);
-                              }}
+                              onClick={() =>
+                                setParaOmie({
+                                  id: aberto.id,
+                                  versao: aberto.versao,
+                                  numero: aberto.numero,
+                                })
+                              }
                             >
-                              <ReceiptText aria-hidden="true" /> Faturar
+                              <Send aria-hidden="true" /> Enviar ao Omie
                             </Button>
-                          )}
-                        </div>
-                      )}
+                            {aberto.status === "confirmado" && (
+                              <Button
+                                aria-label={`Faturar pedido ${aberto.numero}`}
+                                aria-haspopup="dialog"
+                                onClick={(event) => {
+                                  botaoOrigem.current = event.currentTarget;
+                                  setData(dataFaturamento.format(new Date()));
+                                  setErro("");
+                                  setSucesso("");
+                                  setSelecionado(aberto);
+                                }}
+                              >
+                                <ReceiptText aria-hidden="true" /> Faturar
+                              </Button>
+                            )}
+                          </>
+                        )}
+                    </div>
                   </div>
                   <dl className="grid gap-x-6 gap-y-5 border-t border-border pt-5 text-sm sm:grid-cols-2">
                     <Campo rotulo="Total">

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MimoPainelPedidos } from "./mimo-painel-pedidos";
-import { novoPedido } from "@/lib/mimo-pedido";
+import { CATALOGO, itemDeProduto, novoPedido } from "@/lib/mimo-pedido";
 const f = vi.hoisted(() => ({
   listar: vi.fn(),
   contexto: vi.fn(),
@@ -539,4 +539,26 @@ it("registra o faturamento manual quando a consulta ao Omie está indisponível"
     },
   });
   expect(await screen.findByText("Pedido #42 faturado.")).toBeTruthy();
+});
+it("exporta o Excel do pedido aberto; pedido sem itens não exporta", async () => {
+  const criar = vi.fn((_: Blob) => "blob:excel");
+  Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() });
+  const baixar = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const itens = [itemDeProduto(CATALOGO[0]!, 2)];
+  f.listar.mockResolvedValue({
+    ...resposta,
+    itens: [
+      { ...pedido, documento: { ...pedido.documento, itens } },
+      { ...pedido, id: "pedido-2", numero: 43 },
+    ],
+  });
+  const u = montar();
+  await u.click(await screen.findByRole("button", { name: "Exportar Excel do pedido 42" }));
+  await waitFor(() => expect(baixar).toHaveBeenCalledOnce());
+  expect(criar.mock.calls[0]![0].type).toContain("spreadsheetml");
+  await u.click(screen.getByRole("button", { name: /#43/ }));
+  expect(
+    screen.getByRole("button", { name: "Exportar Excel do pedido 43" }).hasAttribute("disabled"),
+  ).toBe(true);
+  baixar.mockRestore();
 });
