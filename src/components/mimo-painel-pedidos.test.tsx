@@ -106,18 +106,19 @@ function montar() {
   );
   return userEvent.setup();
 }
+const detalheAberto = () => screen.findByRole("region", { name: "Cliente sintético" });
 it("apresenta os dados canônicos e mantém vendedor sem ação de faturar", async () => {
   montar();
-  expect(await screen.findByText("Cliente sintético")).toBeTruthy();
+  const detalhe = within(await detalheAberto());
   expect(screen.getByRole("link", { name: "Abrir pedido 42" }).getAttribute("href")).toBe(
     "/mimo/tira-pedido",
   );
-  expect(screen.getByText("R$ 123,45")).toBeTruthy();
+  expect(detalhe.getByText("R$ 123,45")).toBeTruthy();
   expect(screen.getByText("01/11/2026")).toBeTruthy();
   expect(screen.getByText("24/11/2026")).toBeTruthy();
   expect(screen.getByText("WhatsApp")).toBeTruthy();
   expect(screen.getByText("Responsável sintético")).toBeTruthy();
-  expect(within(screen.getByRole("table")).getByText("Rascunho")).toBeTruthy();
+  expect(detalhe.getByText("Rascunho")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Faturar pedido/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /ao Omie/ })).toBeNull();
   expect(screen.getByText(/Página 1 de 3/)).toBeTruthy();
@@ -145,12 +146,12 @@ it("a gestão abre cobertura e vendas por vendedor só quando quer; o vendedor n
     papel: "vendedor",
   });
   montar();
-  await screen.findByText("Cliente sintético");
+  await detalheAberto();
   expect(screen.queryByText("Cobertura: o que falta faturar")).toBeNull();
 });
 it("combina filtros no servidor, reinicia a paginação e permite limpar", async () => {
   const user = montar();
-  await screen.findByText("Cliente sintético");
+  await detalheAberto();
   await user.click(screen.getByRole("button", { name: "Próxima" }));
   await waitFor(() =>
     expect(f.listar).toHaveBeenLastCalledWith({
@@ -189,7 +190,7 @@ it("combina filtros no servidor, reinicia a paginação e permite limpar", async
 });
 it("não envia intervalo invertido e recupera a última página após recarga", async () => {
   const user = montar();
-  await screen.findByText("Cliente sintético");
+  await detalheAberto();
   fireEvent.change(screen.getByLabelText("Criados de"), { target: { value: "2026-12-01" } });
   fireEvent.change(screen.getByLabelText("Criados até"), { target: { value: "2026-11-01" } });
   await user.click(screen.getByRole("button", { name: "Aplicar filtros" }));
@@ -203,6 +204,36 @@ it("não envia intervalo invertido e recupera a última página após recarga", 
     expect(f.listar).toHaveBeenLastCalledWith({ data: expect.objectContaining({ pagina: 1 }) }),
   );
   expect(await screen.findByText(/Página 1 de 1/)).toBeTruthy();
+});
+it("filtra pelo próximo passo no servidor, com a contagem de cada aba e sem perder a busca", async () => {
+  f.listar.mockResolvedValue({
+    ...resposta,
+    abas: { todos: 21, confirmar: 14, faturar: 2, baixa: 3, em_dia: 1, cancelados: 0 },
+  });
+  const user = montar();
+  await detalheAberto();
+  await user.type(screen.getByLabelText("Cliente ou número"), "42");
+  await user.click(screen.getByRole("button", { name: "Próxima" }));
+  const baixa = screen.getByRole("button", { name: /^Conferir baixa ?3$/ });
+  expect(baixa.getAttribute("aria-pressed")).toBe("false");
+  await user.click(baixa);
+  await waitFor(() =>
+    expect(f.listar).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ aba: "baixa", pagina: 1 }),
+    }),
+  );
+  expect(baixa.getAttribute("aria-pressed")).toBe("true");
+  // Sem escolha, o primeiro da lista já vem aberto e marcado.
+  expect(screen.getByRole("button", { name: /#42/ }).getAttribute("aria-pressed")).toBe("true");
+  await user.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+  await waitFor(() =>
+    expect(f.listar).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ aba: "baixa", busca: "42" }),
+    }),
+  );
+  f.listar.mockResolvedValue({ ...resposta, itens: [], total: 0 });
+  await user.click(screen.getByRole("button", { name: /^Cancelados/ }));
+  expect(await screen.findByText("Nenhum pedido em “Cancelados”.")).toBeTruthy();
 });
 it("mostra carregamento, falha recuperável e vazio", async () => {
   f.listar
@@ -247,7 +278,7 @@ it("mostra a etapa No Omie no pedido confirmado que já foi criado no Omie", asy
   });
   f.listar.mockResolvedValue({ ...resposta, itens: [{ ...pedido, status: "confirmado" }] });
   montar();
-  expect(await screen.findByText("No Omie · nº 1234")).toBeTruthy();
+  expect(within(await detalheAberto()).getByText("No Omie · nº 1234")).toBeTruthy();
   expect(screen.queryByText("Confirmado", { selector: "span" })).toBeNull();
 });
 
@@ -298,7 +329,7 @@ const boletoFreteAntecipado = {
 
 it("mostra pagamento, frete e comprovantes de cada pedido sem abrir o editor", async () => {
   montar();
-  const tabela = within(await screen.findByRole("table"));
+  const tabela = within(await detalheAberto());
   expect(tabela.getByText("Não pago")).toBeTruthy();
   expect(tabela.getByText("Pix sem recebimento confirmado")).toBeTruthy();
   expect(tabela.getByText("Frete a definir")).toBeTruthy();
@@ -325,11 +356,13 @@ it("marca Pago e Pago em parte pelos recebimentos confirmados", async () => {
       },
     ],
   });
-  montar();
-  const tabela = within(await screen.findByRole("table"));
-  expect(tabela.getByText("Pago")).toBeTruthy();
-  expect(tabela.getByText("Pago em parte")).toBeTruthy();
-  expect(tabela.getByText("Frete pago antecipado (Pix)")).toBeTruthy();
+  const user = montar();
+  expect(within(await detalheAberto()).getByText("Pago")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /#43/ }));
+  const detalhe = within(await detalheAberto());
+  expect(detalhe.getByRole("link", { name: "Abrir pedido 43" })).toBeTruthy();
+  expect(detalhe.getByText("Pago em parte")).toBeTruthy();
+  expect(detalhe.getByText("Frete pago antecipado (Pix)")).toBeTruthy();
 });
 
 it("aponta frete antecipado sem comprovante como pendência, sem tirar ações", async () => {
@@ -341,7 +374,7 @@ it("aponta frete antecipado sem comprovante como pendência, sem tirar ações",
   });
   f.listar.mockResolvedValue({ ...resposta, itens: [boletoFreteAntecipado] });
   montar();
-  const tabela = within(await screen.findByRole("table"));
+  const tabela = within(await detalheAberto());
   expect(await tabela.findByText("Frete antecipado sem comprovante")).toBeTruthy();
   expect(tabela.getByText("Boleto · a vencer")).toBeTruthy();
   expect(
