@@ -62,7 +62,11 @@ it("avisa com R$ 30 ou menos e registra no sino", async () => {
   saldo("Saldo disponível (R$30,00 BRL)");
   const { db, gravados } = banco();
   expect(await avisarSaldoMeta(db, AGORA, env)).toBe("avisado");
-  expect(enviar).toHaveBeenCalledWith("chip", "5511999990000", expect.stringContaining("R$ 30,00"));
+  expect(enviar).toHaveBeenCalledWith(
+    "chip",
+    "5511999990000",
+    expect.stringContaining("Restam *R$ 30,00*"),
+  );
   expect(gravados.map((g) => g.titulo)).toEqual([TITULO_AVISADO, TITULO_AVISADO]);
 });
 

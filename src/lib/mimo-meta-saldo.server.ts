@@ -98,7 +98,7 @@ export async function avisarSaldoMeta(
     db,
     empresa.data.id,
     env.MIMO_META_SALDO_WHATSAPP?.trim(),
-    `MiMo · saldo da Meta acabando\nSaldo disponível: ${valor}\nOs anúncios param quando zerar. Recarregue no Gerenciador de Anúncios, em Cobrança e pagamentos.`,
+    `🚨 *SALDO DA META ACABANDO*\n\n💰 Restam *${valor}*\n\n👉 Recarregue hoje para os anúncios não pararem.`,
   );
   const titulo = enviado ? TITULO_AVISADO : TITULO_SEM_WHATSAPP;
   if (!jaTem.has(titulo)) {
