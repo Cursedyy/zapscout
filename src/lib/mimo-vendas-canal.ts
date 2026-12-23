@@ -4,6 +4,7 @@ export const CANAIS_VENDA = [
   ["venda_direta", "Venda direta (supermercados e farmácias)"],
   ["venda_indireta", "Venda indireta (distribuidores)"],
   ["tele_vendas", "Tele vendas"],
+  ["distribuidor_regional", "Distribuidor Regional"],
   ["ecommerce", "E-commerce"],
   ["mercado_livre", "Mercado Livre"],
   ["tiktok", "Tiktok"],
@@ -20,9 +21,11 @@ export const rotuloCanal = Object.fromEntries(CANAIS_VENDA) as Record<CanalVenda
  * que um pedido antigo tenha gravado. Os demais canais só recebem vendas por integração via API.
  */
 export const CANAL_DO_PAINEL = "tele_vendas" satisfies CanalVenda;
+/** Canais dos pedidos do painel: Tele vendas e, desde 23/12/2026, a tabela Distribuidor Regional (documento.tabela). */
+export const CANAIS_DO_PAINEL: readonly CanalVenda[] = [CANAL_DO_PAINEL, "distribuidor_regional"];
 /** Canais que dependem de integração via API, na ordem da tela. */
 export const CANAIS_POR_API = CANAIS_VENDA.filter(
-  ([canal]) => canal !== CANAL_DO_PAINEL && canal !== "sem_canal" && canal !== "pf_omie",
+  ([canal]) => !CANAIS_DO_PAINEL.includes(canal) && canal !== "sem_canal" && canal !== "pf_omie",
 );
 /** Canais que já vêm do Omie (NF emitida, pelo vendedor da NF). Os demais seguem sem integração. */
 export const CANAIS_VIA_OMIE: readonly CanalVenda[] = ["venda_direta", "venda_indireta"];
@@ -129,6 +132,8 @@ export type VendaCanalEntrada = {
   status: string;
   /** documento.amostra do pedido; amostra não é venda. */
   amostra?: unknown;
+  /** documento.tabela do pedido. */
+  tabela?: unknown;
 };
 export type VendaCanalMes = { mes: string; canal: CanalVenda; pedidos: number; valor: number };
 export type ClienteVendaCanal = { mes: string; canal: CanalVenda; leadId: string | null; cliente: string; pedidos: number; valor: number };
@@ -136,7 +141,7 @@ export type ClienteVendaCanal = { mes: string; canal: CanalVenda; leadId: string
 export const mesBrasilia = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date(iso));
 
-/** Pedidos do painel por mês, todos em Tele vendas; rascunhos, cancelados e amostras ficam de fora. */
+/** Pedidos do painel por mês, em Tele vendas ou Distribuidor Regional; rascunhos, cancelados e amostras ficam de fora. */
 export function agregarVendasPorCanal(vendas: VendaCanalEntrada[], inicio: string, fim: string) {
   const meses = new Map<string, VendaCanalMes>();
   const clientes = new Map<string, ClienteVendaCanal>();
@@ -144,7 +149,7 @@ export function agregarVendasPorCanal(vendas: VendaCanalEntrada[], inicio: strin
     const mes = mesBrasilia(venda.createdAt);
     if (mes < inicio.slice(0, 7) || mes > fim.slice(0, 7) || ["rascunho", "cancelado"].includes(venda.status)) continue;
     if (!contaNasVendas(venda.amostra)) continue;
-    const canal: CanalVenda = CANAL_DO_PAINEL;
+    const canal: CanalVenda = venda.tabela === "distribuidor_regional" ? "distribuidor_regional" : CANAL_DO_PAINEL;
     const chave = `${mes}|${canal}`;
     const atual = meses.get(chave) ?? { mes, canal, pedidos: 0, valor: 0 };
     atual.pedidos += 1; atual.valor += venda.total;

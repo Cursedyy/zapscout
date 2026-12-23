@@ -26,6 +26,17 @@ describe("vendas por canal", () => {
     expect(r.meses).toEqual([{ mes: "2026-12", canal: "tele_vendas", pedidos: 1, valor: 1000 }]);
   });
 
+  it("pedido com a tabela Distribuidor Regional tem linha própria e sai de Tele vendas", () => {
+    const r = agregarVendasPorCanal([
+      { id: "1", leadId: "l1", cliente: "A", total: 1000, createdAt: "2026-12-02T15:00:00Z", status: "confirmado" },
+      { id: "2", leadId: "l1", cliente: "A", total: 500000, createdAt: "2026-12-03T15:00:00Z", status: "confirmado", tabela: "distribuidor_regional" },
+    ], "2026-12-01", "2026-12-31");
+    expect(r.meses).toEqual([
+      { mes: "2026-12", canal: "distribuidor_regional", pedidos: 1, valor: 500000 },
+      { mes: "2026-12", canal: "tele_vendas", pedidos: 1, valor: 1000 },
+    ]);
+  });
+
   it("os demais canais ficam para integração via API", () => {
     expect(CANAIS_POR_API.map(([c]) => c)).toEqual(["venda_direta", "venda_indireta", "ecommerce", "mercado_livre", "tiktok", "amazon"]);
   });

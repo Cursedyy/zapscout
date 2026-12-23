@@ -88,7 +88,7 @@ const resumoPedido = ({
   atualizadoEm: updated_at,
   cliente: d.cliente,
   cnpj: d.faturamento.cnpj,
-  canal: d.canalVenda,
+  canal: d.tabela ?? d.canalVenda,
   itens: d.itens.map((i) => `${i.quantidade}x ${i.nome}`),
   pagamento: d.pagamento.forma,
   faturadoEm: d.pagamento.faturadoEm,

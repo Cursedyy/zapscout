@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MimoAviso, MimoCabecalho, MimoRecolhivel, MimoSelo, mimoCartao } from "@/components/mimo-ui";
+import { DashboardDistribuidorRegional } from "@/components/mimo-distribuidor-regional";
 import { MimoSiteAcompanhamento } from "@/components/mimo-site-acompanhamento";
 import {
   CANAIS_DASHBOARD,
@@ -295,6 +296,10 @@ function CanalSemIntegracao({ canal }: { canal: "mercado_livre" | "tiktok" | "am
 
 const TITULOS: Record<Exclude<CanalDashboard, "televendas">, { titulo: string; descricao: string }> =
   {
+    distribuidor_regional: {
+      titulo: "Distribuidor Regional",
+      descricao: "Distribuidores regionais: vendas, novos distribuidores por estado e tabela comercial.",
+    },
     site: {
       titulo: "Site",
       descricao: "Loja virtual da MiMo: orçado, realizado, funil e retorno do investimento por dia.",
@@ -316,7 +321,13 @@ export function MimoDashboardCanalPage({ canal }: { canal: Exclude<CanalDashboar
         icon={ShoppingCart}
         descricao={t.descricao}
       />
-      {canal === "site" ? <DashboardSite /> : <CanalSemIntegracao canal={canal} />}
+      {canal === "site" ? (
+        <DashboardSite />
+      ) : canal === "distribuidor_regional" ? (
+        <DashboardDistribuidorRegional />
+      ) : (
+        <CanalSemIntegracao canal={canal} />
+      )}
     </section>
   );
 }

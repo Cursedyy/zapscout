@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { diaComercial } from "@/lib/mimo-comercial";
 import { MimoCanaisDashboard, MimoDashboardCanalPage } from "./mimo-dashboard-canal-page";
 
-const api = vi.hoisted(() => ({ consultar: vi.fn(), metas: vi.fn(), salvar: vi.fn() }));
+const api = vi.hoisted(() => ({ consultar: vi.fn(), metas: vi.fn(), salvar: vi.fn(), distribuidor: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, ...resto }: { to: string; children: ReactNode }) => (
@@ -15,7 +15,10 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
-vi.mock("@/lib/mimo-vendas-canal.functions", () => ({ consultarPedidosSite: api.consultar }));
+vi.mock("@/lib/mimo-vendas-canal.functions", () => ({
+  consultarPedidosSite: api.consultar,
+  consultarDistribuidorRegional: api.distribuidor,
+}));
 vi.mock("@/lib/mimo-metas-indicadores.functions", () => ({
   consultarMetasIndicadores: api.metas,
   salvarMetasIndicadores: api.salvar,
@@ -38,13 +41,14 @@ it("a barra de canais leva a cada dashboard e marca o canal atual", () => {
   const links = screen.getAllByRole("link");
   expect(links.map((l) => l.textContent)).toEqual([
     "Tele Vendas",
+    "Distribuidor Regional",
     "Site",
     "Mercado Livre",
     "TikTok",
     "Amazon",
   ]);
   expect(links[0].getAttribute("aria-current")).toBe("page");
-  expect(links[1].getAttribute("href")).toBe("/mimo/canal-site");
+  expect(links[2].getAttribute("href")).toBe("/mimo/canal-site");
 });
 
 // Valores sintéticos. Dois pedidos hoje (R$ 200,00) e as metas do mês devolvidas pelo servidor.
@@ -216,4 +220,25 @@ it("canal sem integração explica o que falta e não mostra números", () => {
   expect(screen.getByText(/Amazon ainda não\s+está conectado ao painel/)).toBeTruthy();
   expect(screen.queryByText("Faturamento do site")).toBeNull();
   expect(api.consultar).not.toHaveBeenCalled();
+});
+
+it("Distribuidor Regional mostra indicadores, distribuidores por estado e a tabela, avisando preço acima do normal", async () => {
+  api.distribuidor.mockResolvedValue({
+    pedidos: [
+      { id: "1", leadId: "l1", cliente: "Distribuidora Sintética", uf: "PR", valor: 600_000, criadoEm: agora },
+    ],
+    precos: [
+      { codigo: "A", nome: "Produto A", unidade: "Unidade", normal: 1000, distribuidor: 900, vendavel: true },
+      { codigo: "B", nome: "Produto B", unidade: "Unidade", normal: 1000, distribuidor: 1100, vendavel: true },
+      { codigo: "C", nome: "Produto C", unidade: "", normal: null, distribuidor: 500, vendavel: false },
+    ],
+  });
+  montar(<MimoDashboardCanalPage canal="distribuidor_regional" />);
+  const lista = await screen.findByRole("region", { name: "Distribuidores por estado" });
+  expect(within(lista).getByText("Distribuidora Sintética").closest("tr")?.textContent).toContain("PR");
+  const tabela = screen.getByRole("region", { name: "Tabela comercial" });
+  const situacao = (nome: string) => within(tabela).getByText(nome).closest("tr")?.textContent;
+  expect(situacao("Produto A")).toContain("À venda");
+  expect(situacao("Produto B")).toContain("Mais caro que o normal");
+  expect(situacao("Produto C")).toContain("Indisponível para venda");
 });

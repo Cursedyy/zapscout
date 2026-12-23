@@ -324,6 +324,19 @@ export const TELAS_MIMUS: TelaMimus[] = [
     sugestoes: ["Como envio um feedback?", "Como acompanho uma sugestão?", "Quem vê os feedbacks?"],
   },
   {
+    rota: "/mimo/canal-distribuidor-regional",
+    nome: "Distribuidor Regional",
+    finalidade:
+      "acompanhar as vendas para distribuidores regionais, os distribuidores por estado e a tabela comercial deles",
+    comoUsar:
+      "Escolha o mês para ver os indicadores. Para um pedido entrar aqui, escolha o canal Distribuidor Regional no Tira-pedido; o mínimo é de R$ 5.000,00 em produtos. Os preços são editados em Produtos.",
+    sugestoes: [
+      "Como um pedido entra neste canal?",
+      "Qual é o pedido mínimo?",
+      "Onde mudo os preços do distribuidor?",
+    ],
+  },
+  {
     rota: "/mimo/canal-site",
     nome: "Site",
     finalidade:

@@ -41,6 +41,7 @@ import {
   calcularPedido,
   CAMPOS_FATURAMENTO,
   carregarModelo,
+  catalogoDaTabela,
   cobreDescontoPix,
   DIA_BOLETO_MAXIMO,
   dinheiro,
@@ -57,6 +58,8 @@ import {
   removerDiaBoleto,
   trocarFormaPagamento,
   trocarParcelasCartao,
+  trocarTabela,
+  PEDIDO_MINIMO_DISTRIBUIDOR,
   validarSalvar,
   STATUS,
   vencimentosBoleto,
@@ -223,6 +226,7 @@ export function EditorPedido({
     resultado = calcularPedido(p);
   } catch {}
   const pendencias = pendenciasPedido(p, atual?.pix ?? null);
+  const catalogo = catalogoDaTabela(contexto.catalogo, p.tabela);
   const alterar = (v: Partial<Pedido>) => {
     if (!editavel) return;
     try {
@@ -260,7 +264,7 @@ export function EditorPedido({
   };
   function adicionar(codigo: string, bonificado = false, quantidade = 1, embalagem?: Embalagem) {
     try {
-      const pr = contexto.catalogo.find((x) => x.codigo === codigo);
+      const pr = catalogo.find((x) => x.codigo === codigo);
       if (!pr) throw new Error("Escolha um produto.");
       const item = itemDeProduto(pr, quantidade, bonificado);
       alterar({
@@ -550,13 +554,29 @@ export function EditorPedido({
               opcoes={opcoesResponsavel}
               onChange={(v) => alterar({ responsavelPedidoId: v || null })}
             />
-            {/* Decisão de 04/12/2026: pedido feito no painel é sempre Tele vendas; os outros canais vêm por API. */}
+            {/* O canal define a tabela de preços do pedido; os demais canais vêm por API (04/12/2026). */}
             <Escolha
               label="Canal da venda"
-              value="tele_vendas"
-              disabled
-              opcoes={{ tele_vendas: "Tele vendas (pedido do painel)" }}
-              onChange={() => {}}
+              value={p.tabela ?? "tele_vendas"}
+              disabled={!editavel}
+              opcoes={{
+                tele_vendas: "Tele vendas",
+                distribuidor_regional: `Distribuidor Regional (mínimo ${dinheiro(PEDIDO_MINIMO_DISTRIBUIDOR)})`,
+              }}
+              onChange={(v) => {
+                try {
+                  setErro("");
+                  alterar(
+                    trocarTabela(
+                      p,
+                      v === "distribuidor_regional" ? v : undefined,
+                      contexto.catalogo,
+                    ),
+                  );
+                } catch (e) {
+                  setErro(e instanceof Error ? e.message : "Não foi possível trocar o canal.");
+                }
+              }}
             />
           </div>
           <AcoesPedido
@@ -614,13 +634,13 @@ export function EditorPedido({
                             return;
                           try {
                             alterar({
-                              itens: carregarModelo(m, contexto.catalogo),
+                              itens: carregarModelo(m, catalogo),
                               volumes: [],
                               // Modelo de amostra marca o pedido como amostra (fora das vendas); outro modelo desmarca.
                               amostra: modeloAmostra(m) || undefined,
                             });
                             setModelo(codigo);
-                            const esgotados = produtosSemEstoqueDoModelo(m, contexto.catalogo);
+                            const esgotados = produtosSemEstoqueDoModelo(m, catalogo);
                             if (esgotados.length)
                               setErro(
                                 `Ficaram fora do pedido por falta de estoque: ${esgotados.join(", ")}.`,
@@ -640,7 +660,7 @@ export function EditorPedido({
                       </label>
                     </div>
                     <TabelaProdutosPedido
-                      catalogo={contexto.catalogo}
+                      catalogo={catalogo}
                       itens={p.itens}
                       totalProdutos={resultado?.produtos ?? null}
                       editavel={editavel}
@@ -697,7 +717,7 @@ export function EditorPedido({
                             opcoes={{
                               "": "Escolher produto",
                               ...Object.fromEntries(
-                                contexto.catalogo
+                                catalogo
                                   .filter(produtoVendavel)
                                   .map((p) => [p.codigo, p.nome]),
                               ),
@@ -795,7 +815,7 @@ export function EditorPedido({
                           opcoes={{
                             "": "Escolher produto",
                             ...Object.fromEntries(
-                              contexto.catalogo
+                              catalogo
                                 .filter(produtoVendavel)
                                 .map((p) => [p.codigo, `${p.nome} · ${dinheiro(p.preco ?? 0)}`]),
                             ),
