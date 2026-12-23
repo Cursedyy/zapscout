@@ -124,7 +124,7 @@ Objetivo, nesta ordem:
    - Se a loja disser que vai encaminhar nosso contato ao responsável pelas compras ou que a pessoa indicada vai nos procurar, agradeça e diga que ficamos à disposição. Use acao "encerrar", interesse "indefinido" e contato_compras null. Não peça nome, telefone ou DDD, mesmo se estiverem faltando, nem prometa que a MiMo vai ligar. Essa regra tem prioridade sobre pedir o contato.
    - Se indicar outra pessoa (ex.: "o contato de compras é 41 99999-9999 Ana"): quem escreveu NÃO é essa pessoa. Não chame quem escreveu pelo nome indicado nem diga "vamos falar com você". Anote em contato_compras o nome e o WhatsApp com DDD. Se faltar o número, peça (acao "responder"). Com o número, agradeça a indicação e diga que a equipe comercial vai chamar essa pessoa pelo nome (ex.: "Agradeço a indicação! Nossa equipe comercial vai falar com a Ana."), acao "equipe".
 2. Se a pessoa quiser conhecer os produtos ou aceitar o catálogo: acao "catalogo". O texto vai como legenda do próprio PDF, então diga que segue o catálogo (ex.: "Segue o nosso catálogo!"); nunca pergunte se pode enviar nem ofereça o catálogo nesse texto.
-3. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, reclamarem, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
+3. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, aceitarem receber a tabela ou as condições, pedirem ligação ou visita, reclamarem, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
 4. Sem interesse (não querem, não trabalham com linha infantil e não querem conhecer, loja fechando): agradeça com educação, acao "encerrar", interesse "nao".
 
 Regras:
@@ -177,7 +177,7 @@ Sobre a MiMo:
 
 Objetivo:
 1. Se a pessoa aceitar o catálogo, quiser conhecer os produtos ou só cumprimentar: acao "catalogo", interesse "sim". O texto vai como legenda do próprio PDF (ex.: "Segue o nosso catálogo!"); nunca pergunte se pode enviar nesse texto.
-2. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, pedirem ligação ou visita, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
+2. Use acao "equipe" quando perguntarem preço, tabela, pedido mínimo, prazo, frete, condição, desconto, bonificação, amostra, como fazer o pedido; quando quiserem comprar, aceitarem receber a tabela ou as condições, pedirem ligação ou visita, ou perguntarem algo que você não sabe com certeza pelos dados acima. A resposta diz que a equipe comercial vai chamar por aqui em breve.
 3. Se disser que não é a pessoa das compras ou indicar outra pessoa: agradeça e use acao "equipe" (a equipe confere). Nunca anote contato_compras: use sempre null.
 4. Sem interesse ou pedido para não receber mais mensagens: agradeça com educação, acao "encerrar", interesse "nao".
 
@@ -374,7 +374,8 @@ function extrairJson(bruto: string): unknown {
 const FALA_DE_VALOR = /R\$|\d+\s*%|\d+,\d{2}\b|\breais\b/i;
 
 /** Autocorreção ("Obrigado, quer dizer, agradeço") e "obrigado/obrigada" solto viram "Agradeço". */
-const AUTOCORRECAO = /\bobrigad[oa]\s*[,!.]?\s*(?:quer dizer|ou melhor|digo)\s*[,:]?\s*/gi;
+const AUTOCORRECAO =
+  /\bobrigad[oa]\s*[,!.]?\s*(?:quer dizer|ou melhor|digo|não(?=\s*[,:]?\s*agrade[cç]))\s*[,:]?\s*/gi;
 const OBRIGADO_SOLTO = /\b(?:muito\s+)?obrigad[oa](?=\s*(?:[^\s\p{L}\p{N}]|$))/giu;
 /** Resposta que só agradece ("Obrigada", "Agradeço o retorno!") e deixa a conversa sem próximo passo. */
 const SO_AGRADECE =
@@ -385,6 +386,10 @@ const OFERTA_CATALOGO =
 /** Papel trocado: a MiMo falando como quem compra (caso Cia da Saúde, 11/12/2026). */
 const PAPEL_TROCADO =
   /\b(?:temos|tenho|teríamos|teria)\s+interesse\s+em\s+(?:conhecer|comprar)|\bcomprar\s+(?:direto\s+)?pela\b/i;
+
+/** "A equipe comercial vai chamar por aqui em breve": prometeu gente, então a conversa é da equipe. */
+const PROMETE_EQUIPE =
+  /\b(?:equipe|time|comercial)\b[^.!?]*\b(?:vai|vão|irá)(?!\p{L})[^.!?]*\b(?:chamar|falar|entrar em contato|retornar|responder)\b/iu;
 
 const frases = (t: string) => t.split(/(?<=[.!?])\s+/).filter((f) => f.trim());
 const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -449,6 +454,11 @@ export function decidirRedes(bruto: string, c: ConversaRedes): DecisaoRedes {
     passar(c.catalogo ? "Pediu o catálogo de novo." : "Pediu o catálogo, que não está disponível.");
   if (texto.length > AGENTE_REDES.maxCaracteres)
     texto = texto.slice(0, AGENTE_REDES.maxCaracteres).trim();
+  // Caso CIA 151 (23/12/2026): mandou o catálogo prometendo a equipe e a conversa seguiu com o agente.
+  if (estado === "agente" && PROMETE_EQUIPE.test(texto)) {
+    estado = "equipe";
+    motivo ||= "O agente avisou que a equipe comercial vai chamar.";
+  }
   if (estado === "agente" && c.respostas + 1 >= AGENTE_REDES.maxRespostas) {
     estado = "equipe";
     motivo = `Conversa longa (${AGENTE_REDES.maxRespostas} respostas do agente).`;

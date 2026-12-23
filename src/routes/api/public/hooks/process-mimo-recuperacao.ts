@@ -14,8 +14,9 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
           const { executarVigiaChips } = await import("@/lib/mimo-chips-vigia.server");
           const { sincronizarMetaAdsAutomatico } = await import("@/lib/mimo-meta-ads-api.server");
           const { avisarSaldoMeta } = await import("@/lib/mimo-meta-saldo.server");
+          const { executarRetornoRedes } = await import("@/lib/mimo-redes-retorno.server");
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const [whatsapp, email, prospeccao, aquecimento, metaAds, chips, saldoMeta] =
+          const [whatsapp, email, prospeccao, aquecimento, metaAds, chips, saldoMeta, redes] =
             await Promise.allSettled([
               executarRecuperacaoMimo(),
               executarEmailMimo(),
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
               sincronizarMetaAdsAutomatico(supabaseAdmin),
               executarVigiaChips(),
               avisarSaldoMeta(supabaseAdmin),
+              executarRetornoRedes(),
             ]);
           if (prospeccao.status === "rejected")
             console.error("[mimo-prospeccao] processamento_falhou");
@@ -32,6 +34,7 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
           if (chips.status === "rejected") console.error("[mimo-chips] vigia_falhou");
           if (metaAds.status === "rejected") console.error("[mimo-meta-ads] atualizacao_falhou");
           if (saldoMeta.status === "rejected") console.error("[mimo-meta-saldo] aviso_falhou");
+          if (redes.status === "rejected") console.error("[mimo-redes] retorno_falhou");
           return Response.json(
             {
               resultado: whatsapp.status === "fulfilled" ? whatsapp.value : "erro",
@@ -42,6 +45,7 @@ export const Route = createFileRoute("/api/public/hooks/process-mimo-recuperacao
               metaAds: metaAds.status === "fulfilled" ? metaAds.value : "erro",
               chips: chips.status === "fulfilled" ? chips.value : "erro",
               saldoMeta: saldoMeta.status === "fulfilled" ? saldoMeta.value : "erro",
+              redes: redes.status === "fulfilled" ? redes.value : "erro",
             },
             {
               status: whatsapp.status === "rejected" || email.status === "rejected" ? 503 : 200,

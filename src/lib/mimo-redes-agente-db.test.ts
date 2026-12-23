@@ -480,3 +480,33 @@ it("0101: resposta do contato de compras vira conversa do agente, com a mensagem
   });
   await db.exec(readFileSync("drizzle/migrations/0101_mimo_redes_contato_compras.sql", "utf8"));
 });
+
+it("lembrete do catálogo: a reserva feita pelo servidor vale para preparar e concluir", async () => {
+  const c = await db.query<{ id: string }>(
+    `UPDATE mimo_redes_conversas SET estado='agente', catalogo_enviado=true, proxima_em=NULL, motivo='',
+     reserva=gen_random_uuid(), reservado_em=clock_timestamp() WHERE envio_id=$1 RETURNING id`,
+    [envio],
+  );
+  const id = c.rows[0].id;
+  const r = await db.query<{ ok: boolean }>(
+    "SELECT mimo_redes_preparar(id, reserva, 'Lembrete') ok FROM mimo_redes_conversas WHERE id=$1",
+    [id],
+  );
+  expect(r.rows[0].ok).toBe(true);
+  await db.query(
+    `SELECT mimo_redes_concluir(id, reserva, '{"envio":"enviada","texto":"Lembrete","message_id":"lem-1","estado":"agente"}')
+     FROM mimo_redes_conversas WHERE id=$1`,
+    [id],
+  );
+  const f = await db.query(
+    "SELECT estado, motivo, proxima_em, reserva, catalogo_enviado FROM mimo_redes_conversas WHERE id=$1",
+    [id],
+  );
+  expect(f.rows[0]).toEqual({
+    estado: "agente",
+    motivo: "",
+    proxima_em: null,
+    reserva: null,
+    catalogo_enviado: true,
+  });
+});

@@ -538,3 +538,24 @@ it("conta a espera desde o aviso do agente até a equipe responder", () => {
   expect(haQuanto("2026-12-19T12:00:00Z", agora)).toBe("há 24 h");
   expect(haQuanto("2026-12-17T12:00:00Z", agora)).toBe("há 3 dias");
 });
+
+it("caso CIA 151 (23/12/2026): prometeu a equipe junto com o catálogo, passa para a equipe", () => {
+  const c = conversa({
+    mensagens: [{ direcao: "recebida", texto: "sou eu mesmo", em: null }],
+  });
+  const d = decidirRedes(
+    modelo({
+      acao: "catalogo",
+      interesse: "sim",
+      resposta:
+        "Que ótimo, obrigado não, agradeço o retorno! Segue o nosso catálogo. Para comprar direto com a gente, a equipe comercial vai chamar por aqui em breve.",
+    }),
+    c,
+  );
+  expect(d).toMatchObject({ estado: "equipe", catalogo: true });
+  expect(d.motivo).not.toBe("");
+  expect(d.texto).toMatch(/^Que ótimo, agradeço o retorno!/);
+  const so = decidirRedes(modelo({ acao: "catalogo", resposta: "Segue o nosso catálogo!" }), c);
+  expect(so.estado).toBe("agente");
+  expect(limparTextoRedes("Obrigada! Não trabalhamos com isso.", false)).toMatch(/Não trabalhamos/);
+});
