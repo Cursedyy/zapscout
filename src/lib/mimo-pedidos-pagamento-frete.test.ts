@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { novoPedido, type ItemPedido, type Pedido, type Recebimento } from "./mimo-pedido";
 import {
+  abaDoPedido,
   hojeSaoPaulo,
   situacaoFrete,
   situacaoPagamento,
@@ -49,6 +50,27 @@ const boleto = (faturadoEm: string | null, diasBoleto = ["14", "28"]) => ({
 });
 const cartao = { pagamento: { ...novoPedido().pagamento, forma: "cartao" as const, parcelas: 3 } };
 const HOJE = "2026-12-08";
+
+describe("aba do Painel de pedidos", () => {
+  it.each([
+    ["rascunho", {}, "confirmar"],
+    ["aguardando_pagamento", {}, "confirmar"],
+    ["confirmado", {}, "faturar"],
+    ["cancelado", {}, "cancelados"],
+    ["faturado", {}, "baixa"],
+    ["entregue", boleto("2026-11-01"), "baixa"],
+    ["entregue", boleto("2026-12-01"), "em_dia"],
+    ["enviado", cartao, "em_dia"],
+  ] as const)("%s %j fica em %s", (status, doc, aba) => {
+    expect(abaDoPedido(pedido(doc, { status }), HOJE)).toBe(aba);
+  });
+  it("faturado e pago fica em dia; pago em parte pede conferência", () => {
+    const com = (valor: number) =>
+      abaDoPedido(pedido({}, { status: "faturado", recebimentos: [recebeu(valor)] }), HOJE);
+    expect(com(10000)).toBe("em_dia");
+    expect(com(4000)).toBe("baixa");
+  });
+});
 
 describe("situação de pagamento do pedido", () => {
   it("soma só recebimentos válidos, em centavos inteiros", () => {

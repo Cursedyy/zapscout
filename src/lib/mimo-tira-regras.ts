@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assinaturaFrete, calcularPedido, CAIXAS, CAMPOS_FATURAMENTO, normalizarRemessaPrincipal, PARCELAS_SEM_JUROS, pendenciasPedido, STATUS, tipoDaCaixa, type Pedido, type PedidoSalvo, type Produto, type Recebimento, type StatusPedido } from '@/lib/mimo-pedido';
+import { ABAS_PEDIDOS, type AbaPedidos } from '@/lib/mimo-pedidos-pagamento-frete';
 import { conferirEmbalagem, semEmbalagem, textoCaixas } from '@/lib/mimo-pedido-embalagem';
 
 // Pure lifecycle, permission and snapshot rules shared by UI, server functions and tests.
@@ -144,6 +145,8 @@ export const filtroPedidosSchema = z.object({
   busca: z.string().trim().max(100).default(''), inicio: dataFiltroPedido.nullable().default(null), fim: dataFiltroPedido.nullable().default(null),
   ordem: z.enum(Object.keys(ORDENS) as [keyof typeof ORDENS, ...Array<keyof typeof ORDENS>]).default('atualizado_desc'),
   incluirContexto: z.boolean().optional(),
+  // Presente = Painel de pedidos: filtra pelo próximo passo e devolve a contagem de cada aba.
+  aba: z.enum(Object.keys(ABAS_PEDIDOS) as [AbaPedidos, ...AbaPedidos[]]).optional(),
 }).refine((v) => !v.inicio || !v.fim || v.inicio <= v.fim, 'A data inicial deve ser anterior ou igual à final.');
 export type FiltroPedidos = z.infer<typeof filtroPedidosSchema>;
 export function intervalo(f: FiltroPedidos) { const de = (f.pagina - 1) * f.porPagina; return { de, ate: de + f.porPagina - 1 }; }

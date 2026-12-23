@@ -2,6 +2,7 @@ import {
   dinheiro,
   temRemessaPrincipal,
   vencimentosBoleto,
+  type Pedido,
   type PedidoSalvo,
   type Recebimento,
 } from "./mimo-pedido";
@@ -13,6 +14,11 @@ import {
  */
 export type TomSituacao = "ativo" | "atencao" | "neutro";
 type PedidoSituacao = Pick<PedidoSalvo, "total" | "frete" | "status" | "documento"> & {
+  recebimentos?: Recebimento[] | null;
+};
+
+type PedidoCobranca = Pick<PedidoSalvo, "total" | "status"> & {
+  documento: Pick<Pedido, "pagamento">;
   recebimentos?: Recebimento[] | null;
 };
 
@@ -46,7 +52,7 @@ const dataBr = (iso: string) => iso.split("-").reverse().join("/");
  * viram "Não pago": o painel não recebe a baixa do banco nem da maquininha, então diz só o que sabe.
  * `hoje` é a data de São Paulo em AAAA-MM-DD. Pedido cancelado sem recebimento não tem situação.
  */
-export function situacaoPagamento(pedido: PedidoSituacao, hoje: string): SituacaoPagamento | null {
+export function situacaoPagamento(pedido: PedidoCobranca, hoje: string): SituacaoPagamento | null {
   const recebido = totalRecebido(pedido.recebimentos);
   const total = pedido.total;
   if (pedido.status === "cancelado" && recebido === 0) return null;
@@ -127,6 +133,25 @@ export function situacaoPagamento(pedido: PedidoSituacao, hoje: string): Situaca
         tom: "atencao",
         detalhe: `Último vencimento em ${dataBr(ultimo)} · confira a baixa no Omie`,
       };
+}
+
+/** Abas do Painel de pedidos: cada pedido fica em uma só, pelo próximo passo. */
+export const ABAS_PEDIDOS = {
+  todos: "Todos",
+  confirmar: "A confirmar",
+  faturar: "Faturar",
+  baixa: "Conferir baixa",
+  em_dia: "Em dia",
+  cancelados: "Cancelados",
+} as const;
+export type AbaPedidos = keyof typeof ABAS_PEDIDOS;
+
+/** Depois de faturado, só pede baixa o que a situação de pagamento já marca como atenção. */
+export function abaDoPedido(pedido: PedidoCobranca, hoje: string): Exclude<AbaPedidos, "todos"> {
+  if (pedido.status === "cancelado") return "cancelados";
+  if (pedido.status === "rascunho" || pedido.status === "aguardando_pagamento") return "confirmar";
+  if (pedido.status === "confirmado") return "faturar";
+  return situacaoPagamento(pedido, hoje)?.tom === "atencao" ? "baixa" : "em_dia";
 }
 
 export type SituacaoFrete = {

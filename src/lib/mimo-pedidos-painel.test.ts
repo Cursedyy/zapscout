@@ -120,6 +120,59 @@ it("busca cliente sem ampliar escopo e não carrega metadados no fluxo antigo", 
   expect(url.searchParams.get("empresa_id")).toBe(`eq.${empresa}`);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+it("aba conta todos os pedidos do filtro e devolve só a página dela, na mesma visão segura", async () => {
+  const linha = (n: number, status: string, total = 100) => ({
+    id: `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    status,
+    total,
+    recebimentos: [],
+    pagamento: n === 3 ? null : novoPedido().pagamento,
+  });
+  const linhas = [
+    ...Array.from({ length: 12 }, (_, i) => linha(100 + i, "confirmado")),
+    linha(1, "rascunho"),
+    linha(2, "cancelado"),
+    linha(3, "entregue"),
+    linha(4, "faturado", 0),
+  ];
+  const urls: URL[] = [];
+  const supabase = createClient<Database>("https://mimo.example.invalid", "chave-sintetica", {
+    global: {
+      fetch: async (entrada: RequestInfo | URL) => {
+        const url = new URL(String(entrada));
+        urls.push(url);
+        const leve = url.searchParams.get("select") !== "*";
+        return Response.json(leve ? linhas : [pedido], {
+          headers: { "content-range": leve ? "0-15/16" : "0-0/1" },
+        });
+      },
+    },
+    auth: { persistSession: false },
+  });
+  const resultado = await (
+    listarPedidosMimo as unknown as (args: unknown) => ReturnType<typeof listarPedidosMimo>
+  )({
+    context: { supabase, userId: usuario },
+    data: filtroPedidosSchema.parse({ aba: "faturar", pagina: 2, porPagina: 10, busca: "Cliente" }),
+  });
+  expect(resultado.abas).toEqual({
+    todos: 16,
+    confirmar: 1,
+    faturar: 12,
+    baixa: 1,
+    em_dia: 1,
+    cancelados: 1,
+  });
+  expect(resultado.total).toBe(12);
+  expect(urls).toHaveLength(2);
+  for (const url of urls) {
+    expect(url.pathname).toBe("/rest/v1/mimo_tira_pedidos_seguros");
+    expect(url.searchParams.get("empresa_id")).toBe(`eq.${empresa}`);
+    expect(url.searchParams.get("documento->>cliente")).toBe("ilike.%Cliente%");
+    expect(url.searchParams.get("order")).toBe("updated_at.desc,id.asc");
+  }
+  expect(urls[1].searchParams.get("id")).toBe(`in.(${linhas[10].id},${linhas[11].id})`);
+});
 it("nega marketing e associação revogada antes da leitura", async () => {
   const { fetcher, listar } = preparar();
   f.acesso.mockResolvedValueOnce({ empresaId: empresa, usuarioId: usuario, papel: "marketing" });
