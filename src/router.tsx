@@ -3,6 +3,7 @@ import { createRouter, useRouterState, type ErrorComponentProps } from "@tanstac
 import { routeTree } from "./routeTree.gen";
 import { PageLoading } from "./components/page-loading";
 import { MimoFormLoadError } from "./components/mimo-form-load-error";
+import { ehCaminhoMimo } from "./components/mimo-tela-carregando";
 
 export function DefaultErrorComponent({ error }: ErrorComponentProps) {
   console.error(error);
@@ -45,6 +46,13 @@ export const getRouter = () => {
     defaultPreloadStaleTime: 0,
     defaultPreloadGcTime: 30_000,
   });
+
+  // Baixa o código da tela MiMo enquanto o acesso é conferido, em vez de só depois.
+  if (typeof window !== "undefined" && ehCaminhoMimo(window.location.pathname))
+    for (const { routeId } of router.matchRoutes(window.location.pathname))
+      void Promise.resolve(router.loadRouteChunk(router.routesById[routeId])).catch(() => {
+        // A navegação normal tenta de novo e mostra o erro.
+      });
 
   return router;
 };

@@ -62,7 +62,15 @@ import { MimoFeedbackNavIndicator } from "@/components/mimo-feedback-nav-indicat
 import { FONTE_MARCA_URL, MIMO_TEMA_MARCA, TEMA_MIMO } from "@/lib/mimo-tema";
 
 export const Route = createFileRoute("/_authenticated/mimo")({
-  beforeLoad: async () => ({ mimoAcesso: await obterAcessoMimo() }),
+  // Roda a cada troca de menu. Mesma chave do menu do ZapScout; mudança de cargo aparece em até 5 min ou no F5.
+  beforeLoad: async ({ context }) => ({
+    mimoAcesso: await context.queryClient.fetchQuery({
+      queryKey: ["mimo-acesso", context.usuarioId],
+      queryFn: () => obterAcessoMimo(),
+      staleTime: 5 * 60_000,
+      retry: false,
+    }),
+  }),
   head: () => ({
     meta: [{ name: "robots", content: "noindex, nofollow" }],
     links: MIMO_TEMA_MARCA ? [{ rel: "stylesheet", href: FONTE_MARCA_URL }] : [],

@@ -5,7 +5,48 @@ import { comercialClient } from "./mimo-comercial-db";
 import { contaNasVendas } from "./mimo-pedido";
 import { tiraClient } from "./mimo-pedido-db";
 import { pedidosConfirmados, valorVendido } from "./mimo-pedidos-confirmados.server";
-import { PREFIXO_VISITA, type DadosFunil } from "./mimo-sales-performance";
+import { exigirMimo } from "./mimo-leads.server";
+import { lerMetasIndicadores } from "./mimo-metas-indicadores.functions";
+import { hojeMimo } from "./mimo-periodo";
+import {
+  contarPeriodo,
+  intervaloDaLeitura,
+  intervaloDoPeriodo,
+  PREFIXO_VISITA,
+  type DadosFunil,
+  type PeriodoFunil,
+} from "./mimo-sales-performance";
+
+const mesDe = (dia: string) => `${dia.slice(0, 7)}-01`;
+
+/** Uma leitura só para todos os períodos pedidos: eles dividem quase os mesmos 60 dias. null = não é gestão. */
+export async function lerFunil<P extends PeriodoFunil>(
+  context: { supabase: SupabaseClient<Database>; userId: string },
+  nomes: readonly P[],
+) {
+  const { empresaId, papel } = await exigirMimo(context.supabase, context.userId);
+  if (papel !== "administrador" && papel !== "gestor") return null;
+  const hoje = hojeMimo();
+  const intervalos = nomes.map((nome) => intervaloDoPeriodo(nome, hoje));
+  const leitura = intervaloDaLeitura(intervalos);
+  // No dia 1º, "Hoje" e os outros períodos caem em meses diferentes, cada um com as metas dele.
+  const meses = [...new Set(intervalos.map((i) => mesDe(i.fim)))];
+  const [metas, { dados, negociacao }] = await Promise.all([
+    Promise.all(meses.map((mes) => lerMetasIndicadores(context, mes))),
+    carregarFunil(context.supabase, empresaId, leitura.inicio, leitura.fim),
+  ]);
+  const montar = (i: number) => ({
+    ...contarPeriodo(dados, intervalos[i]),
+    metas: metas[meses.indexOf(mesDe(intervalos[i].fim))],
+  });
+  return {
+    negociacao,
+    periodos: Object.fromEntries(nomes.map((nome, i) => [nome, montar(i)])) as Record<
+      P,
+      ReturnType<typeof montar>
+    >,
+  };
+}
 
 /**
  * Lê o que o funil conta entre `inicio` e `fim` (datas de São Paulo). Chamar só depois de conferir a gestão:

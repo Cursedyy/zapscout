@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { salesPerformanceMimo } from "@/lib/mimo-sales-performance.functions";
+import { funilTelevendaOptions } from "@/lib/mimo-televenda.queries";
 import {
   CAMPOS_METAS_FUNIL,
   contarDias,
@@ -73,18 +72,13 @@ function Linha({ l, etapa }: { l: LinhaFunil; etapa: boolean }) {
 
 /** O funil do Tele-venda para a matinal: histórico, meta, realizado, atingimento e status por indicador. */
 export function MimoSalesPerformance() {
-  const consultar = useServerFn(salesPerformanceMimo);
   const qc = useQueryClient();
   const [periodo, setPeriodo] = useState<PeriodoFunil>("ontem");
-  const q = useQuery({
-    queryKey: ["mimo-sales-performance", periodo],
-    queryFn: () => consultar({ data: { periodo } }),
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-    retry: false,
-  });
+  const q = useQuery(funilTelevendaOptions);
   if (q.data && !q.data.permitido) return null;
-  const d = q.data?.permitido ? q.data : null;
+  const d = q.data?.permitido
+    ? { ...q.data.periodos[periodo], negociacao: q.data.negociacao }
+    : null;
   const linhas = d ? linhasDoFunil(d.atual, d.historico, d.metas.metas, d.periodo) : [];
   const taxas = d ? taxasDoFunil(d.atual) : null;
   const antes = d ? taxasDoFunil(d.historico) : null;
@@ -113,7 +107,11 @@ export function MimoSalesPerformance() {
                 size="sm"
                 variant={periodo === p ? "default" : "outline"}
                 aria-pressed={periodo === p}
-                onClick={() => setPeriodo(p)}
+                onClick={() => {
+                  setPeriodo(p);
+                  // Mostra na hora o que já veio e atualiza por trás se passou de um minuto.
+                  if (q.isStale) void q.refetch();
+                }}
               >
                 {PERIODOS[p]}
               </Button>
@@ -133,7 +131,7 @@ export function MimoSalesPerformance() {
         </div>
       </div>
 
-      {d && <MimoWhatsappParado />}
+      <MimoWhatsappParado />
 
       {q.isError ? (
         <MimoAviso tom="erro" role="alert">
@@ -149,10 +147,7 @@ export function MimoSalesPerformance() {
           Carregando funil…
         </p>
       ) : (
-        <div
-          className={cn("space-y-3", q.isPlaceholderData && "opacity-60")}
-          aria-busy={q.isPlaceholderData}
-        >
+        <div className="space-y-3">
           <div className={cn(mimoCartao, "overflow-x-auto p-0")}>
             <table className="w-full text-sm">
               <caption className="sr-only">Indicadores do funil em {PERIODOS[periodo]}</caption>

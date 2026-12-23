@@ -1,10 +1,15 @@
 import { MimoCarregando } from "@/components/mimo-carregando";
+import { lazy } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { MimoDashboardPage } from "@/components/mimo-dashboard-page";
 import { vePainelGeral } from "@/lib/mimo-acesso";
 import { MimoPainelPedidos } from "@/components/mimo-painel-pedidos";
 
 import { MimoTelevenda } from "@/components/mimo-televenda";
+
+// Leva a biblioteca de gráficos, que a página inicial da gestão não usa. O layout MiMo já tem o Suspense.
+const MimoDashboardPage = lazy(() =>
+  import("@/components/mimo-dashboard-page").then((m) => ({ default: m.MimoDashboardPage })),
+);
 
 export const Route = createFileRoute("/_authenticated/mimo/")({
   pendingComponent: MimoCarregando,

@@ -5,7 +5,8 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ consultar: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("@/lib/mimo-sales-performance.functions", () => ({ salesPerformanceMimo: api.consultar }));
+vi.mock("@/lib/mimo-sales-performance.functions", () => ({ funilPeriodosMimo: api.consultar }));
+vi.mock("@/lib/mimo-vendas-mensais.functions", () => ({ consultarVendasMensais: vi.fn() }));
 vi.mock("@/lib/mimo-whatsapp-parado.functions", () => ({ whatsappsParadosMimo: async () => [] }));
 vi.mock("@/lib/mimo-metas-indicadores.functions", () => ({ salvarMetasIndicadores: vi.fn() }));
 import { MimoSalesPerformance } from "./mimo-sales-performance";
@@ -28,12 +29,10 @@ const contagem = {
   valorPedidos: 400000,
   cicloDias: 3,
 };
-const resposta = {
-  permitido: true,
+const dia10 = {
   periodo: { inicio: "2026-12-10", fim: "2026-12-10" },
   atual: contagem,
   historico: { ...contagem, leads: 6000 },
-  negociacao: { quantidade: 2, valor: 150000 },
   metas: {
     competencia: "2026-12-01",
     metas: { tv_capturados_dia: 100, tv_propostas_dia: 10, tv_convertidos_dia: 4 },
@@ -43,6 +42,11 @@ const resposta = {
     podeEditar: true,
   },
 };
+const responder = (ontem: object, mes: object = dia10) => ({
+  permitido: true,
+  negociacao: { quantidade: 2, valor: 150000 },
+  periodos: { hoje: dia10, ontem, semana: dia10, mes },
+});
 const montar = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -51,7 +55,7 @@ const montar = () =>
   );
 
 it("mostra histórico, meta, realizado, atingimento e status de cada etapa", async () => {
-  api.consultar.mockResolvedValue(resposta);
+  api.consultar.mockResolvedValue(responder(dia10));
   montar();
   const linha = async (nome: RegExp) => within(await screen.findByRole("row", { name: nome }));
   const leads = await linha(/Leads recebidos/);
@@ -64,16 +68,42 @@ it("mostra histórico, meta, realizado, atingimento e status de cada etapa", asy
   expect(screen.queryByText(/Desafio/)).toBeNull();
   expect(screen.getByText(/^meta: 30%/)).toBeTruthy();
   expect(screen.getByText(/^meta: 10%/)).toBeTruthy();
+});
+
+it("troca de período na hora, sem consultar de novo", async () => {
+  api.consultar.mockResolvedValue(
+    responder(dia10, { ...dia10, atual: { ...contagem, leads: 777 } }),
+  );
+  montar();
+  await screen.findByRole("table");
   fireEvent.click(screen.getByRole("button", { name: "Mês até ontem" }));
-  await waitFor(() => expect(api.consultar).toHaveBeenLastCalledWith({ data: { periodo: "mes" } }));
+  expect(
+    within(screen.getByRole("row", { name: /Leads recebidos/ })).getByText("777"),
+  ).toBeTruthy();
+  expect(api.consultar).toHaveBeenCalledTimes(1);
+});
+
+it("com dados de mais de um minuto, troca na hora e atualiza por trás", async () => {
+  api.consultar.mockResolvedValue(responder(dia10));
+  montar();
+  await screen.findByRole("table");
+  const agora = Date.now();
+  const relogio = vi.spyOn(Date, "now").mockReturnValue(agora + 61_000);
+  fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mês até ontem" }));
+  relogio.mockRestore();
+  expect(screen.getByRole("table")).toBeTruthy();
+  await waitFor(() => expect(api.consultar.mock.calls.length).toBeGreaterThan(1));
 });
 
 it("com mais de um dia, mostra também a média por dia no realizado", async () => {
-  api.consultar.mockResolvedValue({
-    ...resposta,
-    periodo: { inicio: "2026-12-11", fim: "2026-12-13" },
-    atual: { ...contagem, leads: 120, contatos: 7 },
-  });
+  api.consultar.mockResolvedValue(
+    responder({
+      ...dia10,
+      periodo: { inicio: "2026-12-11", fim: "2026-12-13" },
+      atual: { ...contagem, leads: 120, contatos: 7 },
+    }),
+  );
   montar();
   const leads = within(await screen.findByRole("row", { name: /Leads recebidos/ }));
   expect(leads.getByText("120")).toBeTruthy();

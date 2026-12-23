@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   contarDias,
   contarFunil,
+  contarPeriodo,
   ehVisita,
+  intervaloDaLeitura,
   intervaloDoPeriodo,
   intervaloHistorico,
   linhasDoFunil,
@@ -10,9 +12,11 @@ import {
   statusDaTaxa,
   notaVisita,
   observacaoVisita,
+  PERIODOS,
   statusDoAtingimento,
   taxasDoFunil,
   type DadosFunil,
+  type PeriodoFunil,
 } from "./mimo-sales-performance";
 
 const vazio: DadosFunil = {
@@ -223,4 +227,58 @@ it("taxas de qualificação e conversão têm metas de 30% e 10%", () => {
   expect(statusDaTaxa(0.25, 0.3)).toBe("atencao");
   expect(statusDaTaxa(0.05, 0.1)).toBe("critico");
   expect(statusDaTaxa(null, 0.1)).toBeNull();
+});
+
+describe("uma leitura para os quatro períodos", () => {
+  // Um evento de cada tipo por dia; o lead se repete a cada 17 dias, para haver recompra e requalificação.
+  const dias = Array.from({ length: 130 }, (_, i) =>
+    new Date(Date.parse("2026-09-01T12:00:00Z") + i * 86_400_000).toISOString(),
+  );
+  const lead = (i: number) => `l${i % 17}`;
+  const tudo: DadosFunil = {
+    leads: dias.map((d, i) => ({ id: `n${i}`, entrada_em: d })),
+    contatos: dias.map((d, i) => ({ lead_id: lead(i), contato_em: d })),
+    assumidos: dias.map((d, i) => ({ lead_id: `a${i % 5}`, contato_em: d })),
+    respostas: dias.map((d, i) => ({ lead_id: lead(i + 1), contato_em: d })),
+    qualificacoes: dias.map((d, i) => ({ lead_id: lead(i), created_at: d })),
+    visitas: dias.map((d) => ({ created_at: d, updated_at: d, estado: "concluido" })),
+    propostas: dias.map((d) => ({ created_at: d })),
+    confirmados: dias.map((d, i) => ({
+      lead_id: `c${i % 90}`,
+      primeira_confirmacao: d,
+      total: 100 + i,
+      entrada_em: dias[0],
+    })),
+  };
+  const corte = ({ inicio, fim }: { inicio: string; fim: string }): DadosFunil => {
+    const em = (iso: string) => iso.slice(0, 10) >= inicio && iso.slice(0, 10) <= fim;
+    return {
+      leads: tudo.leads.filter((l) => em(l.entrada_em)),
+      contatos: tudo.contatos!.filter((l) => em(l.contato_em)),
+      assumidos: tudo.assumidos.filter((l) => em(l.contato_em)),
+      respostas: tudo.respostas.filter((l) => em(l.contato_em)),
+      qualificacoes: tudo.qualificacoes.filter((l) => em(l.created_at)),
+      visitas: tudo.visitas.filter((l) => l.updated_at.slice(0, 10) >= inicio),
+      propostas: tudo.propostas,
+      confirmados: tudo.confirmados.filter((l) => l.primeira_confirmacao.slice(0, 10) <= fim),
+    };
+  };
+  it.each(["2026-12-23", "2026-12-14", "2026-12-01", "2027-01-01"])(
+    "dá os mesmos números das leituras separadas em %s",
+    (hoje) => {
+      const periodos = (Object.keys(PERIODOS) as PeriodoFunil[]).map((p) =>
+        intervaloDoPeriodo(p, hoje),
+      );
+      const juntos = corte(intervaloDaLeitura(periodos));
+      for (const periodo of periodos) {
+        const historico = intervaloHistorico(periodo);
+        const separado = corte({ inicio: historico.inicio, fim: periodo.fim });
+        expect(contarPeriodo(juntos, periodo)).toEqual({
+          periodo,
+          atual: contarFunil(separado, periodo),
+          historico: contarFunil(separado, historico),
+        });
+      }
+    },
+  );
 });
