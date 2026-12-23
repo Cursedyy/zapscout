@@ -3,6 +3,7 @@ import {
   CANAIS_DASHBOARD,
   PAGINAS_CANAIS_DASHBOARD,
   mesAnterior,
+  resumoDistribuidores,
   periodoDoMes,
   resumoSite,
   variacaoPercentual,
@@ -13,6 +14,7 @@ describe("dashboard por canal", () => {
   it("lista os canais pedidos pela equipe, com Tele Vendas na página inicial", () => {
     expect(CANAIS_DASHBOARD.map((c) => c.rotulo)).toEqual([
       "Tele Vendas",
+      "Distribuidor Regional",
       "Site",
       "Mercado Livre",
       "TikTok",
@@ -28,6 +30,25 @@ describe("dashboard por canal", () => {
       for (const papel of ["vendedor", "marketing", "lider_marketing", "administrativo"] as const)
         expect(podeAbrirPagina(papel, pagina)).toBe(false);
     }
+  });
+
+  it("Distribuidor Regional: indicadores do mês, novos distribuidores e lista por estado", () => {
+    const p = (id: string, leadId: string, uf: string, valor: number, criadoEm: string) => ({ id, leadId, cliente: leadId, uf, valor, criadoEm });
+    const r = resumoDistribuidores(
+      [
+        p("3", "b", "SC", 700_000, "2031-03-05T12:00:00Z"),
+        p("1", "a", "PR", 500_000, "2031-03-01T02:00:00Z"), // 28/02 23h em SP
+        p("2", "a", "PR", 600_000, "2031-03-02T12:00:00Z"),
+      ],
+      "2031-03",
+    );
+    expect(r).toMatchObject({ pedidos: 2, valor: 1_300_000, ticketMedio: 650_000, ativos: 2, novos: 1 });
+    expect(r.meses.map((m) => m.mes)).toEqual(["2031-03", "2031-02"]);
+    expect(r.distribuidores.map((d) => [d.uf, d.pedidos, d.valor, d.ultimoDia])).toEqual([
+      ["PR", 2, 1_100_000, "2031-03-02"],
+      ["SC", 1, 700_000, "2031-03-05"],
+    ]);
+    expect(resumoDistribuidores([], "2031-03")).toMatchObject({ pedidos: 0, ticketMedio: null, novos: 0 });
   });
 
   it("limita o mês corrente a hoje e fecha os meses passados no último dia", () => {

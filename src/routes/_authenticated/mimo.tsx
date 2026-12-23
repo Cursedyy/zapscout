@@ -92,6 +92,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
         icon: Megaphone,
         tambem: ["/mimo/relatorios"],
       },
+      { to: "/mimo/canal-distribuidor-regional", label: "Distribuidor Regional", icon: Store },
       { to: "/mimo/canal-site", label: "Site", icon: ShoppingCart },
       // Canal sem integração não tem número: fica só na barra de canais até ser conectado.
       {

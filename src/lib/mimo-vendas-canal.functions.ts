@@ -26,7 +26,7 @@ export const consultarVendasPorCanal = createServerFn({ method: "GET" })
     const { valorVendido } = await import("./mimo-pedidos-confirmados.server");
     const vendas: VendaCanalEntrada[] = (pedidos ?? []).map((p) => {
       const d = documento(p.documento);
-      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: valorVendido({ total: Number(p.total ?? 0), frete: Number(p.frete ?? 0), fretePagador: typeof d.fretePagador === "string" ? d.fretePagador : null }), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra };
+      return { id: p.id ?? "", leadId: p.lead_id, cliente: typeof d.cliente === "string" ? d.cliente : "", total: valorVendido({ total: Number(p.total ?? 0), frete: Number(p.frete ?? 0), fretePagador: typeof d.fretePagador === "string" ? d.fretePagador : null }), createdAt: p.created_at ?? "", status: p.status ?? "", amostra: d.amostra, tabela: d.tabela };
     });
     return agregarVendasPorCanal(vendas, data.inicio, data.fim);
   });
@@ -160,4 +160,40 @@ export const consultarPedidosSite = createServerFn({ method: "GET" })
     const acesso = await exigirGestao(context);
     if (!ate62Dias(data)) throw Error("O dashboard do site consulta no máximo 62 dias por vez.");
     return lerPedidosLoja(context.supabase, acesso.empresaId, data);
+  });
+
+/** Dashboard Distribuidor Regional: todos os pedidos do canal que contam como venda, a UF do lead e a tabela de preços. */
+export const consultarDistribuidorRegional = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const acesso = await exigirGestao(context);
+    const { tiraClient } = await import("./mimo-pedido-db");
+    const db = tiraClient(context.supabase);
+    const [lidos, config] = await Promise.all([
+      db.from("mimo_tira_pedidos_seguros").select("id,lead_id,total,frete,created_at,documento")
+        .eq("empresa_id", acesso.empresaId).filter("documento->>tabela", "eq", "distribuidor_regional")
+        .not("status", "in", "(rascunho,cancelado)").order("created_at", { ascending: true }).range(0, 100000),
+      db.from("mimo_tira_config_segura").select("catalogo").eq("empresa_id", acesso.empresaId).maybeSingle(),
+    ]);
+    if (lidos.error) throw Error("Não foi possível carregar os pedidos do canal.");
+    if (config.error) throw Error("Não foi possível carregar a tabela de preços.");
+    const { contaNasVendas, produtoSchema } = await import("./mimo-pedido");
+    const { valorVendido } = await import("./mimo-pedidos-confirmados.server");
+    const linhas = (lidos.data ?? []).map((p) => ({ p, d: documento(p.documento) })).filter(({ d }) => contaNasVendas(d.amostra));
+    const ids = [...new Set(linhas.flatMap(({ p }) => (p.lead_id ? [p.lead_id] : [])))];
+    const ufs = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const r = await context.supabase.from("mimo_leads").select("id,estado").eq("empresa_id", acesso.empresaId).in("id", ids.slice(i, i + 200));
+      if (r.error) throw Error("Não foi possível carregar o estado dos distribuidores.");
+      for (const l of r.data ?? []) if (l.estado) ufs.set(l.id, l.estado);
+    }
+    return {
+      pedidos: linhas.map(({ p, d }) => ({
+        id: p.id ?? "", leadId: p.lead_id, cliente: (typeof d.cliente === "string" && d.cliente) || "Cliente sem nome",
+        uf: ufs.get(p.lead_id ?? "") ?? "Sem estado", criadoEm: p.created_at ?? "",
+        valor: valorVendido({ total: Number(p.total ?? 0), frete: Number(p.frete ?? 0), fretePagador: typeof d.fretePagador === "string" ? d.fretePagador : null }),
+      })),
+      precos: z.array(produtoSchema).parse(config.data?.catalogo ?? []).filter((p) => p.precoDistribuidor != null)
+        .map((p) => ({ codigo: p.codigo, nome: p.nome, unidade: p.unidade, normal: p.preco, distribuidor: p.precoDistribuidor!, vendavel: p.ativo && !p.semEstoque })),
+    };
   });

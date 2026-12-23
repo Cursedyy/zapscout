@@ -10,6 +10,8 @@ export const produtoSchema = z.object({
   caixaG: z.number().int().min(1).max(1000).nullish(),
   /** Marcado pela gestão: o produto continua no catálogo, mas não entra em pedidos novos. */
   semEstoque: z.boolean().optional(),
+  /** Preço na tabela Distribuidor Regional; vazio = o produto não faz parte dessa tabela. */
+  precoDistribuidor: inteiro.nullish(),
 }).superRefine((p,c)=>{if(p.ativo&&(p.preco===null||p.pesoG===null||!p.unidade.trim()))c.addIssue({code:'custom',message:'Confirme preço, unidade e peso antes de ativar.'});});
 export type Produto = z.infer<typeof produtoSchema>;
 export const produtoSemEstoque = (p: Pick<Produto, 'semEstoque'>) => p.semEstoque === true;
@@ -134,6 +136,9 @@ export function camposFaturamentoPreenchidos(f:Faturamento){return CAMPOS_FATURA
 export const pedidoSchema=z.object({
   leadId:z.string().uuid().nullable(),cliente:z.string().max(200),responsavelId:z.string().uuid().nullable(),
   canalVenda:z.enum(['venda_direta','venda_indireta','tele_vendas','ecommerce','mercado_livre','tiktok','amazon','sem_canal']).default('sem_canal'),
+  // Canal e tabela de preços próprios (23/12/2026). Ausente = Tele vendas com a tabela normal. Fica fora de canalVenda porque o
+  // SQL opcional mimo-vendas-por-canal.sql recusa valores novos naquele campo.
+  tabela:z.enum(['distribuidor_regional']).optional(),
   // Responsável próprio do pedido (definido pela gestão); vazio = responsável do cliente, que o banco grava em responsavelId.
   responsavelPedidoId:z.string().uuid().nullable().optional(),
   itens:z.array(itemSchema).max(100),descontoGeral:descontoSchema,
@@ -152,6 +157,16 @@ export const pedidoSchema=z.object({
   amostra:z.boolean().optional(),observacoes:z.string().max(10000),status:z.enum(['rascunho','aguardando_pagamento','confirmado','faturado','enviado','entregue','cancelado']),
 }).superRefine((p,c)=>{if(new Set(p.itens.map(i=>i.id)).size!==p.itens.length)c.addIssue({code:'custom',message:'Itens repetidos.'});if(new Set(p.volumes.map(v=>v.id)).size!==p.volumes.length)c.addIssue({code:'custom',message:'Volumes repetidos.'});});
 export type Pedido=z.infer<typeof pedidoSchema>;
+/** Pedido mínimo da tabela Distribuidor Regional: produtos já com o desconto dos itens, antes de SUFRAMA, Pix e frete. */
+export const PEDIDO_MINIMO_DISTRIBUIDOR=500_000;
+/** Catálogo com os preços da tabela do pedido; na de Distribuidor Regional só ficam ativos os produtos com preço próprio. */
+export function catalogoDaTabela(catalogo:Produto[],tabela:Pedido['tabela']):Produto[]{return tabela?catalogo.map(p=>p.precoDistribuidor==null?{...p,ativo:false}:{...p,preco:p.precoDistribuidor}):catalogo;}
+/** Itens com o preço da nova tabela (o negociado volta ao preço cheio). Produto fora da tabela impede a troca. */
+export function trocarTabela(p:Pedido,tabela:Pedido['tabela'],catalogo:Produto[]):Pick<Pedido,'tabela'|'itens'>{
+  const precos=catalogoDaTabela(catalogo,tabela);
+  if(tabela&&!precos.some(x=>x.ativo))throw new Error('A tabela Distribuidor Regional ainda não tem preços. Cadastre em Produtos.');
+  return {tabela,itens:p.itens.map(i=>{if(!i.codigo||i.codigo.startsWith('BR:'))return i;const x=precos.find(x=>x.codigo===i.codigo&&x.ativo);if(!x||x.preco===null)throw new Error(`${i.nome} não tem preço nesta tabela. Retire o item antes de trocar.`);return {...i,precoOriginal:x.preco,precoNegociado:x.preco};})};
+}
 /** Conta nas vendas? Recebe documento.amostra ou o campo lido do banco (documento->>amostra chega como texto "true"). */
 export function contaNasVendas(amostra:unknown){return amostra!==true&&amostra!=='true';}
 /** Quem responde pelo pedido: o responsável próprio, se a gestão definiu, senão o do cliente. */
@@ -178,8 +193,10 @@ export function taxaCartao(parcelas:number){if(!Number.isInteger(parcelas)||parc
 /** Cartão sem juros: só com a marca gravada no pedido e parcelas dentro dela. A taxa da maquininha vira custo da MiMo. */
 export function cartaoSemJuros(pg:Pick<Pedido['pagamento'],'forma'|'parcelas'|'semJurosAte'>){return pg.forma==='cartao'&&pg.semJurosAte!==undefined&&pg.parcelas<=pg.semJurosAte;}
 function descontarSuframa(p:Pedido,valor:number){return p.suframa?descontar(valor,{modo:'percentual',valor:p.suframa.bps}):valor;}
+function somaItens(p:Pedido){return p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0);}
+function abaixoDoMinimoDistribuidor(p:Pedido){if(!p.tabela||p.amostra)return false;try{return somaItens(p)<PEDIDO_MINIMO_DISTRIBUIDOR;}catch{return false;}}
 /** Produtos após descontos dos itens e SUFRAMA, antes do desconto geral (base do desconto do Pix). */
-function baseDescontoGeral(p:Pedido){try{return descontarSuframa(p,p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0));}catch{return 0;}}
+function baseDescontoGeral(p:Pedido){try{return descontarSuframa(p,somaItens(p));}catch{return 0;}}
 /** O desconto geral já é igual ou maior que os 5% do Pix. */
 export function cobreDescontoPix(p:Pedido){const d=p.descontoGeral;return d.modo==='percentual'?d.valor>=DESCONTO_PIX_BPS:d.valor>0&&d.valor>=Math.round(baseDescontoGeral(p)*DESCONTO_PIX_BPS/10000);}
 /** Aplica os 5% do Pix como desconto geral marcado como automático, salvo desconto geral igual ou maior já existente. */
@@ -199,7 +216,7 @@ export function valorCotacao(c:Cotacao,volumes:Volume[]){if(c.modo==='remessa')r
 export function calcularPedido(p:Pedido){
   const original=p.itens.reduce((s,i)=>s+(i.brinde?0:i.precoOriginal*i.quantidade),0);
   const negociado=p.itens.reduce((s,i)=>s+(i.brinde?0:i.precoNegociado*i.quantidade),0);
-  const aposIndividual=p.itens.reduce((s,i)=>s+(i.brinde?0:descontar(i.precoNegociado*i.quantidade,i.desconto)),0);
+  const aposIndividual=somaItens(p);
   // Ordem (07/12/2026): primeiro SUFRAMA, depois o desconto geral (Pix).
   const aposSuframa=descontarSuframa(p,aposIndividual);const descontoSuframa=aposIndividual-aposSuframa;
   const produtos=descontar(aposSuframa,p.descontoGeral);
@@ -260,7 +277,7 @@ export function sugerirCaixas(itens:ItemPedido[],caixas:ReadonlyArray<CaixaCapac
 }
 export function moverItem(volumes:Volume[],de:string,para:string,itemId:string,quantidade:number){if(de===para||!Number.isInteger(quantidade)||quantidade<1)throw new Error('Movimentação inválida.');const origem=volumes.find(v=>v.id===de),destino=volumes.find(v=>v.id===para);if(!origem||!destino||(origem.conteudo.find(c=>c.itemId===itemId)?.quantidade??0)<quantidade)throw new Error('Quantidade indisponível.');return volumes.map(v=>{if(v.id!==de&&v.id!==para)return v;const conteudo=v.conteudo.map(c=>({...c}));const c=conteudo.find(c=>c.itemId===itemId);if(v.id===de&&c)c.quantidade-=quantidade;else if(c)c.quantidade+=quantidade;else conteudo.push({itemId,quantidade});return {...v,conteudo:conteudo.filter(c=>c.quantidade>0),confirmado:false,pesoAjustadoG:null};});}
 export function assinaturaFrete(p:Pedido){return JSON.stringify({itens:itensRemessaPrincipal(p.itens).map(i=>({id:i.id,quantidade:i.quantidade,pesoG:i.pesoG,tipo:i.tipo,precoOriginal:i.precoOriginal,precoNegociado:i.precoNegociado,brinde:i.brinde,desconto:i.desconto})),descontoGeral:p.descontoGeral,volumes:volumesRemessaPrincipal(p.itens,p.volumes),origem:p.origemCep,destino:p.destinoCep,endereco:p.endereco,declarado:p.declarado,provisorio:p.declaradoProvisorio});}
-export function pendenciasPedido(p:Pedido,pix:Recebimento=null){const erros:string[]=[];if(!p.leadId)erros.push('Selecione um lead.');if(!p.itens.length)erros.push('Adicione ao menos um produto ou brinde.');if(p.suframa&&!/^\d{8,9}$/.test(p.suframa.inscricao))erros.push('Informe a inscrição SUFRAMA do cliente (8 ou 9 dígitos).');if(!p.destinoCep||!p.endereco.trim())erros.push('Informe CEP e endereço de destino.');if(temRemessaPrincipal(p)){const volumes=volumesRemessaPrincipal(p.itens,p.volumes);if(!p.fretePagador)erros.push('Defina quem paga o frete.');if(!conferirDistribuicao(p.itens,volumes)||!volumes.length)erros.push('Distribua todos os itens nas caixas.');if(volumes.some(v=>!v.confirmado||avaliarVolume(v,p.itens).pesoCotacaoG===null||!v.conteudo.length))erros.push('Confirme os volumes e seus pesos.');const c=p.cotacoes.find(c=>c.id===p.cotacaoId);if(!c||c.assinatura!==assinaturaFrete(p))erros.push('Registre e selecione uma cotação atual.');}if(['faturado','enviado','entregue'].includes(p.status)){if(p.pagamento.forma==='pix'&&!pix)erros.push('Confirme o recebimento PIX antes de faturar ou enviar.');if(!p.pagamento.faturadoEm)erros.push('Registre a data de faturamento.');}return erros;}
+export function pendenciasPedido(p:Pedido,pix:Recebimento=null){const erros:string[]=[];if(!p.leadId)erros.push('Selecione um lead.');if(!p.itens.length)erros.push('Adicione ao menos um produto ou brinde.');if(abaixoDoMinimoDistribuidor(p))erros.push(`Distribuidor Regional: pedido mínimo de ${dinheiro(PEDIDO_MINIMO_DISTRIBUIDOR)} em produtos.`);if(p.suframa&&!/^\d{8,9}$/.test(p.suframa.inscricao))erros.push('Informe a inscrição SUFRAMA do cliente (8 ou 9 dígitos).');if(!p.destinoCep||!p.endereco.trim())erros.push('Informe CEP e endereço de destino.');if(temRemessaPrincipal(p)){const volumes=volumesRemessaPrincipal(p.itens,p.volumes);if(!p.fretePagador)erros.push('Defina quem paga o frete.');if(!conferirDistribuicao(p.itens,volumes)||!volumes.length)erros.push('Distribua todos os itens nas caixas.');if(volumes.some(v=>!v.confirmado||avaliarVolume(v,p.itens).pesoCotacaoG===null||!v.conteudo.length))erros.push('Confirme os volumes e seus pesos.');const c=p.cotacoes.find(c=>c.id===p.cotacaoId);if(!c||c.assinatura!==assinaturaFrete(p))erros.push('Registre e selecione uma cotação atual.');}if(['faturado','enviado','entregue'].includes(p.status)){if(p.pagamento.forma==='pix'&&!pix)erros.push('Confirme o recebimento PIX antes de faturar ou enviar.');if(!p.pagamento.faturadoEm)erros.push('Registre a data de faturamento.');}return erros;}
 export function validarSalvar(p:Pedido,pix:Recebimento=null){pedidoSchema.parse(p);calcularPedido(p);if(!p.leadId||!p.itens.length)throw new Error('Selecione um lead e adicione itens.');if(p.status!=='rascunho'&&p.status!=='cancelado'){const e=pendenciasPedido(p,pix);if(e.length)throw new Error(e[0]);}return p;}
 export function indicadoresPedidos(pedidos:PedidoSalvo[]){const ativos=pedidos.filter(p=>p.status!=='cancelado');// Amostras ficam fora das vendas (pedidos e receita); fretes, recebimentos e bonificações seguem contando.
 const vendas=ativos.filter(p=>contaNasVendas(p.documento.amostra));return {confirmados:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).length,faturados:vendas.filter(p=>['faturado','enviado','entregue'].includes(p.status)).length,receitaCobrada:vendas.filter(p=>['confirmado','faturado','enviado','entregue'].includes(p.status)).reduce((s,p)=>s+p.total,0),recebidos:ativos.reduce((s,p)=>s+p.recebimentos.reduce((a,r)=>a+(r?.valor??0),0),0),fretes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+p.frete,0),bonificacoes:ativos.filter(p=>p.status!=='rascunho').reduce((s,p)=>s+calcularPedido(p.documento).bonificacoes,0)};}
