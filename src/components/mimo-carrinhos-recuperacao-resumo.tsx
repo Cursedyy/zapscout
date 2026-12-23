@@ -61,7 +61,7 @@ export function MimoRecuperacaoResumo() {
       </div>
       <p className="text-muted-foreground">
         Um lembrete por WhatsApp após 2 horas, todos os dias, 24 horas por dia, com o cupom
-        MIMOCONSULTOR.
+        CARRINHO12.
       </p>
       <div className="space-y-2 rounded-xl bg-muted/60 p-4">
         <label htmlFor="recuperacao-remetente" className="font-medium">

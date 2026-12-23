@@ -369,8 +369,8 @@ export function MimoCarrinhosPage() {
       <MimoRecolhivel titulo="Regras do primeiro lembrete">
         <div className="space-y-2 text-muted-foreground">
           <p>
-            Envios permitidos 24 horas por dia. Um único lembrete por WhatsApp, com 10% de desconto
-            pelo cupom MIMOCONSULTOR.
+            Envios permitidos 24 horas por dia. Um único lembrete por WhatsApp, com 12% de desconto
+            pelo cupom CARRINHO12.
           </p>
           <p>
             A prévia conta duas horas da última atualização conhecida do carrinho. A loja pode

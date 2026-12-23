@@ -2,12 +2,12 @@ import { it, expect } from "vitest";
 import { mensagensRecuperacaoMimo, emailRecuperacaoMimo } from "./mimo-carrinhos-mensagens";
 const link = "https://loja.example.invalid/checkout/carrinho";
 const hosts = ["loja.example.invalid"];
-it("inclui cupom de 10% em ambos os canais sem criar urgência ou validade", () => {
+it("inclui cupom de 12% em ambos os canais sem criar urgência ou validade", () => {
   const m = mensagensRecuperacaoMimo("Maria Silva", link, hosts);
   expect(m.whatsapp).toContain("Olá, Maria!");
   for (const texto of [m.whatsapp, m.texto, emailRecuperacaoMimo(m, null)]) {
-    expect(texto).toContain("MIMOCONSULTOR");
-    expect(texto).toContain("10%");
+    expect(texto).toContain("CARRINHO12");
+    expect(texto).toContain("12%");
     expect(texto).not.toMatch(/só hoje|expira|última chance/i);
   }
   expect(m.whatsapp).not.toContain("SAIR");
