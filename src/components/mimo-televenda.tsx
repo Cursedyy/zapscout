@@ -1,13 +1,19 @@
+import { lazy, Suspense } from "react";
 import { Link } from "@tanstack/react-router";
 import { Headset } from "lucide-react";
 import type { PapelMimo } from "@/lib/mimo-acesso";
 import { MimoCanaisDashboard } from "./mimo-dashboard-canal-page";
-import { MimoDashboardPage } from "./mimo-dashboard-page";
+import { MimoCarregando } from "./mimo-carregando";
 import { MimoIndicadoresTelevendas } from "./mimo-indicadores-televendas";
 import { MimoPilotoAB } from "./mimo-piloto-ab";
 import { MimoSalesPerformance } from "./mimo-sales-performance";
 import { MimoCabecalho, MimoSobDemanda } from "./mimo-ui";
 import { MimoVendasMensais } from "./mimo-vendas-mensais";
+
+// Leva a biblioteca de gráficos: só baixa quando a seção é aberta.
+const MimoDashboardPage = lazy(() =>
+  import("./mimo-dashboard-page").then((m) => ({ default: m.MimoDashboardPage })),
+);
 
 /** Tele-venda da gestão numa página só: vendas do mês, funil e, recolhido, o que é consulta eventual. */
 export function MimoTelevenda({ papel }: { papel: PapelMimo }) {
@@ -26,7 +32,9 @@ export function MimoTelevenda({ papel }: { papel: PapelMimo }) {
           </MimoSobDemanda>
         )}
         <MimoSobDemanda titulo="Analisar por período, campanha e origem">
-          <MimoDashboardPage papel={papel} secao="televenda" />
+          <Suspense fallback={<MimoCarregando />}>
+            <MimoDashboardPage papel={papel} secao="televenda" />
+          </Suspense>
         </MimoSobDemanda>
         <MimoSobDemanda titulo="Consolidado do ano">
           <MimoIndicadoresTelevendas />

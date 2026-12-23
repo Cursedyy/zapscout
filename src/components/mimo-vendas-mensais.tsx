@@ -1,11 +1,12 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, Pencil } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { levarDiasParaLinhas, SEM_FUNIL, somarFunil, type FunilDia } from "@/lib/mimo-indicadores";
 import { indicadoresTelevendasMimo } from "@/lib/mimo-indicadores.functions";
-import { consultarVendasMensais, salvarValorVendas } from "@/lib/mimo-vendas-mensais.functions";
+import { salvarValorVendas } from "@/lib/mimo-vendas-mensais.functions";
+import { vendasMensaisOptions } from "@/lib/mimo-televenda.queries";
 import {
   valorEmCentavos,
   type EdicaoVendas,
@@ -394,16 +395,14 @@ export function TabelaVendasMensais({
 export function MimoVendasMensais() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const consultar = useServerFn(consultarVendasMensais);
   const alterar = useServerFn(salvarValorVendas);
   // Vazio = mês mais recente; o servidor abre sozinho o mês corrente no dia 1º.
   const [competencia, setCompetencia] = useState("");
-  const queryKey = ["mimo-vendas-mensais", user?.id, competencia];
+  const opcoes = vendasMensaisOptions(user?.id, competencia);
+  const queryKey: QueryKey = opcoes.queryKey;
   const q = useQuery({
-    queryKey,
-    queryFn: () => consultar({ data: competencia ? { competencia } : {} }),
+    ...opcoes,
     enabled: !!user?.id,
-    staleTime: 60_000,
     refetchInterval: competencia ? false : 10 * 60_000,
   });
   // Investimento e leads por dia só são lidos quando alguém abre o detalhe.

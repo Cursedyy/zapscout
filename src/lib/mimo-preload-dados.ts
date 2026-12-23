@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { AcessoMimo } from "./mimo-acesso";
 import { periodoInicialMimo, periodoMesAtualMimo } from "./mimo-periodo";
 
 /** Leituras autenticadas com as mesmas chaves das telas; nunca inicia ações comerciais. */
@@ -6,6 +7,20 @@ export async function preloadDadosMimo(to: string, qc: QueryClient) {
   const staleTime = 60_000;
   switch (to) {
     case "/mimo": {
+      // A página inicial muda com o cargo: cada um adianta só o que ela mostra.
+      const [chave, acesso] =
+        qc.getQueriesData<AcessoMimo>({ queryKey: ["mimo-acesso"] }).at(-1) ?? [];
+      const papel = acesso?.autorizado ? acesso.papel : null;
+      if (papel === "administrativo") return;
+      if (papel === "administrador" || papel === "gestor") {
+        const { funilTelevendaOptions, vendasMensaisOptions } =
+          await import("./mimo-televenda.queries");
+        await Promise.all([
+          qc.prefetchQuery(vendasMensaisOptions(chave?.[1] as string)),
+          qc.prefetchQuery(funilTelevendaOptions),
+        ]);
+        return;
+      }
       const { dashboardMimo } = await import("./mimo-dashboard.functions");
       const filtro = periodoMesAtualMimo();
       return qc.prefetchQuery({

@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { periodoInicialMimo } from "./mimo-periodo";
+import { periodoInicialMimo, periodoMesAtualMimo } from "./mimo-periodo";
 import { filtrosCarteiraSchema } from "./mimo-carteira";
 import { filtroPedidosSchema } from "./mimo-tira-regras";
 const s = vi.hoisted(() => ({
@@ -15,7 +15,11 @@ const s = vi.hoisted(() => ({
   perdas: vi.fn(),
   meta: vi.fn(),
   estado: vi.fn(),
+  funil: vi.fn(),
+  vendas: vi.fn(),
 }));
+vi.mock("./mimo-sales-performance.functions", () => ({ funilPeriodosMimo: s.funil }));
+vi.mock("./mimo-vendas-mensais.functions", () => ({ consultarVendasMensais: s.vendas }));
 vi.mock("./mimo-dashboard.functions", () => ({ dashboardMimo: s.dashboard }));
 vi.mock("./mimo-relatorio.functions", () => ({ relatorioMimo: s.relatorio }));
 vi.mock("./mimo-contexto", () => ({
@@ -57,18 +61,34 @@ describe("dados antecipados reutilizados pelas telas MiMo", () => {
     }
     expect(s.dashboard).toHaveBeenCalledTimes(1);
     expect(s.relatorio).toHaveBeenCalledTimes(1);
-    expect(qc.getQueryData(["mimo-dashboard", periodoInicialMimo(30)])).toEqual({
+    expect(qc.getQueryData(["mimo-dashboard", periodoMesAtualMimo()])).toEqual({
       carregado: true,
     });
     expect(qc.getQueryData(["mimo-relatorio", periodoInicialMimo(7)])).toEqual({ carregado: true });
     await qc.fetchQuery(
       queryOptions({
-        queryKey: ["mimo-dashboard", periodoInicialMimo(30)],
+        queryKey: ["mimo-dashboard", periodoMesAtualMimo()],
         queryFn: s.dashboard,
         staleTime: 60_000,
       }),
     );
     expect(s.dashboard).toHaveBeenCalledTimes(1);
+  });
+  it.each(["administrador", "gestor"])("%s adianta vendas e funil, não o relatório", async (papel) => {
+    qc.setQueryData(["mimo-acesso", "u1"], { autorizado: true, papel });
+    await preloadDadosMimo("/mimo", qc);
+    expect(s.dashboard).not.toHaveBeenCalled();
+    expect(qc.getQueryData(["mimo-sales-performance"])).toEqual({ carregado: true });
+    expect(qc.getQueryData(["mimo-vendas-mensais", "u1", ""])).toEqual({ carregado: true });
+  });
+  it("vendedor segue adiantando o dashboard e administrativo não adianta nada", async () => {
+    qc.setQueryData(["mimo-acesso", "u1"], { autorizado: true, papel: "administrativo" });
+    await preloadDadosMimo("/mimo", qc);
+    expect(s.dashboard).not.toHaveBeenCalled();
+    qc.setQueryData(["mimo-acesso", "u1"], { autorizado: true, papel: "vendedor" });
+    await preloadDadosMimo("/mimo", qc);
+    expect(s.dashboard).toHaveBeenCalledTimes(1);
+    expect(s.funil).not.toHaveBeenCalled();
   });
   it("leads e carteira compartilham o contexto e isolam a lista pelo usuário", async () => {
     await preloadDadosMimo("/mimo/leads", qc);

@@ -8,6 +8,7 @@ const f = vi.hoisted(() => ({ consultar: vi.fn(), funil: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/lib/mimo-vendas-mensais.functions", () => ({ consultarVendasMensais: f.consultar, salvarValorVendas: vi.fn() }));
+vi.mock("@/lib/mimo-sales-performance.functions", () => ({ funilPeriodosMimo: vi.fn() }));
 vi.mock("@/lib/mimo-indicadores.functions", () => ({ indicadoresTelevendasMimo: f.funil }));
 import { MimoVendasMensais } from "./mimo-vendas-mensais";
 afterEach(cleanup);

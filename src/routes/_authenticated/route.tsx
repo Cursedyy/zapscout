@@ -6,8 +6,10 @@ export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
     await waitForSession(2000);
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/login", replace: true });
+    // Sessão local, sem ir à rede a cada clique no menu: quem valida o token e o cargo é cada função do servidor.
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw redirect({ to: "/login", replace: true });
+    return { usuarioId: data.session.user.id };
   },
   component: Outlet,
 });

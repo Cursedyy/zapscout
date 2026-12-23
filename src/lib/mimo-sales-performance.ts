@@ -147,6 +147,32 @@ export function contarFunil(d: DadosFunil, { inicio, fim }: Intervalo) {
 }
 export type ContagemFunil = ReturnType<typeof contarFunil>;
 
+/** Do início do histórico mais antigo ao fim do período mais recente: o que ler para contar todos de uma vez. */
+export function intervaloDaLeitura(periodos: Intervalo[]): Intervalo {
+  return {
+    inicio: periodos.map((p) => intervaloHistorico(p).inicio).sort()[0],
+    fim: periodos.map((p) => p.fim).sort()[periodos.length - 1],
+  };
+}
+
+/** Período e histórico a partir de uma leitura que pode cobrir mais dias que os dele. */
+export function contarPeriodo(dados: DadosFunil, periodo: Intervalo) {
+  const historico = intervaloHistorico(periodo);
+  // O lead qualifica uma vez dentro da janela do período: dias a mais na leitura não podem mudar a conta.
+  const janela = {
+    ...dados,
+    qualificacoes: dados.qualificacoes.filter(({ created_at }) => {
+      const dia = diaLocal(created_at);
+      return dia >= historico.inicio && dia <= periodo.fim;
+    }),
+  };
+  return {
+    periodo,
+    atual: contarFunil(janela, periodo),
+    historico: contarFunil(janela, historico),
+  };
+}
+
 type ChaveIndicador =
   | "leads"
   | "contatos"
