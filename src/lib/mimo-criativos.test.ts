@@ -213,17 +213,32 @@ describe("geração", () => {
     vi.stubEnv("GEMINI_API_KEY", "teste");
     const imagem = {
       candidates: [
-        { content: { parts: [{ inlineData: { mimeType: "image/png", data: "QUJD" } }] } },
+        {
+          content: {
+            parts: [
+              { thought: true, inlineData: { mimeType: "image/png", data: "cmFzY3VuaG8=" } },
+              { inlineData: { mimeType: "image/png", data: "QUJD" } },
+            ],
+          },
+        },
       ],
     };
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockRejectedValueOnce(new DOMException("demorou", "TimeoutError"))
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => imagem });
     vi.stubGlobal("fetch", fetch);
     expect(await gerarCenario("a sunny kitchen")).toBe("data:image/png;base64,QUJD");
     expect(fetch).toHaveBeenCalledTimes(2);
-    fetch.mockResolvedValue({ ok: false, status: 429 });
-    await expect(gerarCenario("a sunny kitchen")).rejects.toThrow("cenario_indisponivel");
+    for (const [status, motivo] of [
+      [429, "faturamento ativo"],
+      [403, "Confira a chave"],
+      [500, "Tente de novo"],
+    ] as const) {
+      fetch.mockResolvedValue({ ok: false, status, json: async () => ({ error: {} }) });
+      await expect(gerarCenario("a sunny kitchen")).rejects.toThrow(motivo);
+    }
+    vi.stubEnv("GEMINI_API_KEY", "");
+    await expect(gerarCenario("a sunny kitchen")).rejects.toThrow("GEMINI_API_KEY");
   });
 });
