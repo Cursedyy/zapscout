@@ -191,7 +191,7 @@ export function MimoCriativosPage() {
   };
 
   return (
-    <section aria-labelledby="titulo-criativos" className="space-y-6">
+    <section aria-labelledby="titulo-criativos" className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       {/* A mesma fonte vai dentro do PNG: a prévia e o arquivo saem iguais mesmo sem o tema da marca. */}
       <style>{`@font-face{font-family:Fredoka;font-weight:300 700;src:url(${PASTA_PECAS}/fredoka.woff2) format("woff2")}`}</style>
       <MimoCabecalho
@@ -208,7 +208,7 @@ export function MimoCriativosPage() {
           if (pedido.trim().length >= 3) criar.mutate(pedido.trim());
         }}
       >
-        <label htmlFor="pedido-criativo" className="text-sm font-medium">
+        <label htmlFor="pedido-criativo" className="block text-sm font-medium">
           O que você quer anunciar?
         </label>
         <Textarea
