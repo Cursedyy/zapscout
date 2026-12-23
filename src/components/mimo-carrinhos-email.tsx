@@ -100,7 +100,7 @@ export function MimoEmailResumo({ checkoutTeste }: { checkoutTeste?: string }) {
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Um e-mail por carrinho, após duas horas, com o cupom MIMOCONSULTOR e opção de descadastro.
+        Um e-mail por carrinho, após duas horas, com o cupom CARRINHO12 e opção de descadastro.
       </p>
       {q.isPending && <p className="text-muted-foreground">Consultando conexão de e-mail…</p>}
       {q.isError && (

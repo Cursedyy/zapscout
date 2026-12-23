@@ -304,7 +304,7 @@ it("histórico mostra motivo e prévia; envia somente o carrinho após confirma�
   await userEvent.click(b);
   expect(
     screen.getByRole("region", { name: "Revisar lembrete do carrinho 42" }).textContent,
-  ).toContain("MIMOCONSULTOR");
+  ).toContain("CARRINHO12");
   expect(api.enviar).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Confirmar envio" }));
   expect((await screen.findByText(/Lembrete aceito pelo WhatsApp/)).textContent).toContain(

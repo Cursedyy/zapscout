@@ -114,7 +114,7 @@ it("manual funciona com automação pausada e reserva apenas o checkout selecion
   expect(f.enviar).toHaveBeenCalledExactlyOnceWith(
     "token-sintetico",
     "5511999999999",
-    expect.stringContaining("MIMOCONSULTOR"),
+    expect.stringContaining("CARRINHO12"),
   );
 });
 it("automático pausado não sincroniza nem reserva", async () => {

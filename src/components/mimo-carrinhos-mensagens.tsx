@@ -5,7 +5,7 @@ const modelo = mensagensRecuperacaoMimo("Cliente", "https://loja.example.invalid
 ]);
 export function MimoCarrinhosMensagens() {
   return (
-    <MimoRecolhivel titulo="Prévia das mensagens · Cupom MIMOCONSULTOR">
+    <MimoRecolhivel titulo="Prévia das mensagens · Cupom CARRINHO12">
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-3">
           <h2 className="font-semibold">WhatsApp</h2>
