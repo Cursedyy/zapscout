@@ -67,6 +67,7 @@ import { Route as AuthenticatedMimoCanalTiktokRouteImport } from './routes/_auth
 import { Route as AuthenticatedMimoCarteiraRouteImport } from './routes/_authenticated/mimo.carteira'
 import { Route as AuthenticatedMimoCatalogoRouteImport } from './routes/_authenticated/mimo.catalogo'
 import { Route as AuthenticatedMimoCondicoesComerciaisRouteImport } from './routes/_authenticated/mimo.condicoes-comerciais'
+import { Route as AuthenticatedMimoCriativosRouteImport } from './routes/_authenticated/mimo.criativos'
 import { Route as AuthenticatedMimoDreRouteImport } from './routes/_authenticated/mimo.dre'
 import { Route as AuthenticatedMimoEquipeRouteImport } from './routes/_authenticated/mimo.equipe'
 import { Route as AuthenticatedMimoFeedbacksRouteImport } from './routes/_authenticated/mimo.feedbacks'
@@ -412,6 +413,12 @@ const AuthenticatedMimoCondicoesComerciaisRoute =
     path: '/condicoes-comerciais',
     getParentRoute: () => AuthenticatedMimoRoute,
   } as any)
+const AuthenticatedMimoCriativosRoute =
+  AuthenticatedMimoCriativosRouteImport.update({
+    id: '/criativos',
+    path: '/criativos',
+    getParentRoute: () => AuthenticatedMimoRoute,
+  } as any)
 const AuthenticatedMimoDreRoute = AuthenticatedMimoDreRouteImport.update({
   id: '/dre',
   path: '/dre',
@@ -716,6 +723,7 @@ export interface FileRoutesByFullPath {
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/mimo/criativos': typeof AuthenticatedMimoCriativosRoute
   '/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
@@ -816,6 +824,7 @@ export interface FileRoutesByTo {
   '/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/mimo/criativos': typeof AuthenticatedMimoCriativosRoute
   '/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
@@ -920,6 +929,7 @@ export interface FileRoutesById {
   '/_authenticated/mimo/carteira': typeof AuthenticatedMimoCarteiraRoute
   '/_authenticated/mimo/catalogo': typeof AuthenticatedMimoCatalogoRoute
   '/_authenticated/mimo/condicoes-comerciais': typeof AuthenticatedMimoCondicoesComerciaisRoute
+  '/_authenticated/mimo/criativos': typeof AuthenticatedMimoCriativosRoute
   '/_authenticated/mimo/dre': typeof AuthenticatedMimoDreRoute
   '/_authenticated/mimo/equipe': typeof AuthenticatedMimoEquipeRoute
   '/_authenticated/mimo/feedbacks': typeof AuthenticatedMimoFeedbacksRoute
@@ -1024,6 +1034,7 @@ export interface FileRouteTypes {
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
+    | '/mimo/criativos'
     | '/mimo/dre'
     | '/mimo/equipe'
     | '/mimo/feedbacks'
@@ -1124,6 +1135,7 @@ export interface FileRouteTypes {
     | '/mimo/carteira'
     | '/mimo/catalogo'
     | '/mimo/condicoes-comerciais'
+    | '/mimo/criativos'
     | '/mimo/dre'
     | '/mimo/equipe'
     | '/mimo/feedbacks'
@@ -1227,6 +1239,7 @@ export interface FileRouteTypes {
     | '/_authenticated/mimo/carteira'
     | '/_authenticated/mimo/catalogo'
     | '/_authenticated/mimo/condicoes-comerciais'
+    | '/_authenticated/mimo/criativos'
     | '/_authenticated/mimo/dre'
     | '/_authenticated/mimo/equipe'
     | '/_authenticated/mimo/feedbacks'
@@ -1727,6 +1740,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMimoCondicoesComerciaisRouteImport
       parentRoute: typeof AuthenticatedMimoRoute
     }
+    '/_authenticated/mimo/criativos': {
+      id: '/_authenticated/mimo/criativos'
+      path: '/criativos'
+      fullPath: '/mimo/criativos'
+      preLoaderRoute: typeof AuthenticatedMimoCriativosRouteImport
+      parentRoute: typeof AuthenticatedMimoRoute
+    }
     '/_authenticated/mimo/dre': {
       id: '/_authenticated/mimo/dre'
       path: '/dre'
@@ -2045,6 +2065,7 @@ interface AuthenticatedMimoRouteChildren {
   AuthenticatedMimoCarteiraRoute: typeof AuthenticatedMimoCarteiraRoute
   AuthenticatedMimoCatalogoRoute: typeof AuthenticatedMimoCatalogoRoute
   AuthenticatedMimoCondicoesComerciaisRoute: typeof AuthenticatedMimoCondicoesComerciaisRoute
+  AuthenticatedMimoCriativosRoute: typeof AuthenticatedMimoCriativosRoute
   AuthenticatedMimoDreRoute: typeof AuthenticatedMimoDreRoute
   AuthenticatedMimoEquipeRoute: typeof AuthenticatedMimoEquipeRoute
   AuthenticatedMimoFeedbacksRoute: typeof AuthenticatedMimoFeedbacksRoute
@@ -2087,6 +2108,7 @@ const AuthenticatedMimoRouteChildren: AuthenticatedMimoRouteChildren = {
   AuthenticatedMimoCatalogoRoute: AuthenticatedMimoCatalogoRoute,
   AuthenticatedMimoCondicoesComerciaisRoute:
     AuthenticatedMimoCondicoesComerciaisRoute,
+  AuthenticatedMimoCriativosRoute: AuthenticatedMimoCriativosRoute,
   AuthenticatedMimoDreRoute: AuthenticatedMimoDreRoute,
   AuthenticatedMimoEquipeRoute: AuthenticatedMimoEquipeRoute,
   AuthenticatedMimoFeedbacksRoute: AuthenticatedMimoFeedbacksRoute,

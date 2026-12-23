@@ -49,6 +49,7 @@ import {
   BadgePercent,
   Wallet,
   ScrollText,
+  WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -136,6 +137,7 @@ const nav: (LinkMenu | GrupoMenu)[] = [
     icon: Megaphone,
     itens: [
       { to: "/mimo/campanhas", label: "Campanhas", icon: Megaphone },
+      { to: "/mimo/criativos", label: "Gerador de criativos", icon: WandSparkles },
       { to: "/mimo/campanha-desenhos", label: "Campanha de desenhos", icon: ImageUp },
       { to: "/mimo/catalogo", label: "Catálogo do agente", icon: BookOpen },
       { to: "/mimo/influenciadores", label: "Influenciadores MiMo", icon: Instagram },

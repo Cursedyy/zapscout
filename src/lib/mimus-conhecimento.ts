@@ -170,6 +170,18 @@ export const TELAS_MIMUS: TelaMimus[] = [
     ],
   },
   {
+    rota: "/mimo/criativos",
+    nome: "Gerador de criativos",
+    finalidade: "criar artes de anúncio em Feed e Stories a partir de um pedido escrito",
+    comoUsar:
+      "Descreva o tema, o público e os produtos e clique em Gerar criativos. Em cada opção dá para pedir um ajuste, copiar o texto do anúncio e baixar o PNG. As artes não ficam salvas ao sair da tela.",
+    sugestoes: [
+      "Como escrevo um bom pedido?",
+      "Por que a arte de revenda sai sem preço?",
+      "Como ajusto uma arte?",
+    ],
+  },
+  {
     rota: "/mimo/campanha-desenhos",
     nome: "Campanha de desenhos",
     finalidade: "acompanhar os envios da campanha de desenhos",
