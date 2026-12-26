@@ -70,13 +70,15 @@ async function call<T = unknown>(
     body?: unknown;
     signal?: AbortSignal;
     limiteResposta?: number;
+    /** Servidor próprio do usuário (API Key própria); ausente = servidor do ZapScout. */
+    servidor?: string;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opts.useAdmin) headers["admintoken"] = adminToken();
   if (opts.token) headers["token"] = opts.token;
 
-  const url = `${baseUrl()}${path}`;
+  const url = `${opts.servidor ? opts.servidor.replace(/\/+$/, "") : baseUrl()}${path}`;
   const signal = opts.signal ?? AbortSignal.timeout(15000);
   let res: Response, text: string;
   try {
@@ -326,7 +328,7 @@ export async function uazSendText(
   token: string,
   number: string,
   text: string,
-  opts: { delay?: number } = {},
+  opts: { delay?: number; servidor?: string } = {},
 ): Promise<{ id?: string }> {
   const clean = normalizeBrWhatsappNumber(number);
   // `delay` (ms): a UAZAPI mostra "digitando..." ao contato durante a espera.
@@ -334,7 +336,7 @@ export async function uazSendText(
   if (opts.delay && opts.delay > 0) body.delay = Math.round(opts.delay);
   const data = await call<{ messageid?: string; id?: string; key?: { id?: string } }>(
     "/send/text",
-    { token, body },
+    { token, body, ...(opts.servidor ? { servidor: opts.servidor } : {}) },
   );
   return { id: data.messageid ?? data.id ?? data.key?.id };
 }
@@ -509,13 +511,14 @@ export async function uazSendMedia(
   token: string,
   number: string,
   fileUrl: string,
-  opts: { type?: "image" | "video" | "document" | "audio" | "sticker"; caption?: string; docName?: string } = {},
+  opts: { type?: "image" | "video" | "document" | "audio" | "sticker"; caption?: string; docName?: string; servidor?: string } = {},
 ): Promise<{ id?: string }> {
   const clean = normalizeBrWhatsappNumber(number);
   const data = await call<{ messageid?: string; id?: string; key?: { id?: string } }>(
     "/send/media",
     {
       token,
+      ...(opts.servidor ? { servidor: opts.servidor } : {}),
       body: {
         number: clean,
         type: opts.type ?? "image",
@@ -532,10 +535,11 @@ export async function uazUpdateWebhook(
   token: string,
   url: string,
   events: string[] = ["messages"],
-  opts: { incluirEnviosApi?: boolean } = {},
+  opts: { incluirEnviosApi?: boolean; servidor?: string } = {},
 ): Promise<void> {
   await call("/webhook", {
     token,
+    ...(opts.servidor ? { servidor: opts.servidor, limiteResposta: 64_000 } : {}),
     body: { url, events, enabled: true, excludeMessages: opts.incluirEnviosApi ? ["isGroupYes"] : ["wasSentByApi", "isGroupYes"] },
   });
 }

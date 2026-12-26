@@ -104,7 +104,12 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
             secret === process.env.UAZAPI_WEBHOOK_SECRET,
           ),
         );
-        if (!secret || secret !== process.env.UAZAPI_WEBHOOK_SECRET) {
+        const { segredoDaInstanciaConfere, temFormatoDeSegredoDaInstancia } = await import(
+          "@/lib/uazapi-webhook-registro.server"
+        );
+        const segredoGlobal = !!secret && secret === process.env.UAZAPI_WEBHOOK_SECRET;
+        // Servidor próprio do usuário: segredo por instância, conferido abaixo contra o dono e o token do evento.
+        if (!segredoGlobal && !temFormatoDeSegredoDaInstancia(secret)) {
           console.warn(
             "########## [WEBHOOK-TRACE] SAÍDA: 401 Unauthorized (secret ausente ou não bate)",
           );
@@ -169,6 +174,10 @@ export const Route = createFileRoute("/api/public/uazapi-webhook")({
             return new Response("unknown instance", { status: 200 });
           }
           const { userId, instanciaId } = resolved;
+          if (!segredoGlobal && !segredoDaInstanciaConfere(secret ?? "", userId, instanceToken)) {
+            console.warn("########## [WEBHOOK-TRACE] SAÍDA: 401 (segredo não é desta instância)");
+            return new Response("Unauthorized", { status: 401 });
+          }
           if (ehLigacao) {
             // Ligação de voz: só avisa o ligador (MiMo); não entra no fluxo de mensagens.
             try {

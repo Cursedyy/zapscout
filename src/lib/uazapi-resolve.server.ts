@@ -92,6 +92,22 @@ export async function resolveInstanciaPorToken(token: string): Promise<Instancia
   return null;
 }
 
+/** Servidor UAZAPI do usuário quando a conversa usa API Key própria; undefined = servidor do ZapScout. */
+export async function servidorDaConversa(
+  userId: string,
+  instanciaId: string | null,
+): Promise<string | undefined> {
+  if (instanciaId) return undefined;
+  const { data, error } = await supabaseAdmin
+    .from("profiles")
+    .select("wa_provider, wa_method, wa_server_url")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (data?.wa_provider !== "uazapi" || data.wa_method !== "apikey") return undefined;
+  return data.wa_server_url ?? undefined;
+}
+
 /** Token pronto pra enviar pela instância certa. Retorna null se desconectada. */
 export async function resolveTokenParaConversa(
   userId: string,

@@ -57,6 +57,7 @@ import { PERGUNTA_META_AGENTE } from "./mimo-agente-opcoes";
 import { respostaPosEncaminhamentoAgente } from "./mimo-agente-pos-encaminhamento";
 import { conteudoRecebidoMimo, marcadorImagemWhatsApp, mensagemMimo } from "./mimo-whatsapp";
 export { obterRemetenteAgente } from "./mimo-whatsapp-remetente.server";
+import { CUPOM_RECUPERACAO_MIMO } from "./mimo-carrinhos-mensagens";
 import { uazBaixarImagem, uazBuscarMensagemRecebida, uazSendMenu, uazSendText, uazSendMedia, uazPresence } from "./uazapi.server";
 const tarefaSchema = z.object({
   encerramentoRevenda: z.literal(true).optional(),
@@ -77,7 +78,7 @@ const tarefaSchema = z.object({
   config: z.preprocess(config => {
     if (!config || typeof config !== "object" || "varejo" in config) return config;
     // The active legacy version predates the approved direct-purchase offer.
-    return { ...config, varejo: { url: "https://www.mimoessepode.com.br/", cupom: "MIMOCONSULTOR", revisado: true } };
+    return { ...config, varejo: { url: "https://www.mimoessepode.com.br/", cupom: CUPOM_RECUPERACAO_MIMO.codigo, revisado: true } };
   }, configAgenteSchema),
   dados: dadosAgenteSchema,
   mensagens: z

@@ -134,13 +134,20 @@ export const salvarIaConfig = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { uazUpdateWebhook } = await import("./uazapi.server");
       const { publicWebhookUrl } = await import("./whatsapp.functions");
+      const { registrarWebhookPerfil } = await import("./uazapi-webhook-registro.server");
       const [{ data: profile }, { data: extras }] = await Promise.all([
-        supabaseAdmin.from("profiles").select("uazapi_instance_token").eq("id", userId).maybeSingle(),
+        supabaseAdmin
+          .from("profiles")
+          .select("id, wa_provider, wa_method, wa_server_url, uazapi_instance_token")
+          .eq("id", userId)
+          .maybeSingle(),
         supabaseAdmin.from("uazapi_instancias").select("token").eq("user_id", userId),
       ]);
-      const tokens = new Set([profile?.uazapi_instance_token, ...(extras ?? []).map((i) => i.token)]);
+      const principal = profile?.uazapi_instance_token;
+      if (profile && principal) await registrarWebhookPerfil(profile);
+      const tokens = new Set((extras ?? []).map((i) => i.token));
       for (const token of tokens) {
-        if (token) await uazUpdateWebhook(token, publicWebhookUrl(), ["messages"]);
+        if (token && token !== principal) await uazUpdateWebhook(token, publicWebhookUrl(), ["messages"]);
       }
     }
     const { data: updated, error } = await supabase
