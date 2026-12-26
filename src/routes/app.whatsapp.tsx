@@ -26,6 +26,7 @@ import {
   getWhatsAppConfig,
   verifyWhatsAppCredentials,
   saveWhatsAppCredentials,
+  resyncWebhook,
 } from "@/lib/whatsapp.functions";
 import { toast } from "sonner";
 import { mensagemErro, toastErro, traduzirErro } from "@/lib/traduzir-erro";
@@ -120,6 +121,20 @@ function WhatsAppPage() {
     }
   };
 
+  const resync = useServerFn(resyncWebhook);
+  const [sincronizando, setSincronizando] = useState(false);
+  const handleResync = async () => {
+    setSincronizando(true);
+    try {
+      await resync();
+      toast.success("Recebimento de mensagens sincronizado");
+    } catch (e) {
+      toastErro(e, "Falha ao sincronizar o recebimento");
+    } finally {
+      setSincronizando(false);
+    }
+  };
+
   const connected = !!config?.connected;
   const providerSelecionado = PROVIDERS.find((p) => p.id === provider)!;
 
@@ -131,7 +146,7 @@ function WhatsAppPage() {
       />
 
       {/* Status atual */}
-      <div className="rounded-2xl border border-border bg-card p-5 flex items-center gap-4">
+      <div className="rounded-2xl border border-border bg-card p-5 flex flex-wrap items-center gap-4">
         <div
           className={cn(
             "grid place-items-center h-12 w-12 rounded-xl",
@@ -157,6 +172,14 @@ function WhatsAppPage() {
             </div>
           )}
         </div>
+        {connected && config?.provider === "uazapi" && (
+          <Button variant="outline" size="sm" onClick={handleResync} disabled={sincronizando}>
+            <RefreshCw
+              className={cn("h-4 w-4 mr-2", sincronizando && "animate-spin motion-reduce:animate-none")}
+            />
+            Sincronizar webhook
+          </Button>
+        )}
         {connected && (
           <Button variant="outline" size="sm" onClick={handleDisconnect}>
             <LogOut className="h-4 w-4 mr-2" /> Desconectar
@@ -450,8 +473,13 @@ function ApiKeyForm({ provider, onSaved }: { provider: ProviderId; onSaved: () =
         toast.error(`Falha na verificação: ${traduzirErro(res.error) || "credenciais inválidas"}`);
         return;
       }
-      await save({ data: payload });
+      const salvo = await save({ data: payload });
       toast.success(`WhatsApp conectado!${res.numero ? ` (${res.numero})` : ""}`);
+      if (!salvo.recebimentoOk) {
+        toast.warning(
+          "O envio funciona, mas as respostas dos leads ainda não chegam. Clique em \"Sincronizar webhook\".",
+        );
+      }
       onSaved();
     } catch (e) {
       toastErro(e, "Erro na verificação");

@@ -12,9 +12,8 @@ import {
 import { mensagemErro } from "@/lib/traduzir-erro";
 
 /** URL pública do webhook (usada quando a instância é criada). */
-export function publicWebhookUrl(): string {
+export function publicWebhookUrl(secret = process.env.UAZAPI_WEBHOOK_SECRET ?? ""): string {
   const base = process.env.PUBLIC_APP_URL || "https://zapscout.com.br";
-  const secret = process.env.UAZAPI_WEBHOOK_SECRET ?? "";
   return `${base}/api/public/uazapi-webhook?secret=${encodeURIComponent(secret)}`;
 }
 
@@ -308,7 +307,35 @@ export const saveWhatsAppCredentials = createServerFn({ method: "POST" })
     };
     const { error } = await supabaseAdmin.from("profiles").update(update).eq("id", userId);
     if (error) throw new Error(error.message);
-    return { ok: true, status: verifiedStatus, numero: verifiedNumero };
+
+    // Sem isto o servidor do usuário nunca avisa quando um lead responde.
+    let recebimentoOk = true;
+    if (isUazApiKey) {
+      try {
+        const { registrarWebhookPerfil } = await import("./uazapi-webhook-registro.server");
+        await registrarWebhookPerfil(update);
+      } catch (e) {
+        recebimentoOk = false;
+        console.warn("Falha ao configurar webhook UAZAPI (API Key própria):", mensagemErro(e));
+      }
+    }
+    return { ok: true, status: verifiedStatus, numero: verifiedNumero, recebimentoOk };
+  });
+
+/** Registra de novo o recebimento de mensagens, sem desconectar o WhatsApp. */
+export const resyncWebhook = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { registrarWebhookPerfil } = await import("./uazapi-webhook-registro.server");
+    const { data: perfil, error } = await supabaseAdmin
+      .from("profiles")
+      .select("wa_provider, wa_method, wa_server_url, uazapi_instance_token")
+      .eq("id", context.userId)
+      .single();
+    if (error) throw new Error(error.message);
+    await registrarWebhookPerfil(perfil);
+    return { ok: true };
   });
 
 /** Retorna config atual (sem expor segredos crus). */
