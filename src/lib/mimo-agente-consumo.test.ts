@@ -85,7 +85,7 @@ it("aplica a oferta autorizada quando a versão ativa é anterior à configuraç
   f.processar.mockImplementation(async d => {
     const r = respostaDeterministicaAgente(d.config, ex, {});
     expect(r?.resposta).toContain("https://www.mimoessepode.com.br/");
-    expect(r?.resposta).toContain("MIMOCONSULTOR");
+    expect(r?.resposta).toContain("CARRINHO12");
   });
   await executarAgenteMimo();
   expect(f.processar).toHaveBeenCalledOnce();
