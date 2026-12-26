@@ -14,7 +14,7 @@ import {
   tempoDigitando,
   type DestinoEscalonamento,
 } from "./ia-escalonamento";
-import { resolveTokenParaConversa } from "./uazapi-resolve.server";
+import { resolveTokenParaConversa, servidorDaConversa } from "./uazapi-resolve.server";
 import { numeroIgnoradoIA } from "./ia-numeros-ignorados";
 import { contatoIgnoradoIA } from "./ia-numeros-ignorados.server";
 import { instanciaComercialMimo } from "./mimo-ia-isolamento.server";
@@ -1137,7 +1137,8 @@ export async function processarMensagemAdmin(
     }
     if (await instanciaComercialMimo(supabaseAdmin,userId,token)) return {tipo:"ia_inativa"};
     const { uazSendText } = await import("./uazapi.server");
-    const r = await uazSendText(token, numero, respostaEnviar, { delay: tempoDigitando(respostaEnviar) });
+    const servidor = await servidorDaConversa(userId, instanciaId);
+    const r = await uazSendText(token, numero, respostaEnviar, { delay: tempoDigitando(respostaEnviar), servidor });
     // Mensagem JÁ FOI enviada ao lead nesta linha — se o insert abaixo
     // falhar, não é "falha ao enviar" (o catch mais embaixo logaria
     // errado): é só o registro/bookkeeping em mensagens_enviadas que se
@@ -1170,7 +1171,7 @@ export async function processarMensagemAdmin(
     if (querEnviarDemo) {
       try {
         const { uazSendMedia } = await import("./uazapi.server");
-        await uazSendMedia(token, numero, URL_IMAGEM_DEMO);
+        await uazSendMedia(token, numero, URL_IMAGEM_DEMO, { servidor });
         await db
           .from("ia_conversas" as never)
           .update({ demo_enviada_em: new Date().toISOString() } as never)
@@ -1190,7 +1191,7 @@ export async function processarMensagemAdmin(
         if (await contatoIgnoradoIA(db, userId, numero) || await instanciaComercialMimo(supabaseAdmin,userId,token)) break;
         const { data: link, error: linkError } = await db.storage.from(ANEXOS_BUCKET).createSignedUrl(anexo.storage_path, 300);
         if (linkError || !link) throw new Error("Não foi possível abrir o anexo para envio.");
-        const media = await uazSendMedia(token, numero, link.signedUrl, { type: anexo.mime_type === "application/pdf" ? "document" : "image", caption: anexo.nome });
+        const media = await uazSendMedia(token, numero, link.signedUrl, { type: anexo.mime_type === "application/pdf" ? "document" : "image", caption: anexo.nome, servidor });
         const { error: registro } = await db.from("mensagens_enviadas").insert({ user_id: userId, lead_id: leadId, texto: `[${categoria}] ${anexo.nome}`, status: "enviado", uazapi_message_id: media.id });
         if (registro) throw new Error("Anexo enviado, mas não foi possível registrar o envio.");
         await registrarMensagemEnviadaNaConversa(userId, leadId, `[${categoria}] ${anexo.nome}`, instanciaId);
@@ -1324,7 +1325,9 @@ export async function enviarAlertaEscalonamento(
       `Última mensagem do lead: "${texto}"`;
     const { uazSendText } = await import("./uazapi.server");
     console.log("[TRACE-ALERTA] 5/6 chamando uazSendText...");
-    await uazSendText(token, telefoneAlertaNormalizado, alerta);
+    await uazSendText(token, telefoneAlertaNormalizado, alerta, {
+      servidor: await servidorDaConversa(userId, instanciaId),
+    });
     console.log("[TRACE-ALERTA] 6/6 uazSendText OK, marcando enviado");
     await marcarAlerta("enviado");
   } catch (err) {

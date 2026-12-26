@@ -137,10 +137,11 @@ export const disconnectWhatsApp = createServerFn({ method: "POST" })
     const { userId } = context;
     const { data: profile } = await supabaseAdmin
       .from("profiles")
-      .select("uazapi_instance_token")
+      .select("uazapi_instance_token, wa_method")
       .eq("id", userId)
       .single();
-    if (profile?.uazapi_instance_token) {
+    const chavePropria = profile?.wa_method === "apikey";
+    if (profile?.uazapi_instance_token && !chavePropria) {
       try {
         await uazDisconnect(profile.uazapi_instance_token);
       } catch (e) {
@@ -151,6 +152,8 @@ export const disconnectWhatsApp = createServerFn({ method: "POST" })
       .from("profiles")
       .update({
         uazapi_instance_status: "desconectado",
+        // O token é do servidor do usuário: sem ele, eventos que ainda cheguem de lá são ignorados.
+        ...(chavePropria ? { uazapi_instance_token: null } : {}),
         wa_provider: null,
         wa_method: null,
         wa_server_url: null,
@@ -313,7 +316,7 @@ export const saveWhatsAppCredentials = createServerFn({ method: "POST" })
     if (isUazApiKey) {
       try {
         const { registrarWebhookPerfil } = await import("./uazapi-webhook-registro.server");
-        await registrarWebhookPerfil(update);
+        await registrarWebhookPerfil({ id: userId, ...update });
       } catch (e) {
         recebimentoOk = false;
         console.warn("Falha ao configurar webhook UAZAPI (API Key própria):", mensagemErro(e));
@@ -330,7 +333,7 @@ export const resyncWebhook = createServerFn({ method: "POST" })
     const { registrarWebhookPerfil } = await import("./uazapi-webhook-registro.server");
     const { data: perfil, error } = await supabaseAdmin
       .from("profiles")
-      .select("wa_provider, wa_method, wa_server_url, uazapi_instance_token")
+      .select("id, wa_provider, wa_method, wa_server_url, uazapi_instance_token")
       .eq("id", context.userId)
       .single();
     if (error) throw new Error(error.message);

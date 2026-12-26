@@ -175,7 +175,10 @@ function WhatsAppPage() {
         {connected && config?.provider === "uazapi" && (
           <Button variant="outline" size="sm" onClick={handleResync} disabled={sincronizando}>
             <RefreshCw
-              className={cn("h-4 w-4 mr-2", sincronizando && "animate-spin motion-reduce:animate-none")}
+              className={cn(
+                "h-4 w-4 mr-2",
+                sincronizando && "animate-spin motion-reduce:animate-none",
+              )}
             />
             Sincronizar webhook
           </Button>
@@ -301,7 +304,6 @@ function WhatsAppPage() {
       <AquecimentoCard connected={connected} />
 
       <InstanciaProspeccaoCard />
-
 
       <FilaEsperaSettingsCard />
 
@@ -477,7 +479,7 @@ function ApiKeyForm({ provider, onSaved }: { provider: ProviderId; onSaved: () =
       toast.success(`WhatsApp conectado!${res.numero ? ` (${res.numero})` : ""}`);
       if (!salvo.recebimentoOk) {
         toast.warning(
-          "O envio funciona, mas as respostas dos leads ainda não chegam. Clique em \"Sincronizar webhook\".",
+          'O envio funciona, mas as respostas dos leads ainda não chegam. Clique em "Sincronizar webhook".',
         );
       }
       onSaved();

@@ -4,6 +4,7 @@ import { publicWebhookUrl } from "./whatsapp.functions";
 
 /** Dados do profile que dizem em qual servidor UAZAPI a instância principal vive. */
 export type PerfilWebhook = {
+  id: string;
   wa_provider: string | null;
   wa_method: string | null;
   wa_server_url: string | null;
@@ -13,24 +14,24 @@ export type PerfilWebhook = {
 const FORMATO_SEGREDO_INSTANCIA = /^i[0-9a-f]{64}$/;
 
 /**
- * Segredo exclusivo de uma instância. O servidor de quem usa API Key própria recebe este valor,
+ * Segredo exclusivo de uma instância de um usuário. O servidor de quem usa API Key própria recebe este valor,
  * nunca o UAZAPI_WEBHOOK_SECRET: com o segredo global, o dono daquele servidor poderia
  * forjar mensagens de qualquer outra conta.
  */
-export function segredoDaInstancia(token: string): string {
+export function segredoDaInstancia(userId: string, token: string): string {
   const global = process.env.UAZAPI_WEBHOOK_SECRET;
   if (!global) throw new Error("Recebimento de mensagens não configurado no servidor.");
-  return `i${createHmac("sha256", global).update(`uazapi-webhook:${token}`).digest("hex")}`;
+  return `i${createHmac("sha256", global).update(`uazapi-webhook:${userId}:${token}`).digest("hex")}`;
 }
 
 export function temFormatoDeSegredoDaInstancia(segredo: string | null): segredo is string {
   return !!segredo && FORMATO_SEGREDO_INSTANCIA.test(segredo);
 }
 
-/** O segredo só vale para o token que veio no próprio evento. */
-export function segredoDaInstanciaConfere(segredo: string, token: string): boolean {
+/** O segredo só vale para o token do evento e para a conta dona dele. */
+export function segredoDaInstanciaConfere(segredo: string, userId: string, token: string): boolean {
   if (!process.env.UAZAPI_WEBHOOK_SECRET || !temFormatoDeSegredoDaInstancia(segredo)) return false;
-  return timingSafeEqual(Buffer.from(segredo), Buffer.from(segredoDaInstancia(token)));
+  return timingSafeEqual(Buffer.from(segredo), Buffer.from(segredoDaInstancia(userId, token)));
 }
 
 /**
@@ -47,8 +48,13 @@ export async function registrarWebhookPerfil(perfil: PerfilWebhook): Promise<voi
     return;
   }
   if (!perfil.wa_server_url) throw new Error("Endereço do servidor UAZAPI não informado.");
-  await uazUpdateWebhook(token, publicWebhookUrl(segredoDaInstancia(token)), ["messages"], {
-    incluirEnviosApi: true,
-    servidor: perfil.wa_server_url,
-  });
+  await uazUpdateWebhook(
+    token,
+    publicWebhookUrl(segredoDaInstancia(perfil.id, token)),
+    ["messages"],
+    {
+      incluirEnviosApi: true,
+      servidor: perfil.wa_server_url,
+    },
+  );
 }

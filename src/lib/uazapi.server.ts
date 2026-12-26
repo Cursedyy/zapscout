@@ -328,7 +328,7 @@ export async function uazSendText(
   token: string,
   number: string,
   text: string,
-  opts: { delay?: number } = {},
+  opts: { delay?: number; servidor?: string } = {},
 ): Promise<{ id?: string }> {
   const clean = normalizeBrWhatsappNumber(number);
   // `delay` (ms): a UAZAPI mostra "digitando..." ao contato durante a espera.
@@ -336,7 +336,7 @@ export async function uazSendText(
   if (opts.delay && opts.delay > 0) body.delay = Math.round(opts.delay);
   const data = await call<{ messageid?: string; id?: string; key?: { id?: string } }>(
     "/send/text",
-    { token, body },
+    { token, body, ...(opts.servidor ? { servidor: opts.servidor } : {}) },
   );
   return { id: data.messageid ?? data.id ?? data.key?.id };
 }
@@ -511,13 +511,14 @@ export async function uazSendMedia(
   token: string,
   number: string,
   fileUrl: string,
-  opts: { type?: "image" | "video" | "document" | "audio" | "sticker"; caption?: string; docName?: string } = {},
+  opts: { type?: "image" | "video" | "document" | "audio" | "sticker"; caption?: string; docName?: string; servidor?: string } = {},
 ): Promise<{ id?: string }> {
   const clean = normalizeBrWhatsappNumber(number);
   const data = await call<{ messageid?: string; id?: string; key?: { id?: string } }>(
     "/send/media",
     {
       token,
+      ...(opts.servidor ? { servidor: opts.servidor } : {}),
       body: {
         number: clean,
         type: opts.type ?? "image",

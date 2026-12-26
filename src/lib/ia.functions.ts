@@ -138,7 +138,7 @@ export const salvarIaConfig = createServerFn({ method: "POST" })
       const [{ data: profile }, { data: extras }] = await Promise.all([
         supabaseAdmin
           .from("profiles")
-          .select("wa_provider, wa_method, wa_server_url, uazapi_instance_token")
+          .select("id, wa_provider, wa_method, wa_server_url, uazapi_instance_token")
           .eq("id", userId)
           .maybeSingle(),
         supabaseAdmin.from("uazapi_instancias").select("token").eq("user_id", userId),
